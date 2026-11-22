@@ -17,6 +17,11 @@ export type QuestionVersion = {
   options: QuestionOption[];
   numerical_answer: string | null;
   numerical_tolerance: string | null;
+  /** Institution-independent classification used to match across institutions. */
+  subject?: string | null;
+  grade?: string | null;
+  topics?: string[];
+  ai_generated?: boolean;
 };
 
 const TYPE_LABEL: Record<string, string> = {
@@ -62,6 +67,12 @@ export function QuestionCard({
           <Badge tone="neutral">{q.marks} mark{q.marks === 1 ? "" : "s"}</Badge>
           <Badge tone="neutral">v{q.version_no}</Badge>
           <StatusBadge status={q.status} />
+          {q.subject && <Badge tone="neutral">{q.subject}</Badge>}
+          {q.grade && <Badge tone="neutral">{q.grade}</Badge>}
+          {(q.topics ?? []).map((t) => (
+            <Badge key={t} tone="neutral">#{t}</Badge>
+          ))}
+          {q.ai_generated && <Badge tone="accent">AI</Badge>}
         </div>
         {selectable && (
           <label className="row gap-2 text-sm" style={{ cursor: "pointer" }}>

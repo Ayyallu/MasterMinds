@@ -10,6 +10,7 @@ from app.models import (
     Exam,
     ExamQuestion,
     ExamStatus,
+    GlobalAdoption,
     Question,
     QuestionStatus,
     QuestionVersion,
@@ -165,12 +166,20 @@ async def _eligible_versions(
     stmt = (
         select(QuestionVersion)
         .join(Question, Question.id == QuestionVersion.question_id)
+        .outerjoin(
+            GlobalAdoption,
+            (GlobalAdoption.question_version_id == QuestionVersion.id)
+            & (GlobalAdoption.institution_id == institution_id),
+        )
         .where(
             QuestionVersion.status == QuestionStatus.approved.value,
             Question.withdrawn.is_(False),
-            # Approved private (this institution) OR approved global. Prefer
-            # the institution's own first; global fills the rest.
-            (Question.institution_id == institution_id) | (Question.is_global.is_(True)),
+            # Approved private (this institution) OR an approved global
+            # question this institution explicitly adopted. Un-adopted global
+            # questions are never pulled in (they may be another subject).
+            # Prefer the institution's own first; adopted global fills the rest.
+            (Question.institution_id == institution_id)
+            | (Question.is_global.is_(True) & GlobalAdoption.id.is_not(None)),
         )
     )
     if rule.get("type"):
@@ -178,7 +187,11 @@ async def _eligible_versions(
     if rule.get("difficulty"):
         stmt = stmt.where(QuestionVersion.difficulty == rule["difficulty"])
     if rule.get("topic_id"):
-        stmt = stmt.where(QuestionVersion.topic_id == rule["topic_id"])
+        # Global questions carry no institution topic; use the adopter's mapping.
+        stmt = stmt.where(
+            (QuestionVersion.topic_id == rule["topic_id"])
+            | (GlobalAdoption.topic_id == rule["topic_id"])
+        )
     # Institution-owned first (is_global False sorts before True).
     stmt = stmt.order_by(Question.is_global, QuestionVersion.id)
     res = await session.execute(stmt)

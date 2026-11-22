@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { useMe } from "@/components/SessionProvider";
 import { Icon } from "@/components/icons";
@@ -11,7 +11,9 @@ import {
   Button,
   Card,
   EmptyState,
+  Badge,
   Field,
+  Input,
   LoadingState,
   PageHeader,
   Select,
@@ -35,6 +37,43 @@ export default function GlobalLibraryPage() {
   const [error, setError] = useState<string | null>(null);
   const [job, setJob] = useState<Job | null>(null);
   const [actionId, setActionId] = useState<number | null>(null);
+  const [subject, setSubject] = useState("");
+  // Institution staff can adopt approved global questions into their own pool.
+  const institutionId = me.institution_ids[0];
+  const [adopted, setAdopted] = useState<Set<number>>(new Set());
+
+  const loadAdopted = useCallback(async () => {
+    if (!institutionId) return;
+    try {
+      const rows = await api<QuestionVersion[]>(`/institutions/${institutionId}/library/adopted`);
+      setAdopted(new Set(rows.map((r) => r.version_id)));
+    } catch {
+      setAdopted(new Set());
+    }
+  }, [institutionId]);
+
+  useEffect(() => {
+    void loadAdopted();
+  }, [loadAdopted]);
+
+  async function toggleAdopt(versionId: number) {
+    if (!institutionId) return;
+    setActionId(versionId);
+    try {
+      if (adopted.has(versionId)) {
+        await api(`/institutions/${institutionId}/library/adopted/${versionId}`, { method: "DELETE" });
+        toast.push("Removed from your exam pool.", "info");
+      } else {
+        await api(`/institutions/${institutionId}/library/adopt`, { method: "POST", body: { version_ids: [versionId] } });
+        toast.push("Added to your exam pool — no AI generation needed.", "success");
+      }
+      await loadAdopted();
+    } catch (err) {
+      toast.push(err instanceof Error ? err.message : "Could not update your pool.", "error");
+    } finally {
+      setActionId(null);
+    }
+  }
 
   async function search(e?: React.FormEvent) {
     e?.preventDefault();
@@ -45,6 +84,7 @@ export default function GlobalLibraryPage() {
         ...(type ? { type } : {}),
         ...(difficulty ? { difficulty } : {}),
         ...(status ? { status } : {}),
+        ...(subject.trim() ? { subject: subject.trim() } : {}),
       };
       setResults(await api<QuestionVersion[]>("/global/library/search", { method: "POST", body }));
     } catch (err) {
@@ -71,7 +111,7 @@ export default function GlobalLibraryPage() {
     <>
       <PageHeader
         title="Global library"
-        subtitle="Shared questions available to every institution. Only approved global versions are reusable in exams."
+        subtitle="Shared, centrally approved questions. Add the ones you want to your exam pool — only questions in your pool are used in your exams."
       />
 
       <Tabs
@@ -103,6 +143,9 @@ export default function GlobalLibraryPage() {
                   <option value="medium">Medium</option>
                   <option value="hard">Hard</option>
                 </Select>
+              </Field>
+              <Field label="Subject">
+                <Input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="e.g. Physics" aria-label="Subject" />
               </Field>
               {canReview && (
                 <Field label="Status">
@@ -147,6 +190,21 @@ export default function GlobalLibraryPage() {
                       </Button>
                       <Button size="sm" variant="secondary" disabled={actionId != null} onClick={() => review(q.version_id, false)}>
                         Reject
+                      </Button>
+                    </div>
+                  )}
+                  {institutionId && q.status === "approved" && (
+                    <div className="row gap-2 wrap" style={{ justifyContent: "flex-end" }}>
+                      {actionId === q.version_id && <Spinner />}
+                      {adopted.has(q.version_id) && <Badge tone="success">In your exam pool</Badge>}
+                      <Button
+                        size="sm"
+                        variant={adopted.has(q.version_id) ? "secondary" : "primary"}
+                        icon={adopted.has(q.version_id) ? undefined : <Icon.Plus size={16} />}
+                        disabled={actionId != null}
+                        onClick={() => toggleAdopt(q.version_id)}
+                      >
+                        {adopted.has(q.version_id) ? "Remove from pool" : "Add to my exam pool"}
                       </Button>
                     </div>
                   )}

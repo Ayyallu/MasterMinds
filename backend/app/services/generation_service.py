@@ -17,6 +17,7 @@ from app.ai.base import (
 from app.config import get_settings
 from app.models import (
     GenerationJob,
+    GlobalAdoption,
     GenerationStatus,
     Question,
     QuestionOption,
@@ -25,6 +26,7 @@ from app.models import (
 )
 from app.schemas_questions import QuestionCreate
 from app.services.auth_service import AuthError, record_audit
+from app.services.question_service import normalize_label, topics_key
 
 _settings = get_settings()
 
@@ -48,7 +50,19 @@ async def _existing_texts(
     else:
         stmt = stmt.where(Question.institution_id == institution_id)
     res = await session.execute(stmt)
-    return {_normalize(t) for (t,) in res.all()}
+    texts = {_normalize(t) for (t,) in res.all()}
+    if not is_global:
+        # Global questions this institution already adopted count as "have".
+        adopted = await session.execute(
+            select(QuestionVersion.text)
+            .join(
+                GlobalAdoption,
+                GlobalAdoption.question_version_id == QuestionVersion.id,
+            )
+            .where(GlobalAdoption.institution_id == institution_id)
+        )
+        texts |= {_normalize(t) for (t,) in adopted.all()}
+    return texts
 
 
 async def run_generation(
@@ -152,6 +166,7 @@ async def run_generation(
             provider_name=provider.name,
             model=result.model,
             job_id=job.id,
+            spec=spec,
         )
         stored += 1
 
@@ -184,6 +199,7 @@ async def _store_candidate(
     provider_name: str,
     model: str,
     job_id: int,
+    spec: GenerationSpec | None = None,
 ) -> None:
     question = Question(
         institution_id=None if is_global else institution_id,
@@ -208,6 +224,10 @@ async def _store_candidate(
         term_id=data.term_id,
         numerical_answer=data.numerical_answer,
         numerical_tolerance=data.numerical_tolerance,
+        # Classification from the request (authoritative), else the candidate.
+        subject=normalize_label((spec.subject if spec else None) or data.subject),
+        grade_label=normalize_label((spec.grade if spec else None) or data.grade, 64),
+        topics_key=topics_key((spec.topics if spec else None) or data.topics),
         source=f"ai:{provider_name}:{model}",
         # Candidates always require human review before use.
         status=QuestionStatus.in_review.value,

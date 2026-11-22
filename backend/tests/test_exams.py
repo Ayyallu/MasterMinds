@@ -255,12 +255,33 @@ async def test_global_approved_questions_fill_pool(client, factory, sessionmaker
     # No private questions; only approved GLOBAL ones.
     await _make_approved_questions(sessionmaker, institution_id=inst.id, n=2, is_global=True)
     admin = await _headers(client, "exgadmin@example.com")
-    created = await client.post(
-        f"/institutions/{inst.id}/exams", json=_exam_payload(cg_id, count=2),
+
+    async def _new_exam():
+        created = await client.post(
+            f"/institutions/{inst.id}/exams", json=_exam_payload(cg_id, count=2),
+            headers=admin,
+        )
+        eid = created.json()["id"]
+        await client.post(f"/institutions/{inst.id}/exams/{eid}/submit", headers=admin)
+        return eid
+
+    # Global questions are NOT used until the institution adopts them
+    # (an un-adopted global question may belong to another subject).
+    eid = await _new_exam()
+    appr = await client.post(
+        f"/institutions/{inst.id}/exams/{eid}/approve", headers=admin
+    )
+    assert appr.status_code == 400 and "cannot satisfy" in appr.text
+
+    search = await client.post("/global/library/search", json={}, headers=admin)
+    ids = [q["version_id"] for q in search.json()]
+    assert len(ids) == 2
+    adopt = await client.post(
+        f"/institutions/{inst.id}/library/adopt", json={"version_ids": ids},
         headers=admin,
     )
-    eid = created.json()["id"]
-    await client.post(f"/institutions/{inst.id}/exams/{eid}/submit", headers=admin)
+    assert adopt.status_code == 200 and adopt.json()["adopted"] == 2
+
     appr = await client.post(
         f"/institutions/{inst.id}/exams/{eid}/approve", headers=admin
     )
