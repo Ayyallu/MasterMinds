@@ -28,3 +28,7 @@ yarn-error.log*
 Thumbs.db
 .idea/
 .vscode/
+
+# Cloudflare (OpenNext) build output
+.open-next/
+.wrangler/

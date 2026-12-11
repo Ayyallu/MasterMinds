@@ -1,0 +1,14 @@
+// Cloudflare Worker config for the Next.js frontend (OpenNext adapter).
+// Build + deploy: `npm run cf:deploy` (or Workers Builds from the dashboard).
+// NEXT_PUBLIC_API_BASE_URL must be set at BUILD time; it is inlined into the bundle.
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"main": ".open-next/worker.js",
+	"name": "masterminds-web",
+	"compatibility_date": "2026-11-15",
+	"compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+	"assets": {
+		"directory": ".open-next/assets",
+		"binding": "ASSETS"
+	}
+}
