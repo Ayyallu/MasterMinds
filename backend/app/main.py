@@ -19,6 +19,7 @@ from app.routers import teacher_assignments as teacher_assignments_router
 from app.routers import exams as exams_router
 from app.routers import questions as questions_router
 from app.routers import library as library_router
+from app.routers import people as people_router
 
 logger = logging.getLogger("masterminds")
 
@@ -36,7 +37,17 @@ async def lifespan(app: FastAPI):
     await engine.dispose()
 
 
-app = FastAPI(title="MasterMinds API", version="0.1.0", lifespan=lifespan)
+# The interactive API docs and schema are a development aid; deployed
+# environments do not publish the full API surface.
+_docs_enabled = settings.is_development
+app = FastAPI(
+    title="MasterMinds API",
+    version="0.1.0",
+    lifespan=lifespan,
+    docs_url="/docs" if _docs_enabled else None,
+    redoc_url="/redoc" if _docs_enabled else None,
+    openapi_url="/openapi.json" if _docs_enabled else None,
+)
 
 # Explicit origin only. allow_credentials with a wildcard origin is invalid and
 # must never be configured. Config validation already rejects "*", but guard
@@ -105,3 +116,4 @@ app.include_router(scoring_router.router)
 app.include_router(scoring_router.student_router)
 app.include_router(scoring_router.platform_router)
 app.include_router(teacher_assignments_router.router)
+app.include_router(people_router.router)

@@ -5,30 +5,51 @@ import { api } from "@/lib/api";
 import { Icon } from "./icons";
 import { Alert, Button, Dialog, Field, Input, Select } from "./ui";
 
-type Rule = { count: number; type: string; difficulty: string };
+type Rule = { count: number; type: string; difficulty: string; topic_id?: number | null };
 type ExamOut = { id: number; title: string; status: string };
 type ClassGroup = { id: number; name: string };
 
-/** Create-exam dialog. Returns the created exam via onCreated. */
+/** The draft fields the form can edit (a subset of the exam API's response). */
+export type EditableExam = {
+  id: number;
+  title: string;
+  class_group_id: number | null;
+  duration_minutes: number;
+  attempt_limit: number;
+  randomize: boolean;
+  negative_marking: boolean;
+  result_release_rule: string;
+  timezone: string;
+  distribution: { count: number; type?: string | null; difficulty?: string | null; topic_id?: number | null }[];
+};
+
+/** Create-exam dialog, or edit a draft when `initial` is given. */
 export function ExamForm({
   institutionId,
+  initial,
   onClose,
   onCreated,
 }: {
   institutionId: number;
+  initial?: EditableExam;
   onClose: () => void;
   onCreated: (exam: ExamOut) => void;
 }) {
-  const [title, setTitle] = useState("");
+  const editing = Boolean(initial);
+  const [title, setTitle] = useState(initial?.title ?? "");
   const [classGroups, setClassGroups] = useState<ClassGroup[]>([]);
-  const [classGroupId, setClassGroupId] = useState("");
+  const [classGroupId, setClassGroupId] = useState(initial?.class_group_id ? String(initial.class_group_id) : "");
   const [groupsLoading, setGroupsLoading] = useState(true);
-  const [duration, setDuration] = useState(60);
-  const [attemptLimit, setAttemptLimit] = useState(1);
-  const [randomize, setRandomize] = useState(true);
-  const [negative, setNegative] = useState(false);
-  const [release, setRelease] = useState("manual");
-  const [rules, setRules] = useState<Rule[]>([{ count: 10, type: "", difficulty: "" }]);
+  const [duration, setDuration] = useState(initial?.duration_minutes ?? 60);
+  const [attemptLimit, setAttemptLimit] = useState(initial?.attempt_limit ?? 1);
+  const [randomize, setRandomize] = useState(initial?.randomize ?? true);
+  const [negative, setNegative] = useState(initial?.negative_marking ?? false);
+  const [release, setRelease] = useState(initial?.result_release_rule ?? "manual");
+  const [rules, setRules] = useState<Rule[]>(
+    initial?.distribution?.length
+      ? initial.distribution.map((r) => ({ count: r.count, type: r.type ?? "", difficulty: r.difficulty ?? "", topic_id: r.topic_id ?? null }))
+      : [{ count: 10, type: "", difficulty: "" }],
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -38,7 +59,7 @@ export function ExamForm({
       .then((groups) => {
         if (!active) return;
         setClassGroups(groups);
-        if (groups.length === 1) setClassGroupId(String(groups[0].id));
+        if (groups.length === 1) setClassGroupId((cur) => cur || String(groups[0].id));
       })
       .catch((err) => {
         if (active) setError(err instanceof Error ? err.message : "Could not load assigned class groups.");
@@ -60,9 +81,10 @@ export function ExamForm({
         count: r.count,
         ...(r.type ? { type: r.type } : {}),
         ...(r.difficulty ? { difficulty: r.difficulty } : {}),
+        ...(r.topic_id ? { topic_id: r.topic_id } : {}),
       }));
-      const exam = await api<ExamOut>(`/institutions/${institutionId}/exams`, {
-        method: "POST",
+      const exam = await api<ExamOut>(`/institutions/${institutionId}/exams${editing ? `/${initial!.id}` : ""}`, {
+        method: editing ? "PUT" : "POST",
         body: {
           title: title.trim(),
           class_group_id: Number(classGroupId),
@@ -71,13 +93,14 @@ export function ExamForm({
           randomize,
           negative_marking: negative,
           result_release_rule: release,
-          timezone: "UTC",
+          // Omitted on create: the server uses the institution's time zone.
+          ...(initial?.timezone ? { timezone: initial.timezone } : {}),
           distribution,
         },
       });
       onCreated(exam);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not create exam.");
+      setError(err instanceof Error ? err.message : editing ? "Could not save the exam." : "Could not create exam.");
     } finally {
       setBusy(false);
     }
@@ -89,14 +112,14 @@ export function ExamForm({
     <Dialog
       open
       onClose={onClose}
-      title="Create exam"
+      title={editing ? "Edit draft exam" : "Create exam"}
       actions={
         <>
           <Button variant="secondary" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
           <Button type="submit" form="exam-form" loading={busy}>
-            Create draft
+            {editing ? "Save changes" : "Create draft"}
           </Button>
         </>
       }

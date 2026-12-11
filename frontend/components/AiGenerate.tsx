@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { Icon } from "./icons";
+import { MathText } from "./MathText";
 import {
   Alert,
   Button,
@@ -272,7 +273,7 @@ function LibraryOfferPanel({
       </Alert>
       <ul className="text-sm muted" style={{ margin: 0, paddingLeft: "1.2em" }}>
         {offer.questions.slice(0, 5).map((q) => (
-          <li key={q.version_id}>{q.text}</li>
+          <li key={q.version_id}><MathText text={q.text} /></li>
         ))}
         {k > 5 && <li>…and {k - 5} more</li>}
       </ul>

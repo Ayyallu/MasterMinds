@@ -120,6 +120,8 @@ async def test_score_publish_and_student_result(client, scored_env):
     pre = await client.get(f"/attempts/{aid}/result", headers=sh)
     assert pre.status_code == 403
 
+    await client.post(f"/institutions/{inst.id}/exams/{eid}/close", headers=admin)
+
     pub = await client.post(
         f"/institutions/{inst.id}/exams/{eid}/publish-results", headers=admin
     )
@@ -141,6 +143,7 @@ async def test_rescore_blocked_after_publish(client, scored_env):
     sh = await _headers(client, "scstudent@example.com")
     await _complete_attempt(client, eid, sh)
     await client.post(f"/institutions/{inst.id}/exams/{eid}/score", headers=admin)
+    await client.post(f"/institutions/{inst.id}/exams/{eid}/close", headers=admin)
     await client.post(f"/institutions/{inst.id}/exams/{eid}/publish-results", headers=admin)
     again = await client.post(
         f"/institutions/{inst.id}/exams/{eid}/score", headers=admin
@@ -272,3 +275,58 @@ async def test_scoring_types_deterministic(sessionmaker, factory):
 
     assert score.total_marks == 10  # 2 + 3 + 5
     assert score.awarded_marks == 7  # single(2) + numerical(5); multi all-or-nothing(0)
+
+
+async def test_publish_refused_while_exam_open_then_status_follows(client, scored_env):
+    """Results can't be released while students can still sit the exam."""
+    inst, eid = scored_env
+    admin = await _headers(client, "scadmin@example.com")
+    sh = await _headers(client, "scstudent@example.com")
+    await _complete_attempt(client, eid, sh)
+    await client.post(f"/institutions/{inst.id}/exams/{eid}/score", headers=admin)
+
+    # The window started in 2020, so the clock has already moved it to live.
+    assert (await client.get(f"/institutions/{inst.id}/exams/{eid}", headers=admin)).json()["status"] == "live"
+    early = await client.post(f"/institutions/{inst.id}/exams/{eid}/publish-results", headers=admin)
+    assert early.status_code == 409
+    assert "after the exam closes" in early.json()["detail"]
+    # A live exam can no longer be reopened.
+    assert (await client.post(f"/institutions/{inst.id}/exams/{eid}/reopen", headers=admin)).status_code == 409
+
+    closed = await client.post(f"/institutions/{inst.id}/exams/{eid}/close", headers=admin)
+    assert closed.json()["status"] == "closed"
+    assert (await client.post(f"/institutions/{inst.id}/exams/{eid}/publish-results", headers=admin)).status_code == 200
+    after = (await client.get(f"/institutions/{inst.id}/exams/{eid}", headers=admin)).json()
+    assert after["status"] == "published" and after["results_published"] is True
+
+
+async def test_close_submits_in_progress_attempts(client, scored_env):
+    inst, eid = scored_env
+    admin = await _headers(client, "scadmin@example.com")
+    sh = await _headers(client, "scstudent@example.com")
+    start = await client.post(f"/exams/{eid}/attempts/start", headers=sh)
+    aid = start.json()["id"]
+    await client.post(f"/institutions/{inst.id}/exams/{eid}/close", headers=admin)
+    state = await client.get(f"/attempts/{aid}", headers=sh)
+    assert state.json()["status"] == "submitted"
+    # No new attempts after close.
+    again = await client.post(f"/exams/{eid}/attempts/start", headers=sh)
+    assert again.status_code in (403, 409)
+
+
+async def test_exam_list_and_report_use_names(client, scored_env):
+    inst, eid = scored_env
+    admin = await _headers(client, "scadmin@example.com")
+    sh = await _headers(client, "scstudent@example.com")
+    await _complete_attempt(client, eid, sh)
+    listing = await client.get(f"/institutions/{inst.id}/exams", headers=admin)
+    assert listing.status_code == 200
+    row = next(e for e in listing.json() if e["id"] == eid)
+    assert row["title"] == "T" and row["class_group_name"] == "C"
+
+    await client.post(f"/institutions/{inst.id}/exams/{eid}/score", headers=admin)
+    report = (await client.get(f"/institutions/{inst.id}/exams/{eid}/report", headers=admin)).json()
+    assert report["exam_title"] == "T"
+    assert report["rows"][0]["student_name"] == "Test User"
+    csv_text = (await client.get(f"/institutions/{inst.id}/exams/{eid}/report.csv", headers=admin)).text
+    assert csv_text.splitlines()[0].startswith("student_name,register_number")

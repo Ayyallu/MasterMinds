@@ -111,7 +111,11 @@ export default function GlobalLibraryPage() {
     <>
       <PageHeader
         title="Global library"
-        subtitle="Shared, centrally approved questions. Add the ones you want to your exam pool — only questions in your pool are used in your exams."
+        subtitle={
+          institutionId
+            ? "Shared, centrally approved questions. Add the ones you want to your exam pool — only questions in your pool are used in your exams."
+            : "Shared, centrally approved questions that institutions can adopt into their own exam pools. Review candidates and generate new ones here."
+        }
       />
 
       <Tabs

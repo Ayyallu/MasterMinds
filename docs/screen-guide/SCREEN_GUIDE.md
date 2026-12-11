@@ -54,7 +54,7 @@ The staff portal has a left navigation menu. Its items change with the signed-in
 | AI generation | No | Yes | Yes | Global generation only | No |
 | Exams | No | Yes, approve, reject, schedule, reopen, publish | Yes, draft and submit own classes | No | No |
 | Results & reports | No | Yes, score, publish, export, corrections | Yes, assigned classes only | No | No |
-| Global library | View only | Not in menu; by address only | Not in menu; by address only | Yes, review and generate | No |
+| Global library | Yes, review and generate (platform role) | Not in menu; by address only | Not in menu; by address only | Yes, review and generate | No |
 | Security | Yes | Yes | Yes | Yes | No |
 | Student dashboard, attempt, result | No | No | No | No | Yes, own records only |
 
@@ -102,6 +102,13 @@ A student cannot open any staff screen. A staff member cannot open another insti
 
   ![Staff sign-in](screenshots/staff-signin.png)
 
+### Password and onboarding pages
+
+- **Forgot password (`/forgot-password`):** staff enter their email to request a reset. No email is sent yet, so in deployed environments ask your Institution Admin for a Password link.
+- **Reset password (`/reset-password?token=…`):** sets a new password from a reset or Password link. The token is removed from the address bar once read.
+- **Accept invitation (`/invite?token=…`):** an invited teacher or student sets their name and password.
+- **Register your institution (`/register-institution`):** submits an institution registration for Super Admin review.
+
 ## Overview screens
 
 ### Overview: Super Admin (`/admin`)
@@ -144,9 +151,9 @@ A student cannot open any staff screen. A staff member cannot open another insti
 ### People (`/admin/people`)
 
 - **Visible to:** Institution Admin.
-- **Tab Invitations:** create an invitation for a staff member or student (role, email, optional register number and class group). The invitation token appears in the form only outside production, so share it securely.
-- **Tab Approvals:** approve a pending membership by User ID. Pending student self-registrations are approved here.
-- **Tab Enrollment:** enroll a student (student user ID and class group). Moving a student to another class group closes the old enrollment and keeps the history.
+- **Tab Students:** searchable list of students with name, register number, status and class group, plus a status filter. Pending self-registrations are flagged at the top and can be Approved or Rejected (with confirmation). Enroll / Move class opens a class-group picker; moving closes the old enrollment and keeps the history. Password link creates a one-time 7-day link (`/reset-password?token=…`) that you share with the student so they can set their own password.
+- **Tab Teachers & assignments:** assign a teacher to a class group (and optional course), list and remove assignments (with confirmation), and create a Password link for a teacher.
+- **Tab Invitations:** invite a teacher or student (role, email, optional register number and class group). The screen shows an invitation link (`/invite?token=…`) once; share it securely.
 - **Tab Roster import:** paste CSV content, optionally set a class group code, and preview first. The preview shows Total rows, Valid rows and an Errors list. Import runs only after you review the preview, and a success message reports the rows imported.
 - **Screenshot:**
 
@@ -185,19 +192,18 @@ A student cannot open any staff screen. A staff member cannot open another insti
 
 - **Visible to:** Institution Admin and Teacher.
 - **Button New exam:** opens the exam form. Fields: Exam title, Target class group, Duration (min), Attempt limit, Result release (manual or after close), and blueprint rules (question type, difficulty, count) added with a plus button.
-- **Open an exam by ID:** the list has no server-side exam index, so enter the exam ID to open it.
-- **Recent exams:** a list kept in this browser only.
+- **Exam list:** loaded from the server, with search and a status filter. Institution Admins see every exam; Teachers see their own exams and exams for their assigned class groups. Status follows the clock: a scheduled exam turns live at its start time and closed after its end time.
 - **Screenshot:**
 
-  ![Admin exams page: no server-side exam list; open an exam by ID](screenshots/admin-admin-exams-v2.png)
+  ![Admin exams page (older screenshot, before the server-side list)](screenshots/admin-admin-exams-v2.png)
 
 ### Exam detail (`/admin/exams/{examId}`)
 
 - **Visible to:** Institution Admin and Teacher. Actions depend on role and status.
 - **Configuration card:** title, class group, duration, attempts, release rule, status.
 - **Question preview:** shows the pool with answers hidden.
-- **Actions:** Submit for approval (Teacher, draft), Approve (Institution Admin, awaiting approval), Reject (Institution Admin), Reopen (Institution Admin, approved or scheduled), Schedule (Institution Admin, approved).
-- **Schedule exam form:** Start and End with the institution time zone. Times are stored in UTC.
+- **Actions:** Edit (draft), Submit for approval (Teacher, draft), Approve (Institution Admin, awaiting approval), Reject (Institution Admin), Reopen (Institution Admin, approved or scheduled), Schedule (Institution Admin, approved), Close exam now (Institution Admin, scheduled or live; asks for confirmation and auto-submits attempts in progress), View results.
+- **Schedule exam form:** Start, End and a Time zone picker (defaults to the institution time zone). Times are shown in the exam's zone and stored in UTC.
 - **Screenshot:**
 
   ![Admin exam detail](screenshots/admin-exam-detail.png)
@@ -207,10 +213,11 @@ A student cannot open any staff screen. A staff member cannot open another insti
 ### Results & reports (`/admin/results`)
 
 - **Visible to:** Institution Admin and Teacher.
-- **Exam ID field and Search button:** loads the exam's attempts and results.
+- **Exam picker:** choose an exam from the list (or arrive from an exam's View results). Rows show student name, register number and attempt number.
 - **Admin actions card:**
   - Score attempts: runs scoring from the frozen snapshots. Re-running is safe, and each run is recorded in the score history.
-  - Publish results: releases results to students. After publishing, scores cannot be recalculated.
+  - Close exam: ends an open exam now (with confirmation).
+  - Publish results: releases results to students. Available only after the exam has closed. After publishing, scores cannot be recalculated.
   - Export CSV: downloads the results.
 - **Enrollment census card:** Census date. Enrollment counts toward the exam only if it started on or before this date and had not ended before it.
 - **Corrections:** the subtitle mentions audited corrections, but this screen has no correction form yet.
@@ -256,7 +263,7 @@ A student cannot open any staff screen. A staff member cannot open another insti
 
 - **Visible to:** Super Admin.
 - **Heading:** New institution. Fields marked \* are required.
-- **Institution fields:** Institution name \*, Institution code \*, Institution type (School, College, University, Other), Affiliation, Established year, Head of institution, Official email \*, Phone \*, Website, Address line 1 \*, Address line 2, City \*, State, Postal code \*, Country \*, Time zone.
+- **Institution fields:** Institution name \*, Institution code \*, Institution type (School, College, University, Other), Affiliation, Established year, Head of institution, Official email \*, Phone \*, Website, Address line 1 \*, Address line 2, City \*, State \*, Postal code \*, Country \*, Time zone.
 - **Admin fields:** Admin full name \*, Admin email \*, Initial password.
 - **Button:** Create institution. On success the screen shows Institution created.
 - **Screenshot:**
@@ -276,7 +283,7 @@ A student cannot open any staff screen. A staff member cannot open another insti
 ### Platform reports (`/admin/reports`)
 
 - **Visible to:** Super Admin.
-- **Fields:** Institution ID and Exam ID, then Search.
+- **Fields:** Institution picker, then Exam picker.
 - **Purpose:** view one exam's reporting across institutions. Every access is written to the audit log.
 - **Screenshot:**
 
@@ -336,10 +343,8 @@ A student cannot open any staff screen. A staff member cannot open another insti
 
 These points come from reading the code. They are not all confirmed by a browser test.
 
-1. **Manual question form has no Subject, Grade or Topics fields.** Questions written by hand have no subject, so the subject filter and library matching skip them. AI-generated questions do get these fields.
+1. **Manual question form has no Subject, Grade or Topics fields.** Questions written by hand have no subject, so the subject filter and library matching skip them. AI-generated questions do get these fields, and editing a question keeps them.
 2. **Exam blueprint form has no topic rule.** It sets question type, difficulty and count only, so topic-based blueprint rules can be set only through the API.
-3. **Exams list has no exam index.** Users open an exam by entering its ID.
-4. **Results screen has no correction form.** Its subtitle mentions audited corrections, but this screen has none.
-5. **Global library is not in the menu for Institution Admins and Teachers.** They reach it by address.
-6. **Students have no change-password screen** in the student portal.
-7. **Invitation tokens are shown only outside production.**
+3. **Results screen has no correction form.** Its subtitle mentions audited corrections, but this screen has none.
+4. **Global library is not in the menu for Institution Admins and Teachers.** They reach it by address.
+5. **Students have no change-password screen** in the student portal. They can use a Password link from their Institution Admin.

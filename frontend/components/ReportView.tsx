@@ -5,52 +5,70 @@ import { Icon } from "./icons";
 
 export type ExamReport = {
   exam_id: number;
+  exam_title?: string;
+  exam_status?: string;
+  results_published?: boolean;
   participants: number;
   completed: number;
+  /** Awarded marks of each scored attempt. */
   score_distribution: number[];
-  rows: { student_user_id: number; status: string; awarded_marks: number | null; total_marks: number | null }[];
+  rows: {
+    student_user_id: number;
+    student_name?: string;
+    register_number?: string | null;
+    attempt_no?: number;
+    status: string;
+    awarded_marks: number | null;
+    total_marks: number | null;
+  }[];
 };
 
-/** Renders an exam report: summary stats, score distribution and per-student rows. */
+const BANDS = ["0–19%", "20–39%", "40–59%", "60–79%", "80–100%"];
+
+/** Renders an exam report: summary stats, score bands and per-student rows. */
 export function ReportView({ report }: { report: ExamReport }) {
-  const dist = report.score_distribution ?? [];
-  const maxBar = Math.max(1, ...dist);
-  const bucketCount = dist.length;
+  const scored = report.rows.filter((r) => r.awarded_marks != null && r.total_marks);
+  const bands = BANDS.map(() => 0);
+  for (const r of scored) {
+    const pct = (r.awarded_marks! / r.total_marks!) * 100;
+    bands[Math.min(4, Math.floor(pct / 20))] += 1;
+  }
+  const maxBar = Math.max(1, ...bands);
   const completionRate =
     report.participants > 0 ? Math.round((report.completed / report.participants) * 100) : 0;
+  const average =
+    scored.length > 0
+      ? Math.round((scored.reduce((n, r) => n + r.awarded_marks! / r.total_marks!, 0) / scored.length) * 100)
+      : null;
 
   return (
     <div className="stack gap-6">
+      {report.exam_title && <h2 style={{ margin: 0 }}>{report.exam_title}</h2>}
       <div className="grid grid-stats">
         <Stat label="Participants" value={report.participants} icon={<Icon.Users size={18} />} />
         <Stat label="Completed" value={report.completed} icon={<Icon.ClipboardCheck size={18} />} foot={`${completionRate}% completion`} />
-        <Stat label="Score buckets" value={bucketCount} icon={<Icon.Chart size={18} />} />
+        <Stat label="Average score" value={average != null ? `${average}%` : "—"} icon={<Icon.Chart size={18} />} foot={`${scored.length} scored`} />
       </div>
 
       <Card>
         <div className="row between" style={{ marginBottom: "var(--s-4)" }}>
           <span className="card-title">Score distribution</span>
-          <Badge tone="accent">by bucket</Badge>
+          <Badge tone="accent">students per band</Badge>
         </div>
-        {dist.length === 0 || dist.every((v) => v === 0) ? (
-          <p className="muted text-sm">No scored attempts to chart yet.</p>
+        {scored.length === 0 ? (
+          <p className="muted text-sm">No scored attempts to chart yet. Use “Score attempts” first.</p>
         ) : (
           <div
             role="img"
-            aria-label={`Score distribution across ${bucketCount} buckets`}
-            style={{
-              display: "grid",
-              gridTemplateColumns: `repeat(${bucketCount}, 1fr)`,
-              alignItems: "end",
-              gap: "var(--s-2)",
-              height: 180,
-            }}
+            aria-label={`Score distribution: ${BANDS.map((b, i) => `${b}: ${bands[i]}`).join(", ")}`}
+            style={{ display: "grid", gridTemplateColumns: `repeat(${BANDS.length}, 1fr)`, alignItems: "end", gap: "var(--s-2)", height: 200 }}
           >
-            {dist.map((count, i) => (
+            {bands.map((count, i) => (
               <div key={i} className="stack gap-2" style={{ justifyContent: "flex-end", height: "100%" }}>
+                <span className="text-xs tabular" style={{ textAlign: "center" }}>{count}</span>
                 <div style={{ display: "grid", alignItems: "end", height: "100%" }}>
                   <div
-                    title={`Bucket ${i + 1}: ${count}`}
+                    title={`${BANDS[i]}: ${count}`}
                     style={{
                       height: `${(count / maxBar) * 100}%`,
                       minHeight: count > 0 ? 4 : 0,
@@ -60,9 +78,7 @@ export function ReportView({ report }: { report: ExamReport }) {
                     }}
                   />
                 </div>
-                <span className="text-xs muted tabular" style={{ textAlign: "center" }}>
-                  {count}
-                </span>
+                <span className="text-xs muted" style={{ textAlign: "center" }}>{BANDS[i]}</span>
               </div>
             ))}
           </div>
@@ -76,15 +92,17 @@ export function ReportView({ report }: { report: ExamReport }) {
         {report.rows.length === 0 ? (
           <p className="muted text-sm card-pad">No participants yet.</p>
         ) : (
-          <Table columns={["Student ID", "Status", "Awarded", "Total", "%"]}>
-            {report.rows.map((r) => {
+          <Table columns={["Student", "Register no.", "Attempt", "Status", "Awarded", "Total", "%"]}>
+            {report.rows.map((r, i) => {
               const pct =
                 r.awarded_marks != null && r.total_marks
                   ? Math.round((r.awarded_marks / r.total_marks) * 100)
                   : null;
               return (
-                <tr key={r.student_user_id}>
-                  <td className="mono">#{r.student_user_id}</td>
+                <tr key={`${r.student_user_id}-${r.attempt_no ?? i}`}>
+                  <td className="strong">{r.student_name ?? `Student ${r.student_user_id}`}</td>
+                  <td className="mono">{r.register_number ?? "—"}</td>
+                  <td className="tabular">{r.attempt_no ?? "—"}</td>
                   <td>
                     <StatusBadge status={r.status} />
                   </td>

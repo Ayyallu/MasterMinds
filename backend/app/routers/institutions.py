@@ -104,9 +104,11 @@ async def approve_registration(
         ).model_dump(),
         "admin_email": payload.admin_email,
     }
-    # Dev convenience: surface the generated temp password when none was set.
-    if not _settings.is_production and temp_password:
-        result["debug_admin_temp_password"] = temp_password
+    # Email delivery is stubbed, so the generated temporary password is shown
+    # once to the Super Admin who created the account (it must be changed on
+    # first sign-in). It is never logged or stored in plain text.
+    if temp_password:
+        result["admin_temp_password"] = temp_password
     return result
 
 
@@ -201,8 +203,8 @@ async def create_institution(
         "institution": InstitutionProfileOut.of(institution).model_dump(mode="json"),
         "admin_email": payload.admin_email,
     }
-    if not _settings.is_production and temp_password:
-        result["debug_admin_temp_password"] = temp_password
+    if temp_password:
+        result["admin_temp_password"] = temp_password
     return result
 
 

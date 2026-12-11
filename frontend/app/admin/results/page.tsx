@@ -1,24 +1,34 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, getToken } from "@/lib/api";
 import { useMe } from "@/components/SessionProvider";
 import { Icon } from "@/components/icons";
 import { ReportView, type ExamReport } from "@/components/ReportView";
 import {
   Alert,
+  AsyncView,
   Button,
   Card,
   CardHeader,
+  ConfirmDialog,
   Field,
   Input,
   PageHeader,
+  Select,
   Spinner,
   Stat,
+  StatusBadge,
+  useAsync,
   useToast,
 } from "@/components/ui";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
+
+type ExamRow = { id: number; title: string; status: string; class_group_name: string | null; results_published: boolean };
+
+const CLOSABLE = ["scheduled", "live"];
+const PUBLISHABLE = ["closed", "results_pending"];
 
 export default function ResultsPage() {
   const me = useMe();
@@ -26,16 +36,28 @@ export default function ResultsPage() {
   const institutionId = me.institution_ids[0];
   const isAdmin = me.roles.includes("institution_admin") || me.is_super_admin;
 
+  const exams = useAsync<ExamRow[]>(
+    () => (institutionId ? api(`/institutions/${institutionId}/exams`) : Promise.resolve([])),
+    [institutionId],
+  );
   const [examId, setExamId] = useState("");
   const [report, setReport] = useState<ExamReport | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [acting, setActing] = useState(false);
+  const [confirm, setConfirm] = useState<"publish" | "close" | null>(null);
+
+  // Deep link from an exam page: /admin/results?exam=12
+  useEffect(() => {
+    const fromUrl = new URLSearchParams(window.location.search).get("exam");
+    if (fromUrl && /^\d+$/.test(fromUrl)) setExamId(fromUrl);
+  }, []);
 
   const base = `/institutions/${institutionId}/exams/${Number(examId)}`;
+  const selected = (exams.data ?? []).find((e) => String(e.id) === examId) ?? null;
 
-  async function loadReport(e?: React.FormEvent) {
-    e?.preventDefault();
+  async function loadReport() {
+    if (!examId) return;
     setLoading(true);
     setError(null);
     try {
@@ -48,16 +70,23 @@ export default function ResultsPage() {
     }
   }
 
+  useEffect(() => {
+    setReport(null);
+    if (examId && institutionId) void loadReport();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [examId, institutionId]);
+
   async function act(path: string, label: string) {
     setActing(true);
     try {
       await api(`${base}${path}`, { method: "POST" });
       toast.push(label, "success");
-      await loadReport();
+      await Promise.all([loadReport(), exams.reload()]);
     } catch (err) {
       toast.push(err instanceof Error ? err.message : "Action failed.", "error");
     } finally {
       setActing(false);
+      setConfirm(null);
     }
   }
 
@@ -71,7 +100,8 @@ export default function ResultsPage() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `exam-${examId}-report.csv`;
+      const slug = (selected?.title ?? `exam-${examId}`).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+      a.download = `${slug || "exam"}-results.csv`;
       a.click();
       URL.revokeObjectURL(url);
     } catch (err) {
@@ -90,43 +120,77 @@ export default function ResultsPage() {
     );
   }
 
+  const status = report?.exam_status ?? selected?.status ?? "";
+  const published = report?.results_published ?? selected?.results_published ?? false;
+
   return (
     <>
       <PageHeader title="Results & reports" subtitle="Score attempts, release results, export reports and apply audited corrections." />
 
-      <Card style={{ maxWidth: 560, marginBottom: "var(--s-6)" }}>
-        <form className="card-pad row gap-3 items-start wrap" onSubmit={loadReport}>
-          <Field label="Exam ID">
-            <Input inputMode="numeric" value={examId} onChange={(e) => setExamId(e.target.value.replace(/[^0-9]/g, ""))} placeholder="e.g. 340" aria-label="Exam ID" required />
+      <Card style={{ maxWidth: 640, marginBottom: "var(--s-6)" }}>
+        <div className="card-pad row gap-3 items-start wrap">
+          <Field label="Exam">
+            <AsyncView state={exams}>
+              {(rows) => (
+                <Select value={examId} onChange={(e) => setExamId(e.target.value)} aria-label="Exam" style={{ minWidth: 320 }}>
+                  <option value="">{rows.length ? "Select an exam…" : "No exams yet"}</option>
+                  {rows.map((e) => (
+                    <option key={e.id} value={e.id}>
+                      {e.title}{e.class_group_name ? ` — ${e.class_group_name}` : ""}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </AsyncView>
           </Field>
-          <div style={{ alignSelf: "flex-end" }} className="row gap-2">
-            <Button type="submit" icon={<Icon.Search size={16} />} loading={loading} disabled={!examId}>
-              Load report
-            </Button>
-            {report && (
+          {report && (
+            <div style={{ alignSelf: "flex-end" }}>
               <Button type="button" variant="secondary" icon={<Icon.Upload size={16} />} onClick={downloadCsv}>
                 Export CSV
               </Button>
-            )}
-          </div>
+            </div>
+          )}
           {error && (
             <div style={{ flexBasis: "100%" }}>
               <Alert tone="error">{error}</Alert>
             </div>
           )}
-        </form>
+        </div>
       </Card>
 
       {isAdmin && examId && (
         <Card pad={false} style={{ marginBottom: "var(--s-6)" }}>
-          <CardHeader title="Admin actions" action={acting ? <Spinner /> : undefined} />
-          <div className="card-pad row gap-3 wrap">
-            <Button variant="secondary" disabled={acting} onClick={() => act("/score", "Attempts scored.")}>
-              Score attempts
-            </Button>
-            <Button disabled={acting} icon={<Icon.CheckCircle size={16} />} onClick={() => act("/publish-results", "Results published.")}>
-              Publish results
-            </Button>
+          <CardHeader
+            title={
+              <span className="row gap-2">
+                Admin actions {status && <StatusBadge status={status} />}
+              </span>
+            }
+            action={acting ? <Spinner /> : undefined}
+          />
+          <div className="card-pad stack gap-3">
+            <div className="row gap-3 wrap">
+              <Button variant="secondary" disabled={acting || published} onClick={() => act("/score", "Attempts scored.")}>
+                Score attempts
+              </Button>
+              {CLOSABLE.includes(status) && (
+                <Button variant="danger" disabled={acting} onClick={() => setConfirm("close")}>
+                  Close exam now
+                </Button>
+              )}
+              <Button
+                disabled={acting || published || !PUBLISHABLE.includes(status)}
+                icon={<Icon.CheckCircle size={16} />}
+                onClick={() => setConfirm("publish")}
+              >
+                {published ? "Results published" : "Publish results"}
+              </Button>
+            </div>
+            {!published && CLOSABLE.includes(status) && (
+              <p className="muted text-sm" style={{ margin: 0 }}>
+                Results can be published after the exam closes — at its end time, or when you close it.
+              </p>
+            )}
           </div>
         </Card>
       )}
@@ -140,6 +204,26 @@ export default function ResultsPage() {
       ) : null}
 
       {isAdmin && <CensusCard institutionId={institutionId} />}
+
+      <ConfirmDialog
+        open={confirm === "publish"}
+        onClose={() => setConfirm(null)}
+        onConfirm={() => act("/publish-results", "Results published.")}
+        title="Publish results?"
+        message={`Students in ${selected?.title ?? "this exam"} will see their scores straight away. After publishing, scores can only be changed through an audited correction.`}
+        confirmLabel="Publish results"
+        loading={acting}
+      />
+      <ConfirmDialog
+        open={confirm === "close"}
+        onClose={() => setConfirm(null)}
+        onConfirm={() => act("/close", "Exam closed.")}
+        title="Close this exam now?"
+        message="Students can no longer start or continue it. Attempts in progress are submitted with the answers already saved."
+        confirmLabel="Close exam"
+        tone="danger"
+        loading={acting}
+      />
     </>
   );
 }

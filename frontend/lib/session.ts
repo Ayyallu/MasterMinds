@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { api, clearTokens, getToken } from "@/lib/api";
+import { api, clearTokens, getToken, isAuthFailure } from "@/lib/api";
 
 export type Me = {
   id: number;
@@ -37,7 +37,9 @@ export function useSession(): SessionState {
       setMe(await api<Me>("/auth/me"));
       setError(null);
     } catch (err) {
-      clearTokens();
+      // Only a rejected session signs the user out. A network error or a
+      // backend that is still starting must not discard a valid session.
+      if (isAuthFailure(err)) clearTokens();
       setMe(null);
       setError(err instanceof Error ? err.message : "Session expired.");
     } finally {

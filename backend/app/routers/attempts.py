@@ -14,7 +14,7 @@ from app.models import (
 )
 from app.schemas import CurrentUser
 from app.schemas_attempts import AnswerIn, AnswerSaved
-from app.services import attempt_service
+from app.services import attempt_service, exam_service
 from app.services.auth_service import AuthError
 
 router = APIRouter(tags=["attempts"])
@@ -147,6 +147,9 @@ async def list_student_exams(
     output = []
     now = datetime.now(timezone.utc)
     for exam in exams:
+        # Show the clock-derived status (live/closed) even if nobody on the
+        # staff side has opened the exam since its window started or ended.
+        exam_service.sync_time_status(exam, now)
         if exam.class_group_id is not None:
             enrollment = await session.execute(
                 select(Enrollment.id).where(

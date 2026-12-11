@@ -139,7 +139,9 @@ async def test_insufficient_pool_blocks_approval(client, exam_env):
         f"/institutions/{inst.id}/exams/{eid}/approve", headers=admin
     )
     assert appr.status_code == 400
-    assert "cannot satisfy" in appr.json()["detail"]
+    detail = appr.json()["detail"]
+    assert "Not enough approved questions" in detail
+    assert "{" not in detail  # plain words, not a dump of the rule data
 
 
 async def test_invalid_transition_rejected(client, exam_env):
@@ -271,7 +273,7 @@ async def test_global_approved_questions_fill_pool(client, factory, sessionmaker
     appr = await client.post(
         f"/institutions/{inst.id}/exams/{eid}/approve", headers=admin
     )
-    assert appr.status_code == 400 and "cannot satisfy" in appr.text
+    assert appr.status_code == 400 and "Not enough approved questions" in appr.text
 
     search = await client.post("/global/library/search", json={}, headers=admin)
     ids = [q["version_id"] for q in search.json()]
@@ -320,3 +322,29 @@ async def test_exam_class_group_lookup_is_scoped_to_teacher_assignments(client, 
         assigned_group_id,
         other_id,
     }
+
+
+async def test_exam_defaults_to_institution_time_zone(client, factory, sessionmaker):
+    from app.models import Institution
+
+    inst = await factory.institution("TZI")
+    async with sessionmaker() as s:
+        row = await s.get(Institution, inst.id)
+        row.time_zone = "Asia/Kolkata"
+        await s.commit()
+    await factory.user(email="tzadmin@example.com", role=RoleName.institution_admin, institution=inst)
+    login = await client.post("/auth/login", json={"email": "tzadmin@example.com", "password": "Password123!"})
+    h = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    created = await client.post(
+        f"/institutions/{inst.id}/exams",
+        json={"title": "TZ", "duration_minutes": 30, "distribution": [{"count": 1}]},
+        headers=h,
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["timezone"] == "Asia/Kolkata"
+    bad = await client.post(
+        f"/institutions/{inst.id}/exams",
+        json={"title": "TZ", "timezone": "Mars/Base", "distribution": [{"count": 1}]},
+        headers=h,
+    )
+    assert bad.status_code == 422

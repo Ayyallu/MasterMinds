@@ -34,6 +34,7 @@ export default function QuestionBankPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [editingQ, setEditingQ] = useState<QuestionVersion | null>(null);
   const [actionId, setActionId] = useState<number | null>(null);
   const [subjectFilter, setSubjectFilter] = useState("");
   const [sharing, setSharing] = useState<QuestionVersion | null>(null);
@@ -198,6 +199,9 @@ export default function QuestionBankPage() {
               <QuestionCard q={q} />
               <div className="row gap-2 wrap" style={{ justifyContent: "flex-end" }}>
                 {actionId === q.version_id && <Spinner />}
+                <Button size="sm" variant="ghost" icon={<Icon.Pencil size={16} />} disabled={actionId != null} onClick={() => setEditingQ(q)}>
+                  Edit
+                </Button>
                 {q.status === "draft" && (
                   <Button size="sm" variant="secondary" disabled={actionId != null} onClick={() => submitForReview(q.version_id)}>
                     Submit for review
@@ -255,6 +259,19 @@ export default function QuestionBankPage() {
           </Field>
         </div>
       </Dialog>
+
+      {editingQ && (
+        <QuestionForm
+          institutionId={institutionId}
+          initial={editingQ}
+          onClose={() => setEditingQ(null)}
+          oncreated={() => {
+            setEditingQ(null);
+            toast.push("Saved as a new draft version. Submit it for review to use it in exams.", "success");
+            void search();
+          }}
+        />
+      )}
 
       {creating && (
         <QuestionForm

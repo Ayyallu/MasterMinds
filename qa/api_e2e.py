@@ -145,10 +145,10 @@ try:
     ap = c.post(f"/admin/registrations/{reg.json()['id']}/approve", headers=H(S["root"]),
                 json={"admin_email": f"admin.a.{RUN}@qa.example.com", "admin_full_name": "Alpha Admin"})
     check("B03", "Approving a registration provisions institution + admin (temp password in dev)",
-          ap.status_code == 200 and ap.json().get("debug_admin_temp_password"), j(ap))
+          ap.status_code == 200 and ap.json().get("admin_temp_password"), j(ap))
     S["A"] = ap.json()["institution"]["id"]
     S["A_code"] = ap.json()["institution"]["code"]
-    S["adminA_pw"] = ap.json()["debug_admin_temp_password"]
+    S["adminA_pw"] = ap.json()["admin_temp_password"]
     again = c.post(f"/admin/registrations/{reg.json()['id']}/approve", headers=H(S["root"]),
                    json={"admin_email": f"x.{RUN}@qa.example.com", "admin_full_name": "X"})
     check("B04", "Approving an already-decided request is refused (409)", again.status_code == 409, (again.status_code, j(again)))
@@ -238,20 +238,20 @@ try:
     # ------------------------------------------------------------------ D
     section("D. People: invitations, self-registration, roster, assignments, enrollment")
     inv = c.post(f"{base}/invitations", json={"role": "teacher", "email": f"teacher.a.{RUN}@qa.example.com"}, headers=hA)
-    check("D01", "Invite a teacher (dev token returned)", inv.status_code == 201 and inv.json().get("debug_invitation_token"), j(inv))
-    acc = c.post("/invitations/accept", json={"token": inv.json()["debug_invitation_token"], "full_name": "Tara Teacher", "password": "TeacherA#2026"})
+    check("D01", "Invite a teacher (dev token returned)", inv.status_code == 201 and inv.json().get("invitation_token"), j(inv))
+    acc = c.post("/invitations/accept", json={"token": inv.json()["invitation_token"], "full_name": "Tara Teacher", "password": "TeacherA#2026"})
     check("D02", "Teacher accepts invitation", acc.status_code == 201, j(acc)); S["teacherA_id"] = acc.json()["user_id"]
-    reuse = c.post("/invitations/accept", json={"token": inv.json()["debug_invitation_token"], "full_name": "X", "password": "Whatever#2026"})
+    reuse = c.post("/invitations/accept", json={"token": inv.json()["invitation_token"], "full_name": "X", "password": "Whatever#2026"})
     check("D03", "Invitation token cannot be reused", reuse.status_code == 400, (reuse.status_code, j(reuse)))
     bad_role = c.post(f"{base}/invitations", json={"role": "institution_admin", "email": f"esc.{RUN}@qa.example.com"}, headers=hA)
     check("D04", "Invitations cannot grant admin role (privilege escalation)", bad_role.status_code == 400, (bad_role.status_code, j(bad_role)))
     inv2 = c.post(f"{base}/invitations", json={"role": "teacher", "email": f"teacher2.a.{RUN}@qa.example.com"}, headers=hA)
-    S["teacher2A_id"] = c.post("/invitations/accept", json={"token": inv2.json()["debug_invitation_token"], "full_name": "Uma Unassigned", "password": "TeacherA2#2026"}).json()["user_id"]
+    S["teacher2A_id"] = c.post("/invitations/accept", json={"token": inv2.json()["invitation_token"], "full_name": "Uma Unassigned", "password": "TeacherA2#2026"}).json()["user_id"]
     S["teacherA"] = tok(email=f"teacher.a.{RUN}@qa.example.com", password="TeacherA#2026")
     S["teacher2A"] = tok(email=f"teacher2.a.{RUN}@qa.example.com", password="TeacherA2#2026")
 
     sinv = c.post(f"{base}/invitations", json={"role": "student", "register_number": "S-001"}, headers=hA)
-    sacc = c.post("/invitations/accept", json={"token": sinv.json()["debug_invitation_token"], "full_name": "Sam Student", "password": "StudentA#2026"})
+    sacc = c.post("/invitations/accept", json={"token": sinv.json()["invitation_token"], "full_name": "Sam Student", "password": "StudentA#2026"})
     check("D05", "Invite + accept a student with register number", sacc.status_code == 201, j(sacc)); S["s1_id"] = sacc.json()["user_id"]
     S["s1"] = tok(institution_code=S["A_code"], register_number="S-001", password="StudentA#2026")
     check("D06", "Student signs in with institution code + register number", True)
@@ -283,7 +283,7 @@ try:
     x = c.post(f"{base}/enrollments", json={"student_user_id": S["teacherA_id"], "class_group_id": S["cg1"]}, headers=hA)
     check("D17", "Enrolling a non-student (teacher) as a student is refused", x.status_code in (400, 409, 422), (x.status_code, j(x)))
     i3 = c.post(f"{base}/invitations", json={"role": "student", "register_number": "S-003"}, headers=hA)
-    s3 = c.post("/invitations/accept", json={"token": i3.json()["debug_invitation_token"], "full_name": "Dee Double", "password": "StudentD#2026"}).json()["user_id"]
+    s3 = c.post("/invitations/accept", json={"token": i3.json()["invitation_token"], "full_name": "Dee Double", "password": "StudentD#2026"}).json()["user_id"]
     c.post(f"{base}/enrollments", json={"student_user_id": s3, "class_group_id": S["cg1"]}, headers=hA)
     x = c.post(f"{base}/enrollments", json={"student_user_id": s3, "class_group_id": S["cg1"]}, headers=hA)
     check("D18", "Duplicate active enrollment in the same class is refused", x.status_code in (400, 409, 422), (x.status_code, j(x)))
@@ -501,7 +501,7 @@ try:
     x = c.post(f"/exams/{S['exam']}/attempts/start", headers=hS2)
     check("G03", "Transferred (no longer enrolled) student cannot start", x.status_code == 403, (x.status_code, j(x)))
     rB = c.post(f"/institutions/{S['B']}/invitations", json={"role": "student", "register_number": "B-1"}, headers=H(S["adminB"]))
-    c.post("/invitations/accept", json={"token": rB.json()["debug_invitation_token"], "full_name": "Bob Beta", "password": "StudentBB#2026"})
+    c.post("/invitations/accept", json={"token": rB.json()["invitation_token"], "full_name": "Bob Beta", "password": "StudentBB#2026"})
     S["sB"] = tok(institution_code=f"QAB{RUN}", register_number="B-1", password="StudentBB#2026")
     x = c.post(f"/exams/{S['exam']}/attempts/start", headers=H(S["sB"]))
     check("G04", "Student of another institution cannot start the exam", x.status_code in (403, 404), (x.status_code, j(x)))
@@ -593,6 +593,9 @@ try:
     x = c.get(f"/admin/institutions/{A}/exams/{S['exam']}/report", headers=hA)
     check("H11", "Institution Admin cannot use the Super Admin report path", x.status_code == 403, x.status_code)
 
+    early = c.post(f"{base}/exams/{S['exam']}/publish-results", headers=hA)
+    check("H12a", "Publishing while the exam is open is refused", early.status_code == 409, j(early))
+    c.post(f"{base}/exams/{S['exam']}/close", headers=hA)
     pub = c.post(f"{base}/exams/{S['exam']}/publish-results", headers=hA)
     check("H12", "Admin publishes results", pub.status_code == 200 and pub.json()["results_published"], j(pub))
     rs = c.get(f"/attempts/{S['att']}/result", headers=hS1)
@@ -665,7 +668,7 @@ try:
 
     def new_student(reg):
         i = c.post(f"{base}/invitations", json={"role": "student", "register_number": reg}, headers=hA)
-        uid = c.post("/invitations/accept", json={"token": i.json()["debug_invitation_token"], "full_name": f"Student {reg}", "password": "StudentX#2026"}).json()["user_id"]
+        uid = c.post("/invitations/accept", json={"token": i.json()["invitation_token"], "full_name": f"Student {reg}", "password": "StudentX#2026"}).json()["user_id"]
         c.post(f"{base}/enrollments", json={"student_user_id": uid, "class_group_id": S["cg1"]}, headers=hA)
         return tok(institution_code=S["A_code"], register_number=reg, password="StudentX#2026")
 

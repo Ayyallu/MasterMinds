@@ -17,7 +17,7 @@ import { Alert, Button, Card, PageHeader, useToast } from "@/components/ui";
 type CreateResult = {
   institution: InstitutionProfile;
   admin_email: string;
-  debug_admin_temp_password?: string;
+  admin_temp_password?: string;
 };
 
 export default function NewInstitutionPage() {
@@ -103,10 +103,10 @@ export default function NewInstitutionPage() {
             <div>
               <span className="muted">Admin sign-in email:</span> <span className="mono">{created.admin_email}</span>
             </div>
-            {created.debug_admin_temp_password && (
+            {created.admin_temp_password && (
               <div>
-                <span className="muted">Temporary password (development only):</span>{" "}
-                <span className="mono strong">{created.debug_admin_temp_password}</span>
+                <span className="muted">Temporary password (shown once):</span>{" "}
+                <span className="mono strong">{created.admin_temp_password}</span>
               </div>
             )}
           </div>

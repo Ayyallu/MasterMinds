@@ -7,10 +7,14 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
+    AttemptStatus,
+    ClassGroup,
     Exam,
+    ExamAttempt,
     ExamQuestion,
     ExamStatus,
     GlobalAdoption,
+    Institution,
     Question,
     QuestionStatus,
     QuestionVersion,
@@ -52,8 +56,11 @@ def _utcnow() -> datetime:
 def _require_transition(exam: Exam, new_status: str) -> None:
     allowed = ALLOWED_TRANSITIONS.get(exam.status, set())
     if new_status not in allowed:
+        current = exam.status.replace("_", " ")
         raise AuthError(
-            f"Invalid transition {exam.status} -> {new_status}", 409
+            f"This action isn't available while the exam is {current}. "
+            "Refresh the page to see its latest status.",
+            409,
         )
 
 
@@ -85,10 +92,127 @@ async def _check_author_scope(
         raise AuthError("You are not assigned to this class group", 403)
 
 
+def _aware(dt: datetime) -> datetime:
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+_TYPE_LABELS = {
+    "single_mcq": "single-choice",
+    "multi_mcq": "multi-select",
+    "true_false": "true/false",
+    "numerical": "numerical",
+}
+
+
+def _describe_rule(rule: dict) -> str:
+    """Human wording for a blueprint rule, e.g. 'easy single-choice questions'."""
+    words = []
+    if rule.get("difficulty"):
+        words.append(str(rule["difficulty"]))
+    words.append(_TYPE_LABELS.get(rule.get("type") or "", "any-type"))
+    text = " ".join(words) + " questions"
+    if rule.get("topic_id"):
+        text += " on the chosen topic"
+    return text.capitalize()
+
+
+async def _institution_zone(session: AsyncSession, institution_id: int) -> str:
+    inst = await session.get(Institution, institution_id)
+    return (inst.time_zone if inst and inst.time_zone else "UTC")
+
+
+def sync_time_status(exam: Exam, now: datetime | None = None) -> bool:
+    """Advance scheduled -> live -> closed from the clock.
+
+    Nothing else moves an exam through its window, so every read/mutation
+    path calls this; it is idempotent and only ever moves forward.
+    Returns True when the status changed.
+    """
+    now = now or _utcnow()
+    before = exam.status
+    if (
+        exam.status == ExamStatus.scheduled.value
+        and exam.start_at is not None
+        and now >= _aware(exam.start_at)
+    ):
+        exam.status = ExamStatus.live.value
+    if (
+        exam.status == ExamStatus.live.value
+        and exam.end_at is not None
+        and now > _aware(exam.end_at)
+    ):
+        exam.status = ExamStatus.closed.value
+    # Exams whose results were released before this rule existed (while still
+    # open) land on "published" once they close, matching their results.
+    if exam.status == ExamStatus.closed.value and exam.results_published:
+        exam.status = ExamStatus.published.value
+    return exam.status != before
+
+
 async def _load_exam(session: AsyncSession, institution_id: int, exam_id: int) -> Exam:
     exam = await session.get(Exam, exam_id)
     if exam is None or exam.institution_id != institution_id:
         raise AuthError("Exam not in this institution", 404)
+    sync_time_status(exam)
+    return exam
+
+
+async def list_exams(
+    session: AsyncSession, institution_id: int, current: CurrentUser
+) -> list[tuple[Exam, str | None]]:
+    """Admins see every exam; teachers see their own and their assigned classes'."""
+    stmt = (
+        select(Exam, ClassGroup.name)
+        .outerjoin(ClassGroup, ClassGroup.id == Exam.class_group_id)
+        .where(Exam.institution_id == institution_id)
+        .order_by(Exam.id.desc())
+    )
+    if not _is_admin(current):
+        assigned = select(TeacherAssignment.class_group_id).where(
+            TeacherAssignment.institution_id == institution_id,
+            TeacherAssignment.teacher_user_id == current.id,
+        )
+        stmt = stmt.where(
+            (Exam.created_by_user_id == current.id) | Exam.class_group_id.in_(assigned)
+        )
+    rows = (await session.execute(stmt)).all()
+    for exam, _ in rows:
+        sync_time_status(exam)
+    return [(exam, name) for exam, name in rows]
+
+
+async def close_now(
+    session: AsyncSession, institution_id: int, exam_id: int, admin: CurrentUser
+) -> Exam:
+    """End the exam window early. In-progress attempts are submitted with what was saved."""
+    exam = await _load_exam(session, institution_id, exam_id)
+    if exam.status == ExamStatus.closed.value:
+        return exam  # idempotent
+    if exam.status not in (ExamStatus.scheduled.value, ExamStatus.live.value):
+        raise AuthError("Only a scheduled or live exam can be closed", 409)
+    now = _utcnow()
+    if exam.end_at is None or _aware(exam.end_at) > now:
+        exam.end_at = now
+    if exam.start_at is not None and _aware(exam.start_at) > now:
+        exam.start_at = now
+    exam.status = ExamStatus.closed.value
+    res = await session.execute(
+        select(ExamAttempt).where(
+            ExamAttempt.exam_id == exam_id,
+            ExamAttempt.status == AttemptStatus.in_progress.value,
+        ).with_for_update()
+    )
+    finalized = 0
+    for attempt in res.scalars().all():
+        attempt.status = AttemptStatus.submitted.value
+        attempt.auto_submitted = True
+        attempt.submitted_at = now
+        finalized += 1
+    await record_audit(
+        session, "exam.closed", actor_user_id=admin.id,
+        institution_id=institution_id, target=str(exam_id),
+        detail={"auto_submitted_attempts": finalized},
+    )
     return exam
 
 
@@ -119,7 +243,9 @@ async def create_exam(
         created_by_user_id=current.id,
         status=ExamStatus.draft.value,
     )
+    zone = data.timezone or await _institution_zone(session, institution_id)
     _apply(exam, data)
+    exam.timezone = zone
     session.add(exam)
     await record_audit(
         session, "exam.created", actor_user_id=current.id,
@@ -136,7 +262,9 @@ async def update_exam(
     if exam.status != ExamStatus.draft.value:
         raise AuthError("Only draft exams can be edited; reopen to change", 409)
     await _check_author_scope(session, current, institution_id, data.class_group_id)
+    zone = data.timezone or exam.timezone or await _institution_zone(session, institution_id)
     _apply(exam, data)
+    exam.timezone = zone
     await record_audit(
         session, "exam.updated", actor_user_id=current.id,
         institution_id=institution_id, target=str(exam_id),
@@ -224,8 +352,15 @@ async def approve(
             total_marks += v.marks
 
     if shortfalls:
+        lines = "; ".join(
+            f"{_describe_rule(s['rule'])}: needs {s['needed']}, only {s['available']} approved"
+            for s in shortfalls
+        )
         raise AuthError(
-            f"Approved question pool cannot satisfy the blueprint: {shortfalls}", 400
+            "Not enough approved questions for this exam. "
+            f"{lines}. Approve more questions in the question bank (or adopt them "
+            "from the shared library), or reduce the counts in the blueprint.",
+            400,
         )
 
     # Pin the selected versions.
@@ -277,9 +412,10 @@ async def schedule(
 ) -> Exam:
     exam = await _load_exam(session, institution_id, exam_id)
     _require_transition(exam, ExamStatus.scheduled.value)
+    zone = data.timezone or await _institution_zone(session, institution_id)
     exam.start_at = data.start_at
     exam.end_at = data.end_at
-    exam.timezone = data.timezone
+    exam.timezone = zone
     exam.status = ExamStatus.scheduled.value
     await record_audit(
         session, "exam.scheduled", actor_user_id=admin.id,

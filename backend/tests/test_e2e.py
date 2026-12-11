@@ -70,7 +70,7 @@ async def _onboard_institution(client, sessionmaker, root_h, code):
     )
     assert appr.status_code == 200
     inst_id = appr.json()["institution"]["id"]
-    return inst_id, f"{code.lower()}admin@example.com", appr.json()["debug_admin_temp_password"]
+    return inst_id, f"{code.lower()}admin@example.com", appr.json()["admin_temp_password"]
 
 
 async def _setup_exam_and_student(client, factory, sessionmaker, inst_id, admin_h, code):
@@ -125,6 +125,7 @@ async def _take_and_score(client, inst_id, eid, admin_h, student_h):
         )
     await client.post(f"/attempts/{aid}/submit", headers=student_h)
     await client.post(f"/institutions/{inst_id}/exams/{eid}/score", headers=admin_h)
+    await client.post(f"/institutions/{inst_id}/exams/{eid}/close", headers=admin_h)
     await client.post(f"/institutions/{inst_id}/exams/{eid}/publish-results", headers=admin_h)
     return aid
 

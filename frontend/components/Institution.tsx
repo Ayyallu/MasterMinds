@@ -345,7 +345,7 @@ export function institutionBody(v: InstitutionFormValues, mode: "create" | "edit
   return body;
 }
 
-function timeZones(current: string): string[] {
+export function timeZones(current: string): string[] {
   let zones: string[] = [];
   try {
     const intl = Intl as unknown as { supportedValuesOf?: (k: string) => string[] };

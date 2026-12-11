@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { api, clearTokens, getToken, setRefreshToken, setToken } from "@/lib/api";
+import { api, clearTokens, getToken, isAuthFailure, setRefreshToken, setToken } from "@/lib/api";
 import { AuthLayout } from "@/components/AuthLayout";
 import { StudentShell } from "@/components/StudentShell";
 import { InstitutionProfileCard, useInstitutionProfile } from "@/components/Institution";
@@ -54,6 +54,7 @@ export default function StudentHome() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState<number | null>(null);
+  const [staffSession, setStaffSession] = useState(false);
 
   const loadDashboard = useCallback(async () => {
     if (!getToken()) {
@@ -63,26 +64,28 @@ export default function StudentHome() {
       return;
     }
     try {
-      const [user, data] = await Promise.all([
-        api<StudentMe>("/auth/me"),
-        api<StudentExam[]>("/student/exams"),
-      ]);
+      const user = await api<StudentMe>("/auth/me");
       if (!user.roles.includes("student")) {
-        throw new Error("This account does not have student access.");
+        // Staff who open the student portal keep their session; they just can't use this page.
+        setMe(null);
+        setExams([]);
+        setStaffSession(true);
+        setError(null);
+        return;
       }
+      const data = await api<StudentExam[]>("/student/exams");
+      setStaffSession(false);
       setMe(user);
       setExams(data);
       setError(null);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Could not load your dashboard.";
-      if (message.includes("student access") || message.includes("Insufficient role")) {
-        setError(message);
-      } else {
+      if (isAuthFailure(err)) {
         clearTokens();
         setMe(null);
         setExams([]);
-        setError(message);
       }
+      setError(message);
     } finally {
       setLoading(false);
     }
@@ -145,6 +148,32 @@ export default function StudentHome() {
     );
   }
 
+  if (!me && staffSession) {
+    return (
+      <AuthLayout
+        eyebrow="Student portal"
+        title="You are signed in as staff"
+        subtitle="The student portal is only for student accounts. Your staff session is still active."
+      >
+        <div className="stack gap-4">
+          <Link className="btn btn-primary btn-lg btn-block" href="/admin">
+            Go to the admin console
+          </Link>
+          <Button
+            variant="ghost"
+            block
+            onClick={() => {
+              clearTokens();
+              setStaffSession(false);
+            }}
+          >
+            Sign out and sign in as a student
+          </Button>
+        </div>
+      </AuthLayout>
+    );
+  }
+
   if (!me) {
     return (
       <AuthLayout
@@ -154,6 +183,9 @@ export default function StudentHome() {
         footer={
           <>
             New here? <Link href="/student/register">Register for admin approval</Link>
+            <br />
+            Forgot your password or never set one? Ask your institution admin for a reset link, then{" "}
+            <Link href="/reset-password">set your password</Link>.
           </>
         }
       >

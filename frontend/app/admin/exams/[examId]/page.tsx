@@ -7,14 +7,19 @@ import { api } from "@/lib/api";
 import { useMe } from "@/components/SessionProvider";
 import { Icon } from "@/components/icons";
 import { QuestionCard, type QuestionVersion } from "@/components/QuestionView";
+import { ExamForm, type EditableExam } from "@/components/ExamForm";
+import { timeZones, useInstitutionProfile } from "@/components/Institution";
+import { formatInZone, isoToZonedLocal, zonedLocalToIso } from "@/lib/zonedTime";
 import {
   Alert,
   Button,
   Card,
   CardHeader,
+  ConfirmDialog,
   Dialog,
   Field,
   Input,
+  Select,
   LoadingState,
   PageHeader,
   Spinner,
@@ -22,21 +27,15 @@ import {
   StatusBadge,
   useToast,
 } from "@/components/ui";
-import { rememberExam } from "@/lib/recentExams";
 
-type Exam = {
-  id: number;
-  title: string;
+type Exam = EditableExam & {
   status: string;
   num_questions: number;
-  duration_minutes: number;
-  attempt_limit: number;
-  randomize: boolean;
-  result_release_rule: string;
   frozen: boolean;
   start_at: string | null;
   end_at: string | null;
-  timezone: string;
+  class_group_name: string | null;
+  results_published: boolean;
 };
 
 export default function ExamDetailPage() {
@@ -54,6 +53,8 @@ export default function ExamDetailPage() {
   const [preview, setPreview] = useState<QuestionVersion[] | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [scheduling, setScheduling] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [confirmClose, setConfirmClose] = useState(false);
 
   const base = `/institutions/${institutionId}/exams/${examId}`;
 
@@ -62,14 +63,13 @@ export default function ExamDetailPage() {
     try {
       const data = await api<Exam>(base);
       setExam(data);
-      if (institutionId) rememberExam(institutionId, data);
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load exam.");
     } finally {
       setLoading(false);
     }
-  }, [base, institutionId]);
+  }, [base]);
 
   useEffect(() => {
     void load();
@@ -80,7 +80,6 @@ export default function ExamDetailPage() {
     try {
       const data = await api<Exam>(`${base}${path}`, { method: "POST" });
       setExam(data);
-      if (institutionId) rememberExam(institutionId, data);
       toast.push(label, "success");
     } catch (err) {
       toast.push(err instanceof Error ? err.message : "Action failed.", "error");
@@ -134,7 +133,12 @@ export default function ExamDetailPage() {
         actions={
           <div className="row gap-2 wrap">
             {acting && <Spinner />}
-            {s === "draft" && <Button variant="secondary" disabled={acting} onClick={() => act("/submit", "Submitted for approval.")}>Submit for approval</Button>}
+            {s === "draft" && (
+              <>
+                <Button variant="secondary" icon={<Icon.Pencil size={16} />} disabled={acting} onClick={() => setEditing(true)}>Edit</Button>
+                <Button disabled={acting} onClick={() => act("/submit", "Submitted for approval.")}>Submit for approval</Button>
+              </>
+            )}
             {s === "awaiting_approval" && isAdmin && (
               <>
                 <Button variant="success" icon={<Icon.Check size={16} />} disabled={acting} onClick={() => act("/approve", "Exam approved.")}>Approve</Button>
@@ -144,6 +148,9 @@ export default function ExamDetailPage() {
             {s === "approved" && isAdmin && <Button disabled={acting} icon={<Icon.Calendar size={16} />} onClick={() => setScheduling(true)}>Schedule</Button>}
             {isAdmin && ["approved", "scheduled"].includes(s) && (
               <Button variant="ghost" disabled={acting} onClick={() => act("/reopen", "Exam reopened.")}>Reopen</Button>
+            )}
+            {isAdmin && ["scheduled", "live"].includes(s) && (
+              <Button variant="danger" disabled={acting} onClick={() => setConfirmClose(true)}>Close exam now</Button>
             )}
           </div>
         }
@@ -161,24 +168,26 @@ export default function ExamDetailPage() {
           <CardHeader title="Configuration" />
           <div className="card-pad stack gap-3 text-sm">
             <Row label="Randomize per student" value={exam.randomize ? "Yes" : "No"} />
-            <Row label="Timezone" value={exam.timezone} />
-            <Row label="Starts" value={exam.start_at ? new Date(exam.start_at).toLocaleString() : "Not scheduled"} />
-            <Row label="Ends" value={exam.end_at ? new Date(exam.end_at).toLocaleString() : "Not scheduled"} />
+            <Row label="Class group" value={exam.class_group_name ?? "—"} />
+            <Row label="Time zone" value={exam.timezone} />
+            <Row label="Starts" value={exam.start_at ? formatInZone(exam.start_at, exam.timezone) : "Not scheduled"} />
+            <Row label="Ends" value={exam.end_at ? formatInZone(exam.end_at, exam.timezone) : "Not scheduled"} />
           </div>
         </Card>
         <Card pad={false}>
           <CardHeader title="Next steps" />
           <div className="card-pad stack gap-3">
             <p className="muted text-sm" style={{ margin: 0 }}>
-              {s === "draft" && "Submit the exam for Institution Admin approval."}
+              {s === "draft" && "Edit the blueprint if needed, then submit the exam for Institution Admin approval. A rejected exam comes back here as a draft so it can be corrected."}
               {s === "awaiting_approval" && "Awaiting Institution Admin approval. Approval selects and freezes the question pool."}
               {s === "approved" && "Approved and frozen. Schedule a window to make it available to students."}
               {s === "scheduled" && "Scheduled. Students can attempt it within the window."}
-              {["live", "closed", "results_pending", "published", "archived", "cancelled"].includes(s) &&
+              {s === "live" && "Live now. Results can be published once the exam closes — at the end time, or when you close it."}
+              {["closed", "results_pending", "published", "archived", "cancelled"].includes(s) &&
                 "Manage scoring and result release from Results & reports."}
             </p>
             <div>
-              <Link href="/admin/results" className="btn btn-secondary btn-sm">
+              <Link href={`/admin/results?exam=${exam.id}`} className="btn btn-secondary btn-sm">
                 Results & reports <Icon.ArrowRight size={14} />
               </Link>
             </div>
@@ -209,14 +218,43 @@ export default function ExamDetailPage() {
         </div>
       </Card>
 
+      {editing && institutionId && (
+        <ExamForm
+          institutionId={institutionId}
+          initial={exam}
+          onClose={() => setEditing(false)}
+          onCreated={() => {
+            setEditing(false);
+            toast.push("Draft saved.", "success");
+            void load();
+          }}
+        />
+      )}
+
+      <ConfirmDialog
+        open={confirmClose}
+        onClose={() => setConfirmClose(false)}
+        onConfirm={async () => {
+          setConfirmClose(false);
+          await act("/close", "Exam closed.");
+        }}
+        title="Close this exam now?"
+        message="Students can no longer start or continue it. Attempts in progress are submitted with the answers already saved. This cannot be undone."
+        confirmLabel="Close exam"
+        tone="danger"
+        loading={acting}
+      />
+
       {scheduling && (
         <ScheduleDialog
           base={base}
+          institutionId={institutionId}
           timezone={exam.timezone}
+          initialStart={exam.start_at}
+          initialEnd={exam.end_at}
           onClose={() => setScheduling(false)}
           onScheduled={(data) => {
             setExam(data);
-            if (institutionId) rememberExam(institutionId, data);
             setScheduling(false);
             toast.push("Exam scheduled.", "success");
           }}
@@ -237,17 +275,30 @@ function Row({ label, value }: { label: string; value: string }) {
 
 function ScheduleDialog({
   base,
-  timezone,
+  institutionId,
+  timezone: examZone,
+  initialStart,
+  initialEnd,
   onClose,
   onScheduled,
 }: {
   base: string;
+  institutionId: number | undefined;
   timezone: string;
+  initialStart: string | null;
+  initialEnd: string | null;
   onClose: () => void;
   onScheduled: (exam: Exam) => void;
 }) {
-  const [start, setStart] = useState("");
-  const [end, setEnd] = useState("");
+  const profile = useInstitutionProfile(institutionId);
+  const [timezone, setTimezone] = useState(examZone);
+  const [touchedZone, setTouchedZone] = useState(Boolean(initialStart));
+  // Unscheduled exams default to the institution's time zone.
+  useEffect(() => {
+    if (!touchedZone && profile.data?.time_zone) setTimezone(profile.data.time_zone);
+  }, [profile.data, touchedZone]);
+  const [start, setStart] = useState(initialStart ? isoToZonedLocal(initialStart, examZone) : "");
+  const [end, setEnd] = useState(initialEnd ? isoToZonedLocal(initialEnd, examZone) : "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -259,8 +310,8 @@ function ScheduleDialog({
       const data = await api<Exam>(`${base}/schedule`, {
         method: "POST",
         body: {
-          start_at: new Date(start).toISOString(),
-          end_at: new Date(end).toISOString(),
+          start_at: zonedLocalToIso(start, timezone),
+          end_at: zonedLocalToIso(end, timezone),
           timezone,
         },
       });
@@ -289,7 +340,23 @@ function ScheduleDialog({
       }
     >
       <form id="schedule-form" className="stack gap-4" onSubmit={submit}>
-        <p className="muted text-sm">Times are entered in your local timezone and stored in UTC.</p>
+        <p className="muted text-sm">
+          Enter times in the exam&apos;s time zone, <strong>{timezone}</strong>. Students see the same window.
+        </p>
+        <Field label="Time zone">
+          <Select
+            value={timezone}
+            onChange={(e) => {
+              setTouchedZone(true);
+              setTimezone(e.target.value);
+            }}
+            aria-label="Time zone"
+          >
+            {timeZones(timezone).map((z) => (
+              <option key={z} value={z}>{z}</option>
+            ))}
+          </Select>
+        </Field>
         <Field label="Start">
           <Input type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} aria-label="Start time" required />
         </Field>
