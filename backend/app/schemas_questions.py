@@ -39,6 +39,10 @@ class QuestionCreate(BaseModel):
     grade_level_id: int | None = None
     term_id: int | None = None
     source: str | None = Field(default=None, max_length=255)
+    # Institution-independent classification used for cross-institution reuse.
+    subject: str | None = Field(default=None, max_length=128)
+    grade: str | None = Field(default=None, max_length=64)
+    topics: list[str] = Field(default_factory=list, max_length=20)
 
     options: list[OptionIn] = Field(default_factory=list)
     numerical_answer: str | None = None
@@ -123,3 +127,29 @@ class QuestionSearch(BaseModel):
     type: QuestionType | None = None
     difficulty: Difficulty | None = None
     status: str | None = None
+    subject: str | None = Field(default=None, max_length=128)
+    grade: str | None = Field(default=None, max_length=64)
+    topic: str | None = Field(default=None, max_length=128)
+
+
+# --- Cross-institution library reuse ---
+class ShareToGlobalRequest(BaseModel):
+    """Optional classification overrides when contributing to the global library."""
+
+    subject: str | None = Field(default=None, max_length=128)
+    grade: str | None = Field(default=None, max_length=64)
+    topics: list[str] | None = Field(default=None, max_length=20)
+
+
+class LibraryMatchRequest(BaseModel):
+    subject: str = Field(min_length=1, max_length=128)
+    question_type: QuestionType | None = None
+    difficulty: Difficulty | None = None
+    grade: str | None = Field(default=None, max_length=64)
+    topics: list[str] = Field(default_factory=list, max_length=20)
+    count: int = Field(default=10, ge=1, le=200)
+
+
+class AdoptRequest(BaseModel):
+    version_ids: list[int] = Field(min_length=1, max_length=200)
+    topic_id: int | None = None

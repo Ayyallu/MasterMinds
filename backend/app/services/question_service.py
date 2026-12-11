@@ -23,6 +23,50 @@ def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
+# --- Institution-independent classification (cross-institution reuse) ---
+def normalize_label(value: str | None, max_len: int = 128) -> str | None:
+    """Lower-case, whitespace-collapsed label; None when blank."""
+    if value is None:
+        return None
+    norm = " ".join(value.strip().lower().split())
+    return norm[:max_len] or None
+
+
+def topics_key(topics: list[str] | None) -> str | None:
+    """Encode topics as ",a,b," so a single topic matches portably via LIKE."""
+    cleaned: list[str] = []
+    for t in topics or []:
+        n = normalize_label(t.replace(",", " "))
+        if n and n not in cleaned:
+            cleaned.append(n)
+    if not cleaned:
+        return None
+    key = "," + ",".join(cleaned) + ","
+    return key if len(key) <= 1000 else None
+
+
+def topics_from_key(key: str | None) -> list[str]:
+    return [t for t in (key or "").split(",") if t]
+
+
+def normalize_text(text: str) -> str:
+    return " ".join(text.strip().lower().split())
+
+
+def apply_classification_filters(stmt, filters):
+    """Subject / grade / topic filters shared by private and global search."""
+    subject = normalize_label(getattr(filters, "subject", None))
+    if subject:
+        stmt = stmt.where(QuestionVersion.subject == subject)
+    grade = normalize_label(getattr(filters, "grade", None), 64)
+    if grade:
+        stmt = stmt.where(QuestionVersion.grade_label == grade)
+    topic = normalize_label(getattr(filters, "topic", None))
+    if topic:
+        stmt = stmt.where(QuestionVersion.topics_key.contains(f",{topic},"))
+    return stmt
+
+
 def _apply_version_fields(v: QuestionVersion, data) -> None:
     v.type = data.type.value
     v.text = data.text
@@ -37,6 +81,9 @@ def _apply_version_fields(v: QuestionVersion, data) -> None:
     v.source = data.source
     v.numerical_answer = data.numerical_answer
     v.numerical_tolerance = data.numerical_tolerance
+    v.subject = normalize_label(data.subject)
+    v.grade_label = normalize_label(data.grade, 64)
+    v.topics_key = topics_key(data.topics)
 
 
 def _add_options(session: AsyncSession, v: QuestionVersion, data) -> None:
@@ -200,25 +247,36 @@ async def review_global_version(
     return v
 
 
-async def search_global(session: AsyncSession, filters) -> list[QuestionVersion]:
-    """Approved global questions available for cross-institution reuse.
+async def search_global(
+    session: AsyncSession, filters, *, can_review: bool = False
+) -> list[QuestionVersion]:
+    """Search global questions without exposing tenant-private content.
 
-    Private questions are never included; global questions carry no source
-    institution, so no tenant metadata is exposed."""
+    Only central reviewers may select non-approved workflow states. All other
+    callers are restricted to approved versions, regardless of the status
+    submitted in their request.
+    """
     stmt = (
         select(QuestionVersion)
         .join(Question, Question.id == QuestionVersion.question_id)
         .where(
             Question.is_global.is_(True),
             Question.withdrawn.is_(False),
-            QuestionVersion.status == QuestionStatus.approved.value,
         )
     )
+    if can_review:
+        if filters.status is not None:
+            stmt = stmt.where(QuestionVersion.status == filters.status)
+    else:
+        stmt = stmt.where(QuestionVersion.status == QuestionStatus.approved.value)
     if filters.type is not None:
         stmt = stmt.where(QuestionVersion.type == filters.type.value)
     if filters.difficulty is not None:
         stmt = stmt.where(QuestionVersion.difficulty == filters.difficulty.value)
-    res = await session.execute(stmt.order_by(QuestionVersion.id).limit(MAX_SEARCH_ROWS))
+    stmt = apply_classification_filters(stmt, filters)
+    res = await session.execute(
+        stmt.order_by(QuestionVersion.id).limit(MAX_SEARCH_ROWS)
+    )
     return list(res.scalars().all())
 
 
@@ -258,6 +316,7 @@ async def search(
         stmt = stmt.where(QuestionVersion.difficulty == filters.difficulty.value)
     if filters.status is not None:
         stmt = stmt.where(QuestionVersion.status == filters.status)
+    stmt = apply_classification_filters(stmt, filters)
     # Bound result sets so a large question bank cannot be dumped in one call.
     res = await session.execute(stmt.order_by(QuestionVersion.id).limit(MAX_SEARCH_ROWS))
     return list(res.scalars().all())
@@ -300,5 +359,9 @@ def serialize(
         ],
         "numerical_answer": version.numerical_answer if include_keys else None,
         "numerical_tolerance": version.numerical_tolerance if include_keys else None,
+        "subject": getattr(version, "subject", None),
+        "grade": getattr(version, "grade_label", None),
+        "topics": topics_from_key(getattr(version, "topics_key", None)),
+        "ai_generated": getattr(version, "generation_job_id", None) is not None,
     }
     return data

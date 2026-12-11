@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { Icon } from "./icons";
 import {
@@ -17,6 +17,11 @@ import {
   useToast,
 } from "./ui";
 
+type AiStatus = { provider: string; model: string; configured: boolean };
+
+/** Max pool size per request — mirrors the backend's AI_MAX_POOL_SIZE default. */
+const MAX_COUNT = 50;
+
 export type Job = {
   id: number;
   status: string;
@@ -31,15 +36,30 @@ export type Job = {
   usage: Record<string, unknown> | null;
 };
 
-/** Reusable AI generation form (private or global). */
+type LibraryOffer = {
+  available: number;
+  already_adopted: number;
+  ai_needed: number;
+  questions: { version_id: number; text: string }[];
+};
+
+/** Reusable AI generation form (private or global).
+ *
+ * With `libraryBase` set (institution generation), the shared global library is
+ * checked first: approved questions for the same subject can be adopted instead
+ * of generated, so only the shortfall is sent to the AI provider. */
 export function GenerateForm({
   endpoint,
   global,
   onJob,
+  libraryBase,
+  onReused,
 }: {
   endpoint: string;
   global?: boolean;
   onJob: (job: Job) => void;
+  libraryBase?: string;
+  onReused?: (count: number) => void;
 }) {
   const toast = useToast();
   const [questionType, setQuestionType] = useState("single_mcq");
@@ -50,29 +70,96 @@ export function GenerateForm({
   const [topics, setTopics] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<AiStatus | null>(null);
+  const [offer, setOffer] = useState<LibraryOffer | null>(null);
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
+  useEffect(() => {
+    api<AiStatus>("/ai/status").then(setStatus).catch(() => setStatus(null));
+  }, []);
+
+  function topicList(): string[] {
+    return topics.split(",").map((t) => t.trim()).filter(Boolean);
+  }
+
+  async function generate(n: number) {
+    const body = {
+      question_type: questionType,
+      count: n,
+      difficulty,
+      subject: subject.trim() || null,
+      grade: grade.trim() || null,
+      topics: topicList(),
+      idempotency_key: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    };
+    const job = await api<Job>(endpoint, { method: "POST", body });
+    onJob(job);
+    if (job.status === "failed") {
+      setError(job.error ?? "Generation failed.");
+      toast.push("AI generation failed.", "error");
+    } else if (job.stored_count === 0) {
+      toast.push("No usable questions were produced — see the job details.", "info");
+    } else {
+      toast.push(`Generated ${job.stored_count} candidate${job.stored_count === 1 ? "" : "s"}.`, "success");
+    }
+  }
+
+  async function run(task: () => Promise<void>) {
     setBusy(true);
     setError(null);
     try {
-      const body = {
-        question_type: questionType,
-        count,
-        difficulty,
-        subject: subject.trim() || null,
-        grade: grade.trim() || null,
-        topics: topics.split(",").map((t) => t.trim()).filter(Boolean),
-        idempotency_key: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      };
-      const job = await api<Job>(endpoint, { method: "POST", body });
-      onJob(job);
-      toast.push(`Generated ${job.stored_count} candidate${job.stored_count === 1 ? "" : "s"}.`, "success");
+      await task();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Generation failed.");
     } finally {
       setBusy(false);
     }
+  }
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setOffer(null);
+    await run(async () => {
+      if (libraryBase && subject.trim()) {
+        // Library first: reuse approved shared questions before calling the AI.
+        const found = await api<LibraryOffer>(`${libraryBase}/matches`, {
+          method: "POST",
+          body: {
+            subject: subject.trim(),
+            question_type: questionType,
+            difficulty,
+            grade: grade.trim() || null,
+            topics: topicList(),
+            count,
+          },
+        });
+        if (found.available > 0) {
+          setOffer(found);
+          return;
+        }
+      }
+      await generate(count);
+    });
+  }
+
+  async function useLibrary(generateRest: boolean) {
+    if (!offer || !libraryBase) return;
+    const picked = offer.questions;
+    const rest = Math.max(0, count - picked.length);
+    await run(async () => {
+      const res = await api<{ adopted: number; already_adopted: number }>(`${libraryBase}/adopt`, {
+        method: "POST",
+        body: { version_ids: picked.map((q) => q.version_id) },
+      });
+      onReused?.(res.adopted);
+      toast.push(`Added ${picked.length} question${picked.length === 1 ? "" : "s"} from the shared library — no AI used.`, "success");
+      setOffer(null);
+      if (generateRest && rest > 0) await generate(rest);
+    });
+  }
+
+  async function generateAllAnyway() {
+    setOffer(null);
+    await run(() => generate(count));
   }
 
   return (
@@ -88,8 +175,8 @@ export function GenerateForm({
               <option value="numerical">Numerical</option>
             </Select>
           </Field>
-          <Field label="Count" hint="1–200">
-            <Input type="number" min={1} max={200} value={count} onChange={(e) => setCount(Math.min(200, Math.max(1, Number(e.target.value) || 1)))} aria-label="Count" style={{ width: 100 }} />
+          <Field label="Count" hint={`1–${MAX_COUNT}`}>
+            <Input type="number" min={1} max={MAX_COUNT} value={count} onChange={(e) => setCount(Math.min(MAX_COUNT, Math.max(1, Number(e.target.value) || 1)))} aria-label="Count" style={{ width: 100 }} />
           </Field>
           <Field label="Difficulty">
             <Select value={difficulty} onChange={(e) => setDifficulty(e.target.value)} aria-label="Difficulty">
@@ -110,18 +197,99 @@ export function GenerateForm({
         <Field label="Topics (optional)" hint="Comma-separated.">
           <Input value={topics} onChange={(e) => setTopics(e.target.value)} placeholder="Kinematics, Newton's laws" aria-label="Topics" />
         </Field>
+        {status && status.provider === "mock" && (
+          <Alert tone="warning">
+            Demo mode: the built-in <strong>mock</strong> generator is active, so questions are placeholders. Set{" "}
+            <code>AI_PROVIDER=nvidia</code> and <code>NVIDIA_API_KEY</code> in <code>backend/.env</code> and restart the backend to use real AI.
+          </Alert>
+        )}
+        {status && status.provider !== "mock" && !status.configured && (
+          <Alert tone="error">
+            The AI provider is <strong>{status.provider}</strong> but no API key is configured on the server.
+          </Alert>
+        )}
+        {status && status.provider !== "mock" && status.configured && (
+          <p className="muted text-sm row gap-2">
+            <Icon.Sparkles size={14} /> Using <strong className="strong">{status.provider}</strong> · <span className="mono">{status.model}</span>
+            {count > 10 && <> — large pools take a minute or more.</>}
+          </p>
+        )}
         <Alert tone="info">
           Candidates are validated, de-duplicated and stored as <strong>in&nbsp;review</strong>. No student
           data is sent to the provider. Nothing is generated during a live exam.
         </Alert>
+        {libraryBase && !subject.trim() && (
+          <p className="muted text-sm">
+            Tip: enter a subject to check the shared library first — reusing approved questions saves AI usage.
+          </p>
+        )}
+        {offer && (
+          <LibraryOfferPanel
+            offer={offer}
+            count={count}
+            busy={busy}
+            onUse={useLibrary}
+            onGenerateAll={generateAllAnyway}
+          />
+        )}
         {error && <Alert tone="error">{error}</Alert>}
-        <div>
-          <Button type="submit" icon={<Icon.Sparkles size={16} />} loading={busy}>
-            Generate
-          </Button>
-        </div>
+        {!offer && (
+          <div>
+            <Button type="submit" icon={<Icon.Sparkles size={16} />} loading={busy}>
+              {libraryBase && subject.trim() ? "Check library & generate" : "Generate"}
+            </Button>
+          </div>
+        )}
       </form>
     </Card>
+  );
+}
+
+function LibraryOfferPanel({
+  offer,
+  count,
+  busy,
+  onUse,
+  onGenerateAll,
+}: {
+  offer: LibraryOffer;
+  count: number;
+  busy: boolean;
+  onUse: (generateRest: boolean) => void;
+  onGenerateAll: () => void;
+}) {
+  const k = offer.questions.length;
+  const rest = Math.max(0, count - k);
+  return (
+    <div className="stack gap-3" role="region" aria-label="Shared library matches">
+      <Alert tone="success">
+        <strong>{offer.available}</strong> approved question{offer.available === 1 ? "" : "s"} for this subject already
+        exist in the shared library.{" "}
+        {rest === 0
+          ? `All ${count} can come from the library — no AI generation needed.`
+          : `Use ${k} from the library and generate only ${rest} with AI.`}
+        {offer.already_adopted > 0 && ` (${offer.already_adopted} matching question${offer.already_adopted === 1 ? " is" : "s are"} already in your pool.)`}
+      </Alert>
+      <ul className="text-sm muted" style={{ margin: 0, paddingLeft: "1.2em" }}>
+        {offer.questions.slice(0, 5).map((q) => (
+          <li key={q.version_id}>{q.text}</li>
+        ))}
+        {k > 5 && <li>…and {k - 5} more</li>}
+      </ul>
+      <div className="row gap-2 wrap">
+        <Button type="button" icon={<Icon.Layers size={16} />} loading={busy} onClick={() => onUse(true)}>
+          {rest === 0 ? `Use ${k} from library` : `Use ${k} + generate ${rest}`}
+        </Button>
+        {rest > 0 && (
+          <Button type="button" variant="secondary" disabled={busy} onClick={() => onUse(false)}>
+            Use {k} only
+          </Button>
+        )}
+        <Button type="button" variant="ghost" disabled={busy} onClick={onGenerateAll}>
+          Generate all {count} with AI
+        </Button>
+      </div>
+    </div>
   );
 }
 

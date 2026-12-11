@@ -64,6 +64,32 @@ def _spec(payload: GenerationRequest) -> GenerationSpec:
     )
 
 
+# --- Provider status (lets the UI show which generator is active) ---
+status_router = APIRouter(tags=["ai"])
+
+
+@status_router.get("/ai/status")
+async def ai_status(
+    _: CurrentUser = Depends(
+        require_roles(
+            RoleName.institution_admin,
+            RoleName.teacher,
+            RoleName.central_academic_reviewer,
+        )
+    ),
+) -> dict:
+    """Which provider/model is active and whether it is configured.
+    Never returns the key itself."""
+    s = get_settings()
+    provider = s.ai_provider
+    configured = provider == "mock" or (provider == "nvidia" and bool(s.nvidia_api_key.strip()))
+    return {
+        "provider": provider,
+        "model": s.nvidia_model if provider == "nvidia" else "mock-1",
+        "configured": configured,
+    }
+
+
 # --- Institution-private generation ---
 inst_router = APIRouter(prefix="/institutions/{institution_id}", tags=["ai"])
 
@@ -157,7 +183,7 @@ async def review_global(
 @global_router.post("/library/search")
 async def search_global_library(
     filters: QuestionSearch,
-    _: CurrentUser = Depends(
+    current: CurrentUser = Depends(
         require_roles(
             RoleName.institution_admin,
             RoleName.teacher,
@@ -166,7 +192,13 @@ async def search_global_library(
     ),
     session: AsyncSession = Depends(get_session),
 ):
-    versions = await question_service.search_global(session, filters)
+    can_review = (
+        RoleName.central_academic_reviewer.value in current.roles
+        or current.is_super_admin
+    )
+    versions = await question_service.search_global(
+        session, filters, can_review=can_review
+    )
     out = []
     for v in versions:
         opts = await question_service.load_options(session, v.id)

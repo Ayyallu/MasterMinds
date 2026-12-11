@@ -11,6 +11,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Integer,
+    LargeBinary,
     String,
     UniqueConstraint,
 )
@@ -58,6 +59,29 @@ class Institution(Base):
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, nullable=False
+    )
+
+    # --- Profile (migration 0009). Nullable so older rows stay valid. ---
+    institution_type: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    affiliation: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    established_year: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    head_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    email: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    phone: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    website: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    address_line1: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    address_line2: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    city: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    state: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    postal_code: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    country: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    time_zone: Mapped[str] = mapped_column(String(64), default="UTC", nullable=False)
+    # Small raster logo kept in the DB (no filesystem dependency); served only
+    # to members of the institution and Super Admins.
+    logo_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    logo_content_type: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
     )
 
 
@@ -563,12 +587,26 @@ class Question(Base):
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
     withdrawn: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    # Provenance for a global question contributed by an institution: the
+    # private version it was copied from. Never exposed to other institutions.
+    shared_from_version_id: Mapped[int | None] = mapped_column(
+        ForeignKey(
+            "question_versions.id",
+            ondelete="SET NULL",
+            use_alter=True,
+            name="fk_questions_shared_from_version",
+        ),
+        nullable=True,
+        index=True,
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, nullable=False
     )
 
     versions: Mapped[list["QuestionVersion"]] = relationship(
-        back_populates="question", cascade="all, delete-orphan"
+        back_populates="question",
+        cascade="all, delete-orphan",
+        foreign_keys="QuestionVersion.question_id",
     )
 
 
@@ -602,6 +640,12 @@ class QuestionVersion(Base):
     term_id: Mapped[int | None] = mapped_column(
         ForeignKey("terms.id", ondelete="SET NULL"), nullable=True
     )
+    # Institution-independent classification (normalized lower-case) so the
+    # same subject can be matched across institutions in the global library.
+    # topics_key is ",topic-a,topic-b," to allow portable substring matching.
+    subject: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
+    grade_label: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    topics_key: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     difficulty: Mapped[str] = mapped_column(
         String(16), default=Difficulty.medium.value, nullable=False
     )
@@ -631,9 +675,46 @@ class QuestionVersion(Base):
         DateTime(timezone=True), nullable=True
     )
 
-    question: Mapped["Question"] = relationship(back_populates="versions")
+    question: Mapped["Question"] = relationship(
+        back_populates="versions", foreign_keys=[question_id]
+    )
     options: Mapped[list["QuestionOption"]] = relationship(
         back_populates="version", cascade="all, delete-orphan"
+    )
+
+
+class GlobalAdoption(Base):
+    """An institution's explicit choice to use an approved global question.
+
+    Only adopted global questions are eligible for that institution's exam
+    pools. topic_id optionally maps the question onto the adopter's own
+    syllabus topic so topic-specific blueprint rules can select it.
+    """
+
+    __tablename__ = "global_adoptions"
+    __table_args__ = (
+        UniqueConstraint(
+            "institution_id", "question_version_id", name="uq_global_adoption"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    institution_id: Mapped[int] = mapped_column(
+        ForeignKey("institutions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    question_version_id: Mapped[int] = mapped_column(
+        ForeignKey("question_versions.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    topic_id: Mapped[int | None] = mapped_column(
+        ForeignKey("syllabus_topics.id", ondelete="SET NULL"), nullable=True
+    )
+    adopted_by_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
     )
 
 

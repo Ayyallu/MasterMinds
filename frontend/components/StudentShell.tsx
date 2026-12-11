@@ -5,23 +5,27 @@ import type { ReactNode } from "react";
 import { Icon } from "./icons";
 import { Button } from "./ui";
 import { initials } from "@/lib/session";
+import { InstitutionChip } from "./Institution";
 
 /** Top-bar shell for the student portal (no sidebar — fewer, focused screens). */
 export function StudentShell({
   userName,
+  institutionId,
   right,
   onSignOut,
   children,
   maxWidth = 1080,
 }: {
   userName?: string;
+  /** When set, the member's institution logo + name are shown in the header. */
+  institutionId?: number;
   right?: ReactNode;
   onSignOut?: () => void;
   children: ReactNode;
   maxWidth?: number;
 }) {
   return (
-    <div style={{ minHeight: "100vh", background: "var(--bg-app)" }}>
+    <div style={{ minHeight: "100vh" }}>
       <header className="topbar" style={{ position: "sticky", top: 0 }}>
         <Link href="/student" className="brand" style={{ fontSize: "var(--text-md)" }}>
           <span className="sidebar-logo">
@@ -29,14 +33,19 @@ export function StudentShell({
           </span>
           MasterMinds
         </Link>
+        {institutionId !== undefined && (
+          <div className="student-inst">
+            <InstitutionChip institutionId={institutionId} variant="light" />
+          </div>
+        )}
         <div className="row gap-3">
           {right}
           {userName && (
             <span className="row gap-2">
-              <span className="avatar" style={{ width: 30, height: 30, fontSize: "var(--text-xs)" }}>
+              <span className="avatar" style={{ width: 32, height: 32, fontSize: "var(--text-xs)", background: "var(--grad-brand)", color: "#fff" }}>
                 {initials(userName)}
               </span>
-              <span className="muted text-sm" style={{ whiteSpace: "nowrap" }}>
+              <span className="text-sm strong" style={{ whiteSpace: "nowrap" }}>
                 {userName}
               </span>
             </span>
@@ -48,7 +57,7 @@ export function StudentShell({
           )}
         </div>
       </header>
-      <main style={{ maxWidth, margin: "0 auto", padding: "var(--s-8) var(--s-6)" }}>{children}</main>
+      <main className="content" style={{ maxWidth }}>{children}</main>
     </div>
   );
 }

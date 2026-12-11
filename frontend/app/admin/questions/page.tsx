@@ -9,6 +9,7 @@ import {
   Alert,
   Button,
   Card,
+  Dialog,
   EmptyState,
   Field,
   Input,
@@ -34,6 +35,10 @@ export default function QuestionBankPage() {
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [actionId, setActionId] = useState<number | null>(null);
+  const [subjectFilter, setSubjectFilter] = useState("");
+  const [sharing, setSharing] = useState<QuestionVersion | null>(null);
+  const [shareForm, setShareForm] = useState({ subject: "", grade: "", topics: "" });
+  const [shareBusy, setShareBusy] = useState(false);
 
   const search = useCallback(
     async (e?: React.FormEvent) => {
@@ -46,6 +51,7 @@ export default function QuestionBankPage() {
           ...(type ? { type } : {}),
           ...(difficulty ? { difficulty } : {}),
           ...(status ? { status } : {}),
+          ...(subjectFilter.trim() ? { subject: subjectFilter.trim() } : {}),
         };
         setResults(await api<QuestionVersion[]>(`/institutions/${institutionId}/questions/search`, { method: "POST", body }));
       } catch (err) {
@@ -54,7 +60,7 @@ export default function QuestionBankPage() {
         setLoading(false);
       }
     },
-    [institutionId, type, difficulty, status],
+    [institutionId, type, difficulty, status, subjectFilter],
   );
 
   async function submitForReview(versionId: number) {
@@ -80,6 +86,32 @@ export default function QuestionBankPage() {
       toast.push(err instanceof Error ? err.message : "Review failed.", "error");
     } finally {
       setActionId(null);
+    }
+  }
+
+  function openShare(q: QuestionVersion) {
+    setShareForm({ subject: q.subject ?? "", grade: q.grade ?? "", topics: (q.topics ?? []).join(", ") });
+    setSharing(q);
+  }
+
+  async function share() {
+    if (!sharing) return;
+    setShareBusy(true);
+    try {
+      await api(`/institutions/${institutionId}/versions/${sharing.version_id}/share-global`, {
+        method: "POST",
+        body: {
+          subject: shareForm.subject.trim() || null,
+          grade: shareForm.grade.trim() || null,
+          topics: shareForm.topics.split(",").map((t) => t.trim()).filter(Boolean),
+        },
+      });
+      toast.push("Shared. It becomes visible to other institutions after central review.", "success");
+      setSharing(null);
+    } catch (err) {
+      toast.push(err instanceof Error ? err.message : "Could not share.", "error");
+    } finally {
+      setShareBusy(false);
     }
   }
 
@@ -134,6 +166,9 @@ export default function QuestionBankPage() {
               <option value="rejected">Rejected</option>
             </Select>
           </Field>
+          <Field label="Subject">
+            <Input value={subjectFilter} onChange={(e) => setSubjectFilter(e.target.value)} placeholder="e.g. Physics" aria-label="Subject" />
+          </Field>
           <Button type="submit" icon={<Icon.Search size={16} />} loading={loading}>
             Search
           </Button>
@@ -178,11 +213,48 @@ export default function QuestionBankPage() {
                     </Button>
                   </>
                 )}
+                {q.status === "approved" && q.ai_generated && isAdmin && (
+                  <Button size="sm" variant="secondary" icon={<Icon.Globe size={16} />} disabled={actionId != null} onClick={() => openShare(q)}>
+                    Share to global library
+                  </Button>
+                )}
               </div>
             </div>
           ))}
         </div>
       )}
+
+      <Dialog
+        open={sharing != null}
+        onClose={() => setSharing(null)}
+        title="Share to global library"
+        actions={
+          <>
+            <Button variant="secondary" onClick={() => setSharing(null)} disabled={shareBusy}>
+              Cancel
+            </Button>
+            <Button icon={<Icon.Globe size={16} />} onClick={share} loading={shareBusy} disabled={!shareForm.subject.trim()}>
+              Share
+            </Button>
+          </>
+        }
+      >
+        <div className="stack gap-3">
+          <p className="muted text-sm" style={{ margin: 0 }}>
+            An anonymous copy goes to the shared library. Your institution&apos;s name is not shown, and other
+            institutions can use it only after a Central Academic Reviewer approves it. Your own copy is unchanged.
+          </p>
+          <Field label="Subject" hint="Required — used to match the same subject in other institutions.">
+            <Input value={shareForm.subject} onChange={(e) => setShareForm({ ...shareForm, subject: e.target.value })} aria-label="Share subject" />
+          </Field>
+          <Field label="Grade (optional)">
+            <Input value={shareForm.grade} onChange={(e) => setShareForm({ ...shareForm, grade: e.target.value })} aria-label="Share grade" />
+          </Field>
+          <Field label="Topics (optional)" hint="Comma-separated.">
+            <Input value={shareForm.topics} onChange={(e) => setShareForm({ ...shareForm, topics: e.target.value })} aria-label="Share topics" />
+          </Field>
+        </div>
+      </Dialog>
 
       {creating && (
         <QuestionForm
