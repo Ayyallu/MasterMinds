@@ -41,7 +41,7 @@ async def test_registration_approval_provisions_admin(client, factory):
     assert approve.status_code == 200
     body = approve.json()
     assert body["institution"]["code"] == "ALPHA"
-    temp = body["debug_admin_temp_password"]
+    temp = body["admin_temp_password"]
 
     # Provisioned admin can log in.
     login = await _login(client, email="admin_alpha@example.com", password=temp)
@@ -147,7 +147,7 @@ async def test_invite_and_accept_teacher(client, factory, two_institutions):
         headers=headers,
     )
     assert inv.status_code == 201
-    token = inv.json()["debug_invitation_token"]
+    token = inv.json()["invitation_token"]
 
     accept = await client.post(
         "/invitations/accept",

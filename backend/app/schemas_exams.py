@@ -2,10 +2,21 @@
 from __future__ import annotations
 
 from datetime import datetime
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.models import QuestionType, ResultReleaseRule, Difficulty
+
+
+def _check_zone(value: str | None) -> str | None:
+    if value is None or not value.strip():
+        return None
+    try:
+        ZoneInfo(value.strip())
+    except (ZoneInfoNotFoundError, ValueError):
+        raise ValueError(f"Unknown time zone: {value}")
+    return value.strip()
 
 
 class DistributionRule(BaseModel):
@@ -28,9 +39,15 @@ class ExamCreate(BaseModel):
     late_entry_minutes: int = Field(default=0, ge=0)
     negative_marking: bool = False
     result_release_rule: ResultReleaseRule = ResultReleaseRule.manual
-    timezone: str = "UTC"
+    # None means "use the institution's configured time zone".
+    timezone: str | None = None
     start_at: datetime | None = None
     end_at: datetime | None = None
+
+    @field_validator("timezone")
+    @classmethod
+    def _valid_zone(cls, value: str | None) -> str | None:
+        return _check_zone(value)
 
     @model_validator(mode="after")
     def _check_schedule(self) -> "ExamCreate":
@@ -42,7 +59,12 @@ class ExamCreate(BaseModel):
 class ScheduleIn(BaseModel):
     start_at: datetime
     end_at: datetime
-    timezone: str = "UTC"
+    timezone: str | None = None
+
+    @field_validator("timezone")
+    @classmethod
+    def _valid_zone(cls, value: str | None) -> str | None:
+        return _check_zone(value)
 
     @model_validator(mode="after")
     def _check(self) -> "ScheduleIn":
@@ -64,3 +86,8 @@ class ExamOut(BaseModel):
     start_at: datetime | None
     end_at: datetime | None
     timezone: str
+    class_group_id: int | None = None
+    class_group_name: str | None = None
+    results_published: bool = False
+    negative_marking: bool = False
+    distribution: list[dict] = Field(default_factory=list)

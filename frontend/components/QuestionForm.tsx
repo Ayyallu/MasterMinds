@@ -4,6 +4,7 @@ import { useState } from "react";
 import { api } from "@/lib/api";
 import { Icon } from "./icons";
 import { Alert, Button, Dialog, Field, Input, Select, Textarea } from "./ui";
+import type { QuestionVersion } from "./QuestionView";
 
 type Opt = { text: string; is_correct: boolean };
 type QType = "single_mcq" | "multi_mcq" | "true_false" | "numerical";
@@ -12,26 +13,36 @@ type QType = "single_mcq" | "multi_mcq" | "true_false" | "numerical";
 export function QuestionForm({
   institutionId,
   questionId,
+  initial,
   onClose,
   oncreated,
 }: {
   institutionId: number;
   questionId?: number;
+  /** Version to edit: the form starts from its content and saves a new version. */
+  initial?: QuestionVersion;
   onClose: () => void;
   oncreated: () => void;
 }) {
-  const [type, setType] = useState<QType>("single_mcq");
-  const [text, setText] = useState("");
-  const [explanation, setExplanation] = useState("");
-  const [difficulty, setDifficulty] = useState("medium");
-  const [marks, setMarks] = useState(1);
-  const [options, setOptions] = useState<Opt[]>([
-    { text: "", is_correct: true },
-    { text: "", is_correct: false },
-  ]);
-  const [tfCorrect, setTfCorrect] = useState<"True" | "False">("True");
-  const [numAnswer, setNumAnswer] = useState("");
-  const [numTolerance, setNumTolerance] = useState("");
+  const editId = questionId ?? initial?.question_id;
+  const [type, setType] = useState<QType>((initial?.type as QType) ?? "single_mcq");
+  const [text, setText] = useState(initial?.text ?? "");
+  const [explanation, setExplanation] = useState(initial?.explanation ?? "");
+  const [difficulty, setDifficulty] = useState(initial?.difficulty ?? "medium");
+  const [marks, setMarks] = useState(initial?.marks ?? 1);
+  const [options, setOptions] = useState<Opt[]>(
+    initial && (initial.type === "single_mcq" || initial.type === "multi_mcq") && initial.options.length
+      ? initial.options.map((o) => ({ text: o.text, is_correct: Boolean(o.is_correct) }))
+      : [
+          { text: "", is_correct: true },
+          { text: "", is_correct: false },
+        ],
+  );
+  const [tfCorrect, setTfCorrect] = useState<"True" | "False">(
+    initial?.type === "true_false" && initial.options.find((o) => o.is_correct)?.text === "False" ? "False" : "True",
+  );
+  const [numAnswer, setNumAnswer] = useState(initial?.numerical_answer ?? "");
+  const [numTolerance, setNumTolerance] = useState(initial?.numerical_tolerance ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -65,6 +76,10 @@ export function QuestionForm({
       explanation: explanation.trim() || null,
       difficulty,
       marks,
+      // Keep the library classification of the version being edited.
+      ...(initial?.subject ? { subject: initial.subject } : {}),
+      ...(initial?.grade ? { grade: initial.grade } : {}),
+      ...(initial?.topics?.length ? { topics: initial.topics } : {}),
     };
 
     if (type === "numerical") {
@@ -81,8 +96,8 @@ export function QuestionForm({
       body = { ...body, options: options.map((o) => ({ text: o.text.trim(), is_correct: o.is_correct })) };
     }
 
-    const path = questionId
-      ? `/institutions/${institutionId}/questions/${questionId}/versions`
+    const path = editId
+      ? `/institutions/${institutionId}/questions/${editId}/versions`
       : `/institutions/${institutionId}/questions`;
 
     try {
@@ -101,7 +116,7 @@ export function QuestionForm({
     <Dialog
       open
       onClose={onClose}
-      title={questionId ? "New version" : "New question"}
+      title={editId ? "Edit question (saves a new version)" : "New question"}
       actions={
         <>
           <Button variant="secondary" onClick={onClose} disabled={busy}>

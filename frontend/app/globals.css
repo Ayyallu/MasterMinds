@@ -6,6 +6,8 @@
    ========================================================================= */
 
 :root {
+  /* The UI is designed light-only; keep native controls and defaults light too. */
+  color-scheme: light;
   /* ---- Brand ---- */
   --brand-500: #6366f1; /* indigo */
   --brand-600: #4f46e5;
@@ -652,6 +654,22 @@ input[type="radio"] {
   vertical-align: middle;
 }
 .table tr:last-child td { border-bottom: none; }
+/* Long emails/addresses wrap instead of pushing the row actions off-screen. */
+.table td:not(:last-child) { overflow-wrap: break-word; }
+/* For cells holding one long token (emails, URLs): allow breaking inside it. */
+.table td.break-any { overflow-wrap: anywhere; min-width: 22ch; }
+/* The last column holds row actions: keep its buttons on one line and pinned
+   to the right edge whenever the table still needs to scroll sideways. */
+.table td:last-child,
+.table th:last-child {
+  white-space: nowrap;
+  position: sticky;
+  right: 0;
+  z-index: 1;
+}
+.table td:last-child { background: var(--bg-surface); box-shadow: -10px 0 10px -10px rgba(15, 23, 40, 0.18); }
+.table th:last-child { box-shadow: -10px 0 10px -10px rgba(15, 23, 40, 0.18); }
+.table tbody tr:hover td:last-child { background: color-mix(in srgb, var(--bg-surface) 96%, rgb(99, 102, 241)); }
 .table tbody tr {
   transition: background var(--dur-fast) var(--ease);
 }
@@ -1345,3 +1363,18 @@ input[type="radio"] {
 @media (max-width: 700px) {
   .student-inst { display: none; }
 }
+
+/* Inline text button that looks like a link (used inside alerts). */
+.link-button {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--accent);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* KaTeX math inside question text */
+.math-block { display: block; overflow-x: auto; overflow-y: hidden; margin: var(--s-2) 0; }
+.math-inline .katex { font-size: 1.05em; }

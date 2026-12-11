@@ -2,6 +2,7 @@
 
 import { Badge, StatusBadge } from "./ui";
 import { Icon } from "./icons";
+import { MathText } from "./MathText";
 
 export type QuestionOption = { id: number; text: string; order_index?: number; is_correct: boolean | null };
 export type QuestionVersion = {
@@ -82,7 +83,7 @@ export function QuestionCard({
         )}
       </div>
 
-      <p style={{ whiteSpace: "pre-wrap", lineHeight: 1.6, margin: 0 }}>{q.text}</p>
+      <p style={{ whiteSpace: "pre-wrap", lineHeight: 1.6, margin: 0 }}><MathText text={q.text} /></p>
 
       {q.type === "numerical" ? (
         <div className="muted text-sm">
@@ -116,7 +117,7 @@ export function QuestionCard({
                   ) : (
                     <span style={{ width: 16, flex: "none" }} />
                   ))}
-                <span>{o.text}</span>
+                <span><MathText text={o.text} /></span>
               </li>
             );
           })}
@@ -125,7 +126,7 @@ export function QuestionCard({
 
       {showsKeys && q.explanation && (
         <p className="muted text-sm" style={{ margin: 0 }}>
-          <strong className="strong">Explanation:</strong> {q.explanation}
+          <strong className="strong">Explanation:</strong> <MathText text={q.explanation} />
         </p>
       )}
     </div>

@@ -240,3 +240,24 @@ async def test_document_download_tenant_scoped(client, factory, inst_with_staff)
         f"/institutions/{other.id}/documents/{doc_id}/download", headers=other_h
     )
     assert dl.status_code == 404
+
+
+async def test_new_version_keeps_classification_the_edit_form_omits(client, inst_with_staff):
+    inst = inst_with_staff
+    teacher = await _headers(client, "qteacher@example.com")
+    created = await client.post(
+        f"/institutions/{inst.id}/questions",
+        json={**_single_mcq(), "subject": "Maths", "grade": "Grade 5", "topics": ["Addition"]},
+        headers=teacher,
+    )
+    qid = created.json()["question_id"]
+    edit = await client.post(
+        f"/institutions/{inst.id}/questions/{qid}/versions",
+        json={**_single_mcq(), "text": "What is two plus two?"},
+        headers=teacher,
+    )
+    assert edit.status_code == 201
+    versions = await client.get(f"/institutions/{inst.id}/questions/{qid}/versions", headers=teacher)
+    body = versions.json()[-1]
+    assert body["text"] == "What is two plus two?"
+    assert body["subject"] == "maths" and body["topics"] == ["addition"]

@@ -11,6 +11,8 @@ import { Alert, Badge, Card, LoadingState } from "@/components/ui";
 type Result = {
   attempt_id: number;
   exam_id: number;
+  exam_title?: string;
+  attempt_no?: number;
   total_marks: number;
   awarded_marks: number;
   questions: { version_id: number; marks: number; awarded: number; correct: boolean | null }[];
@@ -54,7 +56,8 @@ export default function StudentResultPage() {
           <Card className="row between wrap gap-4" style={{ alignItems: "center" }}>
             <div>
               <p className="muted text-sm">
-                Exam #{result.exam_id} · Attempt #{result.attempt_id}
+                {result.exam_title ?? "Exam"}
+                {result.attempt_no ? ` · Attempt ${result.attempt_no}` : ""}
               </p>
               <div style={{ fontSize: "var(--text-3xl)", fontWeight: 750, marginTop: "var(--s-2)" }}>
                 {result.awarded_marks}

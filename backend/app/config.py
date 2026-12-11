@@ -81,12 +81,19 @@ class Settings(BaseSettings):
     def is_production(self) -> bool:
         return self.environment.lower() == "production"
 
+    @property
+    def is_development(self) -> bool:
+        """Only a local developer machine; staging/production are both deployed."""
+        return self.environment.lower() in {"development", "dev", "local", "test"}
+
     def validate_production_secrets(self) -> None:
         """Raise if insecure development defaults are used in production."""
-        if self.is_production and self.jwt_secret in self._DEV_SECRET_DEFAULTS:
+        # Any deployed environment (staging included) is reachable from the
+        # internet, so a guessable signing secret would let anyone mint tokens.
+        if not self.is_development and self.jwt_secret in self._DEV_SECRET_DEFAULTS:
             raise RuntimeError(
-                "jwt_secret must be set to a strong value in production; "
-                "the development default is not allowed."
+                "jwt_secret must be set to a strong value outside local "
+                "development; the development default is not allowed."
             )
 
     @field_validator("frontend_origin")

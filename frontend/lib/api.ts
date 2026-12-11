@@ -6,6 +6,21 @@ const TOKEN_KEY = "mm_access_token";
 const REFRESH_TOKEN_KEY = "mm_refresh_token";
 let refreshInFlight: Promise<boolean> | null = null;
 
+/** An API failure that keeps the HTTP status (0 = network/CORS failure). */
+export class ApiError extends Error {
+  readonly status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
+/** True only when the server rejected the credentials (expired/revoked session). */
+export function isAuthFailure(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 401;
+}
+
 export function getToken(): string | null {
   try {
     return localStorage.getItem(TOKEN_KEY);
@@ -84,11 +99,16 @@ async function request<T>(
     const token = getToken();
     if (token) headers.Authorization = `Bearer ${token}`;
   }
-  const resp = await fetch(`${API_BASE_URL}${path}`, {
-    method,
-    headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  let resp: Response;
+  try {
+    resp = await fetch(`${API_BASE_URL}${path}`, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError("Cannot reach the server. Please try again in a moment.", 0);
+  }
   if (resp.status === 401 && auth && retry && await refreshSession()) {
     return request<T>(path, options, false);
   }
@@ -99,7 +119,7 @@ async function request<T>(
   } catch {
     data = text;
   }
-  if (!resp.ok) throw new Error(errorMessage(data, resp.status));
+  if (!resp.ok) throw new ApiError(errorMessage(data, resp.status), resp.status);
   return data as T;
 }
 
@@ -144,14 +164,14 @@ export async function apiUpload<T = unknown>(path: string, form: FormData, metho
   } catch {
     data = text;
   }
-  if (!resp.ok) throw new Error(errorMessage(data, resp.status));
+  if (!resp.ok) throw new ApiError(errorMessage(data, resp.status), resp.status);
   return data as T;
 }
 
 /** Download an authenticated binary resource (e.g. an image) as a Blob. */
 export async function apiBlob(path: string): Promise<Blob> {
   const resp = await rawFetch(path, { method: "GET" });
-  if (!resp.ok) throw new Error(`Request failed (${resp.status})`);
+  if (!resp.ok) throw new ApiError(`Request failed (${resp.status})`, resp.status);
   return resp.blob();
 }
 

@@ -154,12 +154,12 @@ function ApproveDialog({
     setBusy(true);
     setError(null);
     try {
-      const res = await api<{ debug_admin_temp_password?: string }>(
+      const res = await api<{ admin_temp_password?: string }>(
         `/admin/registrations/${reg.id}/approve`,
         { method: "POST", body: { admin_email: adminEmail.trim(), admin_full_name: adminName.trim() } },
       );
-      if (res.debug_admin_temp_password) {
-        setTempPassword(res.debug_admin_temp_password);
+      if (res.admin_temp_password) {
+        setTempPassword(res.admin_temp_password);
         toast.push(`${reg.institution_name} approved.`, "success");
       } else {
         toast.push(`${reg.institution_name} approved.`, "success");

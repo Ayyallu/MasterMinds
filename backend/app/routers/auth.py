@@ -118,11 +118,12 @@ async def reset_request(
         session, "auth.password_reset_requested", target=payload.email
     )
     await session.commit()
-    # Email delivery is stubbed; in dev we return the token so the flow is
-    # testable without an email provider. Never do this in production.
+    # Email delivery is stubbed. Only a local development server returns the
+    # token (so the flow is testable); any deployed environment, staging
+    # included, must not — otherwise anyone could reset any account by email.
     response: dict = {"status": "accepted"}
     settings = auth_service._settings
-    if not settings.is_production and raw is not None:
+    if settings.is_development and raw is not None:
         response["debug_reset_token"] = raw
     return response
 

@@ -7,6 +7,7 @@ import { api, clearTokens, getToken } from "@/lib/api";
 import { Icon } from "@/components/icons";
 import { Alert, Badge, Button, Card, ConfirmDialog, LoadingState, Spinner } from "@/components/ui";
 import "../../exam.css";
+import { MathText } from "@/components/MathText";
 
 type Question = {
   question_version_id: number;
@@ -318,7 +319,7 @@ export default function StudentAttemptPage() {
                 {q.marks} mark{q.marks === 1 ? "" : "s"}
               </Badge>
             </div>
-            <p style={{ whiteSpace: "pre-wrap", lineHeight: 1.65, fontSize: "var(--text-md)", margin: 0 }}>{q.text}</p>
+            <p style={{ whiteSpace: "pre-wrap", lineHeight: 1.65, fontSize: "var(--text-md)", margin: 0 }}><MathText text={q.text} /></p>
 
             {q.type === "numerical" ? (
               <div className="field" style={{ maxWidth: 320 }}>
@@ -354,7 +355,7 @@ export default function StudentAttemptPage() {
                           }
                         }}
                       />
-                      <span>{option.text}</span>
+                      <span><MathText text={option.text} /></span>
                     </label>
                   );
                 })}

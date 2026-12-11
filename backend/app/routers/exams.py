@@ -15,8 +15,13 @@ from app.services.auth_service import AuthError
 router = APIRouter(prefix="/institutions/{institution_id}/exams", tags=["exams"])
 
 
-def _out(exam: Exam) -> ExamOut:
+def _out(exam: Exam, class_group_name: str | None = None) -> ExamOut:
     return ExamOut(
+        class_group_id=exam.class_group_id,
+        class_group_name=class_group_name,
+        results_published=exam.results_published,
+        negative_marking=exam.negative_marking,
+        distribution=list(exam.distribution or []),
         id=exam.id,
         title=exam.title,
         status=exam.status,
@@ -34,6 +39,32 @@ def _out(exam: Exam) -> ExamOut:
 
 def _err(exc: AuthError) -> HTTPException:
     return HTTPException(status_code=exc.status_code, detail=exc.message)
+
+
+@router.get("", response_model=list[ExamOut])
+async def list_exams(
+    institution_id: int,
+    current: CurrentUser = Depends(require_institution_staff()),
+    session: AsyncSession = Depends(get_session),
+) -> list[ExamOut]:
+    rows = await exam_service.list_exams(session, institution_id, current)
+    await session.commit()  # persist any clock-driven status changes
+    return [_out(exam, name) for exam, name in rows]
+
+
+@router.post("/{exam_id}/close", response_model=ExamOut)
+async def close_exam(
+    institution_id: int,
+    exam_id: int,
+    current: CurrentUser = Depends(require_institution_admin()),
+    session: AsyncSession = Depends(get_session),
+) -> ExamOut:
+    try:
+        exam = await exam_service.close_now(session, institution_id, exam_id, current)
+    except AuthError as exc:
+        raise _err(exc)
+    await session.commit()
+    return _out(exam)
 
 
 @router.post("", response_model=ExamOut, status_code=201)
@@ -160,6 +191,7 @@ async def get_exam(
         exam = await exam_service.get_exam(session, institution_id, exam_id)
     except AuthError as exc:
         raise _err(exc)
+    await session.commit()  # persist any clock-driven status changes
     return _out(exam)
 
 

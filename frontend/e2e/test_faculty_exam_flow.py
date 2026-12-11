@@ -80,6 +80,8 @@ def test_faculty_creates_exam_admin_schedules_and_student_can_start(page: Page) 
                 })
         elif path == f"/institutions/{INSTITUTION_ID}/class-groups/available-for-exam" and method == "GET":
             fulfill(route, 200, [{"id": 770, "name": "Grade 10 - Section A"}])
+        elif path == f"/institutions/{INSTITUTION_ID}/exams" and method == "GET":
+            fulfill(route, 200, [])
         elif path == f"/institutions/{INSTITUTION_ID}/exams" and method == "POST":
             state["created_payload"] = request.post_data_json
             fulfill(route, 201, exam("draft"))
@@ -159,7 +161,7 @@ def test_faculty_creates_exam_admin_schedules_and_student_can_start(page: Page) 
         "randomize": True,
         "negative_marking": False,
         "result_release_rule": "manual",
-        "timezone": "UTC",
+        # No timezone: the server applies the institution's configured zone.
         "distribution": [{"count": 10}],
     }
 

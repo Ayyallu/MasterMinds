@@ -78,6 +78,9 @@ export default function Home() {
             <Link href="/admin" className="btn btn-ghost btn-lg">
               Manage an institution
             </Link>
+            <Link href="/register-institution" className="btn btn-ghost btn-lg">
+              Register your institution
+            </Link>
           </div>
         </section>
 

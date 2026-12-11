@@ -116,7 +116,7 @@ export default function InstitutionsPage() {
                     <td className="text-sm">
                       {r.city ? `${r.city}${r.state ? `, ${r.state}` : ""}` : <span className="faint">Profile incomplete</span>}
                     </td>
-                    <td className="text-sm muted">{r.email ?? <span className="faint">—</span>}</td>
+                    <td className="text-sm muted break-any">{r.email ?? <span className="faint">—</span>}</td>
                     <td>
                       <StatusBadge status={r.status} />
                     </td>

@@ -16,9 +16,10 @@ from app.models import (
     Enrollment,
     Exam,
     ExamAttempt,
+    ExamStatus,
+    InstitutionMembership,
     QuestionOption,
     QuestionVersion,
-    ResultReleaseRule,
     ScoreHistory,
     User,
 )
@@ -153,9 +154,12 @@ async def score_attempt(
 
 
 async def _load_exam(session: AsyncSession, institution_id: int, exam_id: int) -> Exam:
+    from app.services.exam_service import sync_time_status
+
     exam = await session.get(Exam, exam_id)
     if exam is None or exam.institution_id != institution_id:
         raise AuthError("Exam not in this institution", 404)
+    sync_time_status(exam)
     return exam
 
 
@@ -192,11 +196,18 @@ async def publish_results(
     exam = await _load_exam(session, institution_id, exam_id)
     if exam.results_published:
         return exam  # idempotent
-    if exam.result_release_rule == ResultReleaseRule.after_close.value:
-        if not (exam.end_at and _utcnow() > _aware(exam.end_at)):
-            raise AuthError(
-                "Release rule is after_close; the exam window has not closed", 409
-            )
+    # Whatever the release rule, results are released only once the exam has
+    # closed: publishing while students can still sit it would leak scores and
+    # leave the exam's status contradicting its results.
+    if exam.status not in (
+        ExamStatus.closed.value, ExamStatus.results_pending.value
+    ):
+        raise AuthError(
+            "Results can be published only after the exam closes. "
+            "Wait for the end time or close the exam first.",
+            409,
+        )
+    exam.status = ExamStatus.published.value
     exam.results_published = True
     exam.results_published_by_user_id = actor_id
     exam.results_published_at = _utcnow()
@@ -276,6 +287,8 @@ async def student_result(
     return {
         "attempt_id": attempt_id,
         "exam_id": attempt.exam_id,
+        "exam_title": exam.title,
+        "attempt_no": attempt.attempt_no,
         "total_marks": score.total_marks,
         "awarded_marks": score.awarded_marks,
         "questions": questions,
@@ -285,11 +298,21 @@ async def student_result(
 async def exam_report(
     session: AsyncSession, institution_id: int, exam_id: int
 ) -> dict:
-    await _load_exam(session, institution_id, exam_id)
+    exam = await _load_exam(session, institution_id, exam_id)
     att_res = await session.execute(
-        select(ExamAttempt).where(ExamAttempt.exam_id == exam_id)
+        select(ExamAttempt, User.full_name, InstitutionMembership.register_number)
+        .join(User, User.id == ExamAttempt.student_user_id)
+        .outerjoin(
+            InstitutionMembership,
+            (InstitutionMembership.user_id == ExamAttempt.student_user_id)
+            & (InstitutionMembership.institution_id == institution_id),
+        )
+        .where(ExamAttempt.exam_id == exam_id)
+        .order_by(User.full_name, ExamAttempt.attempt_no)
     )
-    attempts = list(att_res.scalars().all())
+    att_rows = att_res.all()
+    attempts = [a for a, _, _ in att_rows]
+    names = {a.id: (n, r) for a, n, r in att_rows}
     score_res = await session.execute(
         select(AttemptScore).where(AttemptScore.exam_id == exam_id)
     )
@@ -301,6 +324,10 @@ async def exam_report(
         rows.append(
             {
                 "student_user_id": a.student_user_id,
+                "student_name": names[a.id][0],
+                "register_number": names[a.id][1],
+                "attempt_id": a.id,
+                "attempt_no": a.attempt_no,
                 "status": a.status,
                 "awarded_marks": s.awarded_marks if s else None,
                 "total_marks": s.total_marks if s else None,
@@ -313,6 +340,9 @@ async def exam_report(
     distribution = [r["awarded_marks"] for r in rows if r["awarded_marks"] is not None]
     return {
         "exam_id": exam_id,
+        "exam_title": exam.title,
+        "exam_status": exam.status,
+        "results_published": exam.results_published,
         "participants": len(attempts),
         "completed": completed,
         "score_distribution": distribution,
@@ -323,10 +353,14 @@ async def exam_report(
 def report_to_csv(report: dict) -> str:
     buf = io.StringIO()
     writer = csv.writer(buf)
-    writer.writerow(["student_user_id", "status", "awarded_marks", "total_marks"])
+    writer.writerow(
+        ["student_name", "register_number", "attempt_no", "status",
+         "awarded_marks", "total_marks", "student_user_id"]
+    )
     for r in report["rows"]:
         writer.writerow(
-            [r["student_user_id"], r["status"], r["awarded_marks"], r["total_marks"]]
+            [r["student_name"], r["register_number"], r["attempt_no"], r["status"],
+             r["awarded_marks"], r["total_marks"], r["student_user_id"]]
         )
     return buf.getvalue()
 

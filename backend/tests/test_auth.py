@@ -144,6 +144,32 @@ async def test_password_reset_unknown_email_is_quiet(client):
     assert "debug_reset_token" not in req.json()
 
 
+async def test_password_reset_token_never_returned_outside_development(
+    client, factory, monkeypatch
+):
+    """Staging is internet-facing: returning the token would let anyone reset any account."""
+    from app.services import auth_service
+
+    await factory.user(email="staging@example.com")
+    for env in ("staging", "production"):
+        monkeypatch.setattr(auth_service._settings, "environment", env)
+        req = await client.post(
+            "/auth/password/reset-request", json={"email": "staging@example.com"}
+        )
+        assert req.status_code == 202
+        assert "debug_reset_token" not in req.json()
+
+
+def test_dev_jwt_secret_rejected_outside_development():
+    from app.config import Settings
+
+    for env in ("staging", "production"):
+        with pytest.raises(RuntimeError):
+            Settings(environment=env, jwt_secret="dev-insecure-change-me").validate_production_secrets()
+    Settings(environment="staging", jwt_secret="x" * 48).validate_production_secrets()
+    Settings(environment="development").validate_production_secrets()
+
+
 async def test_mfa_setup_enable_and_required_on_login(client, factory):
     await factory.user(email="super@example.com", is_super_admin=True)
     login = await _login(client, email="super@example.com", password="Password123!")

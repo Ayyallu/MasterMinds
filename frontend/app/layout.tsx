@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { Inter, Plus_Jakarta_Sans } from "next/font/google";
 import { ToastProvider } from "@/components/ui";
+import "katex/dist/katex.min.css";
 import "./globals.css";
 
 const inter = Inter({

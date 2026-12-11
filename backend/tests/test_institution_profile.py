@@ -58,7 +58,7 @@ async def test_super_admin_creates_institution_with_profile(client, factory):
     assert inst["has_logo"] is False
 
     # Provisioned admin can sign in and sees their institution's profile.
-    admin_h = await _headers(client, "admin@sunrise.example.com", body["debug_admin_temp_password"])
+    admin_h = await _headers(client, "admin@sunrise.example.com", body["admin_temp_password"])
     prof = await client.get(f"/institutions/{inst['id']}/profile", headers=admin_h)
     assert prof.status_code == 200
     assert prof.json()["name"] == "Sunrise Public School"

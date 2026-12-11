@@ -1,0 +1,98 @@
+"""Institution-Admin people screens: member lists, approvals, assignments, access links."""
+from __future__ import annotations
+
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from pydantic import BaseModel
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db import get_session
+from app.dependencies import require_institution_admin
+from app.schemas import CurrentUser
+from app.services import people_service
+from app.services.auth_service import AuthError
+
+router = APIRouter(prefix="/institutions/{institution_id}", tags=["people"])
+
+AdminDep = Annotated[CurrentUser, Depends(require_institution_admin())]
+DbDep = Annotated[AsyncSession, Depends(get_session)]
+
+
+class MemberRef(BaseModel):
+    user_id: int
+
+
+def _err(exc: AuthError) -> HTTPException:
+    return HTTPException(status_code=exc.status_code, detail=exc.message)
+
+
+@router.get("/members")
+async def list_members(
+    institution_id: int,
+    _: AdminDep,
+    session: DbDep,
+    role: Literal["student", "teacher", "institution_admin"] | None = Query(None),
+    member_status: Literal["pending", "active", "disabled"] | None = Query(None, alias="status"),
+) -> list[dict]:
+    return await people_service.list_members(
+        session, institution_id, role=role, status=member_status
+    )
+
+
+@router.post("/memberships/reject")
+async def reject_membership(
+    institution_id: int, payload: MemberRef, current: AdminDep, session: DbDep
+) -> dict:
+    try:
+        m = await people_service.reject_membership(
+            session, institution_id, current.id, payload.user_id
+        )
+    except AuthError as exc:
+        raise _err(exc)
+    await session.commit()
+    return {"user_id": m.user_id, "status": m.status}
+
+
+@router.post("/members/{user_id}/access-link", status_code=status.HTTP_201_CREATED)
+async def issue_access_link(
+    institution_id: int, user_id: int, current: AdminDep, session: DbDep
+) -> dict:
+    """Return a one-time token the member uses at /reset-password to set a password.
+
+    Email delivery is stubbed, so the admin hands the link over in person.
+    Only the token's hash is stored; it is never logged.
+    """
+    try:
+        raw, expires_at = await people_service.issue_access_link(
+            session, institution_id, current.id, user_id
+        )
+    except AuthError as exc:
+        raise _err(exc)
+    await session.commit()
+    return {"token": raw, "expires_at": expires_at.isoformat()}
+
+
+@router.get("/teacher-assignments")
+async def list_teacher_assignments(
+    institution_id: int, _: AdminDep, session: DbDep
+) -> list[dict]:
+    return await people_service.list_teacher_assignments(session, institution_id)
+
+
+@router.delete(
+    "/teacher-assignments/{assignment_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+)
+async def remove_teacher_assignment(
+    institution_id: int, assignment_id: int, current: AdminDep, session: DbDep
+) -> Response:
+    try:
+        await people_service.remove_teacher_assignment(
+            session, institution_id, current.id, assignment_id
+        )
+    except AuthError as exc:
+        raise _err(exc)
+    await session.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

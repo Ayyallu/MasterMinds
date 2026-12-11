@@ -66,7 +66,8 @@ export function StaffLogin({ onSignedIn }: { onSignedIn: () => void }) {
       subtitle="For Super Admins, Institution Admins, Faculty and Reviewers."
       footer={
         <>
-          Are you a student? <Link href="/student">Go to the student portal</Link>
+          <Link href="/forgot-password">Forgot password?</Link> · Are you a student?{" "}
+          <Link href="/student">Go to the student portal</Link>
         </>
       }
     >

@@ -143,8 +143,9 @@ async def create_invitation(
         raise _err(exc)
     await session.commit()
     result = {"id": inv.id, "role": inv.role, "status": inv.status}
-    if not settings.is_production:
-        result["debug_invitation_token"] = raw
+    # Email delivery is stubbed: the one-time token is returned once to the
+    # inviting admin so they can share the invitation link. Only its hash is stored.
+    result["invitation_token"] = raw
     return result
 
 

@@ -58,6 +58,10 @@ _SYSTEM = (
     "You are an expert teacher who writes accurate, unambiguous exam questions. "
     "Respond with ONLY a JSON object of the form {\"questions\": [ ... ]} — no markdown, "
     "no commentary. Every option text within a question must be unique. "
+    "Write any mathematics as LaTeX wrapped in \\( ... \\) for inline or \\[ ... \\] "
+    "for display (escaped for JSON); never leave LaTeX commands unwrapped. "
+    "If several topics are listed, set \"topic\" on each question to the single listed "
+    "topic it actually tests. "
     "Each question object must have exactly this shape:\n"
 )
 
@@ -279,6 +283,9 @@ def normalize_candidate(raw: dict, spec: GenerationSpec) -> dict:
         out["marks"] = max(1, int(float(raw.get("marks") or 1)))
     except (TypeError, ValueError):
         out["marks"] = 1
+    topic = raw.get("topic")
+    if isinstance(topic, str) and topic.strip():
+        out["topics"] = [topic.strip()[:120]]
     expl = raw.get("explanation") or raw.get("rationale") or raw.get("solution")
     if expl:
         out["explanation"] = str(expl).strip()[:4000]

@@ -2,56 +2,60 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
 import { api } from "@/lib/api";
+import { formatInZone } from "@/lib/zonedTime";
 import { useMe } from "@/components/SessionProvider";
 import { Icon } from "@/components/icons";
 import { ExamForm } from "@/components/ExamForm";
 import {
-  Alert,
+  AsyncView,
   Button,
   Card,
   CardHeader,
   EmptyState,
-  Field,
   Input,
   PageHeader,
+  Select,
   StatusBadge,
   Table,
+  useAsync,
   useToast,
 } from "@/components/ui";
-import { getRecentExams, rememberExam, type RecentExam } from "@/lib/recentExams";
+
+type ExamListRow = {
+  id: number;
+  title: string;
+  status: string;
+  class_group_name: string | null;
+  num_questions: number;
+  start_at: string | null;
+  end_at: string | null;
+  timezone: string;
+  results_published: boolean;
+};
 
 export default function ExamsPage() {
   const me = useMe();
   const router = useRouter();
   const toast = useToast();
   const institutionId = me.institution_ids[0];
-  const [recent, setRecent] = useState<RecentExam[]>([]);
   const [creating, setCreating] = useState(false);
-  const [openId, setOpenId] = useState("");
-  const [openError, setOpenError] = useState<string | null>(null);
-  const [opening, setOpening] = useState(false);
+  const [query, setQuery] = useState("");
+  const [status, setStatus] = useState("");
+  const exams = useAsync<ExamListRow[]>(
+    () => (institutionId ? api(`/institutions/${institutionId}/exams`) : Promise.resolve([])),
+    [institutionId],
+  );
 
-  useEffect(() => {
-    if (institutionId) setRecent(getRecentExams(institutionId));
-  }, [institutionId]);
-
-  async function openById(e: React.FormEvent) {
-    e.preventDefault();
-    if (!institutionId) return;
-    setOpening(true);
-    setOpenError(null);
-    try {
-      const exam = await api<{ id: number; title: string; status: string }>(`/institutions/${institutionId}/exams/${Number(openId)}`);
-      rememberExam(institutionId, exam);
-      router.push(`/admin/exams/${exam.id}`);
-    } catch (err) {
-      setOpenError(err instanceof Error ? err.message : "Could not open that exam.");
-    } finally {
-      setOpening(false);
-    }
-  }
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return (exams.data ?? []).filter(
+      (e) =>
+        (!status || e.status === status) &&
+        (!q || e.title.toLowerCase().includes(q) || (e.class_group_name ?? "").toLowerCase().includes(q)),
+    );
+  }, [exams.data, query, status]);
 
   if (!institutionId) {
     return (
@@ -76,50 +80,50 @@ export default function ExamsPage() {
         }
       />
 
-      <Card pad={false} style={{ marginBottom: "var(--s-6)" }}>
-        <CardHeader title="Recent exams" action={<span className="muted text-xs">Opened in this browser</span>} />
-        {recent.length === 0 ? (
-          <EmptyState icon={<Icon.ClipboardCheck size={24} />} title="No exams opened yet">
-            Create an exam, or open one by ID below. The platform has no shared exam list, so this
-            panel shows only exams you have created or opened on this device.
-          </EmptyState>
-        ) : (
-          <Table columns={["ID", "Title", "Status", ""]}>
-            {recent.map((ex) => (
-              <tr key={ex.id}>
-                <td className="mono">#{ex.id}</td>
-                <td className="strong">{ex.title}</td>
-                <td>
-                  <StatusBadge status={ex.status} />
-                </td>
-                <td style={{ textAlign: "right" }}>
-                  <Link href={`/admin/exams/${ex.id}`} className="btn btn-secondary btn-sm">
-                    Open <Icon.ArrowRight size={14} />
-                  </Link>
-                </td>
-              </tr>
-            ))}
-          </Table>
-        )}
-      </Card>
-
-      <Card style={{ maxWidth: 480 }}>
-        <CardHeader title="Open an exam by ID" />
-        <form className="card-pad row gap-3 items-start wrap" onSubmit={openById}>
-          <Field label="Exam ID">
-            <Input inputMode="numeric" value={openId} onChange={(e) => setOpenId(e.target.value.replace(/[^0-9]/g, ""))} placeholder="e.g. 340" aria-label="Exam ID" />
-          </Field>
-          <div style={{ alignSelf: "flex-end" }}>
-            <Button type="submit" variant="secondary" loading={opening} disabled={!openId}>
-              Open
-            </Button>
-          </div>
-          {openError && (
-            <div style={{ flexBasis: "100%" }}>
-              <Alert tone="error">{openError}</Alert>
+      <Card pad={false}>
+        <CardHeader
+          title="All exams"
+          action={
+            <div className="row gap-2 wrap">
+              <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search title or class" aria-label="Search exams" style={{ width: 200 }} />
+              <Select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status filter" style={{ width: 170 }}>
+                <option value="">All statuses</option>
+                {["draft", "awaiting_approval", "approved", "scheduled", "live", "closed", "published", "cancelled"].map((s) => (
+                  <option key={s} value={s}>{s.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase())}</option>
+                ))}
+              </Select>
             </div>
+          }
+        />
+        <AsyncView
+          state={exams}
+          isEmpty={() => visible.length === 0}
+          empty={
+            <EmptyState icon={<Icon.ClipboardCheck size={24} />} title={exams.data?.length ? "No exams match" : "No exams yet"}>
+              {exams.data?.length ? "Try a different search or status." : "Create an exam to get started."}
+            </EmptyState>
+          }
+        >
+          {() => (
+            <Table columns={["Title", "Class group", "Status", "Window", ""]}>
+              {visible.map((ex) => (
+                <tr key={ex.id}>
+                  <td className="strong">{ex.title}</td>
+                  <td>{ex.class_group_name ?? "—"}</td>
+                  <td><StatusBadge status={ex.status} /></td>
+                  <td className="text-sm">
+                    {ex.start_at ? `${formatInZone(ex.start_at, ex.timezone)} – ${formatInZone(ex.end_at, ex.timezone)}` : <span className="muted">Not scheduled</span>}
+                  </td>
+                  <td style={{ textAlign: "right" }}>
+                    <Link href={`/admin/exams/${ex.id}`} className="btn btn-secondary btn-sm">
+                      Open <Icon.ArrowRight size={14} />
+                    </Link>
+                  </td>
+                </tr>
+              ))}
+            </Table>
           )}
-        </form>
+        </AsyncView>
       </Card>
 
       {creating && (
@@ -127,7 +131,6 @@ export default function ExamsPage() {
           institutionId={institutionId}
           onClose={() => setCreating(false)}
           onCreated={(exam) => {
-            rememberExam(institutionId, exam);
             setCreating(false);
             toast.push("Exam draft created.", "success");
             router.push(`/admin/exams/${exam.id}`);

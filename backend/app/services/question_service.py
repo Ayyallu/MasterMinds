@@ -67,6 +67,12 @@ def apply_classification_filters(stmt, filters):
     return stmt
 
 
+_INHERITED_FIELDS = (
+    "course_id", "topic_id", "objective_id", "grade_level_id", "term_id",
+    "source", "subject", "grade_label", "topics_key",
+)
+
+
 def _apply_version_fields(v: QuestionVersion, data) -> None:
     v.type = data.type.value
     v.text = data.text
@@ -145,18 +151,25 @@ async def add_version(
     """Editing creates a new immutable version; prior versions are untouched."""
     await _load_question(session, institution_id, question_id)
     res = await session.execute(
-        select(QuestionVersion.version_no)
+        select(QuestionVersion)
         .where(QuestionVersion.question_id == question_id)
         .order_by(QuestionVersion.version_no.desc())
+        .limit(1)
     )
-    last = res.scalars().first() or 0
+    previous = res.scalars().first()
     version = QuestionVersion(
         question_id=question_id,
-        version_no=last + 1,
+        version_no=(previous.version_no if previous else 0) + 1,
         status=QuestionStatus.draft.value,
         created_by_user_id=actor_id,
     )
     _apply_version_fields(version, data)
+    # An edit form that only shows the question content must not silently drop
+    # its curriculum links or library classification: inherit what was omitted.
+    if previous is not None:
+        for field in _INHERITED_FIELDS:
+            if getattr(version, field) is None and getattr(previous, field) is not None:
+                setattr(version, field, getattr(previous, field))
     session.add(version)
     await session.flush()
     _add_options(session, version, data)

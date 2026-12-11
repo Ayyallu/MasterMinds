@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from datetime import datetime, timezone
 
 from pydantic import ValidationError
@@ -33,6 +34,32 @@ _settings = get_settings()
 
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def question_topics(
+    requested: list[str] | None, declared: list[str] | None, text: str
+) -> list[str]:
+    """Topics to tag one generated question with.
+
+    A generation request can list several topics; tagging every question with
+    all of them made library matches wrong (a .NET question tagged
+    "react native"). Prefer the topic the model says the question tests, then
+    the requested topics named in the question text, and only fall back to the
+    whole list when neither tells them apart.
+    """
+    requested = [t for t in (requested or []) if t and t.strip()]
+    if len(requested) <= 1:
+        return requested
+    by_label = {normalize_label(t): t for t in requested}
+    chosen = [by_label[n] for n in (normalize_label(d) for d in declared or []) if n in by_label]
+    if chosen:
+        return chosen
+    haystack = f" {re.sub(r'[^a-z0-9#+.]+', ' ', text.lower())} "
+    mentioned = [
+        t for t in requested
+        if f" {re.sub(r'[^a-z0-9#+.]+', ' ', t.lower()).strip()} " in haystack
+    ]
+    return mentioned or requested
 
 
 def _normalize(text: str) -> str:
@@ -227,7 +254,9 @@ async def _store_candidate(
         # Classification from the request (authoritative), else the candidate.
         subject=normalize_label((spec.subject if spec else None) or data.subject),
         grade_label=normalize_label((spec.grade if spec else None) or data.grade, 64),
-        topics_key=topics_key((spec.topics if spec else None) or data.topics),
+        topics_key=topics_key(
+            question_topics((spec.topics if spec else None) or data.topics, data.topics, data.text)
+        ),
         source=f"ai:{provider_name}:{model}",
         # Candidates always require human review before use.
         status=QuestionStatus.in_review.value,

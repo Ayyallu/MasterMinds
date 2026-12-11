@@ -318,7 +318,14 @@ async def student_self_register(session: AsyncSession, data) -> User:
         )
     )
     if dup.scalar_one_or_none() is not None:
-        raise AuthError("Register number already in use", 409)
+        # Usually a student whose school already imported them: they don't
+        # register again, they activate the existing account.
+        raise AuthError(
+            "This register number already has an account. If your institution "
+            "added you, ask your institution admin for an activation link to set "
+            "your password.",
+            409,
+        )
 
     # Account and membership both stay pending until an Institution Admin
     # approves; a pending account cannot authenticate.
@@ -386,6 +393,14 @@ async def assign_teacher(
         session, data.teacher_user_id, RoleName.teacher, institution_id
     ):
         raise AuthError("Target user is not a teacher in this institution", 400)
+    dup = await session.scalar(
+        select(TeacherAssignment.id).where(
+            TeacherAssignment.teacher_user_id == data.teacher_user_id,
+            TeacherAssignment.class_group_id == data.class_group_id,
+        )
+    )
+    if dup is not None:
+        raise AuthError("This teacher is already assigned to that class group", 409)
     obj = TeacherAssignment(
         institution_id=institution_id,
         teacher_user_id=data.teacher_user_id,
