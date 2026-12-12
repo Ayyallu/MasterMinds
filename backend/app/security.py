@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import secrets
 from datetime import datetime, timedelta, timezone
 
@@ -74,6 +75,29 @@ def totp_provisioning_uri(secret: str, account_name: str) -> str:
     return pyotp.TOTP(secret).provisioning_uri(
         name=account_name, issuer_name=_settings.totp_issuer
     )
+
+
+# --- MFA recovery codes ---
+_RECOVERY_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"  # no 0/o, 1/l/i
+
+
+def generate_recovery_codes(count: int = 10) -> list[str]:
+    """Human-friendly single-use codes like ``k7m2q-9xw4p`` (~49 bits each)."""
+    codes = []
+    for _ in range(count):
+        raw = "".join(secrets.choice(_RECOVERY_ALPHABET) for _ in range(10))
+        codes.append(f"{raw[:5]}-{raw[5:]}")
+    return codes
+
+
+def normalize_recovery_code(code: str) -> str:
+    return "".join(ch for ch in code.lower() if ch.isalnum())
+
+
+def hash_recovery_code(code: str) -> str:
+    """Keyed hash, so a leaked table alone cannot be brute-forced offline."""
+    key = _settings.jwt_secret.encode("utf-8")
+    return hmac.new(key, normalize_recovery_code(code).encode("utf-8"), hashlib.sha256).hexdigest()
 
 
 def verify_totp(secret: str, code: str) -> bool:

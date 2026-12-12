@@ -14,7 +14,7 @@ from app.models import (
 )
 from app.schemas import CurrentUser
 from app.schemas_attempts import AnswerIn, AnswerSaved
-from app.services import attempt_service, exam_service
+from app.services import attempt_service, scoring_service
 from app.services.auth_service import AuthError
 
 router = APIRouter(tags=["attempts"])
@@ -149,7 +149,8 @@ async def list_student_exams(
     for exam in exams:
         # Show the clock-derived status (live/closed) even if nobody on the
         # staff side has opened the exam since its window started or ended.
-        exam_service.sync_time_status(exam, now)
+        # "after close" exams also publish their results here (US-01).
+        await scoring_service.release_if_due(session, exam, now)
         if exam.class_group_id is not None:
             enrollment = await session.execute(
                 select(Enrollment.id).where(
@@ -197,4 +198,5 @@ async def list_student_exams(
                 "submitted_at": attempt.submitted_at,
             } for attempt in attempts],
         })
+    await session.commit()  # persist clock-driven status and any auto-release
     return output

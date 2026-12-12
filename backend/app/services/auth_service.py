@@ -4,7 +4,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
@@ -13,6 +13,7 @@ from app.models import (
     Institution,
     InstitutionMembership,
     InstitutionStatus,
+    MfaRecoveryCode,
     PasswordResetToken,
     RefreshToken,
     Role,
@@ -24,6 +25,8 @@ from app.models import (
 from app.security import (
     create_access_token,
     generate_opaque_token,
+    generate_recovery_codes,
+    hash_recovery_code,
     hash_password,
     hash_token,
     verify_password,
@@ -151,6 +154,7 @@ async def authenticate(
     register_number: str | None,
     password: str,
     totp_code: str | None,
+    recovery_code: str | None = None,
 ) -> User:
     user = await _find_user_for_login(
         session,
@@ -175,12 +179,80 @@ async def authenticate(
         raise AuthError("Your institution's access has been disabled", status_code=403)
 
     if user.mfa_enabled:
-        if not totp_code:
+        if recovery_code:
+            if not await _use_recovery_code(session, user, recovery_code):
+                raise AuthError("Invalid or already used recovery code", status_code=401)
+        elif not totp_code:
             raise AuthError("MFA code required", status_code=401)
-        if not verify_totp(user.totp_secret or "", totp_code):
+        elif not verify_totp(user.totp_secret or "", totp_code):
             raise AuthError("Invalid MFA code", status_code=401)
 
     return user
+
+
+async def _use_recovery_code(session: AsyncSession, user: User, code: str) -> bool:
+    """Consume one unused recovery code; audited with how many remain."""
+    digest = hash_recovery_code(code)
+    row = (await session.execute(
+        select(MfaRecoveryCode).where(
+            MfaRecoveryCode.user_id == user.id,
+            MfaRecoveryCode.code_hash == digest,
+            MfaRecoveryCode.used_at.is_(None),
+        ).with_for_update()
+    )).scalar_one_or_none()
+    if row is None:
+        return False
+    row.used_at = _utcnow()
+    await session.flush()
+    remaining = await recovery_codes_left(session, user.id)
+    await record_audit(
+        session, "auth.mfa_recovery_code_used", actor_user_id=user.id,
+        detail={"remaining": remaining},
+    )
+    return True
+
+
+async def recovery_codes_left(session: AsyncSession, user_id: int) -> int:
+    return (await session.execute(
+        select(func.count()).select_from(MfaRecoveryCode).where(
+            MfaRecoveryCode.user_id == user_id, MfaRecoveryCode.used_at.is_(None)
+        )
+    )).scalar_one()
+
+
+async def issue_recovery_codes(session: AsyncSession, user: User) -> list[str]:
+    """Replace any existing codes with 10 new ones; returns the plain codes once."""
+    await session.execute(delete(MfaRecoveryCode).where(MfaRecoveryCode.user_id == user.id))
+    codes = generate_recovery_codes(10)
+    session.add_all(
+        MfaRecoveryCode(user_id=user.id, code_hash=hash_recovery_code(c)) for c in codes
+    )
+    await session.flush()
+    return codes
+
+
+async def reset_mfa(
+    session: AsyncSession, *, actor: User, target_user_id: int, reason: str
+) -> User:
+    """Another Super Admin clears a locked-out Super Admin's MFA.
+
+    The target must enrol again at their next sign-in, and every session they
+    had is signed out.
+    """
+    if target_user_id == actor.id:
+        raise AuthError("You can't reset your own MFA. Ask another Super Admin.", 403)
+    target = await session.get(User, target_user_id)
+    if target is None or not target.is_super_admin:
+        raise AuthError("Super Admin not found", 404)
+    target.mfa_enabled = False
+    target.totp_secret = None
+    await session.execute(delete(MfaRecoveryCode).where(MfaRecoveryCode.user_id == target.id))
+    await _revoke_all_user_tokens(session, target.id)
+    await record_audit(
+        session, "auth.mfa_reset", actor_user_id=actor.id,
+        target=str(target.id), detail={"reason": reason.strip()},
+    )
+    return target
 
 
 async def issue_tokens(

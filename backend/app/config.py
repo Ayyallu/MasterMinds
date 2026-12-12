@@ -50,6 +50,9 @@ class Settings(BaseSettings):
 
     # TOTP issuer label shown in authenticator apps.
     totp_issuer: str = "MasterMinds"
+    # Super Admins must enrol in MFA before using any other endpoint (US-05).
+    # May only be turned off in local development (e.g. the test suite).
+    super_admin_mfa_required: bool = True
 
     # --- AI question generation ---
     ai_provider: str = "mock"  # "mock" | "nvidia"
@@ -94,6 +97,11 @@ class Settings(BaseSettings):
             raise RuntimeError(
                 "jwt_secret must be set to a strong value outside local "
                 "development; the development default is not allowed."
+            )
+
+        if not self.is_development and not self.super_admin_mfa_required:
+            raise RuntimeError(
+                "super_admin_mfa_required can only be turned off in local development."
             )
 
     @field_validator("frontend_origin")

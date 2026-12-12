@@ -5,7 +5,8 @@ import { AppShell, type NavGroup } from "@/components/AppShell";
 import { StaffLogin } from "@/components/StaffLogin";
 import { SessionProvider } from "@/components/SessionProvider";
 import { Icon } from "@/components/icons";
-import { LoadingState } from "@/components/ui";
+import { Alert, LoadingState, PageHeader } from "@/components/ui";
+import { MfaCard } from "@/components/MfaSetup";
 import { hasRole, useSession, type Me } from "@/lib/session";
 
 function buildNav(me: Me): NavGroup[] {
@@ -91,6 +92,24 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
     // A pure student landed on the staff portal — guide them without removing access.
     if (typeof window !== "undefined") window.location.replace("/student");
     return null;
+  }
+
+  if (me.mfa_setup_required) {
+    // Super Admins must enrol before anything else is reachable (the API
+    // refuses every other request until MFA is on).
+    return (
+      <SessionProvider value={session}>
+        <AppShell me={me} nav={[]} onSignOut={signOut}>
+          <PageHeader title="Set up multi-factor authentication" subtitle="Required for Super Admins before you can continue." />
+          <div className="stack gap-4" style={{ maxWidth: 640 }}>
+            <Alert tone="info">
+              Your account can manage every institution, so it must be protected by an authenticator app as well as your password.
+            </Alert>
+            <MfaCard enabled={false} onEnabled={() => void reload()} />
+          </div>
+        </AppShell>
+      </SessionProvider>
+    );
   }
 
   return (

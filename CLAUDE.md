@@ -17,6 +17,8 @@ Multi-tenant online examination platform for schools and colleges.
 
 - **Phase 11 (cross-institution question reuse):** implemented — reduces AI usage by reusing approved questions across institutions. Question versions carry an institution-independent classification (`subject`, `grade_label`, `topics_key`, normalized lower-case). Institution Admin may **opt in per question** to share an **approved, AI-generated** private question: an **anonymous, detached copy** goes to the global library as `in_review` and needs **Central Academic Reviewer** approval (blocked while the question is in an approved/scheduled/live exam; identical text not duplicated). Before generating, staff get a **library-first** check (`/library/matches`) and can **adopt** matching approved global questions so only the shortfall is generated. **Only adopted global questions are eligible for an institution's exam pools** (previously any approved global question could fill a pool regardless of subject); adoptions may map onto the adopter's own topic. Migration `0010_library_reuse`.
 
+- **Latest migration:** `0011_mfa_recovery` (US-05).
+
 **All phases (1 → 11) are implemented and verified.**
 
 ## Library reuse notes (Phase 11)
@@ -32,15 +34,18 @@ Multi-tenant online examination platform for schools and colleges.
 
 ## Scoring notes (Phase 8)
 - `scoring_service.score_attempt` recomputes from `snapshot` + `attempt_answers` + immutable `question_versions`; `attempt_scores` holds the current score, `score_history` every run/correction. Census rule: enrollment counts if it began on/before the census date and had not ended before it.
+- **After-close auto-release (US-01):** `scoring_service.release_if_due` runs wherever exam status is synced (exam/scoring loads, staff exam list, Close exam now, student exam list, student result). For `after_close` exams, once closed it finalises open attempts, scores all from snapshots, and publishes immediately (audit `results.published` with `actor_user_id=None`, `detail.automatic=true`). Idempotent; `manual` exams still wait for an admin.
 - Student result (`GET /attempts/{id}/result`) returns per-question outcome only (marks/awarded/correct) — never the correct answer or explanation — and only once `results_published`.
 
 ## Attempt engine notes (Phase 7)
 - `exam_attempts.snapshot` holds order only (no answer keys); `attempt_answers` keyed uniquely per (attempt, question_version). Timing is wall-clock, server-authoritative (`deadline_at` = start+duration, capped at exam `end_at`); the timer continues through disconnection.
+- Student autosave (US-19, `frontend/lib/answerQueue.ts`): unsaved answers are mirrored to `localStorage` (`mm_pending_answers_{attemptId}`) and restored on reload; transient failures (network, 408/425/429/5xx) retry with backoff (1→15 s) and on `online`/tab-visible; 409 reloads the attempt, 422 parks that answer, 401 keeps answers locally. Manual submit refuses while answers are unsaved; deadline auto-submit proceeds. Browser tests: `frontend/e2e/test_student_autosave_retry.py`.
 - `attempt_service._finalize_if_expired` auto-submits any expired in-progress attempt on the next request; answers already autosaved are kept. Scoring/grading is Phase 8 — attempts capture answers, not grades.
 
 ## Exam notes (Phase 6)
 - `exams` holds identity + cohort + blueprint + lifecycle + `frozen_snapshot`; `exam_questions` pins selected approved `question_versions`.
 - Transitions enforced in `exam_service.ALLOWED_TRANSITIONS`; approval does selection + sufficiency + freeze. Per-student randomization/attempts are Phase 7.
+- Cancel/archive (US-02): `POST /exams/{id}/cancel` (admin, reason 3–500 chars, from draft/awaiting_approval/approved/scheduled; live → 409 "Close the exam instead"; reason + previous status in the `exam.cancelled` audit event) and `POST /exams/{id}/archive` (admin, only once results are published). Both idempotent. Students never see cancelled exams; archived exams keep released results. The staff exam list hides archived unless filtered.
 - Teacher authoring scope checked against `teacher_assignments`; approve/reject/schedule/reopen require Institution Admin.
 
 ## AI generation notes (Phase 5)
@@ -59,6 +64,7 @@ Multi-tenant online examination platform for schools and colleges.
 - **Login identifier:** email (staff) or institution-scoped register number (students, with institution code).
 - **Tokens:** bearer JSON. Access = JWT (15 min); refresh = opaque, hashed, rotating (7 days) with family-based replay detection.
 - **Roles:** super_admin, institution_admin, teacher, student, central_academic_reviewer (seeded by migration).
+- **Super Admin MFA is required (US-05):** `get_current_user` refuses a Super Admin without MFA (403) everywhere except `/auth/me`, `/auth/mfa/setup|enable` and `/auth/password/change` (`get_current_user_allow_mfa_setup`); `/auth/me` returns `mfa_setup_required` and the admin UI shows only the setup screen. Enabling returns 10 single-use recovery codes (HMAC-SHA256 keyed by `JWT_SECRET`, table `mfa_recovery_codes`, migration `0011_mfa_recovery`); login accepts `recovery_code`; `POST /auth/mfa/recovery-codes` regenerates (needs TOTP); `GET /auth/super-admins` + `POST /auth/super-admins/{id}/mfa-reset` (reason, not self) let a second Super Admin reset MFA (signs the target out). `SUPER_ADMIN_MFA_REQUIRED=false` is allowed only in development (tests set it off; `tests/test_mfa_required.py` turns it on). Institution Admins and other roles are not gated.
 - **Tenant scope** is enforced server-side in `app/dependencies.py` (`enforce_tenant_scope`); never trust a client-supplied institution id. Super Admin cross-tenant access is explicit and audited.
 - Endpoints under `/auth/*`. See `app/routers/auth.py`.
 

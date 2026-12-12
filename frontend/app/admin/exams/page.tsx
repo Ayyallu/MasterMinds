@@ -52,7 +52,8 @@ export default function ExamsPage() {
     const q = query.trim().toLowerCase();
     return (exams.data ?? []).filter(
       (e) =>
-        (!status || e.status === status) &&
+        // Archived exams are hidden unless asked for explicitly.
+        (status ? e.status === status : e.status !== "archived") &&
         (!q || e.title.toLowerCase().includes(q) || (e.class_group_name ?? "").toLowerCase().includes(q)),
     );
   }, [exams.data, query, status]);
@@ -87,8 +88,8 @@ export default function ExamsPage() {
             <div className="row gap-2 wrap">
               <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search title or class" aria-label="Search exams" style={{ width: 200 }} />
               <Select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status filter" style={{ width: 170 }}>
-                <option value="">All statuses</option>
-                {["draft", "awaiting_approval", "approved", "scheduled", "live", "closed", "published", "cancelled"].map((s) => (
+                <option value="">All except archived</option>
+                {["draft", "awaiting_approval", "approved", "scheduled", "live", "closed", "published", "cancelled", "archived"].map((s) => (
                   <option key={s} value={s}>{s.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase())}</option>
                 ))}
               </Select>

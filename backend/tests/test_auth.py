@@ -184,7 +184,8 @@ async def test_mfa_setup_enable_and_required_on_login(client, factory):
     enable = await client.post(
         "/auth/mfa/enable", json={"totp_code": code}, headers=headers
     )
-    assert enable.status_code == 204
+    assert enable.status_code == 200
+    assert len(enable.json()["recovery_codes"]) == 10
 
     # Login now requires the TOTP code.
     no_code = await _login(client, email="super@example.com", password="Password123!")

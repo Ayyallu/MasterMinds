@@ -96,7 +96,7 @@ A student cannot open any staff screen. A staff member cannot open another insti
 
 - **Visible to:** Super Admins, Institution Admins, Teachers and Central Reviewers.
 - **Heading:** Sign in to your workspace.
-- **Fields:** Email, Password, and Authenticator code when MFA is on (Super Admins).
+- **Fields:** Email, Password, and Authenticator code when MFA is on (Super Admins). "Lost your authenticator? Use a recovery code" swaps the code field for a single-use recovery code.
 - **Button:** Sign in.
 - **Screenshot:**
 
@@ -191,8 +191,8 @@ A student cannot open any staff screen. A staff member cannot open another insti
 ### Exams list (`/admin/exams`)
 
 - **Visible to:** Institution Admin and Teacher.
-- **Button New exam:** opens the exam form. Fields: Exam title, Target class group, Duration (min), Attempt limit, Result release (manual or after close), and blueprint rules (question type, difficulty, count) added with a plus button.
-- **Exam list:** loaded from the server, with search and a status filter. Institution Admins see every exam; Teachers see their own exams and exams for their assigned class groups. Status follows the clock: a scheduled exam turns live at its start time and closed after its end time.
+- **Button New exam:** opens the exam form. Fields: Exam title, Target class group, Duration (min), Attempt limit, Result release (Manual, where an Institution Admin publishes after the exam closes; or Automatic, after close, where results are scored and published the moment the exam closes), and blueprint rules (question type, difficulty, count) added with a plus button.
+- **Exam list:** loaded from the server, with search and a status filter. Archived exams are hidden unless you pick the Archived filter. Institution Admins see every exam; Teachers see their own exams and exams for their assigned class groups. Status follows the clock: a scheduled exam turns live at its start time and closed after its end time.
 - **Screenshot:**
 
   ![Admin exams page (older screenshot, before the server-side list)](screenshots/admin-admin-exams-v2.png)
@@ -202,7 +202,7 @@ A student cannot open any staff screen. A staff member cannot open another insti
 - **Visible to:** Institution Admin and Teacher. Actions depend on role and status.
 - **Configuration card:** title, class group, duration, attempts, release rule, status.
 - **Question preview:** shows the pool with answers hidden.
-- **Actions:** Edit (draft), Submit for approval (Teacher, draft), Approve (Institution Admin, awaiting approval), Reject (Institution Admin), Reopen (Institution Admin, approved or scheduled), Schedule (Institution Admin, approved), Close exam now (Institution Admin, scheduled or live; asks for confirmation and auto-submits attempts in progress), View results.
+- **Actions:** Edit (draft), Submit for approval (Teacher, draft), Approve (Institution Admin, awaiting approval), Reject (Institution Admin), Reopen (Institution Admin, approved or scheduled), Schedule (Institution Admin, approved), Close exam now (Institution Admin, scheduled or live; asks for confirmation and auto-submits attempts in progress), Cancel exam (Institution Admin, before the exam goes live; a reason is required and kept in the audit log), Archive (Institution Admin, once results are published; students keep their results), View results.
 - **Schedule exam form:** Start, End and a Time zone picker (defaults to the institution time zone). Times are shown in the exam's zone and stored in UTC.
 - **Screenshot:**
 
@@ -334,7 +334,8 @@ A student cannot open any staff screen. A staff member cannot open another insti
 - **Visible to:** every staff role (Super Admin, Institution Admin, Teacher, Central Reviewer). Not available to students.
 - **Subtitle:** Manage your password and multi-factor authentication.
 - **Change password card:** Current password, New password, Confirm new password, then Update password.
-- **Multi-factor authentication card:** Set up authenticator shows a Secret key and an otpauth URI. Enter the Verification code from your authenticator app, then press Enable MFA.
+- **Multi-factor authentication card (Super Admins):** required. A Super Admin without MFA sees only this setup screen after signing in. Set up authenticator shows a Secret key and an otpauth URI; enter the Verification code, then press Enable MFA. Ten single-use recovery codes are then shown once, with Copy codes and Download .txt; tick "I have saved my recovery codes" to continue. Once MFA is on, New recovery codes (with an authenticator code) replaces them.
+- **Super Admins card (Super Admins):** lists every Super Admin with MFA status and recovery codes left. Reset MFA (not on yourself) asks for a reason, signs that admin out everywhere, and makes them set up MFA again; it is written to the audit log.
 - **Screenshot:**
 
   ![Security settings](screenshots/admin-admin-settings.png)

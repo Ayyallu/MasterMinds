@@ -6,14 +6,26 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import rate_limit
 from app.db import get_session
-from app.dependencies import enforce_tenant_scope, get_current_user, require_super_admin
+from sqlalchemy import select
+
+from app.dependencies import (
+    enforce_tenant_scope,
+    get_current_user,
+    get_current_user_allow_mfa_setup,
+    require_super_admin,
+    require_super_admin_allow_mfa_setup,
+)
 from app.models import User
 from app.schemas import (
     CurrentUser,
     LoginRequest,
     LogoutRequest,
     MFAEnableRequest,
+    MFAEnableResponse,
     MFASetupResponse,
+    MfaResetRequest,
+    RecoveryCodesRegenerateRequest,
+    SuperAdminOut,
     PasswordChangeRequest,
     PasswordResetConfirm,
     PasswordResetRequest,
@@ -60,6 +72,7 @@ async def login(
             register_number=payload.register_number,
             password=payload.password,
             totp_code=payload.totp_code,
+            recovery_code=payload.recovery_code,
         )
     except AuthError as exc:
         rate_limit.record_attempt(rl_key)
@@ -105,7 +118,9 @@ async def logout(
 
 
 @router.get("/me", response_model=CurrentUser)
-async def me(current: CurrentUser = Depends(get_current_user)) -> CurrentUser:
+async def me(
+    current: CurrentUser = Depends(get_current_user_allow_mfa_setup),
+) -> CurrentUser:
     return current
 
 
@@ -153,7 +168,7 @@ async def reset_confirm(
 )
 async def change_password(
     payload: PasswordChangeRequest,
-    current: CurrentUser = Depends(get_current_user),
+    current: CurrentUser = Depends(get_current_user_allow_mfa_setup),
     session: AsyncSession = Depends(get_session),
 ) -> Response:
     user = await session.get(User, current.id)
@@ -170,13 +185,16 @@ async def change_password(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-# --- MFA (TOTP) for Super Admin ---
+# --- MFA (TOTP) for Super Admin: required, with recovery codes (US-05) ---
 @router.post("/mfa/setup", response_model=MFASetupResponse)
 async def mfa_setup(
-    current: CurrentUser = Depends(require_super_admin()),
+    current: CurrentUser = Depends(require_super_admin_allow_mfa_setup()),
     session: AsyncSession = Depends(get_session),
 ) -> MFASetupResponse:
     user = await session.get(User, current.id)
+    if user.mfa_enabled:
+        # Re-staging a secret here would silently break the working authenticator.
+        raise HTTPException(status_code=409, detail="MFA is already enabled")
     secret = generate_totp_secret()
     user.totp_secret = secret  # staged; not active until enable confirms a code
     await session.commit()
@@ -186,23 +204,82 @@ async def mfa_setup(
     )
 
 
-@router.post(
-    "/mfa/enable", status_code=status.HTTP_204_NO_CONTENT, response_class=Response
-)
+@router.post("/mfa/enable", response_model=MFAEnableResponse)
 async def mfa_enable(
     payload: MFAEnableRequest,
-    current: CurrentUser = Depends(require_super_admin()),
+    current: CurrentUser = Depends(require_super_admin_allow_mfa_setup()),
     session: AsyncSession = Depends(get_session),
-) -> Response:
+) -> MFAEnableResponse:
     user = await session.get(User, current.id)
+    if user.mfa_enabled:
+        raise HTTPException(status_code=409, detail="MFA is already enabled")
     if not user.totp_secret:
         raise HTTPException(status_code=400, detail="Run /auth/mfa/setup first")
     if not verify_totp(user.totp_secret, payload.totp_code):
         raise HTTPException(status_code=400, detail="Invalid TOTP code")
     user.mfa_enabled = True
+    codes = await auth_service.issue_recovery_codes(session, user)
     await auth_service.record_audit(
         session, "auth.mfa_enabled", actor_user_id=current.id
     )
+    await session.commit()
+    return MFAEnableResponse(recovery_codes=codes)
+
+
+@router.post("/mfa/recovery-codes", response_model=MFAEnableResponse)
+async def regenerate_recovery_codes(
+    payload: RecoveryCodesRegenerateRequest,
+    current: CurrentUser = Depends(require_super_admin()),
+    session: AsyncSession = Depends(get_session),
+) -> MFAEnableResponse:
+    """Replace all recovery codes; needs a current authenticator code."""
+    user = await session.get(User, current.id)
+    if not verify_totp(user.totp_secret or "", payload.totp_code):
+        raise HTTPException(status_code=400, detail="Invalid TOTP code")
+    codes = await auth_service.issue_recovery_codes(session, user)
+    await auth_service.record_audit(
+        session, "auth.mfa_recovery_codes_regenerated", actor_user_id=current.id
+    )
+    await session.commit()
+    return MFAEnableResponse(recovery_codes=codes)
+
+
+@router.get("/super-admins", response_model=list[SuperAdminOut])
+async def list_super_admins(
+    _: CurrentUser = Depends(require_super_admin()),
+    session: AsyncSession = Depends(get_session),
+) -> list[SuperAdminOut]:
+    users = (await session.execute(
+        select(User).where(User.is_super_admin.is_(True)).order_by(User.full_name)
+    )).scalars().all()
+    return [
+        SuperAdminOut(
+            id=u.id, full_name=u.full_name, email=u.email, mfa_enabled=u.mfa_enabled,
+            recovery_codes_left=await auth_service.recovery_codes_left(session, u.id),
+        )
+        for u in users
+    ]
+
+
+@router.post(
+    "/super-admins/{user_id}/mfa-reset",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+)
+async def reset_super_admin_mfa(
+    user_id: int,
+    payload: MfaResetRequest,
+    current: CurrentUser = Depends(require_super_admin()),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    """A second Super Admin unlocks one who lost their authenticator and codes."""
+    actor = await session.get(User, current.id)
+    try:
+        await auth_service.reset_mfa(
+            session, actor=actor, target_user_id=user_id, reason=payload.reason
+        )
+    except AuthError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message)
     await session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 

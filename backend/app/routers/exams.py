@@ -8,7 +8,7 @@ from app.db import get_session
 from app.dependencies import require_institution_admin, require_institution_staff
 from app.models import Exam
 from app.schemas import CurrentUser
-from app.schemas_exams import ExamCreate, ExamOut, ScheduleIn
+from app.schemas_exams import CancelIn, ExamCreate, ExamOut, ScheduleIn
 from app.services import exam_service
 from app.services.auth_service import AuthError
 
@@ -61,6 +61,39 @@ async def close_exam(
 ) -> ExamOut:
     try:
         exam = await exam_service.close_now(session, institution_id, exam_id, current)
+    except AuthError as exc:
+        raise _err(exc)
+    await session.commit()
+    return _out(exam)
+
+
+@router.post("/{exam_id}/cancel", response_model=ExamOut)
+async def cancel_exam(
+    institution_id: int,
+    exam_id: int,
+    payload: CancelIn,
+    current: CurrentUser = Depends(require_institution_admin()),
+    session: AsyncSession = Depends(get_session),
+) -> ExamOut:
+    try:
+        exam = await exam_service.cancel(
+            session, institution_id, exam_id, current, payload.reason
+        )
+    except AuthError as exc:
+        raise _err(exc)
+    await session.commit()
+    return _out(exam)
+
+
+@router.post("/{exam_id}/archive", response_model=ExamOut)
+async def archive_exam(
+    institution_id: int,
+    exam_id: int,
+    current: CurrentUser = Depends(require_institution_admin()),
+    session: AsyncSession = Depends(get_session),
+) -> ExamOut:
+    try:
+        exam = await exam_service.archive(session, institution_id, exam_id, current)
     except AuthError as exc:
         raise _err(exc)
     await session.commit()

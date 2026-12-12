@@ -5,6 +5,7 @@ import jwt
 from fastapi import Depends, Header, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import get_settings
 from app.db import get_session
 from app.models import RoleName, User, UserStatus
 from app.schemas import CurrentUser
@@ -12,10 +13,22 @@ from app.security import decode_access_token
 from app.services import auth_service
 
 
-async def get_current_user(
+MFA_SETUP_REQUIRED = (
+    "Set up multi-factor authentication to continue. "
+    "Super Admins must use an authenticator app."
+)
+
+
+async def get_current_user_allow_mfa_setup(
     authorization: str | None = Header(default=None),
     session: AsyncSession = Depends(get_session),
 ) -> CurrentUser:
+    """Resolve the caller without the Super Admin MFA gate.
+
+    Only for the few endpoints a Super Admin needs while enrolling: /auth/me,
+    MFA setup/enable and password change. Everything else uses
+    ``get_current_user``.
+    """
     if not authorization or not authorization.lower().startswith("bearer "):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -55,7 +68,22 @@ async def get_current_user(
         is_super_admin=user.is_super_admin,
         roles=roles,
         institution_ids=institution_ids,
+        mfa_enabled=user.mfa_enabled,
+        mfa_setup_required=(
+            user.is_super_admin
+            and not user.mfa_enabled
+            and get_settings().super_admin_mfa_required
+        ),
     )
+
+
+async def get_current_user(
+    current: CurrentUser = Depends(get_current_user_allow_mfa_setup),
+) -> CurrentUser:
+    """The caller, refused until a Super Admin has enrolled in MFA."""
+    if current.mfa_setup_required:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=MFA_SETUP_REQUIRED)
+    return current
 
 
 def require_roles(*required: RoleName):
@@ -154,3 +182,18 @@ def enforce_tenant_scope(current: CurrentUser, institution_id: int) -> None:
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Outside your institution scope",
         )
+
+
+def require_super_admin_allow_mfa_setup():
+    """Super Admin check for the MFA enrolment endpoints themselves."""
+
+    async def _dep(
+        current: CurrentUser = Depends(get_current_user_allow_mfa_setup),
+    ) -> CurrentUser:
+        if not current.is_super_admin:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN, detail="Super Admin required"
+            )
+        return current
+
+    return _dep

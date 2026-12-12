@@ -330,3 +330,133 @@ async def test_exam_list_and_report_use_names(client, scored_env):
     assert report["rows"][0]["student_name"] == "Test User"
     csv_text = (await client.get(f"/institutions/{inst.id}/exams/{eid}/report.csv", headers=admin)).text
     assert csv_text.splitlines()[0].startswith("student_name,register_number")
+
+
+async def test_archive_published_exam_keeps_student_results(client, scored_env):
+    """US-02: archiving hides the exam from staff lists but not the student's result."""
+    inst, eid = scored_env
+    admin = await _headers(client, "scadmin@example.com")
+    sh = await _headers(client, "scstudent@example.com")
+    aid = await _complete_attempt(client, eid, sh)
+    await client.post(f"/institutions/{inst.id}/exams/{eid}/close", headers=admin)
+    await client.post(f"/institutions/{inst.id}/exams/{eid}/score", headers=admin)
+    await client.post(f"/institutions/{inst.id}/exams/{eid}/publish-results", headers=admin)
+
+    res = await client.post(f"/institutions/{inst.id}/exams/{eid}/archive", headers=admin)
+    assert res.status_code == 200, res.text
+    assert res.json()["status"] == "archived"
+    again = await client.post(f"/institutions/{inst.id}/exams/{eid}/archive", headers=admin)
+    assert again.status_code == 200 and again.json()["status"] == "archived"
+
+    result = await client.get(f"/attempts/{aid}/result", headers=sh)
+    assert result.status_code == 200
+    listing = (await client.get("/student/exams", headers=sh)).json()
+    assert any(e["id"] == eid and e["status"] == "archived" for e in listing)
+    # Results stay frozen: no re-scoring after archive.
+    assert (await client.post(
+        f"/institutions/{inst.id}/exams/{eid}/score", headers=admin
+    )).status_code == 409
+
+
+# --- US-01: "after close" exams release results automatically -----------------
+
+async def _set_rule(sessionmaker, eid, rule="after_close", **fields):
+    async with sessionmaker() as s:
+        exam = await s.get(Exam, eid)
+        exam.result_release_rule = rule
+        for key, value in fields.items():
+            setattr(exam, key, value)
+        await s.commit()
+
+
+async def _history_count(sessionmaker, aid):
+    from sqlalchemy import func, select
+
+    from app.models import ScoreHistory
+
+    async with sessionmaker() as s:
+        return (await s.execute(
+            select(func.count()).select_from(ScoreHistory).where(ScoreHistory.attempt_id == aid)
+        )).scalar_one()
+
+
+async def test_after_close_exam_publishes_when_admin_closes_it(client, scored_env, sessionmaker):
+    inst, eid = scored_env
+    await _set_rule(sessionmaker, eid)
+    admin = await _headers(client, "scadmin@example.com")
+    sh = await _headers(client, "scstudent@example.com")
+    aid = await _complete_attempt(client, eid, sh)
+
+    closed = await client.post(f"/institutions/{inst.id}/exams/{eid}/close", headers=admin)
+    assert closed.status_code == 200
+    assert closed.json()["status"] == "published"
+    assert closed.json()["results_published"] is True
+
+    # The student sees the result with no admin publish step.
+    result = await client.get(f"/attempts/{aid}/result", headers=sh)
+    assert result.status_code == 200, result.text
+    assert result.json()["awarded_marks"] == 2  # Q1 right (2 marks), Q2 wrong
+
+    async with sessionmaker() as s:
+        from sqlalchemy import select
+
+        from app.models import AuditEvent
+
+        event = (await s.execute(
+            select(AuditEvent).where(
+                AuditEvent.event_type == "results.published", AuditEvent.target == str(eid)
+            )
+        )).scalar_one()
+    assert event.actor_user_id is None
+    assert event.detail == {"automatic": True, "rule": "after_close", "scored_attempts": 1}
+
+
+async def test_after_close_exam_publishes_on_clock_without_staff(client, scored_env, sessionmaker):
+    """Nobody on staff opens the exam: the student's own request releases it."""
+    from datetime import datetime, timedelta, timezone
+
+    inst, eid = scored_env
+    await _set_rule(sessionmaker, eid)
+    sh = await _headers(client, "scstudent@example.com")
+    # Leave one attempt in progress, then move the window into the past.
+    start = await client.post(f"/exams/{eid}/attempts/start", headers=sh)
+    aid = start.json()["id"]
+    q = start.json()["questions"][0]
+    oid = next(o["id"] for o in q["options"] if o["text"] == "a")
+    await client.put(
+        f"/attempts/{aid}/answers/{q['question_version_id']}",
+        json={"selected_option_ids": [oid]}, headers=sh,
+    )
+    past = datetime.now(timezone.utc) - timedelta(minutes=5)
+    await _set_rule(sessionmaker, eid, end_at=past)
+    async with sessionmaker() as s:
+        attempt = await s.get(ExamAttempt, aid)
+        attempt.deadline_at = past
+        await s.commit()
+
+    listing = (await client.get("/student/exams", headers=sh)).json()
+    row = next(e for e in listing if e["id"] == eid)
+    assert row["status"] == "published" and row["results_published"] is True
+
+    result = await client.get(f"/attempts/{aid}/result", headers=sh)
+    assert result.status_code == 200
+    assert result.json()["awarded_marks"] == 2  # autosaved answer was kept and scored
+    async with sessionmaker() as s:
+        attempt = await s.get(ExamAttempt, aid)
+        assert attempt.status == "submitted" and attempt.auto_submitted is True
+
+    # Later reads do not re-score or re-publish.
+    await client.get("/student/exams", headers=sh)
+    await client.get(f"/attempts/{aid}/result", headers=sh)
+    assert await _history_count(sessionmaker, aid) == 1
+
+
+async def test_manual_exam_waits_for_admin_after_close(client, scored_env):
+    inst, eid = scored_env
+    admin = await _headers(client, "scadmin@example.com")
+    sh = await _headers(client, "scstudent@example.com")
+    aid = await _complete_attempt(client, eid, sh)
+    closed = await client.post(f"/institutions/{inst.id}/exams/{eid}/close", headers=admin)
+    assert closed.json()["status"] == "closed"
+    assert closed.json()["results_published"] is False
+    assert (await client.get(f"/attempts/{aid}/result", headers=sh)).status_code == 403

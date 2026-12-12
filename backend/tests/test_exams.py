@@ -1,9 +1,13 @@
 from __future__ import annotations
 
 import pytest
+from sqlalchemy import select
 
 from app.models import (
+    AuditEvent,
     ClassGroup,
+    Enrollment,
+    EnrollmentStatus,
     Question,
     QuestionOption,
     QuestionStatus,
@@ -348,3 +352,116 @@ async def test_exam_defaults_to_institution_time_zone(client, factory, sessionma
         headers=h,
     )
     assert bad.status_code == 422
+
+
+# --- US-02: cancel and archive ------------------------------------------------
+
+async def _scheduled_future_exam(client, inst, cg_id, admin):
+    created = await client.post(
+        f"/institutions/{inst.id}/exams", json=_exam_payload(cg_id), headers=admin
+    )
+    eid = created.json()["id"]
+    await client.post(f"/institutions/{inst.id}/exams/{eid}/submit", headers=admin)
+    await client.post(f"/institutions/{inst.id}/exams/{eid}/approve", headers=admin)
+    await client.post(
+        f"/institutions/{inst.id}/exams/{eid}/schedule",
+        json={"start_at": "2034-01-01T09:00:00Z", "end_at": "2034-01-01T10:00:00Z"},
+        headers=admin,
+    )
+    return eid
+
+
+async def test_admin_cancels_scheduled_exam_hidden_from_students(
+    client, exam_env, factory, sessionmaker
+):
+    inst, cg_id = exam_env
+    student = await factory.user(
+        email="exstudent@example.com", role=RoleName.student, institution=inst
+    )
+    async with sessionmaker() as s:
+        s.add(Enrollment(
+            institution_id=inst.id, student_user_id=student.id,
+            class_group_id=cg_id, status=EnrollmentStatus.active.value,
+        ))
+        await s.commit()
+    admin = await _headers(client, "exadmin@example.com")
+    sh = await _headers(client, "exstudent@example.com")
+    eid = await _scheduled_future_exam(client, inst, cg_id, admin)
+    before = (await client.get("/student/exams", headers=sh)).json()
+    assert eid in [e["id"] for e in before]
+
+    res = await client.post(
+        f"/institutions/{inst.id}/exams/{eid}/cancel",
+        json={"reason": "  Exam moved to next term  "}, headers=admin,
+    )
+    assert res.status_code == 200, res.text
+    assert res.json()["status"] == "cancelled"
+    after = (await client.get("/student/exams", headers=sh)).json()
+    assert eid not in [e["id"] for e in after]
+
+    # Idempotent, and nothing can move a cancelled exam on.
+    again = await client.post(
+        f"/institutions/{inst.id}/exams/{eid}/cancel", json={"reason": "again"}, headers=admin
+    )
+    assert again.status_code == 200 and again.json()["status"] == "cancelled"
+    assert (await client.post(
+        f"/institutions/{inst.id}/exams/{eid}/reopen", headers=admin
+    )).status_code == 409
+
+    async with sessionmaker() as s:
+        event = (await s.execute(
+            select(AuditEvent).where(
+                AuditEvent.event_type == "exam.cancelled", AuditEvent.target == str(eid)
+            )
+        )).scalar_one()
+    assert event.detail["reason"] == "Exam moved to next term"
+    assert event.detail["previous_status"] == "scheduled"
+
+
+async def test_cancel_requires_reason_and_admin(client, exam_env):
+    inst, cg_id = exam_env
+    teacher = await _headers(client, "exteacher@example.com")
+    admin = await _headers(client, "exadmin@example.com")
+    created = await client.post(
+        f"/institutions/{inst.id}/exams", json=_exam_payload(cg_id), headers=teacher
+    )
+    eid = created.json()["id"]
+    url = f"/institutions/{inst.id}/exams/{eid}/cancel"
+    assert (await client.post(url, json={"reason": "   "}, headers=admin)).status_code == 422
+    assert (await client.post(url, json={}, headers=admin)).status_code == 422
+    assert (await client.post(url, json={"reason": "No longer needed"}, headers=teacher)).status_code == 403
+    ok = await client.post(url, json={"reason": "No longer needed"}, headers=admin)
+    assert ok.json()["status"] == "cancelled"
+
+
+async def test_live_exam_cannot_be_cancelled(client, exam_env):
+    inst, cg_id = exam_env
+    admin = await _headers(client, "exadmin@example.com")
+    created = await client.post(
+        f"/institutions/{inst.id}/exams", json=_exam_payload(cg_id), headers=admin
+    )
+    eid = created.json()["id"]
+    await client.post(f"/institutions/{inst.id}/exams/{eid}/submit", headers=admin)
+    await client.post(f"/institutions/{inst.id}/exams/{eid}/approve", headers=admin)
+    await client.post(
+        f"/institutions/{inst.id}/exams/{eid}/schedule",
+        json={"start_at": "2020-01-01T09:00:00Z", "end_at": "2035-01-01T10:00:00Z"},
+        headers=admin,
+    )
+    res = await client.post(
+        f"/institutions/{inst.id}/exams/{eid}/cancel",
+        json={"reason": "Too late"}, headers=admin,
+    )
+    assert res.status_code == 409
+    assert "Close the exam instead" in res.json()["detail"]
+    got = (await client.get(f"/institutions/{inst.id}/exams/{eid}", headers=admin)).json()
+    assert got["status"] == "live"
+
+
+async def test_archive_refused_before_results_published(client, exam_env):
+    inst, cg_id = exam_env
+    admin = await _headers(client, "exadmin@example.com")
+    eid = await _scheduled_future_exam(client, inst, cg_id, admin)
+    res = await client.post(f"/institutions/{inst.id}/exams/{eid}/archive", headers=admin)
+    assert res.status_code == 409
+    assert "results are published" in res.json()["detail"]

@@ -149,11 +149,18 @@ def sync_time_status(exam: Exam, now: datetime | None = None) -> bool:
     return exam.status != before
 
 
+async def _sync_and_release(session: AsyncSession, exam: Exam) -> None:
+    """Clock-driven status plus the "after close" auto-release (US-01)."""
+    from app.services.scoring_service import release_if_due
+
+    await release_if_due(session, exam)
+
+
 async def _load_exam(session: AsyncSession, institution_id: int, exam_id: int) -> Exam:
     exam = await session.get(Exam, exam_id)
     if exam is None or exam.institution_id != institution_id:
         raise AuthError("Exam not in this institution", 404)
-    sync_time_status(exam)
+    await _sync_and_release(session, exam)
     return exam
 
 
@@ -177,7 +184,7 @@ async def list_exams(
         )
     rows = (await session.execute(stmt)).all()
     for exam, _ in rows:
-        sync_time_status(exam)
+        await _sync_and_release(session, exam)
     return [(exam, name) for exam, name in rows]
 
 
@@ -212,6 +219,58 @@ async def close_now(
         session, "exam.closed", actor_user_id=admin.id,
         institution_id=institution_id, target=str(exam_id),
         detail={"auto_submitted_attempts": finalized},
+    )
+    await _sync_and_release(session, exam)  # "after close" exams publish now
+    return exam
+
+
+_CANCELLABLE = (
+    ExamStatus.draft.value,
+    ExamStatus.awaiting_approval.value,
+    ExamStatus.approved.value,
+    ExamStatus.scheduled.value,
+)
+
+
+async def cancel(
+    session: AsyncSession, institution_id: int, exam_id: int, admin: CurrentUser, reason: str
+) -> Exam:
+    """Call off an exam before it goes live. Students never see a cancelled exam."""
+    exam = await _load_exam(session, institution_id, exam_id)
+    if exam.status == ExamStatus.cancelled.value:
+        return exam  # idempotent
+    if exam.status == ExamStatus.live.value:
+        raise AuthError(
+            "This exam is live, so it can't be cancelled. Close the exam instead.", 409
+        )
+    if exam.status not in _CANCELLABLE:
+        current = exam.status.replace("_", " ")
+        raise AuthError(f"An exam that is {current} can't be cancelled.", 409)
+    _require_transition(exam, ExamStatus.cancelled.value)
+    previous = exam.status
+    exam.status = ExamStatus.cancelled.value
+    await record_audit(
+        session, "exam.cancelled", actor_user_id=admin.id,
+        institution_id=institution_id, target=str(exam_id),
+        detail={"reason": reason, "previous_status": previous},
+    )
+    return exam
+
+
+async def archive(
+    session: AsyncSession, institution_id: int, exam_id: int, admin: CurrentUser
+) -> Exam:
+    """Retire an exam whose results are out. Students keep their released results."""
+    exam = await _load_exam(session, institution_id, exam_id)
+    if exam.status == ExamStatus.archived.value:
+        return exam  # idempotent
+    if exam.status != ExamStatus.published.value or not exam.results_published:
+        raise AuthError("Only an exam whose results are published can be archived.", 409)
+    _require_transition(exam, ExamStatus.archived.value)
+    exam.status = ExamStatus.archived.value
+    await record_audit(
+        session, "exam.archived", actor_user_id=admin.id,
+        institution_id=institution_id, target=str(exam_id),
     )
     return exam
 
