@@ -25,6 +25,7 @@ import {
   Spinner,
   Stat,
   StatusBadge,
+  Textarea,
   useToast,
 } from "@/components/ui";
 
@@ -37,6 +38,8 @@ type Exam = EditableExam & {
   class_group_name: string | null;
   results_published: boolean;
 };
+
+const CANCELLABLE = ["draft", "awaiting_approval", "approved", "scheduled"];
 
 export default function ExamDetailPage() {
   const params = useParams<{ examId: string }>();
@@ -55,6 +58,9 @@ export default function ExamDetailPage() {
   const [scheduling, setScheduling] = useState(false);
   const [editing, setEditing] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelReason, setCancelReason] = useState("");
+  const [confirmArchive, setConfirmArchive] = useState(false);
 
   const base = `/institutions/${institutionId}/exams/${examId}`;
 
@@ -75,10 +81,10 @@ export default function ExamDetailPage() {
     void load();
   }, [load]);
 
-  async function act(path: string, label: string) {
+  async function act(path: string, label: string, body?: unknown) {
     setActing(true);
     try {
-      const data = await api<Exam>(`${base}${path}`, { method: "POST" });
+      const data = await api<Exam>(`${base}${path}`, { method: "POST", body });
       setExam(data);
       toast.push(label, "success");
     } catch (err) {
@@ -152,6 +158,22 @@ export default function ExamDetailPage() {
             {isAdmin && ["scheduled", "live"].includes(s) && (
               <Button variant="danger" disabled={acting} onClick={() => setConfirmClose(true)}>Close exam now</Button>
             )}
+            {isAdmin && CANCELLABLE.includes(s) && (
+              <Button
+                variant="ghost"
+                disabled={acting}
+                icon={<Icon.Close size={16} />}
+                onClick={() => {
+                  setCancelReason("");
+                  setCancelling(true);
+                }}
+              >
+                Cancel exam
+              </Button>
+            )}
+            {isAdmin && s === "published" && (
+              <Button variant="secondary" disabled={acting} onClick={() => setConfirmArchive(true)}>Archive</Button>
+            )}
           </div>
         }
       />
@@ -183,8 +205,12 @@ export default function ExamDetailPage() {
               {s === "approved" && "Approved and frozen. Schedule a window to make it available to students."}
               {s === "scheduled" && "Scheduled. Students can attempt it within the window."}
               {s === "live" && "Live now. Results can be published once the exam closes — at the end time, or when you close it."}
-              {["closed", "results_pending", "published", "archived", "cancelled"].includes(s) &&
+              {["closed", "results_pending"].includes(s) &&
                 "Manage scoring and result release from Results & reports."}
+              {s === "published" &&
+                "Results are published. Archive the exam to hide it from the default exam list — students keep their results."}
+              {s === "archived" && "Archived. Students keep access to their released results."}
+              {s === "cancelled" && "Cancelled. Students no longer see this exam. The reason is kept in the audit log."}
             </p>
             <div>
               <Link href={`/admin/results?exam=${exam.id}`} className="btn btn-secondary btn-sm">
@@ -242,6 +268,58 @@ export default function ExamDetailPage() {
         message="Students can no longer start or continue it. Attempts in progress are submitted with the answers already saved. This cannot be undone."
         confirmLabel="Close exam"
         tone="danger"
+        loading={acting}
+      />
+
+      <Dialog
+        open={cancelling}
+        onClose={() => setCancelling(false)}
+        title="Cancel this exam?"
+        actions={
+          <>
+            <Button variant="secondary" onClick={() => setCancelling(false)} disabled={acting}>Keep exam</Button>
+            <Button
+              variant="danger"
+              loading={acting}
+              disabled={cancelReason.trim().length < 3}
+              onClick={async () => {
+                await act("/cancel", "Exam cancelled.", { reason: cancelReason.trim() });
+                setCancelling(false);
+              }}
+            >
+              Cancel exam
+            </Button>
+          </>
+        }
+      >
+        <div className="stack gap-3">
+          <p className="muted text-sm" style={{ margin: 0 }}>
+            Students will no longer see this exam, and it can&apos;t be scheduled again. This cannot be undone.
+          </p>
+          <Field label="Reason" hint="Kept in the audit log. At least 3 characters." htmlFor="cancel-reason">
+            <Textarea
+              id="cancel-reason"
+              rows={3}
+              maxLength={500}
+              value={cancelReason}
+              onChange={(e) => setCancelReason(e.target.value)}
+              placeholder="e.g. Exam moved to next term"
+            />
+          </Field>
+        </div>
+      </Dialog>
+
+      <ConfirmDialog
+        open={confirmArchive}
+        onClose={() => setConfirmArchive(false)}
+        onConfirm={async () => {
+          setConfirmArchive(false);
+          await act("/archive", "Exam archived.");
+        }}
+        title="Archive this exam?"
+        message="It moves out of the default exam list (use the Archived filter to find it). Students keep access to their released results."
+        confirmLabel="Archive"
+        tone="primary"
         loading={acting}
       />
 

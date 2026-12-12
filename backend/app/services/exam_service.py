@@ -216,6 +216,57 @@ async def close_now(
     return exam
 
 
+_CANCELLABLE = (
+    ExamStatus.draft.value,
+    ExamStatus.awaiting_approval.value,
+    ExamStatus.approved.value,
+    ExamStatus.scheduled.value,
+)
+
+
+async def cancel(
+    session: AsyncSession, institution_id: int, exam_id: int, admin: CurrentUser, reason: str
+) -> Exam:
+    """Call off an exam before it goes live. Students never see a cancelled exam."""
+    exam = await _load_exam(session, institution_id, exam_id)
+    if exam.status == ExamStatus.cancelled.value:
+        return exam  # idempotent
+    if exam.status == ExamStatus.live.value:
+        raise AuthError(
+            "This exam is live, so it can't be cancelled. Close the exam instead.", 409
+        )
+    if exam.status not in _CANCELLABLE:
+        current = exam.status.replace("_", " ")
+        raise AuthError(f"An exam that is {current} can't be cancelled.", 409)
+    _require_transition(exam, ExamStatus.cancelled.value)
+    previous = exam.status
+    exam.status = ExamStatus.cancelled.value
+    await record_audit(
+        session, "exam.cancelled", actor_user_id=admin.id,
+        institution_id=institution_id, target=str(exam_id),
+        detail={"reason": reason, "previous_status": previous},
+    )
+    return exam
+
+
+async def archive(
+    session: AsyncSession, institution_id: int, exam_id: int, admin: CurrentUser
+) -> Exam:
+    """Retire an exam whose results are out. Students keep their released results."""
+    exam = await _load_exam(session, institution_id, exam_id)
+    if exam.status == ExamStatus.archived.value:
+        return exam  # idempotent
+    if exam.status != ExamStatus.published.value or not exam.results_published:
+        raise AuthError("Only an exam whose results are published can be archived.", 409)
+    _require_transition(exam, ExamStatus.archived.value)
+    exam.status = ExamStatus.archived.value
+    await record_audit(
+        session, "exam.archived", actor_user_id=admin.id,
+        institution_id=institution_id, target=str(exam_id),
+    )
+    return exam
+
+
 def _apply(exam: Exam, data) -> None:
     exam.title = data.title
     exam.course_id = data.course_id

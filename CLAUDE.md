@@ -42,6 +42,7 @@ Multi-tenant online examination platform for schools and colleges.
 ## Exam notes (Phase 6)
 - `exams` holds identity + cohort + blueprint + lifecycle + `frozen_snapshot`; `exam_questions` pins selected approved `question_versions`.
 - Transitions enforced in `exam_service.ALLOWED_TRANSITIONS`; approval does selection + sufficiency + freeze. Per-student randomization/attempts are Phase 7.
+- Cancel/archive (US-02): `POST /exams/{id}/cancel` (admin, reason 3–500 chars, from draft/awaiting_approval/approved/scheduled; live → 409 "Close the exam instead"; reason + previous status in the `exam.cancelled` audit event) and `POST /exams/{id}/archive` (admin, only once results are published). Both idempotent. Students never see cancelled exams; archived exams keep released results. The staff exam list hides archived unless filtered.
 - Teacher authoring scope checked against `teacher_assignments`; approve/reject/schedule/reopen require Institution Admin.
 
 ## AI generation notes (Phase 5)

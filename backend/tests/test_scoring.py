@@ -330,3 +330,29 @@ async def test_exam_list_and_report_use_names(client, scored_env):
     assert report["rows"][0]["student_name"] == "Test User"
     csv_text = (await client.get(f"/institutions/{inst.id}/exams/{eid}/report.csv", headers=admin)).text
     assert csv_text.splitlines()[0].startswith("student_name,register_number")
+
+
+async def test_archive_published_exam_keeps_student_results(client, scored_env):
+    """US-02: archiving hides the exam from staff lists but not the student's result."""
+    inst, eid = scored_env
+    admin = await _headers(client, "scadmin@example.com")
+    sh = await _headers(client, "scstudent@example.com")
+    aid = await _complete_attempt(client, eid, sh)
+    await client.post(f"/institutions/{inst.id}/exams/{eid}/close", headers=admin)
+    await client.post(f"/institutions/{inst.id}/exams/{eid}/score", headers=admin)
+    await client.post(f"/institutions/{inst.id}/exams/{eid}/publish-results", headers=admin)
+
+    res = await client.post(f"/institutions/{inst.id}/exams/{eid}/archive", headers=admin)
+    assert res.status_code == 200, res.text
+    assert res.json()["status"] == "archived"
+    again = await client.post(f"/institutions/{inst.id}/exams/{eid}/archive", headers=admin)
+    assert again.status_code == 200 and again.json()["status"] == "archived"
+
+    result = await client.get(f"/attempts/{aid}/result", headers=sh)
+    assert result.status_code == 200
+    listing = (await client.get("/student/exams", headers=sh)).json()
+    assert any(e["id"] == eid and e["status"] == "archived" for e in listing)
+    # Results stay frozen: no re-scoring after archive.
+    assert (await client.post(
+        f"/institutions/{inst.id}/exams/{eid}/score", headers=admin
+    )).status_code == 409

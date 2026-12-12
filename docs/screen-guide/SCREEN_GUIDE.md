@@ -192,7 +192,7 @@ A student cannot open any staff screen. A staff member cannot open another insti
 
 - **Visible to:** Institution Admin and Teacher.
 - **Button New exam:** opens the exam form. Fields: Exam title, Target class group, Duration (min), Attempt limit, Result release (manual or after close), and blueprint rules (question type, difficulty, count) added with a plus button.
-- **Exam list:** loaded from the server, with search and a status filter. Institution Admins see every exam; Teachers see their own exams and exams for their assigned class groups. Status follows the clock: a scheduled exam turns live at its start time and closed after its end time.
+- **Exam list:** loaded from the server, with search and a status filter. Archived exams are hidden unless you pick the Archived filter. Institution Admins see every exam; Teachers see their own exams and exams for their assigned class groups. Status follows the clock: a scheduled exam turns live at its start time and closed after its end time.
 - **Screenshot:**
 
   ![Admin exams page (older screenshot, before the server-side list)](screenshots/admin-admin-exams-v2.png)
@@ -202,7 +202,7 @@ A student cannot open any staff screen. A staff member cannot open another insti
 - **Visible to:** Institution Admin and Teacher. Actions depend on role and status.
 - **Configuration card:** title, class group, duration, attempts, release rule, status.
 - **Question preview:** shows the pool with answers hidden.
-- **Actions:** Edit (draft), Submit for approval (Teacher, draft), Approve (Institution Admin, awaiting approval), Reject (Institution Admin), Reopen (Institution Admin, approved or scheduled), Schedule (Institution Admin, approved), Close exam now (Institution Admin, scheduled or live; asks for confirmation and auto-submits attempts in progress), View results.
+- **Actions:** Edit (draft), Submit for approval (Teacher, draft), Approve (Institution Admin, awaiting approval), Reject (Institution Admin), Reopen (Institution Admin, approved or scheduled), Schedule (Institution Admin, approved), Close exam now (Institution Admin, scheduled or live; asks for confirmation and auto-submits attempts in progress), Cancel exam (Institution Admin, before the exam goes live; a reason is required and kept in the audit log), Archive (Institution Admin, once results are published; students keep their results), View results.
 - **Schedule exam form:** Start, End and a Time zone picker (defaults to the institution time zone). Times are shown in the exam's zone and stored in UTC.
 - **Screenshot:**
 
