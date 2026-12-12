@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { api, clearTokens, getToken, isAuthFailure } from "@/lib/api";
+import { api, clearTokens, getToken, isAuthFailure, signOutSession } from "@/lib/api";
 
 export type Me = {
   id: number;
@@ -55,7 +55,7 @@ export function useSession(): SessionState {
   }, [reload]);
 
   const signOut = useCallback(() => {
-    clearTokens();
+    void signOutSession();
     setMe(null);
   }, []);
 

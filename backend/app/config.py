@@ -44,6 +44,18 @@ class Settings(BaseSettings):
     refresh_token_ttl_days: int = 7
     password_reset_ttl_minutes: int = 30
 
+    # httpOnly refresh cookie (US-06). The browser reaches the API through the
+    # frontend's same-origin /api proxy, so the cookie is first-party and
+    # scoped to the proxied auth path. Only set when the client asks for it
+    # (X-Refresh-Cookie: 1); API scripts keep using the JSON body.
+    refresh_cookie_name: str = "mm_refresh"
+    refresh_cookie_path: str = "/api/auth"
+    # None = Secure everywhere except local development (plain http).
+    refresh_cookie_secure: bool | None = None
+    # Shared secret the frontend proxy sends with the real client IP. When
+    # unset, the X-Client-IP header is ignored (it could be spoofed).
+    proxy_shared_secret: str = ""
+
     # Login rate limiting (per identifier+IP, in-process window).
     login_max_attempts: int = 5
     login_window_seconds: int = 300
@@ -100,6 +112,12 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.environment.lower() == "production"
+
+    @property
+    def cookie_secure(self) -> bool:
+        if self.refresh_cookie_secure is not None:
+            return self.refresh_cookie_secure
+        return not self.is_development
 
     @property
     def app_public_url(self) -> str:

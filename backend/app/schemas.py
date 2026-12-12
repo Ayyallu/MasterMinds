@@ -31,17 +31,19 @@ class LoginRequest(BaseModel):
 
 class TokenResponse(BaseModel):
     access_token: str
-    refresh_token: str
+    # Omitted (null) when the refresh token was set as an httpOnly cookie.
+    refresh_token: str | None = None
     token_type: str = "bearer"
     mfa_required: bool = False
 
 
 class RefreshRequest(BaseModel):
-    refresh_token: str = Field(min_length=1)
+    # Optional: browsers send the httpOnly cookie instead.
+    refresh_token: str | None = Field(default=None, min_length=1)
 
 
 class LogoutRequest(BaseModel):
-    refresh_token: str = Field(min_length=1)
+    refresh_token: str | None = Field(default=None, min_length=1)
     all_sessions: bool = False
 
 

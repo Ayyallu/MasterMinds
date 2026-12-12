@@ -21,6 +21,13 @@ Multi-tenant online examination platform for schools and colleges.
 
 **All phases (1 → 11) are implemented and verified.**
 
+## Browser session security (US-06)
+- The browser calls only the frontend origin: `frontend/app/api/[...path]/route.ts` proxies `/api/*` to `API_PROXY_TARGET` (runtime env; forwards only allow-listed headers + the `mm_refresh` cookie, re-encodes path segments, adds `X-Client-IP` + `X-Proxy-Secret` when `API_PROXY_SECRET` is set). `NEXT_PUBLIC_API_BASE_URL` defaults to `/api`.
+- Refresh token: with `X-Refresh-Cookie: 1` (sent by `lib/api.ts`), login/refresh set an httpOnly, SameSite=Strict cookie `mm_refresh` on path `/api/auth` (Secure outside development) and return `refresh_token: null`; refresh/logout read the cookie when no body token is sent; logout clears it. API clients without the header keep the JSON-body flow. Access token stays in localStorage (15 min); the legacy `mm_refresh_token` key is deleted on load.
+- `app/net.client_ip` trusts `X-Client-IP` only when `X-Proxy-Secret` matches `PROXY_SHARED_SECRET` (constant-time).
+- Headers: API middleware in `app/main.py` (nosniff, DENY, `default-src 'none'; frame-ancestors 'none'`, no-referrer, HSTS outside development, `no-store` on `/auth/*`); pages via `next.config.mjs` `headers()` (CSP `default-src 'self'`, `connect-src 'self'`, `frame-ancestors 'none'`, HSTS in production). Scripts allow `'unsafe-inline'` because App Router streams inline scripts (nonces would force per-request rendering).
+- Tests: `tests/test_session_cookie.py`, `frontend/e2e/test_session_security.py`. e2e fakes intercept `${BASE_URL}/api/**`. No migration.
+
 ## Account email notes (US-04)
 - `app/email/`: provider-independent (`console` default = sends nothing; `smtp` via stdlib `smtplib` in a thread; `resend` via httpx). Unconfigured smtp/resend falls back to console with a warning. `send_email(msg, kind=…)` never raises and never logs the body. Templates in `app/email/templates.py` (HTML-escaped); links use `settings.app_public_url` (`PUBLIC_APP_URL` or `FRONTEND_ORIGIN`).
 - Invitations (with email), People access links (member has email) and first-admin setup return `email_sent`; the raw token / `admin_temp_password` is returned only when not sent. First admin gets a 7-day set-password link (`admin_setup_email_sent`). Forgot-password sends in a BackgroundTask so the response is identical for unknown emails.

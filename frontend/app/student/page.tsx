@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { api, clearTokens, getToken, isAuthFailure, setRefreshToken, setToken } from "@/lib/api";
+import { api, clearTokens, getToken, isAuthFailure, setToken, signOutSession } from "@/lib/api";
 import { AuthLayout } from "@/components/AuthLayout";
 import { StudentShell } from "@/components/StudentShell";
 import { InstitutionProfileCard, useInstitutionProfile } from "@/components/Institution";
@@ -100,7 +100,7 @@ export default function StudentHome() {
     setBusy(true);
     setError(null);
     try {
-      const result = await api<{ access_token: string; refresh_token: string }>("/auth/login", {
+      const result = await api<{ access_token: string }>("/auth/login", {
         method: "POST",
         auth: false,
         body: {
@@ -110,7 +110,6 @@ export default function StudentHome() {
         },
       });
       setToken(result.access_token);
-      setRefreshToken(result.refresh_token);
       setPassword("");
       setLoading(true);
       await loadDashboard();
@@ -122,7 +121,7 @@ export default function StudentHome() {
   }
 
   function signOut() {
-    clearTokens();
+    void signOutSession();
     setMe(null);
     setExams([]);
     setError(null);
@@ -163,7 +162,7 @@ export default function StudentHome() {
             variant="ghost"
             block
             onClick={() => {
-              clearTokens();
+              void signOutSession();
               setStaffSession(false);
             }}
           >

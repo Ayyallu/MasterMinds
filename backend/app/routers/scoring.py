@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_session
+from app.net import client_ip
 from app.dependencies import (
     get_current_user,
     require_institution_admin,
@@ -184,7 +185,7 @@ async def platform_exam_report(
     await record_audit(
         session, "platform.exam_report_accessed", actor_user_id=current.id,
         institution_id=institution_id, target=str(exam_id),
-        ip=request.client.host if request.client else None,
+        ip=client_ip(request),
     )
     await session.commit()
     return report

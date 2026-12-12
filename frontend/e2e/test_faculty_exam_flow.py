@@ -7,7 +7,7 @@ from urllib.parse import urlparse
 from playwright.sync_api import Page, expect
 
 BASE_URL = os.getenv("PLAYWRIGHT_BASE_URL", "http://127.0.0.1:3000")
-API_ORIGIN = os.getenv("PLAYWRIGHT_API_ORIGIN", "http://localhost:8000")
+API_ORIGIN = os.getenv("PLAYWRIGHT_API_ORIGIN", f"{BASE_URL}/api")
 INSTITUTION_ID = 77
 EXAM_ID = 901
 
@@ -43,7 +43,7 @@ def test_faculty_creates_exam_admin_schedules_and_student_can_start(page: Page) 
 
     def mock_api(route) -> None:
         request = route.request
-        path, method = urlparse(request.url).path, request.method
+        path, method = urlparse(request.url).path.removeprefix("/api"), request.method
         if method == "OPTIONS":
             route.fulfill(status=204, headers=cors_headers)
             return

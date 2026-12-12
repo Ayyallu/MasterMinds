@@ -10,7 +10,7 @@ from urllib.parse import urlparse
 from playwright.sync_api import Page, expect
 
 BASE_URL = os.getenv("PLAYWRIGHT_BASE_URL", "http://127.0.0.1:3000")
-API_ORIGIN = os.getenv("PLAYWRIGHT_API_ORIGIN", "http://localhost:8000")
+API_ORIGIN = os.getenv("PLAYWRIGHT_API_ORIGIN", f"{BASE_URL}/api")
 CORS = {
     "access-control-allow-origin": BASE_URL,
     "access-control-allow-credentials": "true",
@@ -27,7 +27,7 @@ class FakeApi:
 
     def handle(self, route) -> None:
         request = route.request
-        path, method = urlparse(request.url).path, request.method
+        path, method = urlparse(request.url).path.removeprefix("/api"), request.method
         if method == "OPTIONS":
             route.fulfill(status=204, headers=CORS)
         elif path == "/auth/login" and method == "POST":
