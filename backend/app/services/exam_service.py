@@ -149,11 +149,18 @@ def sync_time_status(exam: Exam, now: datetime | None = None) -> bool:
     return exam.status != before
 
 
+async def _sync_and_release(session: AsyncSession, exam: Exam) -> None:
+    """Clock-driven status plus the "after close" auto-release (US-01)."""
+    from app.services.scoring_service import release_if_due
+
+    await release_if_due(session, exam)
+
+
 async def _load_exam(session: AsyncSession, institution_id: int, exam_id: int) -> Exam:
     exam = await session.get(Exam, exam_id)
     if exam is None or exam.institution_id != institution_id:
         raise AuthError("Exam not in this institution", 404)
-    sync_time_status(exam)
+    await _sync_and_release(session, exam)
     return exam
 
 
@@ -177,7 +184,7 @@ async def list_exams(
         )
     rows = (await session.execute(stmt)).all()
     for exam, _ in rows:
-        sync_time_status(exam)
+        await _sync_and_release(session, exam)
     return [(exam, name) for exam, name in rows]
 
 
@@ -213,6 +220,7 @@ async def close_now(
         institution_id=institution_id, target=str(exam_id),
         detail={"auto_submitted_attempts": finalized},
     )
+    await _sync_and_release(session, exam)  # "after close" exams publish now
     return exam
 
 

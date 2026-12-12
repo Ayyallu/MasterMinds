@@ -32,6 +32,7 @@ Multi-tenant online examination platform for schools and colleges.
 
 ## Scoring notes (Phase 8)
 - `scoring_service.score_attempt` recomputes from `snapshot` + `attempt_answers` + immutable `question_versions`; `attempt_scores` holds the current score, `score_history` every run/correction. Census rule: enrollment counts if it began on/before the census date and had not ended before it.
+- **After-close auto-release (US-01):** `scoring_service.release_if_due` runs wherever exam status is synced (exam/scoring loads, staff exam list, Close exam now, student exam list, student result). For `after_close` exams, once closed it finalises open attempts, scores all from snapshots, and publishes immediately (audit `results.published` with `actor_user_id=None`, `detail.automatic=true`). Idempotent; `manual` exams still wait for an admin.
 - Student result (`GET /attempts/{id}/result`) returns per-question outcome only (marks/awarded/correct) — never the correct answer or explanation — and only once `results_published`.
 
 ## Attempt engine notes (Phase 7)

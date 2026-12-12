@@ -20,6 +20,7 @@ from app.models import (
     InstitutionMembership,
     QuestionOption,
     QuestionVersion,
+    ResultReleaseRule,
     ScoreHistory,
     User,
 )
@@ -153,13 +154,62 @@ async def score_attempt(
     return score
 
 
-async def _load_exam(session: AsyncSession, institution_id: int, exam_id: int) -> Exam:
+async def release_if_due(
+    session: AsyncSession, exam: Exam, now: datetime | None = None
+) -> bool:
+    """Sync the clock-driven status and apply the "after close" release rule.
+
+    For an exam whose rule is ``after_close``, the moment it is closed every
+    attempt still open is finalised, all attempts are scored from their frozen
+    snapshots, and the results are published — no admin action needed. A
+    ``manual`` exam is left for an Institution Admin to publish.
+    Returns True when results were published by this call.
+    """
+    from app.services.attempt_service import _finalize_if_expired
     from app.services.exam_service import sync_time_status
 
+    now = now or _utcnow()
+    sync_time_status(exam, now)
+    if (
+        exam.result_release_rule != ResultReleaseRule.after_close.value
+        or exam.results_published
+        or exam.status != ExamStatus.closed.value
+    ):
+        return False
+    res = await session.execute(
+        select(ExamAttempt).where(ExamAttempt.exam_id == exam.id).with_for_update()
+    )
+    attempts = list(res.scalars().all())
+    scored = 0
+    for attempt in attempts:
+        if attempt.status == AttemptStatus.in_progress.value:
+            # Every open attempt's deadline is capped at the exam's end time,
+            # which has passed; one closed early is submitted as of now.
+            _finalize_if_expired(attempt, now)
+            if attempt.status == AttemptStatus.in_progress.value:
+                attempt.status = AttemptStatus.submitted.value
+                attempt.auto_submitted = True
+                attempt.submitted_at = now
+        if attempt.status in (AttemptStatus.submitted.value, AttemptStatus.expired.value):
+            await score_attempt(session, attempt, actor_id=None)
+            scored += 1
+    exam.status = ExamStatus.published.value
+    exam.results_published = True
+    exam.results_published_by_user_id = None
+    exam.results_published_at = now
+    await record_audit(
+        session, "results.published", actor_user_id=None,
+        institution_id=exam.institution_id, target=str(exam.id),
+        detail={"automatic": True, "rule": "after_close", "scored_attempts": scored},
+    )
+    return True
+
+
+async def _load_exam(session: AsyncSession, institution_id: int, exam_id: int) -> Exam:
     exam = await session.get(Exam, exam_id)
     if exam is None or exam.institution_id != institution_id:
         raise AuthError("Exam not in this institution", 404)
-    sync_time_status(exam)
+    await release_if_due(session, exam)
     return exam
 
 
@@ -270,6 +320,7 @@ async def student_result(
     if attempt is None or attempt.student_user_id != student_id:
         raise AuthError("Attempt not found", 404)
     exam = await session.get(Exam, attempt.exam_id)
+    await release_if_due(session, exam)
     if not exam.results_published:
         raise AuthError("Results are not released yet", 403)
     res = await session.execute(

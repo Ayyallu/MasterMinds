@@ -182,7 +182,7 @@ export default function ExamDetailPage() {
         <Stat label="Questions" value={exam.num_questions} icon={<Icon.FileText size={18} />} />
         <Stat label="Duration" value={`${exam.duration_minutes}m`} icon={<Icon.Clock size={18} />} />
         <Stat label="Attempts" value={exam.attempt_limit} icon={<Icon.ClipboardCheck size={18} />} />
-        <Stat label="Release" value={exam.result_release_rule === "manual" ? "Manual" : "After close"} icon={<Icon.Chart size={18} />} />
+        <Stat label="Release" value={exam.result_release_rule === "manual" ? "Manual" : "Auto, after close"} icon={<Icon.Chart size={18} />} />
       </div>
 
       <div className="grid grid-cards" style={{ alignItems: "start", marginBottom: "var(--s-6)" }}>
@@ -204,7 +204,10 @@ export default function ExamDetailPage() {
               {s === "awaiting_approval" && "Awaiting Institution Admin approval. Approval selects and freezes the question pool."}
               {s === "approved" && "Approved and frozen. Schedule a window to make it available to students."}
               {s === "scheduled" && "Scheduled. Students can attempt it within the window."}
-              {s === "live" && "Live now. Results can be published once the exam closes — at the end time, or when you close it."}
+              {s === "live" &&
+                (exam.result_release_rule === "after_close"
+                  ? "Live now. When it closes — at the end time, or when you close it — every attempt is scored and results are published automatically."
+                  : "Live now. Results can be published once the exam closes — at the end time, or when you close it.")}
               {["closed", "results_pending"].includes(s) &&
                 "Manage scoring and result release from Results & reports."}
               {s === "published" &&

@@ -110,9 +110,11 @@ async def exam_report(
 ):
     try:
         await _teacher_report_scope(session, current, institution_id, exam_id)
-        return await scoring_service.exam_report(session, institution_id, exam_id)
+        report = await scoring_service.exam_report(session, institution_id, exam_id)
     except AuthError as exc:
         raise _err(exc)
+    await session.commit()  # persist clock-driven status and any auto-release
+    return report
 
 
 @router.get("/exams/{exam_id}/report.csv", response_class=PlainTextResponse)
@@ -127,6 +129,7 @@ async def exam_report_csv(
         report = await scoring_service.exam_report(session, institution_id, exam_id)
     except AuthError as exc:
         raise _err(exc)
+    await session.commit()
     return PlainTextResponse(
         scoring_service.report_to_csv(report), media_type="text/csv"
     )
@@ -155,9 +158,11 @@ async def my_result(
     if RoleName.student.value not in current.roles:
         raise HTTPException(status_code=403, detail="Student access required")
     try:
-        return await scoring_service.student_result(session, current.id, attempt_id)
+        result = await scoring_service.student_result(session, current.id, attempt_id)
     except AuthError as exc:
         raise _err(exc)
+    await session.commit()  # an "after close" exam may have just been released
+    return result
 
 
 # --- Super Admin platform report (audited cross-tenant) ---

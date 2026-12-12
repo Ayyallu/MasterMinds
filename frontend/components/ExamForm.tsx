@@ -153,10 +153,13 @@ export function ExamForm({
           <Field label="Attempt limit">
             <Input type="number" min={1} value={attemptLimit} onChange={(e) => setAttemptLimit(Math.max(1, Number(e.target.value) || 1))} aria-label="Attempt limit" style={{ width: 120 }} />
           </Field>
-          <Field label="Result release">
+          <Field
+            label="Result release"
+            hint={release === "after_close" ? "Scored and published automatically when the exam closes." : "An Institution Admin publishes results after the exam closes."}
+          >
             <Select value={release} onChange={(e) => setRelease(e.target.value)} aria-label="Result release rule">
               <option value="manual">Manual</option>
-              <option value="after_close">After close</option>
+              <option value="after_close">Automatic, after close</option>
             </Select>
           </Field>
         </div>

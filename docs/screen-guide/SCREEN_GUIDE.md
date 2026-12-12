@@ -191,7 +191,7 @@ A student cannot open any staff screen. A staff member cannot open another insti
 ### Exams list (`/admin/exams`)
 
 - **Visible to:** Institution Admin and Teacher.
-- **Button New exam:** opens the exam form. Fields: Exam title, Target class group, Duration (min), Attempt limit, Result release (manual or after close), and blueprint rules (question type, difficulty, count) added with a plus button.
+- **Button New exam:** opens the exam form. Fields: Exam title, Target class group, Duration (min), Attempt limit, Result release (Manual, where an Institution Admin publishes after the exam closes; or Automatic, after close, where results are scored and published the moment the exam closes), and blueprint rules (question type, difficulty, count) added with a plus button.
 - **Exam list:** loaded from the server, with search and a status filter. Archived exams are hidden unless you pick the Archived filter. Institution Admins see every exam; Teachers see their own exams and exams for their assigned class groups. Status follows the clock: a scheduled exam turns live at its start time and closed after its end time.
 - **Screenshot:**
 
