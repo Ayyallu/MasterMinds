@@ -1,0 +1,84 @@
+"""Plain-text + minimal HTML bodies for account emails."""
+from __future__ import annotations
+
+from html import escape
+from urllib.parse import quote
+
+from app.config import get_settings
+from app.email.providers import EmailMessage
+
+PRODUCT = "MasterMinds"
+
+
+def app_link(path: str, token: str) -> str:
+    base = get_settings().app_public_url.rstrip("/")
+    return f"{base}{path}?token={quote(token, safe='')}"
+
+
+def _render(to: str, subject: str, intro: list[str], link: str, button: str, outro: list[str]) -> EmailMessage:
+    text = "\n\n".join([*intro, f"{button}: {link}", *outro, f"— {PRODUCT}"])
+    paras = "".join(f"<p>{escape(p)}</p>" for p in intro)
+    tail = "".join(f"<p style=\"color:#555\">{escape(p)}</p>" for p in outro)
+    html = (
+        "<div style=\"font-family:system-ui,sans-serif;max-width:560px;line-height:1.5\">"
+        f"{paras}"
+        f"<p><a href=\"{escape(link, quote=True)}\" style=\"display:inline-block;padding:10px 18px;"
+        "background:#2f5bea;color:#fff;border-radius:6px;text-decoration:none\">"
+        f"{escape(button)}</a></p>"
+        f"<p style=\"color:#555;font-size:13px\">Or paste this link into your browser:<br>{escape(link)}</p>"
+        f"{tail}<p style=\"color:#888\">— {PRODUCT}</p></div>"
+    )
+    return EmailMessage(to=to, subject=subject, text=text, html=html)
+
+
+_IGNORE = "If you weren't expecting this email you can ignore it."
+
+
+def invitation(to: str, token: str, institution_name: str, role: str) -> EmailMessage:
+    who = "a teacher" if role == "teacher" else "a student"
+    return _render(
+        to,
+        f"You're invited to join {institution_name} on {PRODUCT}",
+        [f"{institution_name} has invited you to join {PRODUCT} as {who}.",
+         "Open the link to set your name and password. It works once and expires in 14 days."],
+        app_link("/invite", token),
+        "Accept invitation",
+        [_IGNORE],
+    )
+
+
+def password_reset(to: str, token: str, ttl_minutes: int) -> EmailMessage:
+    return _render(
+        to,
+        f"Reset your {PRODUCT} password",
+        ["Someone (hopefully you) asked to reset your password.",
+         f"The link works once and expires in {ttl_minutes} minutes."],
+        app_link("/reset-password", token),
+        "Choose a new password",
+        ["If you didn't ask for this, ignore this email — your password stays the same."],
+    )
+
+
+def access_link(to: str, token: str, institution_name: str) -> EmailMessage:
+    return _render(
+        to,
+        f"Set your {PRODUCT} password",
+        [f"An administrator at {institution_name} sent you a link to set your password.",
+         "It works once and expires in 7 days."],
+        app_link("/reset-password", token),
+        "Set my password",
+        [_IGNORE],
+    )
+
+
+def first_admin_welcome(to: str, token: str, institution_name: str) -> EmailMessage:
+    return _render(
+        to,
+        f"Your {PRODUCT} administrator account for {institution_name}",
+        [f"You are the Institution Admin for {institution_name} on {PRODUCT}.",
+         "Open the link to choose your password, then sign in with this email address. "
+         "The link works once and expires in 7 days."],
+        app_link("/reset-password", token),
+        "Choose my password",
+        [_IGNORE],
+    )

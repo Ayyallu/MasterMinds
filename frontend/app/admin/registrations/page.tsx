@@ -154,7 +154,7 @@ function ApproveDialog({
     setBusy(true);
     setError(null);
     try {
-      const res = await api<{ admin_temp_password?: string }>(
+      const res = await api<{ admin_temp_password?: string; admin_setup_email_sent?: boolean }>(
         `/admin/registrations/${reg.id}/approve`,
         { method: "POST", body: { admin_email: adminEmail.trim(), admin_full_name: adminName.trim() } },
       );
@@ -162,7 +162,12 @@ function ApproveDialog({
         setTempPassword(res.admin_temp_password);
         toast.push(`${reg.institution_name} approved.`, "success");
       } else {
-        toast.push(`${reg.institution_name} approved.`, "success");
+        toast.push(
+          res.admin_setup_email_sent
+            ? `${reg.institution_name} approved. We emailed ${adminEmail.trim()} a link to choose their password.`
+            : `${reg.institution_name} approved.`,
+          "success",
+        );
         onDone();
       }
     } catch (err) {

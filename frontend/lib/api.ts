@@ -1,10 +1,23 @@
 // Shared API client for the admin and student portals.
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
+//
+// Calls go to this app's own /api proxy (app/api/[...path]/route.ts), so the
+// refresh token can live in an httpOnly, SameSite=Strict cookie that page
+// scripts cannot read (US-06). Only the short-lived access token is kept in
+// localStorage.
+export const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "/api";
 
 const TOKEN_KEY = "mm_access_token";
-const REFRESH_TOKEN_KEY = "mm_refresh_token";
+/** Older builds kept the refresh token here; it is removed on load. */
+const LEGACY_REFRESH_KEY = "mm_refresh_token";
+/** Asks the API to set the refresh token as a cookie instead of returning it. */
+const COOKIE_HEADER = { "X-Refresh-Cookie": "1" };
 let refreshInFlight: Promise<boolean> | null = null;
+
+try {
+  if (typeof window !== "undefined") localStorage.removeItem(LEGACY_REFRESH_KEY);
+} catch {
+  /* storage unavailable */
+}
 
 /** An API failure that keeps the HTTP status (0 = network/CORS failure). */
 export class ApiError extends Error {
@@ -38,46 +51,37 @@ export function setToken(token: string | null): void {
   }
 }
 
-export function setRefreshToken(token: string | null): void {
-  try {
-    if (token) localStorage.setItem(REFRESH_TOKEN_KEY, token);
-    else localStorage.removeItem(REFRESH_TOKEN_KEY);
-  } catch {
-    /* ignore storage errors (private mode, etc.) */
-  }
-}
-
+/** Forget the access token in this tab (the refresh cookie stays until signOut). */
 export function clearTokens(): void {
   setToken(null);
-  setRefreshToken(null);
+}
+
+/** End the session: the server revokes the refresh token and clears its cookie. */
+export async function signOutSession(): Promise<void> {
+  setToken(null);
+  try {
+    await fetch(`${API_BASE_URL}/auth/logout`, { method: "POST", credentials: "same-origin" });
+  } catch {
+    /* offline: the cookie expires on its own */
+  }
 }
 
 async function refreshSession(): Promise<boolean> {
   if (refreshInFlight) return refreshInFlight;
   refreshInFlight = (async () => {
-    let refreshToken: string | null = null;
     try {
-      refreshToken = localStorage.getItem(REFRESH_TOKEN_KEY);
-    } catch {
-      return false;
-    }
-    if (!refreshToken) return false;
-    try {
+      // The httpOnly refresh cookie is sent automatically (same origin).
       const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ refresh_token: refreshToken }),
+        headers: COOKIE_HEADER,
+        credentials: "same-origin",
       });
       if (!response.ok) {
         clearTokens();
         return false;
       }
-      const data = (await response.json()) as {
-        access_token: string;
-        refresh_token: string;
-      };
+      const data = (await response.json()) as { access_token: string };
       setToken(data.access_token);
-      setRefreshToken(data.refresh_token);
       return true;
     } catch {
       return false;
@@ -94,7 +98,7 @@ async function request<T>(
   retry: boolean,
 ): Promise<T> {
   const { method = "GET", body, auth = true } = options;
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  const headers: Record<string, string> = { "Content-Type": "application/json", ...COOKIE_HEADER };
   if (auth) {
     const token = getToken();
     if (token) headers.Authorization = `Bearer ${token}`;
@@ -104,6 +108,7 @@ async function request<T>(
     resp = await fetch(`${API_BASE_URL}${path}`, {
       method,
       headers,
+      credentials: "same-origin",
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {

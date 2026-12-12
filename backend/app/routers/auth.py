@@ -1,7 +1,7 @@
 """Authentication, session and tenant-security endpoints."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import rate_limit
@@ -38,6 +38,8 @@ from app.security import (
     totp_provisioning_uri,
     verify_totp,
 )
+from app.net import client_ip
+from app.email import send_email, templates as email_templates
 from app.services import auth_service
 from app.services.auth_service import AuthError
 
@@ -45,13 +47,51 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 def _client_ip(request: Request) -> str:
-    return request.client.host if request.client else "unknown"
+    return client_ip(request)
+
+
+def _wants_cookie(request: Request) -> bool:
+    return request.headers.get("x-refresh-cookie") == "1"
+
+
+def _set_refresh_cookie(response: Response, token: str) -> None:
+    s = auth_service._settings
+    response.set_cookie(
+        s.refresh_cookie_name,
+        token,
+        max_age=s.refresh_token_ttl_days * 86400,
+        path=s.refresh_cookie_path,
+        httponly=True,
+        secure=s.cookie_secure,
+        samesite="strict",
+    )
+
+
+def _clear_refresh_cookie(response: Response) -> None:
+    s = auth_service._settings
+    response.delete_cookie(
+        s.refresh_cookie_name,
+        path=s.refresh_cookie_path,
+        httponly=True,
+        secure=s.cookie_secure,
+        samesite="strict",
+    )
+
+
+def _token_response(request: Request, response: Response, access: str, refresh: str) -> TokenResponse:
+    """Browsers (X-Refresh-Cookie: 1) get the refresh token as an httpOnly
+    cookie and never see it in the body; API clients get it in the body."""
+    if _wants_cookie(request):
+        _set_refresh_cookie(response, refresh)
+        return TokenResponse(access_token=access)
+    return TokenResponse(access_token=access, refresh_token=refresh)
 
 
 @router.post("/login", response_model=TokenResponse)
 async def login(
     payload: LoginRequest,
     request: Request,
+    response: Response,
     session: AsyncSession = Depends(get_session),
 ) -> TokenResponse:
     ip = _client_ip(request)
@@ -88,33 +128,53 @@ async def login(
         session, "auth.login_success", actor_user_id=user.id, ip=ip
     )
     await session.commit()
-    return TokenResponse(access_token=access, refresh_token=refresh)
+    return _token_response(request, response, access, refresh)
+
+
+def _presented_refresh(request: Request, body_token: str | None) -> str | None:
+    return body_token or request.cookies.get(auth_service._settings.refresh_cookie_name)
 
 
 @router.post("/refresh", response_model=TokenResponse)
 async def refresh(
-    payload: RefreshRequest, session: AsyncSession = Depends(get_session)
+    request: Request,
+    response: Response,
+    payload: RefreshRequest | None = None,
+    session: AsyncSession = Depends(get_session),
 ) -> TokenResponse:
+    token = _presented_refresh(request, payload.refresh_token if payload else None)
+    if not token:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not signed in")
     try:
-        access, new_refresh = await auth_service.rotate_refresh(
-            session, payload.refresh_token
-        )
+        access, new_refresh = await auth_service.rotate_refresh(session, token)
     except AuthError as exc:
         await session.commit()  # persist replay-revocation / audit
-        raise HTTPException(status_code=exc.status_code, detail=exc.message)
+        headers = None
+        if _wants_cookie(request):
+            # Drop the dead cookie so the browser stops presenting it.
+            cleared = Response()
+            _clear_refresh_cookie(cleared)
+            headers = {"set-cookie": cleared.headers["set-cookie"]}
+        raise HTTPException(status_code=exc.status_code, detail=exc.message, headers=headers)
     await session.commit()
-    return TokenResponse(access_token=access, refresh_token=new_refresh)
+    return _token_response(request, response, access, new_refresh)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT, response_class=Response)
 async def logout(
-    payload: LogoutRequest, session: AsyncSession = Depends(get_session)
+    request: Request,
+    payload: LogoutRequest | None = None,
+    session: AsyncSession = Depends(get_session),
 ) -> Response:
-    await auth_service.revoke_refresh(
-        session, payload.refresh_token, all_sessions=payload.all_sessions
-    )
-    await session.commit()
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+    token = _presented_refresh(request, payload.refresh_token if payload else None)
+    if token:
+        await auth_service.revoke_refresh(
+            session, token, all_sessions=bool(payload and payload.all_sessions)
+        )
+        await session.commit()
+    out = Response(status_code=status.HTTP_204_NO_CONTENT)
+    _clear_refresh_cookie(out)
+    return out
 
 
 @router.get("/me", response_model=CurrentUser)
@@ -126,18 +186,30 @@ async def me(
 
 @router.post("/password/reset-request", status_code=status.HTTP_202_ACCEPTED)
 async def reset_request(
-    payload: PasswordResetRequest, session: AsyncSession = Depends(get_session)
+    payload: PasswordResetRequest,
+    background: BackgroundTasks,
+    session: AsyncSession = Depends(get_session),
 ) -> dict:
     raw = await auth_service.create_password_reset(session, payload.email)
     await auth_service.record_audit(
         session, "auth.password_reset_requested", target=payload.email
     )
     await session.commit()
-    # Email delivery is stubbed. Only a local development server returns the
-    # token (so the flow is testable); any deployed environment, staging
-    # included, must not — otherwise anyone could reset any account by email.
-    response: dict = {"status": "accepted"}
     settings = auth_service._settings
+    if raw is not None:
+        # Sent after the response so the reply looks (and takes) the same
+        # whether or not the address belongs to an account.
+        background.add_task(
+            send_email,
+            email_templates.password_reset(
+                payload.email.lower(), raw, settings.password_reset_ttl_minutes
+            ),
+            kind="password_reset",
+        )
+    # Only a local development server returns the token (so the flow is
+    # testable without email); any deployed environment, staging included,
+    # must not — otherwise anyone could reset any account by email.
+    response: dict = {"status": "accepted"}
     if settings.is_development and raw is not None:
         response["debug_reset_token"] = raw
     return response

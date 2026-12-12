@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { api, setRefreshToken, setToken } from "@/lib/api";
+import { api, setToken } from "@/lib/api";
 import { AuthLayout } from "./AuthLayout";
 import { Alert, Button, Field, Input } from "./ui";
 
@@ -22,7 +22,7 @@ export function StaffLogin({ onSignedIn }: { onSignedIn: () => void }) {
     setBusy(true);
     setError(null);
     try {
-      const res = await api<{ access_token: string; refresh_token: string; mfa_required: boolean }>(
+      const res = await api<{ access_token: string; mfa_required: boolean }>(
         "/auth/login",
         {
           method: "POST",
@@ -44,7 +44,6 @@ export function StaffLogin({ onSignedIn }: { onSignedIn: () => void }) {
         return;
       }
       setToken(res.access_token);
-      setRefreshToken(res.refresh_token);
       setPassword("");
       setTotp("");
       setRecovery("");

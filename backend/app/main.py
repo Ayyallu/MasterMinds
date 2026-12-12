@@ -69,6 +69,34 @@ app.add_middleware(
 )
 
 
+# Browser hardening for every API response (US-06). The API only serves JSON,
+# CSV and images, so nothing may be framed, sniffed or run as a page.
+_SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+    "Cross-Origin-Resource-Policy": "same-site",
+}
+
+
+@app.middleware("http")
+async def _security_headers(request, call_next):
+    response = await call_next(request)
+    path = request.url.path
+    for name, value in _SECURITY_HEADERS.items():
+        if name == "Content-Security-Policy" and _docs_enabled and path in ("/docs", "/redoc"):
+            continue  # local-only Swagger/ReDoc pages load their own scripts
+        response.headers.setdefault(name, value)
+    if not settings.is_development:
+        response.headers.setdefault(
+            "Strict-Transport-Security", "max-age=63072000; includeSubDomains"
+        )
+    if path.startswith("/auth/"):
+        response.headers.setdefault("Cache-Control", "no-store")
+    return response
+
+
 async def _check_database() -> bool:
     """Run a bounded `SELECT 1` readiness probe against the database."""
     async def _probe() -> None:

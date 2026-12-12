@@ -148,8 +148,15 @@ function useAccessLink(institutionId: number) {
   async function issue(m: Member) {
     setBusyId(m.user_id);
     try {
-      const res = await api<{ token: string }>(`/institutions/${institutionId}/members/${m.user_id}/access-link`, { method: "POST" });
-      setLink({ name: m.full_name, url: tokenLink("/reset-password", res.token) });
+      const res = await api<{ token?: string; email_sent?: boolean; sent_to?: string }>(
+        `/institutions/${institutionId}/members/${m.user_id}/access-link`,
+        { method: "POST" },
+      );
+      if (res.email_sent || !res.token) {
+        toast.push(`Password link emailed to ${res.sent_to ?? m.full_name}. It expires in 7 days.`, "success");
+      } else {
+        setLink({ name: m.full_name, url: tokenLink("/reset-password", res.token) });
+      }
     } catch (err) {
       toast.push(errorText(err, "Could not create the link."), "error");
     } finally {
@@ -555,7 +562,8 @@ function InviteTab({ institutionId }: { institutionId: number }) {
     setBusy(true);
     setError(null);
     try {
-      const res = await api<{ invitation_token?: string }>(`/institutions/${institutionId}/invitations`, {
+      const sentTo = email.trim();
+      const res = await api<{ invitation_token?: string; email_sent?: boolean }>(`/institutions/${institutionId}/invitations`, {
         method: "POST",
         body: {
           role,
@@ -563,8 +571,12 @@ function InviteTab({ institutionId }: { institutionId: number }) {
           register_number: role === "student" ? registerNumber.trim() || null : null,
         },
       });
-      toast.push("Invitation created.", "success");
-      if (res.invitation_token) setLink(tokenLink("/invite", res.invitation_token));
+      if (res.email_sent) {
+        toast.push(`Invitation sent to ${sentTo}.`, "success");
+      } else {
+        toast.push("Invitation created.", "success");
+        if (res.invitation_token) setLink(tokenLink("/invite", res.invitation_token));
+      }
       setEmail("");
       setRegisterNumber("");
     } catch (err) {
@@ -603,8 +615,9 @@ function InviteTab({ institutionId }: { institutionId: number }) {
         <div className="row gap-3 items-start">
           <Icon.Info size={18} />
           <p className="muted text-sm" style={{ margin: 0 }}>
-            Creating an invitation gives you a one-time link. Send it to the person: they open it, set their
-            name and password, and can sign in straight away. Links expire after 14 days.
+            With an email address, the invitation is emailed to the person (when email is set up for this
+            site). Otherwise you get a one-time link to send them yourself. They open it, set their name and
+            password, and can sign in straight away. Links expire after 14 days.
           </p>
         </div>
       </Card>

@@ -81,8 +81,6 @@ jobs:
         run: npm ci
       - name: Build frontend for browser tests
         working-directory: frontend
-        env:
-          NEXT_PUBLIC_API_BASE_URL: http://localhost:8000
         run: npm run build
       - name: Install Playwright and Chromium
         run: |
@@ -92,7 +90,7 @@ jobs:
         working-directory: .
         env:
           PLAYWRIGHT_BASE_URL: http://127.0.0.1:3000
-          PLAYWRIGHT_API_ORIGIN: http://localhost:8000
+          PLAYWRIGHT_API_ORIGIN: http://127.0.0.1:3000/api
         run: |
           cd frontend
           npm run start -- --hostname 127.0.0.1 > /tmp/masterminds-next.log 2>&1 &

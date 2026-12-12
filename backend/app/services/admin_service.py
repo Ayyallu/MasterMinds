@@ -1,19 +1,21 @@
 """Super-Admin platform operations: institution onboarding & provisioning."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
+    PasswordResetToken,
     Institution,
     InstitutionRegistrationRequest,
     InstitutionStatus,
     RequestStatus,
     RoleName,
 )
-from app.security import generate_opaque_token
+from app.email import email_enabled
+from app.security import generate_opaque_token, hash_token
 from app.services import provisioning
 from app.services.auth_service import AuthError, record_audit
 
@@ -52,6 +54,29 @@ async def list_registrations(
     return list(res.scalars().all())
 
 
+#: How long the first Institution Admin's "choose your password" link lasts.
+FIRST_ADMIN_LINK_TTL = timedelta(days=7)
+
+
+async def _setup_link(session: AsyncSession, user_id: int, admin_password: str | None) -> str | None:
+    """When email works and no password was chosen, mint a set-password link.
+
+    The account still gets a random temporary password; it is only shown to
+    the Super Admin if the email can't be delivered (US-04).
+    """
+    if admin_password or not email_enabled():
+        return None
+    raw = generate_opaque_token()
+    session.add(
+        PasswordResetToken(
+            user_id=user_id,
+            token_hash=hash_token(raw),
+            expires_at=_utcnow() + FIRST_ADMIN_LINK_TTL,
+        )
+    )
+    return raw
+
+
 async def approve_registration(
     session: AsyncSession,
     *,
@@ -60,7 +85,7 @@ async def approve_registration(
     admin_email: str,
     admin_full_name: str,
     admin_password: str | None,
-) -> tuple[Institution, str | None]:
+) -> tuple[Institution, str | None, str | None]:
     req = await session.get(InstitutionRegistrationRequest, request_id)
     if req is None:
         raise AuthError("Registration request not found", status_code=404)
@@ -109,8 +134,9 @@ async def approve_registration(
         institution_id=institution.id,
         target=req.requested_code,
     )
+    setup_token = await _setup_link(session, admin.id, admin_password)
     # Return generated temp password only when the caller did not set one.
-    return institution, (None if admin_password else temp_password)
+    return institution, (None if admin_password else temp_password), setup_token
 
 
 async def reject_registration(
@@ -164,7 +190,7 @@ LOGO_TYPES = {"image/png": b"\x89PNG", "image/jpeg": b"\xff\xd8\xff", "image/web
 
 async def create_institution(
     session: AsyncSession, *, actor_id: int, data
-) -> tuple[Institution, str | None]:
+) -> tuple[Institution, str | None, str | None]:
     exists = await session.scalar(select(Institution.id).where(Institution.code == data.code))
     if exists is not None:
         raise AuthError("Institution code already in use", status_code=409)
@@ -197,7 +223,8 @@ async def create_institution(
         institution_id=institution.id,
         target=institution.code,
     )
-    return institution, (None if data.admin_password else temp_password)
+    setup_token = await _setup_link(session, admin.id, data.admin_password)
+    return institution, (None if data.admin_password else temp_password), setup_token
 
 
 async def list_institutions(session: AsyncSession) -> list[Institution]:

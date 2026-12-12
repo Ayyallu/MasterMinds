@@ -47,8 +47,9 @@ export default function ForgotPasswordPage() {
       {sent ? (
         <div className="stack gap-4">
           <Alert tone="success">
-            If an account exists for that email, a reset link is on its way. If nothing arrives, ask your
-            institution admin to send you a password reset link.
+            If an account exists for that email, a reset link is on its way. It works once and expires in
+            30 minutes — check your spam folder too. If nothing arrives, ask your institution admin to send
+            you a password reset link.
           </Alert>
           {devToken && (
             <Link className="btn btn-secondary btn-block" href={`/reset-password?token=${encodeURIComponent(devToken)}`}>

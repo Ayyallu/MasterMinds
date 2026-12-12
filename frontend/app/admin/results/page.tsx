@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { api, getToken } from "@/lib/api";
+import { API_BASE_URL, api, getToken } from "@/lib/api";
 import { useMe } from "@/components/SessionProvider";
 import { Icon } from "@/components/icons";
 import { ReportView, type ExamReport } from "@/components/ReportView";
@@ -23,7 +23,6 @@ import {
   useToast,
 } from "@/components/ui";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
 
 type ExamRow = { id: number; title: string; status: string; class_group_name: string | null; results_published: boolean };
 
@@ -92,7 +91,7 @@ export default function ResultsPage() {
 
   async function downloadCsv() {
     try {
-      const resp = await fetch(`${API_BASE}${base}/report.csv`, {
+      const resp = await fetch(`${API_BASE_URL}${base}/report.csv`, {
         headers: { Authorization: `Bearer ${getToken() ?? ""}` },
       });
       if (!resp.ok) throw new Error(`Export failed (${resp.status})`);

@@ -18,6 +18,7 @@ type CreateResult = {
   institution: InstitutionProfile;
   admin_email: string;
   admin_temp_password?: string;
+  admin_setup_email_sent?: boolean;
 };
 
 export default function NewInstitutionPage() {
@@ -110,7 +111,15 @@ export default function NewInstitutionPage() {
               </div>
             )}
           </div>
-          <p className="muted text-sm">Share the admin credentials securely. The admin should change the password after first sign-in.</p>
+          {created.admin_setup_email_sent ? (
+            <Alert tone="info">
+              We emailed {created.admin_email} a link to choose their password. It works once and expires in 7 days.
+            </Alert>
+          ) : (
+            created.admin_temp_password && (
+              <p className="muted text-sm">Share the admin credentials securely. The admin should change the password after first sign-in.</p>
+            )
+          )}
           <div className="row gap-3 wrap">
             <Link href={`/admin/institutions/${inst.id}`} className="btn btn-primary">
               View institution

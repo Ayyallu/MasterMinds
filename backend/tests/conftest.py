@@ -40,6 +40,18 @@ def _mock_ai_provider(monkeypatch):
     monkeypatch.setattr(get_settings(), "ai_provider", "mock")
 
 
+@pytest.fixture(autouse=True)
+def _no_real_email():
+    """Tests never send real email, whatever backend/.env says.
+    test_account_emails.py swaps in a capturing provider."""
+    from app.email import set_email_provider
+    from app.email.providers import ConsoleProvider
+
+    set_email_provider(ConsoleProvider())
+    yield
+    set_email_provider(None)
+
+
 @pytest_asyncio.fixture
 async def engine():
     eng = create_async_engine(

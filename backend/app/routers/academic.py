@@ -34,6 +34,8 @@ from app.schemas_academic import (
     TeacherAssignmentCreate,
     TermCreate,
 )
+from app.email import send_email, templates as email_templates
+from app.models import Institution
 from app.services import academic_service, roster_service
 from app.services.auth_service import AuthError
 
@@ -142,10 +144,19 @@ async def create_invitation(
     except AuthError as exc:
         raise _err(exc)
     await session.commit()
-    result = {"id": inv.id, "role": inv.role, "status": inv.status}
-    # Email delivery is stubbed: the one-time token is returned once to the
-    # inviting admin so they can share the invitation link. Only its hash is stored.
-    result["invitation_token"] = raw
+    result: dict = {"id": inv.id, "role": inv.role, "status": inv.status, "email": inv.email}
+    sent = False
+    if inv.email:
+        institution = await session.get(Institution, institution_id)
+        sent = await send_email(
+            email_templates.invitation(inv.email, raw, institution.name if institution else "Your institution", inv.role),
+            kind="invitation",
+        )
+    result["email_sent"] = sent
+    # If it wasn't emailed, the one-time token is returned once to the inviting
+    # admin so they can share the link themselves. Only its hash is stored.
+    if not sent:
+        result["invitation_token"] = raw
     return result
 
 
