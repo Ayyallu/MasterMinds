@@ -1,7 +1,7 @@
 """Authentication, session and tenant-security endpoints."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import rate_limit
@@ -38,6 +38,7 @@ from app.security import (
     totp_provisioning_uri,
     verify_totp,
 )
+from app.email import send_email, templates as email_templates
 from app.services import auth_service
 from app.services.auth_service import AuthError
 
@@ -126,18 +127,30 @@ async def me(
 
 @router.post("/password/reset-request", status_code=status.HTTP_202_ACCEPTED)
 async def reset_request(
-    payload: PasswordResetRequest, session: AsyncSession = Depends(get_session)
+    payload: PasswordResetRequest,
+    background: BackgroundTasks,
+    session: AsyncSession = Depends(get_session),
 ) -> dict:
     raw = await auth_service.create_password_reset(session, payload.email)
     await auth_service.record_audit(
         session, "auth.password_reset_requested", target=payload.email
     )
     await session.commit()
-    # Email delivery is stubbed. Only a local development server returns the
-    # token (so the flow is testable); any deployed environment, staging
-    # included, must not — otherwise anyone could reset any account by email.
-    response: dict = {"status": "accepted"}
     settings = auth_service._settings
+    if raw is not None:
+        # Sent after the response so the reply looks (and takes) the same
+        # whether or not the address belongs to an account.
+        background.add_task(
+            send_email,
+            email_templates.password_reset(
+                payload.email.lower(), raw, settings.password_reset_ttl_minutes
+            ),
+            kind="password_reset",
+        )
+    # Only a local development server returns the token (so the flow is
+    # testable without email); any deployed environment, staging included,
+    # must not — otherwise anyone could reset any account by email.
+    response: dict = {"status": "accepted"}
     if settings.is_development and raw is not None:
         response["debug_reset_token"] = raw
     return response

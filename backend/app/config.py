@@ -54,6 +54,23 @@ class Settings(BaseSettings):
     # May only be turned off in local development (e.g. the test suite).
     super_admin_mfa_required: bool = True
 
+    # --- Account email (US-04) ---
+    # "console" (default) delivers nothing, so one-time links are shown once in
+    # the UI instead. "smtp" uses any SMTP relay; "resend" uses the Resend HTTPS
+    # API (for hosts that block SMTP ports). Secrets come from the environment only.
+    email_provider: str = "console"  # "console" | "smtp" | "resend"
+    email_from: str = ""  # e.g. "MasterMinds <no-reply@example.edu>"
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_starttls: bool = True
+    smtp_ssl: bool = False  # implicit TLS (port 465)
+    resend_api_key: str = ""
+    email_timeout_seconds: float = 10.0
+    # Base URL for links in emails; defaults to frontend_origin.
+    public_app_url: str = ""
+
     # --- AI question generation ---
     ai_provider: str = "mock"  # "mock" | "nvidia"
     nvidia_api_key: str = ""
@@ -83,6 +100,10 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.environment.lower() == "production"
+
+    @property
+    def app_public_url(self) -> str:
+        return self.public_app_url or self.frontend_origin
 
     @property
     def is_development(self) -> bool:

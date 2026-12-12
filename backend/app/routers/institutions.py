@@ -26,6 +26,7 @@ from app.schemas_institution import (
     InstitutionProfileIn,
     InstitutionProfileOut,
 )
+from app.email import send_email, templates as email_templates
 from app.services import admin_service
 from app.services.auth_service import AuthError
 
@@ -84,7 +85,7 @@ async def approve_registration(
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     try:
-        institution, temp_password = await admin_service.approve_registration(
+        institution, temp_password, setup_token = await admin_service.approve_registration(
             session,
             request_id=request_id,
             approver_id=current.id,
@@ -104,11 +105,7 @@ async def approve_registration(
         ).model_dump(),
         "admin_email": payload.admin_email,
     }
-    # Email delivery is stubbed, so the generated temporary password is shown
-    # once to the Super Admin who created the account (it must be changed on
-    # first sign-in). It is never logged or stored in plain text.
-    if temp_password:
-        result["admin_temp_password"] = temp_password
+    await _deliver_first_admin(result, institution.name, temp_password, setup_token)
     return result
 
 
@@ -185,6 +182,26 @@ async def list_institutions(
     return [InstitutionProfileOut.of(r) for r in rows]
 
 
+async def _deliver_first_admin(
+    result: dict, institution_name: str, temp_password: str | None, setup_token: str | None
+) -> None:
+    """Email the first admin a set-password link; fall back to the temp password.
+
+    The temporary password is shown once to the Super Admin only when the
+    email could not be sent (or email isn't configured). It is never logged
+    or stored in plain text.
+    """
+    sent = False
+    if setup_token:
+        sent = await send_email(
+            email_templates.first_admin_welcome(result["admin_email"], setup_token, institution_name),
+            kind="first_admin_welcome",
+        )
+    result["admin_setup_email_sent"] = sent
+    if temp_password and not sent:
+        result["admin_temp_password"] = temp_password
+
+
 @router.post("/admin/institutions", status_code=201)
 async def create_institution(
     payload: InstitutionCreate,
@@ -193,7 +210,7 @@ async def create_institution(
 ) -> dict:
     """Super Admin creates an institution with its full profile + first admin."""
     try:
-        institution, temp_password = await admin_service.create_institution(
+        institution, temp_password, setup_token = await admin_service.create_institution(
             session, actor_id=current.id, data=payload
         )
     except AuthError as exc:
@@ -203,8 +220,7 @@ async def create_institution(
         "institution": InstitutionProfileOut.of(institution).model_dump(mode="json"),
         "admin_email": payload.admin_email,
     }
-    if temp_password:
-        result["admin_temp_password"] = temp_password
+    await _deliver_first_admin(result, institution.name, temp_password, setup_token)
     return result
 
 

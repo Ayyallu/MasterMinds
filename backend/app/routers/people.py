@@ -10,6 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db import get_session
 from app.dependencies import require_institution_admin
 from app.schemas import CurrentUser
+from app.email import send_email, templates as email_templates
+from app.models import Institution, User
 from app.services import people_service
 from app.services.auth_service import AuthError
 
@@ -58,9 +60,11 @@ async def reject_membership(
 async def issue_access_link(
     institution_id: int, user_id: int, current: AdminDep, session: DbDep
 ) -> dict:
-    """Return a one-time token the member uses at /reset-password to set a password.
+    """Email the member a one-time set-password link, or return it to the admin.
 
-    Email delivery is stubbed, so the admin hands the link over in person.
+    When email works and the member has an address, the link goes to them and
+    the response omits the token. Otherwise (students without email, email not
+    configured, delivery failure) the admin hands the link over in person.
     Only the token's hash is stored; it is never logged.
     """
     try:
@@ -70,7 +74,20 @@ async def issue_access_link(
     except AuthError as exc:
         raise _err(exc)
     await session.commit()
-    return {"token": raw, "expires_at": expires_at.isoformat()}
+    user = await session.get(User, user_id)
+    sent = False
+    if user is not None and user.email:
+        institution = await session.get(Institution, institution_id)
+        sent = await send_email(
+            email_templates.access_link(user.email, raw, institution.name if institution else "your institution"),
+            kind="access_link",
+        )
+    result: dict = {"expires_at": expires_at.isoformat(), "email_sent": sent}
+    if sent:
+        result["sent_to"] = user.email
+    else:
+        result["token"] = raw
+    return result
 
 
 @router.get("/teacher-assignments")

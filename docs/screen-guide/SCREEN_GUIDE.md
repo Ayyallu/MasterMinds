@@ -104,7 +104,7 @@ A student cannot open any staff screen. A staff member cannot open another insti
 
 ### Password and onboarding pages
 
-- **Forgot password (`/forgot-password`):** staff enter their email to request a reset. No email is sent yet, so in deployed environments ask your Institution Admin for a Password link.
+- **Forgot password (`/forgot-password`):** staff enter their email to request a reset. When email is set up for the site, a reset link (valid 30 minutes, works once) is emailed; the reply is the same whether or not the address has an account. Without email, ask your Institution Admin for a Password link.
 - **Reset password (`/reset-password?token=…`):** sets a new password from a reset or Password link. The token is removed from the address bar once read.
 - **Accept invitation (`/invite?token=…`):** an invited teacher or student sets their name and password.
 - **Register your institution (`/register-institution`):** submits an institution registration for Super Admin review.
@@ -151,9 +151,9 @@ A student cannot open any staff screen. A staff member cannot open another insti
 ### People (`/admin/people`)
 
 - **Visible to:** Institution Admin.
-- **Tab Students:** searchable list of students with name, register number, status and class group, plus a status filter. Pending self-registrations are flagged at the top and can be Approved or Rejected (with confirmation). Enroll / Move class opens a class-group picker; moving closes the old enrollment and keeps the history. Password link creates a one-time 7-day link (`/reset-password?token=…`) that you share with the student so they can set their own password.
-- **Tab Teachers & assignments:** assign a teacher to a class group (and optional course), list and remove assignments (with confirmation), and create a Password link for a teacher.
-- **Tab Invitations:** invite a teacher or student (role, email, optional register number and class group). The screen shows an invitation link (`/invite?token=…`) once; share it securely.
+- **Tab Students:** searchable list of students with name, register number, status and class group, plus a status filter. Pending self-registrations are flagged at the top and can be Approved or Rejected (with confirmation). Enroll / Move class opens a class-group picker; moving closes the old enrollment and keeps the history. Password link creates a one-time 7-day link (`/reset-password?token=…`). If email is set up and the student has an email address, it is emailed to them and the screen says so; otherwise the link is shown once for you to share.
+- **Tab Teachers & assignments:** assign a teacher to a class group (and optional course), list and remove assignments (with confirmation), and create a Password link for a teacher (emailed when email is set up).
+- **Tab Invitations:** invite a teacher or student (role, email, optional register number and class group). With an email address and email set up, the invitation is emailed and the screen says "Invitation sent". Otherwise the screen shows the invitation link (`/invite?token=…`) once; share it securely.
 - **Tab Roster import:** paste CSV content, optionally set a class group code, and preview first. The preview shows Total rows, Valid rows and an Errors list. Import runs only after you review the preview, and a success message reports the rows imported.
 - **Screenshot:**
 
@@ -243,7 +243,7 @@ A student cannot open any staff screen. A staff member cannot open another insti
 
 - **Visible to:** Super Admin.
 - **Tabs:** Pending, Approved, Rejected.
-- **Approve button (pending row):** opens a dialog with Admin email, Admin full name and Temporary admin password. Confirming creates the institution's first Institution Admin.
+- **Approve button (pending row):** opens a dialog with Admin email and Admin full name. Confirming creates the institution's first Institution Admin. When email is set up, the admin is emailed a 7-day link to choose their password; otherwise a Temporary admin password is shown once.
 - **Reject button (pending row):** opens a dialog with a required Reason field.
 - **Screenshot:**
 

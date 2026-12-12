@@ -21,6 +21,11 @@ Multi-tenant online examination platform for schools and colleges.
 
 **All phases (1 → 11) are implemented and verified.**
 
+## Account email notes (US-04)
+- `app/email/`: provider-independent (`console` default = sends nothing; `smtp` via stdlib `smtplib` in a thread; `resend` via httpx). Unconfigured smtp/resend falls back to console with a warning. `send_email(msg, kind=…)` never raises and never logs the body. Templates in `app/email/templates.py` (HTML-escaped); links use `settings.app_public_url` (`PUBLIC_APP_URL` or `FRONTEND_ORIGIN`).
+- Invitations (with email), People access links (member has email) and first-admin setup return `email_sent`; the raw token / `admin_temp_password` is returned only when not sent. First admin gets a 7-day set-password link (`admin_setup_email_sent`). Forgot-password sends in a BackgroundTask so the response is identical for unknown emails.
+- Tests: conftest forces `ConsoleProvider`; `tests/test_account_emails.py` uses `CapturingProvider`. Browser: `frontend/e2e/test_account_emails.py`. No migration.
+
 ## Library reuse notes (Phase 11)
 - Service: `app/services/library_service.py`; endpoints in `app/routers/library.py` under `/institutions/{id}/…`: `POST versions/{vid}/share-global` (admin), `POST library/matches`, `POST library/adopt`, `GET library/adopted`, `DELETE library/adopted/{vid}`, `GET library/stats` (staff).
 - Global copies have `institution_id`/`created_by_user_id`/`generation_job_id` and course/topic/grade ids all null; provenance is only `questions.shared_from_version_id` (never serialized). Manually authored questions are never shared.
