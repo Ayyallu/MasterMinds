@@ -12,6 +12,8 @@ export function StaffLogin({ onSignedIn }: { onSignedIn: () => void }) {
   const [password, setPassword] = useState("");
   const [totp, setTotp] = useState("");
   const [mfaNeeded, setMfaNeeded] = useState(false);
+  const [useRecovery, setUseRecovery] = useState(false);
+  const [recovery, setRecovery] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -28,7 +30,11 @@ export function StaffLogin({ onSignedIn }: { onSignedIn: () => void }) {
           body: {
             email: email.trim(),
             password,
-            ...(totp.trim() ? { totp_code: totp.trim() } : {}),
+            ...(useRecovery && recovery.trim()
+              ? { recovery_code: recovery.trim() }
+              : totp.trim()
+                ? { totp_code: totp.trim() }
+                : {}),
           },
         },
       );
@@ -41,6 +47,7 @@ export function StaffLogin({ onSignedIn }: { onSignedIn: () => void }) {
       setRefreshToken(res.refresh_token);
       setPassword("");
       setTotp("");
+      setRecovery("");
       onSignedIn();
     } catch (err) {
       const message = err instanceof Error ? err.message : "Sign in failed.";
@@ -94,7 +101,7 @@ export function StaffLogin({ onSignedIn }: { onSignedIn: () => void }) {
             placeholder="••••••••"
           />
         </Field>
-        {mfaNeeded && (
+        {mfaNeeded && !useRecovery && (
           <Field label="Authenticator code" hint="6-digit code from your authenticator app.">
             <Input
               inputMode="numeric"
@@ -105,6 +112,31 @@ export function StaffLogin({ onSignedIn }: { onSignedIn: () => void }) {
               placeholder="123456"
             />
           </Field>
+        )}
+        {mfaNeeded && useRecovery && (
+          <Field label="Recovery code" hint="One of the codes you saved when you set up MFA. Each works once.">
+            <Input
+              autoComplete="off"
+              value={recovery}
+              aria-label="Recovery code"
+              onChange={(e) => setRecovery(e.target.value)}
+              placeholder="abcde-12345"
+              className="mono"
+            />
+          </Field>
+        )}
+        {mfaNeeded && (
+          <button
+            type="button"
+            className="link-button text-sm"
+            style={{ width: "fit-content" }}
+            onClick={() => {
+              setUseRecovery((v) => !v);
+              setError(null);
+            }}
+          >
+            {useRecovery ? "Use your authenticator app instead" : "Lost your authenticator? Use a recovery code"}
+          </button>
         )}
         {error && <Alert tone={mfaNeeded ? "info" : "error"}>{error}</Alert>}
         <Button type="submit" block loading={busy} size="lg">

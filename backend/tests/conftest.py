@@ -24,6 +24,15 @@ ROLE_NAMES = [r.value for r in RoleName]
 
 
 @pytest.fixture(autouse=True)
+def _super_admin_mfa_optional(monkeypatch):
+    """Most tests sign Super Admins in with a password only; the MFA gate has
+    its own tests (test_mfa_required.py), which turn it back on."""
+    from app.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "super_admin_mfa_required", False)
+
+
+@pytest.fixture(autouse=True)
 def _mock_ai_provider(monkeypatch):
     """Tests never call a real AI provider, whatever backend/.env says."""
     from app.config import get_settings

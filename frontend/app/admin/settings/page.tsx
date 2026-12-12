@@ -3,15 +3,21 @@
 import { useState } from "react";
 import { api } from "@/lib/api";
 import { useMe } from "@/components/SessionProvider";
-import { Icon } from "@/components/icons";
+import { MfaCard } from "@/components/MfaSetup";
 import {
   Alert,
+  AsyncView,
+  Badge,
   Button,
   Card,
   CardHeader,
+  Dialog,
   Field,
   Input,
   PageHeader,
+  Table,
+  Textarea,
+  useAsync,
   useToast,
 } from "@/components/ui";
 
@@ -22,7 +28,8 @@ export default function SettingsPage() {
       <PageHeader title="Security" subtitle="Manage your password and multi-factor authentication." />
       <div className="grid grid-cards" style={{ alignItems: "start" }}>
         <PasswordCard />
-        {me.is_super_admin && <MfaCard />}
+        {me.is_super_admin && <MfaCard enabled={Boolean(me.mfa_enabled)} />}
+        {me.is_super_admin && me.mfa_enabled && <SuperAdminsCard meId={me.id} />}
       </div>
     </>
   );
@@ -84,38 +91,34 @@ function PasswordCard() {
   );
 }
 
-function MfaCard() {
+type SuperAdminRow = {
+  id: number;
+  full_name: string;
+  email: string | null;
+  mfa_enabled: boolean;
+  recovery_codes_left: number;
+};
+
+/** Lets one Super Admin unlock another who lost their authenticator and codes. */
+function SuperAdminsCard({ meId }: { meId: number }) {
   const toast = useToast();
-  const [setup, setSetup] = useState<{ secret: string; otpauth_uri: string } | null>(null);
-  const [code, setCode] = useState("");
+  const admins = useAsync<SuperAdminRow[]>(() => api("/auth/super-admins"), []);
+  const [target, setTarget] = useState<SuperAdminRow | null>(null);
+  const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [enabled, setEnabled] = useState(false);
 
-  async function begin() {
+  async function reset() {
+    if (!target) return;
     setBusy(true);
     setError(null);
     try {
-      setSetup(await api("/auth/mfa/setup", { method: "POST" }));
+      await api(`/auth/super-admins/${target.id}/mfa-reset`, { method: "POST", body: { reason: reason.trim() } });
+      toast.push(`MFA reset for ${target.full_name}. They must set it up again at their next sign-in.`, "success");
+      setTarget(null);
+      admins.reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not start MFA setup.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function enable(e: React.FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
-      await api("/auth/mfa/enable", { method: "POST", body: { totp_code: code.trim() } });
-      setEnabled(true);
-      setSetup(null);
-      setCode("");
-      toast.push("Multi-factor authentication enabled.", "success");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not enable MFA.");
+      setError(err instanceof Error ? err.message : "Could not reset MFA.");
     } finally {
       setBusy(false);
     }
@@ -123,43 +126,52 @@ function MfaCard() {
 
   return (
     <Card pad={false}>
-      <CardHeader title="Multi-factor authentication" action={<Icon.Shield size={18} />} />
-      <div className="card-pad stack gap-4">
-        {enabled ? (
-          <Alert tone="success">MFA is enabled on your account.</Alert>
-        ) : !setup ? (
-          <>
-            <p className="muted text-sm">
-              Protect the Super Admin account with a time-based one-time password (TOTP) from an
-              authenticator app.
-            </p>
-            <div>
-              <Button variant="secondary" onClick={begin} loading={busy}>
-                Set up authenticator
-              </Button>
-            </div>
-          </>
-        ) : (
-          <form className="stack gap-4" onSubmit={enable}>
-            <Field label="Secret key" hint="Add this to your authenticator app, or use the URI below.">
-              <Input readOnly value={setup.secret} className="mono" onFocus={(e) => e.currentTarget.select()} />
-            </Field>
-            <Field label="otpauth URI">
-              <Input readOnly value={setup.otpauth_uri} className="mono text-xs" onFocus={(e) => e.currentTarget.select()} />
-            </Field>
-            <Field label="Verification code" hint="Enter the 6-digit code to confirm.">
-              <Input inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="123456" aria-label="Verification code" />
-            </Field>
-            {error && <Alert tone="error">{error}</Alert>}
-            <div>
-              <Button type="submit" loading={busy} disabled={!code.trim()}>
-                Enable MFA
-              </Button>
-            </div>
-          </form>
+      <CardHeader title="Super Admins" />
+      <AsyncView state={admins} isEmpty={(rows) => rows.length === 0} empty={<p className="card-pad muted text-sm">No Super Admins found.</p>}>
+        {(rows) => (
+          <Table columns={["Name", "MFA", "Recovery codes", ""]}>
+            {rows.map((r) => (
+              <tr key={r.id}>
+                <td>
+                  <div>{r.full_name}{r.id === meId ? " (you)" : ""}</div>
+                  <div className="muted text-xs">{r.email}</div>
+                </td>
+                <td>{r.mfa_enabled ? <Badge tone="success">On</Badge> : <Badge tone="warning">Not set up</Badge>}</td>
+                <td>{r.mfa_enabled ? r.recovery_codes_left : "—"}</td>
+                <td>
+                  {r.id !== meId && r.mfa_enabled && (
+                    <Button size="sm" variant="secondary" onClick={() => { setReason(""); setError(null); setTarget(r); }}>
+                      Reset MFA
+                    </Button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </Table>
         )}
-        {error && !setup && <Alert tone="error">{error}</Alert>}
-      </div>
+      </AsyncView>
+      <Dialog
+        open={target !== null}
+        onClose={() => setTarget(null)}
+        title={`Reset MFA for ${target?.full_name ?? ""}?`}
+        actions={
+          <>
+            <Button variant="secondary" onClick={() => setTarget(null)} disabled={busy}>Cancel</Button>
+            <Button variant="danger" loading={busy} disabled={reason.trim().length < 3} onClick={reset}>Reset MFA</Button>
+          </>
+        }
+      >
+        <div className="stack gap-3">
+          <p className="muted text-sm" style={{ margin: 0 }}>
+            Only do this after confirming their identity. Their authenticator and recovery codes stop working, they are signed out
+            everywhere, and they must set up MFA again at their next sign-in.
+          </p>
+          <Field label="Reason" hint="Kept in the audit log. At least 3 characters." htmlFor="mfa-reset-reason">
+            <Textarea id="mfa-reset-reason" rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Lost phone; identity confirmed by video call" />
+          </Field>
+          {error && <Alert tone="error">{error}</Alert>}
+        </div>
+      </Dialog>
     </Card>
   );
 }

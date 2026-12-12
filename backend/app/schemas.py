@@ -12,6 +12,8 @@ class LoginRequest(BaseModel):
     institution_code: str | None = None
     register_number: str | None = None
     totp_code: str | None = None
+    # Single-use code for when the authenticator is unavailable (US-05).
+    recovery_code: str | None = Field(default=None, max_length=32)
 
     @model_validator(mode="after")
     def _one_identifier(self) -> "LoginRequest":
@@ -64,6 +66,9 @@ class CurrentUser(BaseModel):
     is_super_admin: bool
     roles: list[str]
     institution_ids: list[int]
+    mfa_enabled: bool = False
+    # A Super Admin without MFA can reach only MFA setup until it is enabled.
+    mfa_setup_required: bool = False
 
 
 class MFASetupResponse(BaseModel):
@@ -73,3 +78,25 @@ class MFASetupResponse(BaseModel):
 
 class MFAEnableRequest(BaseModel):
     totp_code: str = Field(min_length=6, max_length=8)
+
+
+class MFAEnableResponse(BaseModel):
+    """Plain recovery codes, shown once; only their hashes are stored."""
+
+    recovery_codes: list[str]
+
+
+class RecoveryCodesRegenerateRequest(BaseModel):
+    totp_code: str = Field(min_length=6, max_length=8)
+
+
+class MfaResetRequest(BaseModel):
+    reason: str = Field(min_length=3, max_length=500)
+
+
+class SuperAdminOut(BaseModel):
+    id: int
+    full_name: str
+    email: str | None
+    mfa_enabled: bool
+    recovery_codes_left: int

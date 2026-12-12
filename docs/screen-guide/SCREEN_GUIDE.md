@@ -96,7 +96,7 @@ A student cannot open any staff screen. A staff member cannot open another insti
 
 - **Visible to:** Super Admins, Institution Admins, Teachers and Central Reviewers.
 - **Heading:** Sign in to your workspace.
-- **Fields:** Email, Password, and Authenticator code when MFA is on (Super Admins).
+- **Fields:** Email, Password, and Authenticator code when MFA is on (Super Admins). "Lost your authenticator? Use a recovery code" swaps the code field for a single-use recovery code.
 - **Button:** Sign in.
 - **Screenshot:**
 
@@ -334,7 +334,8 @@ A student cannot open any staff screen. A staff member cannot open another insti
 - **Visible to:** every staff role (Super Admin, Institution Admin, Teacher, Central Reviewer). Not available to students.
 - **Subtitle:** Manage your password and multi-factor authentication.
 - **Change password card:** Current password, New password, Confirm new password, then Update password.
-- **Multi-factor authentication card:** Set up authenticator shows a Secret key and an otpauth URI. Enter the Verification code from your authenticator app, then press Enable MFA.
+- **Multi-factor authentication card (Super Admins):** required. A Super Admin without MFA sees only this setup screen after signing in. Set up authenticator shows a Secret key and an otpauth URI; enter the Verification code, then press Enable MFA. Ten single-use recovery codes are then shown once, with Copy codes and Download .txt; tick "I have saved my recovery codes" to continue. Once MFA is on, New recovery codes (with an authenticator code) replaces them.
+- **Super Admins card (Super Admins):** lists every Super Admin with MFA status and recovery codes left. Reset MFA (not on yourself) asks for a reason, signs that admin out everywhere, and makes them set up MFA again; it is written to the audit log.
 - **Screenshot:**
 
   ![Security settings](screenshots/admin-admin-settings.png)

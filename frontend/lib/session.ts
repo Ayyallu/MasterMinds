@@ -10,6 +10,9 @@ export type Me = {
   is_super_admin: boolean;
   roles: string[];
   institution_ids: number[];
+  mfa_enabled?: boolean;
+  /** A Super Admin without MFA: only MFA setup is reachable until it is on. */
+  mfa_setup_required?: boolean;
 };
 
 export type SessionState = {

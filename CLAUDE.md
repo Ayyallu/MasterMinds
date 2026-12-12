@@ -17,6 +17,8 @@ Multi-tenant online examination platform for schools and colleges.
 
 - **Phase 11 (cross-institution question reuse):** implemented — reduces AI usage by reusing approved questions across institutions. Question versions carry an institution-independent classification (`subject`, `grade_label`, `topics_key`, normalized lower-case). Institution Admin may **opt in per question** to share an **approved, AI-generated** private question: an **anonymous, detached copy** goes to the global library as `in_review` and needs **Central Academic Reviewer** approval (blocked while the question is in an approved/scheduled/live exam; identical text not duplicated). Before generating, staff get a **library-first** check (`/library/matches`) and can **adopt** matching approved global questions so only the shortfall is generated. **Only adopted global questions are eligible for an institution's exam pools** (previously any approved global question could fill a pool regardless of subject); adoptions may map onto the adopter's own topic. Migration `0010_library_reuse`.
 
+- **Latest migration:** `0011_mfa_recovery` (US-05).
+
 **All phases (1 → 11) are implemented and verified.**
 
 ## Library reuse notes (Phase 11)
@@ -62,6 +64,7 @@ Multi-tenant online examination platform for schools and colleges.
 - **Login identifier:** email (staff) or institution-scoped register number (students, with institution code).
 - **Tokens:** bearer JSON. Access = JWT (15 min); refresh = opaque, hashed, rotating (7 days) with family-based replay detection.
 - **Roles:** super_admin, institution_admin, teacher, student, central_academic_reviewer (seeded by migration).
+- **Super Admin MFA is required (US-05):** `get_current_user` refuses a Super Admin without MFA (403) everywhere except `/auth/me`, `/auth/mfa/setup|enable` and `/auth/password/change` (`get_current_user_allow_mfa_setup`); `/auth/me` returns `mfa_setup_required` and the admin UI shows only the setup screen. Enabling returns 10 single-use recovery codes (HMAC-SHA256 keyed by `JWT_SECRET`, table `mfa_recovery_codes`, migration `0011_mfa_recovery`); login accepts `recovery_code`; `POST /auth/mfa/recovery-codes` regenerates (needs TOTP); `GET /auth/super-admins` + `POST /auth/super-admins/{id}/mfa-reset` (reason, not self) let a second Super Admin reset MFA (signs the target out). `SUPER_ADMIN_MFA_REQUIRED=false` is allowed only in development (tests set it off; `tests/test_mfa_required.py` turns it on). Institution Admins and other roles are not gated.
 - **Tenant scope** is enforced server-side in `app/dependencies.py` (`enforce_tenant_scope`); never trust a client-supplied institution id. Super Admin cross-tenant access is explicit and audited.
 - Endpoints under `/auth/*`. See `app/routers/auth.py`.
 
