@@ -3,7 +3,17 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
-import { api, clearTokens, getToken } from "@/lib/api";
+import { ApiError, api, clearTokens, getToken } from "@/lib/api";
+import {
+  backoffMs,
+  clearPending,
+  dirtyIds,
+  isRetryable,
+  loadPending,
+  mergeRestored,
+  pendingSubset,
+  savePending,
+} from "@/lib/answerQueue";
 import { Icon } from "@/components/icons";
 import { Alert, Badge, Button, Card, ConfirmDialog, LoadingState, Spinner } from "@/components/ui";
 import "../../exam.css";
@@ -62,12 +72,22 @@ export default function StudentAttemptPage() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const [saveState, setSaveState] = useState<"saved" | "saving" | "failed" | "submitting" | "submitted">("saved");
+  const [saveState, setSaveState] = useState<
+    "saved" | "saving" | "retrying" | "failed" | "submitting" | "submitted"
+  >("saved");
+  const [pendingCount, setPendingCount] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const submittedRef = useRef(false);
   const answersRef = useRef<Record<number, Answer>>({});
   // JSON of each answer as last confirmed by the server — avoids re-sending.
   const lastSaved = useRef<Record<string, string>>({});
+  // Answers the server refused (422), by JSON, so one bad value does not block
+  // the rest of the queue; editing that answer makes it eligible again.
+  const rejected = useRef<Record<string, string>>({});
+  const flushInFlight = useRef<Promise<boolean> | null>(null);
+  const flushRef = useRef<() => Promise<boolean>>(async () => true);
+  const failures = useRef(0);
+  const retryTimer = useRef<number | null>(null);
 
   useEffect(() => {
     answersRef.current = answers;
@@ -88,8 +108,18 @@ export default function StudentAttemptPage() {
         if (question.answer) restored[question.question_version_id] = question.answer;
       }
       lastSaved.current = Object.fromEntries(Object.entries(restored).map(([k, v]) => [k, JSON.stringify(v)]));
-      setAnswers(restored);
-      if (data.status !== "in_progress") submittedRef.current = true;
+      if (data.status === "in_progress") {
+        // Answers typed on this device that never reached the server (offline,
+        // reload, browser restart) win over the server copy and are re-sent.
+        const ids = data.questions.map((question) => question.question_version_id);
+        const merged = mergeRestored(restored, loadPending(attemptId), ids);
+        answersRef.current = merged;
+        setAnswers(merged);
+      } else {
+        clearPending(attemptId);
+        setAnswers(restored);
+        submittedRef.current = true;
+      }
     } catch (err) {
       const message = err instanceof Error ? err.message : "Could not load this attempt.";
       if (message.toLowerCase().includes("token")) clearTokens();
@@ -103,6 +133,122 @@ export default function StudentAttemptPage() {
     void loadAttempt();
   }, [loadAttempt]);
 
+  const isReady = useCallback((a: Answer, id: number) => {
+    if (a.numerical_value !== undefined && a.numerical_value.trim() !== "" && !isValidNumber(a.numerical_value)) return false;
+    return rejected.current[String(id)] !== JSON.stringify(a);
+  }, []);
+
+  /** Mirror every unconfirmed answer to localStorage and update the counter. */
+  const persistPending = useCallback(() => {
+    const pending = pendingSubset(answersRef.current, lastSaved.current);
+    savePending(attemptId, pending);
+    setPendingCount(Object.keys(pending).length);
+  }, [attemptId]);
+
+  /**
+   * Send every unsaved answer. Resolves true when nothing is left to send.
+   * Transient failures schedule an automatic retry with backoff, so the student
+   * never has to touch the answer again for it to be saved.
+   */
+  const flush = useCallback((): Promise<boolean> => {
+    if (flushInFlight.current) return flushInFlight.current;
+    if (retryTimer.current !== null) {
+      window.clearTimeout(retryTimer.current);
+      retryTimer.current = null;
+    }
+    const busy = (state: typeof saveState) => state === "submitting" || state === "submitted";
+    const run = (async () => {
+      try {
+        for (;;) {
+          const ids = dirtyIds(answersRef.current, lastSaved.current, isReady);
+          if (ids.length === 0) break;
+          setSaveState((st) => (busy(st) ? st : "saving"));
+          for (const id of ids) {
+            const body = answersRef.current[id];
+            const sent = JSON.stringify(body);
+            try {
+              await api(`/attempts/${attemptId}/answers/${id}`, { method: "PUT", body });
+              lastSaved.current[String(id)] = sent;
+            } catch (err) {
+              if (err instanceof ApiError && err.status === 422) {
+                rejected.current[String(id)] = sent;
+                setError(err.message);
+                continue;
+              }
+              throw err;
+            }
+            persistPending();
+          }
+        }
+        failures.current = 0;
+        persistPending();
+        setSaveState((st) => (busy(st) ? st : "saved"));
+        if (Object.keys(rejected.current).length === 0) setError(null);
+        return true;
+      } catch (err) {
+        persistPending();
+        if (isRetryable(err)) {
+          failures.current += 1;
+          const delay = backoffMs(failures.current);
+          setSaveState((st) => (busy(st) ? st : "retrying"));
+          retryTimer.current = window.setTimeout(() => {
+            retryTimer.current = null;
+            void flushRef.current();
+          }, delay);
+        } else if (err instanceof ApiError && err.status === 409) {
+          // The server already closed this attempt (deadline or Close exam).
+          submittedRef.current = true;
+          clearPending(attemptId);
+          void loadAttempt();
+        } else {
+          setSaveState((st) => (busy(st) ? st : "failed"));
+          setError(
+            err instanceof ApiError && err.status === 401
+              ? "Your session has expired. Sign in again — your unsaved answers are kept on this device."
+              : err instanceof Error
+                ? err.message
+                : "Could not save an answer.",
+          );
+        }
+        return false;
+      } finally {
+        flushInFlight.current = null;
+      }
+    })();
+    flushInFlight.current = run;
+    return run;
+  }, [attemptId, isReady, loadAttempt, persistPending]);
+
+  useEffect(() => {
+    flushRef.current = flush;
+  }, [flush]);
+
+  // Retry at once when the connection or the tab comes back.
+  useEffect(() => {
+    if (!attempt || attempt.status !== "in_progress") return;
+    const retryNow = () => {
+      if (submittedRef.current) return;
+      failures.current = 0;
+      void flushRef.current();
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") retryNow();
+    };
+    window.addEventListener("online", retryNow);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener("online", retryNow);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [attempt]);
+
+  useEffect(
+    () => () => {
+      if (retryTimer.current !== null) window.clearTimeout(retryTimer.current);
+    },
+    [],
+  );
+
   const submitAttempt = useCallback(
     async (automatic = false) => {
       if (submittedRef.current || submitting) return;
@@ -111,31 +257,38 @@ export default function StudentAttemptPage() {
       setError(null);
       setSaveState("submitting");
       try {
-        // Flush the latest in-memory answers before submitting so a click just
-        // after a selection cannot race the debounced autosave.
-        for (const [questionId, answer] of Object.entries(answersRef.current)) {
-          try {
-            await api(`/attempts/${attemptId}/answers/${questionId}`, {
-              method: "PUT",
-              body: answer,
-            });
-          } catch (err) {
-            if (!automatic) throw err;
-          }
+        // Send every unsaved answer first so a click just after a selection
+        // cannot race the debounced autosave. A manual submit waits until they
+        // are saved; at the deadline the server keeps what it already has.
+        const allSaved = await flush();
+        if (!allSaved && !automatic) {
+          const left = pendingSubset(answersRef.current, lastSaved.current);
+          const n = Object.keys(left).length;
+          throw new Error(
+            n > 0
+              ? `${n} answer${n === 1 ? "" : "s"} not yet saved — retrying. Submit again once all changes are saved.`
+              : "Could not save your answers. Please try again.",
+          );
         }
         const data = await api<Attempt>(`/attempts/${attemptId}/submit`, { method: "POST" });
+        if (retryTimer.current !== null) {
+          window.clearTimeout(retryTimer.current);
+          retryTimer.current = null;
+        }
+        clearPending(attemptId);
+        setPendingCount(0);
         setAttempt(data);
         setRemaining(0);
         setSaveState("submitted");
       } catch (err) {
         submittedRef.current = false;
         setError(err instanceof Error ? err.message : "Submission failed. Please try again.");
-        setSaveState("failed");
+        setSaveState(retryTimer.current !== null ? "retrying" : "failed");
       } finally {
         setSubmitting(false);
       }
     },
-    [attemptId, submitting],
+    [attemptId, flush, submitting],
   );
 
   useEffect(() => {
@@ -155,33 +308,17 @@ export default function StudentAttemptPage() {
   }, [attempt, submitAttempt]);
 
   useEffect(() => {
-    if (!attempt || attempt.status !== "in_progress") return;
-    // Only send answers that changed since their last successful save, and
-    // hold back unfinished numbers ("-", "3e") until they are valid.
-    const ids = Object.keys(answers).filter((key) => {
-      const a = answers[Number(key)];
-      if (a?.numerical_value !== undefined && a.numerical_value.trim() !== "" && !isValidNumber(a.numerical_value)) return false;
-      return lastSaved.current[key] !== JSON.stringify(a);
-    });
-    if (ids.length === 0) return;
-    setSaveState("saving");
-    const timer = window.setTimeout(async () => {
-      try {
-        for (const key of ids) {
-          const questionId = Number(key);
-          const body = answers[questionId];
-          await api(`/attempts/${attempt.id}/answers/${questionId}`, { method: "PUT", body });
-          lastSaved.current[key] = JSON.stringify(body);
-        }
-        setSaveState("saved");
-        setError(null);
-      } catch (err) {
-        setSaveState("failed");
-        setError(err instanceof Error ? err.message : "Could not save an answer.");
-      }
+    if (!attempt || attempt.status !== "in_progress" || submittedRef.current) return;
+    // Mirror unsaved answers locally right away, then send them after a short
+    // pause so typing a number does not fire a request per keystroke.
+    persistPending();
+    if (dirtyIds(answers, lastSaved.current, isReady).length === 0) return;
+    setSaveState((st) => (st === "retrying" ? st : "saving"));
+    const timer = window.setTimeout(() => {
+      void flush();
     }, 450);
     return () => window.clearTimeout(timer);
-  }, [answers, attempt]);
+  }, [answers, attempt, flush, isReady, persistPending]);
 
   // Guard against accidental navigation while the exam is in progress.
   useEffect(() => {
@@ -285,6 +422,11 @@ export default function StudentAttemptPage() {
                 <>
                   <Spinner /> Saving…
                 </>
+              ) : saveState === "retrying" ? (
+                <span style={{ color: "var(--danger-700)" }} className="row gap-1">
+                  <Icon.AlertCircle size={14} /> Save failed — retrying
+                  {pendingCount > 0 ? ` (${pendingCount} unsaved)` : ""}
+                </span>
               ) : saveState === "failed" ? (
                 <span style={{ color: "var(--danger-700)" }} className="row gap-1">
                   <Icon.AlertCircle size={14} /> Save failed
@@ -415,7 +557,7 @@ export default function StudentAttemptPage() {
               Submit exam
             </Button>
             <p className="text-xs muted" style={{ margin: 0, textAlign: "center" }}>
-              Answers save automatically.
+              Answers save automatically, and are kept on this device until the server confirms them.
             </p>
           </Card>
         </aside>

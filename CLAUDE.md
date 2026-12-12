@@ -36,6 +36,7 @@ Multi-tenant online examination platform for schools and colleges.
 
 ## Attempt engine notes (Phase 7)
 - `exam_attempts.snapshot` holds order only (no answer keys); `attempt_answers` keyed uniquely per (attempt, question_version). Timing is wall-clock, server-authoritative (`deadline_at` = start+duration, capped at exam `end_at`); the timer continues through disconnection.
+- Student autosave (US-19, `frontend/lib/answerQueue.ts`): unsaved answers are mirrored to `localStorage` (`mm_pending_answers_{attemptId}`) and restored on reload; transient failures (network, 408/425/429/5xx) retry with backoff (1→15 s) and on `online`/tab-visible; 409 reloads the attempt, 422 parks that answer, 401 keeps answers locally. Manual submit refuses while answers are unsaved; deadline auto-submit proceeds. Browser tests: `frontend/e2e/test_student_autosave_retry.py`.
 - `attempt_service._finalize_if_expired` auto-submits any expired in-progress attempt on the next request; answers already autosaved are kept. Scoring/grading is Phase 8 — attempts capture answers, not grades.
 
 ## Exam notes (Phase 6)
