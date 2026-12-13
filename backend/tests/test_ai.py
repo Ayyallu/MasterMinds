@@ -95,7 +95,7 @@ async def test_generation_idempotency(client, inst_staff):
 async def test_generation_rate_limit(client, inst_staff):
     inst = inst_staff
     teacher = await _headers(client, "aiteacher@example.com")
-    rate_limit.clear_all()
+    await rate_limit.clear_all()
     last = None
     for _ in range(11):  # window max is 10
         last = await client.post(

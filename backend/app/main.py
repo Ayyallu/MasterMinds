@@ -10,6 +10,7 @@ from sqlalchemy import text
 from app.config import get_settings
 from app.db import engine
 from app.routers import academic as academic_router
+from app.routers import audit as audit_router
 from app.routers import auth as auth_router
 from app.routers import institutions as institutions_router
 from app.routers import ai as ai_router
@@ -145,3 +146,4 @@ app.include_router(scoring_router.student_router)
 app.include_router(scoring_router.platform_router)
 app.include_router(teacher_assignments_router.router)
 app.include_router(people_router.router)
+app.include_router(audit_router.router)

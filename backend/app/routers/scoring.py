@@ -83,6 +83,21 @@ async def correct_score(
             "score_version": score.score_version}
 
 
+@router.get("/attempts/{attempt_id}/score-history")
+async def attempt_score_history(
+    institution_id: int,
+    attempt_id: int,
+    current: CurrentUser = Depends(require_institution_staff()),
+    session: AsyncSession = Depends(get_session),
+):
+    try:
+        history = await scoring_service.score_history(session, institution_id, attempt_id)
+        await _teacher_report_scope(session, current, institution_id, history["exam_id"])
+    except AuthError as exc:
+        raise _err(exc)
+    return history
+
+
 async def _teacher_report_scope(
     session: AsyncSession, current: CurrentUser, institution_id: int, exam_id: int
 ) -> None:

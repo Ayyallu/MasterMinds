@@ -1,6 +1,6 @@
 "use client";
 
-import { Badge, Card, Stat, StatusBadge, Table } from "./ui";
+import { Badge, Button, Card, Stat, StatusBadge, Table } from "./ui";
 import { Icon } from "./icons";
 
 export type ExamReport = {
@@ -12,7 +12,13 @@ export type ExamReport = {
   completed: number;
   /** Awarded marks of each scored attempt. */
   score_distribution: number[];
-  rows: {
+  rows: ReportRow[];
+};
+
+export type ReportRow = {
+    attempt_id?: number;
+    /** True once an Institution Admin has manually corrected this attempt's score. */
+    corrected?: boolean;
     student_user_id: number;
     student_name?: string;
     register_number?: string | null;
@@ -20,13 +26,23 @@ export type ExamReport = {
     status: string;
     awarded_marks: number | null;
     total_marks: number | null;
-  }[];
 };
 
 const BANDS = ["0–19%", "20–39%", "40–59%", "60–79%", "80–100%"];
 
 /** Renders an exam report: summary stats, score bands and per-student rows. */
-export function ReportView({ report }: { report: ExamReport }) {
+export function ReportView({
+  report,
+  onCorrect,
+  onHistory,
+}: {
+  report: ExamReport;
+  /** Shown only to Institution Admins: opens the score correction dialog for a scored row. */
+  onCorrect?: (row: ReportRow) => void;
+  /** Opens the score history for a scored row. */
+  onHistory?: (row: ReportRow) => void;
+}) {
+  const hasActions = Boolean(onCorrect || onHistory);
   const scored = report.rows.filter((r) => r.awarded_marks != null && r.total_marks);
   const bands = BANDS.map(() => 0);
   for (const r of scored) {
@@ -92,7 +108,18 @@ export function ReportView({ report }: { report: ExamReport }) {
         {report.rows.length === 0 ? (
           <p className="muted text-sm card-pad">No participants yet.</p>
         ) : (
-          <Table columns={["Student", "Register no.", "Attempt", "Status", "Awarded", "Total", "%"]}>
+          <Table
+            columns={[
+              "Student",
+              "Register no.",
+              "Attempt",
+              "Status",
+              "Awarded",
+              "Total",
+              "%",
+              ...(hasActions ? ["Actions"] : []),
+            ]}
+          >
             {report.rows.map((r, i) => {
               const pct =
                 r.awarded_marks != null && r.total_marks
@@ -106,9 +133,44 @@ export function ReportView({ report }: { report: ExamReport }) {
                   <td>
                     <StatusBadge status={r.status} />
                   </td>
-                  <td className="tabular">{r.awarded_marks ?? "—"}</td>
+                  <td className="tabular" style={{ whiteSpace: "nowrap" }}>
+                    {r.awarded_marks ?? "—"}
+                    {r.corrected && (
+                      <span style={{ marginLeft: "var(--s-2)" }}>
+                        <Badge tone="warning">Corrected</Badge>
+                      </span>
+                    )}
+                  </td>
                   <td className="tabular">{r.total_marks ?? "—"}</td>
                   <td className="tabular">{pct != null ? `${pct}%` : "—"}</td>
+                  {hasActions && (
+                    <td style={{ whiteSpace: "nowrap" }}>
+                      {r.attempt_id != null && r.awarded_marks != null && (
+                        <div className="row gap-2">
+                          {onCorrect && (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => onCorrect(r)}
+                              aria-label={`Correct score for ${r.student_name ?? `student ${r.student_user_id}`}`}
+                            >
+                              Correct score
+                            </Button>
+                          )}
+                          {onHistory && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => onHistory(r)}
+                              aria-label={`Score history for ${r.student_name ?? `student ${r.student_user_id}`}`}
+                            >
+                              History
+                            </Button>
+                          )}
+                        </div>
+                      )}
+                    </td>
+                  )}
                 </tr>
               );
             })}

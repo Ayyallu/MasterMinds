@@ -159,6 +159,12 @@ A student cannot open any staff screen. A staff member cannot open another insti
 
   ![People](screenshots/admin-admin-people.png)
 
+### Audit log (`/admin/audit`)
+- **Who:** Institution Admins (their institution only) and Super Admins (all institutions). Teachers and students cannot open it.
+- **Filters:** Action (single actions, or a whole group such as "All exam events"), Person, and Date (Any time, Today, Last 7 days, Last 30 days by default, or a Custom range). Super Admins also get an Institution filter.
+- **Table:** newest first, 50 per page (Newer / Older). It shows Time (in the institution's time zone), Action, By (name and email, or "System" for automatic actions such as after-close result release), Target, and Reason / details. Fields that look like passwords, tokens or answer keys are shown as "[redacted]".
+- **Export CSV:** downloads the filtered events (up to 10,000), with local time, time zone and UTC time. Cells that could run as spreadsheet formulas are made safe. Every export is recorded in the audit log, and so is every Super Admin view.
+
 ## Assessment screens
 
 ### Question bank (`/admin/questions`)
@@ -215,12 +221,13 @@ A student cannot open any staff screen. A staff member cannot open another insti
 - **Visible to:** Institution Admin and Teacher.
 - **Exam picker:** choose an exam from the list (or arrive from an exam's View results). Rows show student name, register number and attempt number.
 - **Admin actions card:**
-  - Score attempts: runs scoring from the frozen snapshots. Re-running is safe, and each run is recorded in the score history.
+  - Score attempts: runs scoring from the frozen snapshots. Re-running is safe, and each run is recorded in the score history. Scores an admin corrected by hand are kept; the message says how many.
   - Close exam: ends an open exam now (with confirmation).
   - Publish results: releases results to students. Available only after the exam has closed. After publishing, scores cannot be recalculated.
   - Export CSV: downloads the results.
 - **Enrollment census card:** Census date. Enrollment counts toward the exam only if it started on or before this date and had not ended before it.
-- **Corrections:** the subtitle mentions audited corrections, but this screen has no correction form yet.
+- **Correct score (Institution Admin only):** a button on each scored row opens a dialog with the current score, a new score (whole number, 0 to the total) and a required reason. Saving without a reason shows "A reason is required". Corrections work before and after publishing, are recorded in the audit log (`score.corrected`), and the row then shows a **Corrected** badge. Teachers do not see this button.
+- **History:** a button on each scored row lists every score the attempt has had: automatic or correction, old → new score, reason, who and when (in the institution's time zone).
 - **Screenshot:**
 
   ![Results and reports](screenshots/admin-admin-results.png)
@@ -346,6 +353,5 @@ These points come from reading the code. They are not all confirmed by a browser
 
 1. **Manual question form has no Subject, Grade or Topics fields.** Questions written by hand have no subject, so the subject filter and library matching skip them. AI-generated questions do get these fields, and editing a question keeps them.
 2. **Exam blueprint form has no topic rule.** It sets question type, difficulty and count only, so topic-based blueprint rules can be set only through the API.
-3. **Results screen has no correction form.** Its subtitle mentions audited corrections, but this screen has none.
-4. **Global library is not in the menu for Institution Admins and Teachers.** They reach it by address.
-5. **Students have no change-password screen** in the student portal. They can use a Password link from their Institution Admin.
+3. **Global library is not in the menu for Institution Admins and Teachers.** They reach it by address.
+4. **Students have no change-password screen** in the student portal. They can use a Password link from their Institution Admin.

@@ -6,10 +6,12 @@ from datetime import date, datetime, timezone
 
 from sqlalchemy import (
     JSON,
+    BigInteger,
     Boolean,
     Date,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     LargeBinary,
     String,
@@ -199,6 +201,26 @@ class RefreshToken(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+
+
+class RateLimitHit(Base):
+    """One counted attempt for a rate-limited action (US-07).
+
+    Shared by every API instance and kept across restarts. The key (which
+    contains emails and IPs) is stored only as a SHA-256 hash.
+    """
+
+    __tablename__ = "rate_limit_hits"
+    __table_args__ = (
+        Index("ix_rate_limit_hits_key_time", "key_hash", "hit_at"),
+        Index("ix_rate_limit_hits_hit_at", "hit_at"),
+    )
+
+    id: Mapped[int] = mapped_column(
+        BigInteger().with_variant(Integer, "sqlite"), primary_key=True
+    )
+    key_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    hit_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
 class MfaRecoveryCode(Base):
@@ -1058,6 +1080,10 @@ class GenerationJob(Base):
 
 class AuditEvent(Base):
     __tablename__ = "audit_events"
+    __table_args__ = (
+        Index("ix_audit_events_institution_created", "institution_id", "created_at"),
+        Index("ix_audit_events_created_at", "created_at"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     actor_user_id: Mapped[int | None] = mapped_column(

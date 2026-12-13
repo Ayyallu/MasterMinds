@@ -17,9 +17,19 @@ Multi-tenant online examination platform for schools and colleges.
 
 - **Phase 11 (cross-institution question reuse):** implemented — reduces AI usage by reusing approved questions across institutions. Question versions carry an institution-independent classification (`subject`, `grade_label`, `topics_key`, normalized lower-case). Institution Admin may **opt in per question** to share an **approved, AI-generated** private question: an **anonymous, detached copy** goes to the global library as `in_review` and needs **Central Academic Reviewer** approval (blocked while the question is in an approved/scheduled/live exam; identical text not duplicated). Before generating, staff get a **library-first** check (`/library/matches`) and can **adopt** matching approved global questions so only the shortfall is generated. **Only adopted global questions are eligible for an institution's exam pools** (previously any approved global question could fill a pool regardless of subject); adoptions may map onto the adopter's own topic. Migration `0010_library_reuse`.
 
-- **Latest migration:** `0011_mfa_recovery` (US-05).
+- **Latest migration:** `0013_audit_log_indexes` (US-08).
 
 **All phases (1 → 11) are implemented and verified.**
+
+## Audit log viewer (US-08)
+- `app/services/audit_service.py` + `app/routers/audit.py`. Institution scope (`require_institution_admin`): `GET /institutions/{id}/audit-events` (filters `action` exact or `prefix.`, `actor_user_id`, `date_from`/`date_to` as dates in the institution's time zone, `page`; 50 per page, newest first), `…/audit-events.csv` (max 10,000 rows), `…/audit-events/filters`. Platform (`require_super_admin`): same under `/admin/audit-events` with optional `institution_id` (dates in UTC unless an institution is chosen).
+- `detail` passes through `redact()` (keys like password/token/secret/hash/otp/recovery/answer → `[redacted]`); CSV cells starting with `= + - @` are prefixed with `'`. Super Admin views (`audit.viewed`) and all exports (`audit.exported`) are themselves audited. Migration `0013_audit_log_indexes` adds `(institution_id, created_at)` and `(created_at)` indexes.
+- Frontend `/admin/audit` (nav: Institution → Audit log; Platform → Audit log). Tests: `tests/test_audit_log.py`, `frontend/e2e/test_audit_log.py`.
+
+## Shared rate limits (US-07)
+- `app/rate_limit.py` keeps login and AI-generation counters in PostgreSQL (`rate_limit_hits`, migration `0012_rate_limit_store`), so all API instances share them and they survive restarts. Keys (email/IP) are stored only as SHA-256 hashes; old rows are swept occasionally (1-day retention).
+- Each call uses its own short transaction (counted even if the request later fails). `is_limited` takes a per-key `pg_advisory_xact_lock` so check-and-record is atomic across instances. Login reserves its attempt before checking the password (`reserve_login_attempt`) and a success clears the key, so parallel guesses cannot exceed the limit.
+- Tests: conftest points the limiter at the test DB (`use_sessionmaker`); `tests/test_rate_limit_store.py` has Postgres-only cross-instance/race tests enabled by `PG_TEST_DATABASE_URL` (set in CI).
 
 ## Browser session security (US-06)
 - The browser calls only the frontend origin: `frontend/app/api/[...path]/route.ts` proxies `/api/*` to `API_PROXY_TARGET` (runtime env; forwards only allow-listed headers + the `mm_refresh` cookie, re-encodes path segments, adds `X-Client-IP` + `X-Proxy-Secret` when `API_PROXY_SECRET` is set). `NEXT_PUBLIC_API_BASE_URL` defaults to `/api`.
@@ -47,6 +57,7 @@ Multi-tenant online examination platform for schools and colleges.
 ## Scoring notes (Phase 8)
 - `scoring_service.score_attempt` recomputes from `snapshot` + `attempt_answers` + immutable `question_versions`; `attempt_scores` holds the current score, `score_history` every run/correction. Census rule: enrollment counts if it began on/before the census date and had not ended before it.
 - **After-close auto-release (US-01):** `scoring_service.release_if_due` runs wherever exam status is synced (exam/scoring loads, staff exam list, Close exam now, student exam list, student result). For `after_close` exams, once closed it finalises open attempts, scores all from snapshots, and publishes immediately (audit `results.published` with `actor_user_id=None`, `detail.automatic=true`). Idempotent; `manual` exams still wait for an admin.
+- **Score corrections (US-09):** `POST /institutions/{id}/attempts/{aid}/correct` (admin; reason required, trimmed, ≤500 chars → 422 "A reason is required"; marks 0..total; audit `score.corrected` with `previous`). `GET /institutions/{id}/attempts/{aid}/score-history` (staff; teachers only for assigned classes) returns entries with kind automatic/correction, previous → awarded, reason, by_name, at, plus the institution `time_zone`. Report rows carry `attempt_id` + `corrected`. Re-score (`score_exam`, returns `kept_corrections`) and after-close auto-release **never overwrite a manual correction**. UI: Correct score / History row actions on `/admin/results` (Correct score admin-only). Tests in `tests/test_scoring.py`, `frontend/e2e/test_score_correction.py`. No migration.
 - Student result (`GET /attempts/{id}/result`) returns per-question outcome only (marks/awarded/correct) — never the correct answer or explanation — and only once `results_published`.
 
 ## Attempt engine notes (Phase 7)
