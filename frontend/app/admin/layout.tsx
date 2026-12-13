@@ -19,6 +19,7 @@ function buildNav(me: Me): NavGroup[] {
           { href: "/admin/registrations", label: "Registrations", icon: <Icon.Inbox size={18} /> },
           { href: "/admin/institutions", label: "Institutions", icon: <Icon.Building size={18} /> },
           { href: "/admin/reports", label: "Reports", icon: <Icon.Chart size={18} /> },
+          { href: "/admin/audit", label: "Audit log", icon: <Icon.Shield size={18} /> },
         ],
       },
       {
@@ -44,6 +45,7 @@ function buildNav(me: Me): NavGroup[] {
       items: [
         { href: "/admin/academic", label: "Academic structure", icon: <Icon.Layers size={18} /> },
         { href: "/admin/people", label: "People", icon: <Icon.Users size={18} /> },
+        { href: "/admin/audit", label: "Audit log", icon: <Icon.Shield size={18} /> },
       ],
     });
   }

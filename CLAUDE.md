@@ -17,9 +17,14 @@ Multi-tenant online examination platform for schools and colleges.
 
 - **Phase 11 (cross-institution question reuse):** implemented — reduces AI usage by reusing approved questions across institutions. Question versions carry an institution-independent classification (`subject`, `grade_label`, `topics_key`, normalized lower-case). Institution Admin may **opt in per question** to share an **approved, AI-generated** private question: an **anonymous, detached copy** goes to the global library as `in_review` and needs **Central Academic Reviewer** approval (blocked while the question is in an approved/scheduled/live exam; identical text not duplicated). Before generating, staff get a **library-first** check (`/library/matches`) and can **adopt** matching approved global questions so only the shortfall is generated. **Only adopted global questions are eligible for an institution's exam pools** (previously any approved global question could fill a pool regardless of subject); adoptions may map onto the adopter's own topic. Migration `0010_library_reuse`.
 
-- **Latest migration:** `0012_rate_limit_store` (US-07).
+- **Latest migration:** `0013_audit_log_indexes` (US-08).
 
 **All phases (1 → 11) are implemented and verified.**
+
+## Audit log viewer (US-08)
+- `app/services/audit_service.py` + `app/routers/audit.py`. Institution scope (`require_institution_admin`): `GET /institutions/{id}/audit-events` (filters `action` exact or `prefix.`, `actor_user_id`, `date_from`/`date_to` as dates in the institution's time zone, `page`; 50 per page, newest first), `…/audit-events.csv` (max 10,000 rows), `…/audit-events/filters`. Platform (`require_super_admin`): same under `/admin/audit-events` with optional `institution_id` (dates in UTC unless an institution is chosen).
+- `detail` passes through `redact()` (keys like password/token/secret/hash/otp/recovery/answer → `[redacted]`); CSV cells starting with `= + - @` are prefixed with `'`. Super Admin views (`audit.viewed`) and all exports (`audit.exported`) are themselves audited. Migration `0013_audit_log_indexes` adds `(institution_id, created_at)` and `(created_at)` indexes.
+- Frontend `/admin/audit` (nav: Institution → Audit log; Platform → Audit log). Tests: `tests/test_audit_log.py`, `frontend/e2e/test_audit_log.py`.
 
 ## Shared rate limits (US-07)
 - `app/rate_limit.py` keeps login and AI-generation counters in PostgreSQL (`rate_limit_hits`, migration `0012_rate_limit_store`), so all API instances share them and they survive restarts. Keys (email/IP) are stored only as SHA-256 hashes; old rows are swept occasionally (1-day retention).

@@ -159,6 +159,12 @@ A student cannot open any staff screen. A staff member cannot open another insti
 
   ![People](screenshots/admin-admin-people.png)
 
+### Audit log (`/admin/audit`)
+- **Who:** Institution Admins (their institution only) and Super Admins (all institutions). Teachers and students cannot open it.
+- **Filters:** Action (single actions, or a whole group such as "All exam events"), Person, and Date (Any time, Today, Last 7 days, Last 30 days by default, or a Custom range). Super Admins also get an Institution filter.
+- **Table:** newest first, 50 per page (Newer / Older). It shows Time (in the institution's time zone), Action, By (name and email, or "System" for automatic actions such as after-close result release), Target, and Reason / details. Fields that look like passwords, tokens or answer keys are shown as "[redacted]".
+- **Export CSV:** downloads the filtered events (up to 10,000), with local time, time zone and UTC time. Cells that could run as spreadsheet formulas are made safe. Every export is recorded in the audit log, and so is every Super Admin view.
+
 ## Assessment screens
 
 ### Question bank (`/admin/questions`)
