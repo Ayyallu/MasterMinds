@@ -460,3 +460,96 @@ async def test_manual_exam_waits_for_admin_after_close(client, scored_env):
     assert closed.json()["status"] == "closed"
     assert closed.json()["results_published"] is False
     assert (await client.get(f"/attempts/{aid}/result", headers=sh)).status_code == 403
+
+
+# --- US-09: score corrections from the results screen --------------------------
+
+async def _published_with_attempt(client, inst, eid):
+    admin = await _headers(client, "scadmin@example.com")
+    sh = await _headers(client, "scstudent@example.com")
+    aid = await _complete_attempt(client, eid, sh)
+    await client.post(f"/institutions/{inst.id}/exams/{eid}/score", headers=admin)
+    await client.post(f"/institutions/{inst.id}/exams/{eid}/close", headers=admin)
+    await client.post(f"/institutions/{inst.id}/exams/{eid}/publish-results", headers=admin)
+    return admin, sh, aid
+
+
+async def test_correction_updates_report_flag_and_history(client, scored_env):
+    inst, eid = scored_env
+    admin, sh, aid = await _published_with_attempt(client, inst, eid)
+    corr = await client.post(
+        f"/institutions/{inst.id}/attempts/{aid}/correct",
+        json={"awarded_marks": 3, "reason": "  Q2 accepted after appeal  "}, headers=admin,
+    )
+    assert corr.status_code == 200 and corr.json()["awarded_marks"] == 3
+
+    row = (await client.get(f"/institutions/{inst.id}/exams/{eid}/report", headers=admin)).json()["rows"][0]
+    assert row["awarded_marks"] == 3 and row["corrected"] is True and row["attempt_id"] == aid
+    # The student sees the corrected score.
+    assert (await client.get(f"/attempts/{aid}/result", headers=sh)).json()["awarded_marks"] == 3
+
+    hist = (await client.get(f"/institutions/{inst.id}/attempts/{aid}/score-history", headers=admin)).json()
+    last = hist["entries"][-1]
+    assert last["kind"] == "correction" and last["previous_marks"] == 2 and last["awarded_marks"] == 3
+    assert last["reason"] == "Q2 accepted after appeal"  # trimmed
+    assert last["by_name"] == "Test User" and last["at"]
+    assert hist["entries"][0]["kind"] == "automatic" and hist["entries"][0]["previous_marks"] is None
+    assert hist["time_zone"]
+
+
+async def test_correction_requires_a_reason(client, scored_env):
+    inst, eid = scored_env
+    admin, _, aid = await _published_with_attempt(client, inst, eid)
+    for reason in ("", "   "):
+        r = await client.post(
+            f"/institutions/{inst.id}/attempts/{aid}/correct",
+            json={"awarded_marks": 3, "reason": reason}, headers=admin,
+        )
+        assert r.status_code == 422
+        assert "A reason is required" in r.text
+
+
+async def test_teacher_cannot_correct_but_can_read_history_in_scope(client, scored_env, factory):
+    inst, eid = scored_env
+    admin, _, aid = await _published_with_attempt(client, inst, eid)
+    await factory.user(email="sc_outsider_t@example.com", role=RoleName.teacher, institution=inst)
+    th = await _headers(client, "sc_outsider_t@example.com")
+    r = await client.post(
+        f"/institutions/{inst.id}/attempts/{aid}/correct",
+        json={"awarded_marks": 3, "reason": "nope"}, headers=th,
+    )
+    assert r.status_code == 403
+    # Not assigned to this exam's class group: no history either.
+    assert (await client.get(f"/institutions/{inst.id}/attempts/{aid}/score-history", headers=th)).status_code == 403
+
+
+async def test_rescore_keeps_manual_corrections(client, scored_env):
+    inst, eid = scored_env
+    admin = await _headers(client, "scadmin@example.com")
+    sh = await _headers(client, "scstudent@example.com")
+    aid = await _complete_attempt(client, eid, sh)
+    await client.post(f"/institutions/{inst.id}/exams/{eid}/score", headers=admin)
+    await client.post(
+        f"/institutions/{inst.id}/attempts/{aid}/correct",
+        json={"awarded_marks": 4, "reason": "Full marks after review"}, headers=admin,
+    )
+    again = await client.post(f"/institutions/{inst.id}/exams/{eid}/score", headers=admin)
+    assert again.json() == {"scored_attempts": 0, "kept_corrections": 1}
+    row = (await client.get(f"/institutions/{inst.id}/exams/{eid}/report", headers=admin)).json()["rows"][0]
+    assert row["awarded_marks"] == 4 and row["corrected"] is True
+
+
+async def test_auto_release_keeps_manual_corrections(client, scored_env, sessionmaker):
+    inst, eid = scored_env
+    await _set_rule(sessionmaker, eid)
+    admin = await _headers(client, "scadmin@example.com")
+    sh = await _headers(client, "scstudent@example.com")
+    aid = await _complete_attempt(client, eid, sh)
+    await client.post(f"/institutions/{inst.id}/exams/{eid}/score", headers=admin)
+    await client.post(
+        f"/institutions/{inst.id}/attempts/{aid}/correct",
+        json={"awarded_marks": 4, "reason": "Full marks after review"}, headers=admin,
+    )
+    closed = await client.post(f"/institutions/{inst.id}/exams/{eid}/close", headers=admin)
+    assert closed.json()["results_published"] is True
+    assert (await client.get(f"/attempts/{aid}/result", headers=sh)).json()["awarded_marks"] == 4

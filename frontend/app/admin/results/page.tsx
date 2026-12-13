@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { API_BASE_URL, api, getToken } from "@/lib/api";
 import { useMe } from "@/components/SessionProvider";
 import { Icon } from "@/components/icons";
-import { ReportView, type ExamReport } from "@/components/ReportView";
+import { ReportView, type ExamReport, type ReportRow } from "@/components/ReportView";
+import { CorrectScoreDialog, ScoreHistoryDialog } from "@/components/ScoreCorrection";
 import {
   Alert,
   AsyncView,
@@ -45,6 +46,8 @@ export default function ResultsPage() {
   const [error, setError] = useState<string | null>(null);
   const [acting, setActing] = useState(false);
   const [confirm, setConfirm] = useState<"publish" | "close" | null>(null);
+  const [correcting, setCorrecting] = useState<ReportRow | null>(null);
+  const [historyFor, setHistoryFor] = useState<ReportRow | null>(null);
 
   // Deep link from an exam page: /admin/results?exam=12
   useEffect(() => {
@@ -78,8 +81,12 @@ export default function ResultsPage() {
   async function act(path: string, label: string) {
     setActing(true);
     try {
-      await api(`${base}${path}`, { method: "POST" });
-      toast.push(label, "success");
+      const res = await api<{ kept_corrections?: number } | null>(`${base}${path}`, { method: "POST" });
+      const kept = res?.kept_corrections ?? 0;
+      toast.push(
+        kept > 0 ? `${label} ${kept} manually corrected score${kept === 1 ? " was" : "s were"} kept.` : label,
+        "success",
+      );
       await Promise.all([loadReport(), exams.reload()]);
     } catch (err) {
       toast.push(err instanceof Error ? err.message : "Action failed.", "error");
@@ -199,10 +206,33 @@ export default function ResultsPage() {
           <Spinner /> Loading report…
         </div>
       ) : report ? (
-        <ReportView report={report} />
+        <ReportView
+          report={report}
+          onCorrect={isAdmin ? setCorrecting : undefined}
+          onHistory={setHistoryFor}
+        />
       ) : null}
 
       {isAdmin && <CensusCard institutionId={institutionId} />}
+
+      {correcting?.attempt_id != null && (
+        <CorrectScoreDialog
+          institutionId={institutionId}
+          row={{ ...correcting, attempt_id: correcting.attempt_id }}
+          onClose={() => setCorrecting(null)}
+          onSaved={() => {
+            setCorrecting(null);
+            void loadReport();
+          }}
+        />
+      )}
+      {historyFor?.attempt_id != null && (
+        <ScoreHistoryDialog
+          institutionId={institutionId}
+          row={{ ...historyFor, attempt_id: historyFor.attempt_id }}
+          onClose={() => setHistoryFor(null)}
+        />
+      )}
 
       <ConfirmDialog
         open={confirm === "publish"}

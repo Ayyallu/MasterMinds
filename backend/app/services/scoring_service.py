@@ -16,6 +16,7 @@ from app.models import (
     Enrollment,
     Exam,
     ExamAttempt,
+    Institution,
     ExamStatus,
     InstitutionMembership,
     QuestionOption,
@@ -180,6 +181,7 @@ async def release_if_due(
         select(ExamAttempt).where(ExamAttempt.exam_id == exam.id).with_for_update()
     )
     attempts = list(res.scalars().all())
+    corrected = await corrected_attempt_ids(session, [a.id for a in attempts])
     scored = 0
     for attempt in attempts:
         if attempt.status == AttemptStatus.in_progress.value:
@@ -190,7 +192,10 @@ async def release_if_due(
                 attempt.status = AttemptStatus.submitted.value
                 attempt.auto_submitted = True
                 attempt.submitted_at = now
-        if attempt.status in (AttemptStatus.submitted.value, AttemptStatus.expired.value):
+        if (
+            attempt.status in (AttemptStatus.submitted.value, AttemptStatus.expired.value)
+            and attempt.id not in corrected  # never undo a manual correction
+        ):
             await score_attempt(session, attempt, actor_id=None)
             scored += 1
     exam.status = ExamStatus.published.value
@@ -230,14 +235,17 @@ async def score_exam(
         )
     )
     attempts = list(res.scalars().all())
+    # Re-scoring must never silently undo a manual correction (US-09).
+    corrected = await corrected_attempt_ids(session, [a.id for a in attempts])
     for a in attempts:
-        await score_attempt(session, a, actor_id=actor_id)
+        if a.id not in corrected:
+            await score_attempt(session, a, actor_id=actor_id)
     await record_audit(
         session, "exam.scored", actor_user_id=actor_id,
         institution_id=institution_id, target=str(exam_id),
-        detail={"attempts": len(attempts)},
+        detail={"attempts": len(attempts) - len(corrected), "kept_corrections": len(corrected)},
     )
-    return {"scored_attempts": len(attempts)}
+    return {"scored_attempts": len(attempts) - len(corrected), "kept_corrections": len(corrected)}
 
 
 async def publish_results(
@@ -289,6 +297,7 @@ async def correct_score(
         raise AuthError(
             f"Corrected marks must be between 0 and {score.total_marks}", 400
         )
+    previous = score.awarded_marks
     score.awarded_marks = awarded_marks
     score.score_version += 1
     score.scored_by_user_id = actor_id
@@ -307,10 +316,58 @@ async def correct_score(
     await record_audit(
         session, "score.corrected", actor_user_id=actor_id,
         institution_id=institution_id, target=str(attempt_id),
-        detail={"awarded": awarded_marks, "reason": reason},
+        detail={"previous": previous, "awarded": awarded_marks, "reason": reason},
     )
     await session.flush()
     return score
+
+
+async def corrected_attempt_ids(session: AsyncSession, attempt_ids: list[int]) -> set[int]:
+    """Attempts with a manual correction. Corrections are the only score
+    changes that carry a reason; automatic scoring never sets one."""
+    if not attempt_ids:
+        return set()
+    res = await session.execute(
+        select(ScoreHistory.attempt_id)
+        .where(ScoreHistory.attempt_id.in_(attempt_ids), ScoreHistory.reason.is_not(None))
+        .distinct()
+    )
+    return set(res.scalars().all())
+
+
+async def score_history(session: AsyncSession, institution_id: int, attempt_id: int) -> dict:
+    """Every score an attempt has had, oldest first, with who and why."""
+    attempt = await session.get(ExamAttempt, attempt_id)
+    if attempt is None or attempt.institution_id != institution_id:
+        raise AuthError("Attempt not found", 404)
+    res = await session.execute(
+        select(ScoreHistory, User.full_name)
+        .outerjoin(User, User.id == ScoreHistory.scored_by_user_id)
+        .where(ScoreHistory.attempt_id == attempt_id)
+        .order_by(ScoreHistory.score_version, ScoreHistory.id)
+    )
+    entries, previous = [], None
+    for h, by_name in res.all():
+        created = h.created_at if h.created_at.tzinfo else h.created_at.replace(tzinfo=timezone.utc)
+        entries.append({
+            "score_version": h.score_version,
+            "kind": "correction" if h.reason else "automatic",
+            "previous_marks": previous,
+            "awarded_marks": h.awarded_marks,
+            "total_marks": h.total_marks,
+            "reason": h.reason,
+            "by_user_id": h.scored_by_user_id,
+            "by_name": by_name,
+            "at": created.isoformat(),
+        })
+        previous = h.awarded_marks
+    inst = await session.get(Institution, institution_id)
+    return {
+        "attempt_id": attempt_id,
+        "exam_id": attempt.exam_id,
+        "time_zone": inst.time_zone if inst else "UTC",
+        "entries": entries,
+    }
 
 
 async def student_result(
@@ -368,6 +425,7 @@ async def exam_report(
         select(AttemptScore).where(AttemptScore.exam_id == exam_id)
     )
     scores = {s.attempt_id: s for s in score_res.scalars().all()}
+    corrected = await corrected_attempt_ids(session, list(scores))
 
     rows = []
     for a in attempts:
@@ -382,6 +440,7 @@ async def exam_report(
                 "status": a.status,
                 "awarded_marks": s.awarded_marks if s else None,
                 "total_marks": s.total_marks if s else None,
+                "corrected": a.id in corrected,
             }
         )
     completed = sum(
