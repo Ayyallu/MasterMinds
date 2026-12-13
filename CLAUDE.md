@@ -17,9 +17,14 @@ Multi-tenant online examination platform for schools and colleges.
 
 - **Phase 11 (cross-institution question reuse):** implemented — reduces AI usage by reusing approved questions across institutions. Question versions carry an institution-independent classification (`subject`, `grade_label`, `topics_key`, normalized lower-case). Institution Admin may **opt in per question** to share an **approved, AI-generated** private question: an **anonymous, detached copy** goes to the global library as `in_review` and needs **Central Academic Reviewer** approval (blocked while the question is in an approved/scheduled/live exam; identical text not duplicated). Before generating, staff get a **library-first** check (`/library/matches`) and can **adopt** matching approved global questions so only the shortfall is generated. **Only adopted global questions are eligible for an institution's exam pools** (previously any approved global question could fill a pool regardless of subject); adoptions may map onto the adopter's own topic. Migration `0010_library_reuse`.
 
-- **Latest migration:** `0011_mfa_recovery` (US-05).
+- **Latest migration:** `0012_rate_limit_store` (US-07).
 
 **All phases (1 → 11) are implemented and verified.**
+
+## Shared rate limits (US-07)
+- `app/rate_limit.py` keeps login and AI-generation counters in PostgreSQL (`rate_limit_hits`, migration `0012_rate_limit_store`), so all API instances share them and they survive restarts. Keys (email/IP) are stored only as SHA-256 hashes; old rows are swept occasionally (1-day retention).
+- Each call uses its own short transaction (counted even if the request later fails). `is_limited` takes a per-key `pg_advisory_xact_lock` so check-and-record is atomic across instances. Login reserves its attempt before checking the password (`reserve_login_attempt`) and a success clears the key, so parallel guesses cannot exceed the limit.
+- Tests: conftest points the limiter at the test DB (`use_sessionmaker`); `tests/test_rate_limit_store.py` has Postgres-only cross-instance/race tests enabled by `PG_TEST_DATABASE_URL` (set in CI).
 
 ## Browser session security (US-06)
 - The browser calls only the frontend origin: `frontend/app/api/[...path]/route.ts` proxies `/api/*` to `API_PROXY_TARGET` (runtime env; forwards only allow-listed headers + the `mm_refresh` cookie, re-encodes path segments, adds `X-Client-IP` + `X-Proxy-Secret` when `API_PROXY_SECRET` is set). `NEXT_PUBLIC_API_BASE_URL` defaults to `/api`.

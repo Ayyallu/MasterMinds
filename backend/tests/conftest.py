@@ -83,11 +83,12 @@ async def client(sessionmaker):
             yield s
 
     main.app.dependency_overrides[get_session] = _override_get_session
-    rate_limit.clear_all()
+    rate_limit.use_sessionmaker(sessionmaker)
     transport = httpx.ASGITransport(app=main.app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
         yield c
     main.app.dependency_overrides.clear()
+    rate_limit.use_sessionmaker(None)
 
 
 # --- Factory helpers ---

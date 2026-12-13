@@ -98,7 +98,10 @@ async def login(
     identifier = payload.email or f"{payload.institution_code}:{payload.register_number}"
     rl_key = f"{identifier}|{ip}"
 
-    if rate_limit.is_rate_limited(rl_key):
+    # Reserve this attempt before checking the password (atomic across
+    # instances), so a burst of parallel guesses cannot all slip past the
+    # limit. A successful sign-in clears the counter.
+    if await rate_limit.reserve_login_attempt(rl_key):
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Too many login attempts; try again later.",
@@ -115,14 +118,13 @@ async def login(
             recovery_code=payload.recovery_code,
         )
     except AuthError as exc:
-        rate_limit.record_attempt(rl_key)
         await auth_service.record_audit(
             session, "auth.login_failed", target=identifier, ip=ip
         )
         await session.commit()
         raise HTTPException(status_code=exc.status_code, detail=exc.message)
 
-    rate_limit.reset(rl_key)
+    await rate_limit.reset(rl_key)
     access, refresh = await auth_service.issue_tokens(session, user)
     await auth_service.record_audit(
         session, "auth.login_success", actor_user_id=user.id, ip=ip

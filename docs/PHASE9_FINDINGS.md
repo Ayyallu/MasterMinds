@@ -27,7 +27,7 @@
 
 | # | Severity | Area | Finding | Rationale |
 |---|----------|------|---------|-----------|
-| A | Medium | Scale | Login/AI/generation rate limiting is **in-process**; multi-instance deployments need a shared store (Redis). | Documented in `rate_limit.py`; belongs to Phase 10 infrastructure. |
+| A | Medium | Scale | Login/AI/generation rate limiting is **in-process**; multi-instance deployments need a shared store (Redis). | **Resolved (US-07):** counters moved to the shared `rate_limit_hits` table (migration `0012_rate_limit_store`). |
 | B | Low | Reliability | Autosave has no per-request throttle. | Autosave is idempotent (last-write-wins, versioned); abusive-request throttling is a deployment/WAF concern (Phase 10). |
 | C | Low | Data model | `AttemptStatus.expired` is defined but never set — expiry auto-submits with `status="submitted"` + `auto_submitted=True`. | Not a bug; scoring includes both statuses. Left as-is to avoid rippling changes; distinction is carried by `auto_submitted`. |
 | D | Low | Uploads | Document `content_type` is taken from the client for the allowlist check. | Files are stored privately, never executed, and download is authorized per institution; content-sniffing is a possible Phase 10 enhancement. |

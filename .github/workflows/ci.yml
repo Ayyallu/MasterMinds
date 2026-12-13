@@ -35,6 +35,9 @@ jobs:
         run: alembic upgrade head
       - name: Run tests
         working-directory: backend
+        env:
+          # Enables the shared rate-limit tests that need real PostgreSQL (US-07).
+          PG_TEST_DATABASE_URL: postgresql+asyncpg://masterminds:masterminds@localhost:5432/masterminds
         run: pytest -q
 
   frontend:

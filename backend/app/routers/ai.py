@@ -40,9 +40,9 @@ def _job_out(job: GenerationJob) -> GenerationJobOut:
     )
 
 
-def _rate_check(user_id: int) -> None:
+async def _rate_check(user_id: int) -> None:
     key = f"ai:{user_id}"
-    if rate_limit.is_limited(
+    if await rate_limit.is_limited(
         key,
         settings.ai_generation_max_per_window,
         settings.ai_generation_window_seconds,
@@ -101,7 +101,7 @@ async def generate_private(
     current: CurrentUser = Depends(require_institution_staff()),
     session: AsyncSession = Depends(get_session),
 ) -> GenerationJobOut:
-    _rate_check(current.id)
+    await _rate_check(current.id)
     try:
         provider = get_provider()
     except ProviderNotConfigured as exc:
@@ -145,7 +145,7 @@ async def generate_global(
     current: CurrentUser = Depends(require_central_reviewer()),
     session: AsyncSession = Depends(get_session),
 ) -> GenerationJobOut:
-    _rate_check(current.id)
+    await _rate_check(current.id)
     try:
         provider = get_provider()
     except ProviderNotConfigured as exc:
