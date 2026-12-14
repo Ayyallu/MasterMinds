@@ -5,14 +5,20 @@
 // Leave NEXT_PUBLIC_API_BASE_URL unset (it defaults to "/api").
 // API_PROXY_SECRET is a secret: `npx wrangler secret put API_PROXY_SECRET`
 // (same value as the backend's PROXY_SHARED_SECRET). Never put it here.
+// worker.ts wraps the generated worker and adds a once-a-minute cron that
+// runs the backend exam scheduler (US-20); it needs the SCHEDULER_SECRET
+// secret (`npx wrangler secret put SCHEDULER_SECRET`, same as the backend's).
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
-	"main": ".open-next/worker.js",
+	"main": "worker.ts",
 	"name": "masterminds-web",
 	"compatibility_date": "2026-11-15",
 	"compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
 	"vars": {
 		"API_PROXY_TARGET": "https://masterminds-api.onrender.com"
+	},
+	"triggers": {
+		"crons": ["* * * * *"]
 	},
 	"assets": {
 		"directory": ".open-next/assets",

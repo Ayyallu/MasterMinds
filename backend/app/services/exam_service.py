@@ -121,6 +121,15 @@ async def _institution_zone(session: AsyncSession, institution_id: int) -> str:
     return (inst.time_zone if inst and inst.time_zone else "UTC")
 
 
+def time_transition_due(exam: Exam, now: datetime) -> bool:
+    """True when the clock alone would move this exam forward (no side effects)."""
+    if exam.status == ExamStatus.scheduled.value:
+        return exam.start_at is not None and now >= _aware(exam.start_at)
+    if exam.status == ExamStatus.live.value:
+        return exam.end_at is not None and now > _aware(exam.end_at)
+    return exam.status == ExamStatus.closed.value and exam.results_published
+
+
 def sync_time_status(exam: Exam, now: datetime | None = None) -> bool:
     """Advance scheduled -> live -> closed from the clock.
 

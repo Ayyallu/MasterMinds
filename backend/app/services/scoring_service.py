@@ -167,10 +167,38 @@ async def release_if_due(
     Returns True when results were published by this call.
     """
     from app.services.attempt_service import _finalize_if_expired
-    from app.services.exam_service import sync_time_status
+    from app.services.exam_service import sync_time_status, time_transition_due
 
     now = now or _utcnow()
+    if time_transition_due(exam, now):
+        # Lock the row and re-read it so that concurrent requests and
+        # scheduler instances apply a transition (and its audit) exactly once.
+        await session.refresh(exam, with_for_update=True)
+    before = exam.status
     sync_time_status(exam, now)
+    if before in (ExamStatus.scheduled.value, ExamStatus.live.value) and exam.status in (
+        ExamStatus.closed.value, ExamStatus.published.value,
+    ):
+        # The window ended on the clock (US-20): submit what is still open.
+        res = await session.execute(
+            select(ExamAttempt).where(
+                ExamAttempt.exam_id == exam.id,
+                ExamAttempt.status == AttemptStatus.in_progress.value,
+            ).with_for_update()
+        )
+        submitted = 0
+        for attempt in res.scalars().all():
+            _finalize_if_expired(attempt, now)
+            if attempt.status == AttemptStatus.in_progress.value:
+                attempt.status = AttemptStatus.submitted.value
+                attempt.auto_submitted = True
+                attempt.submitted_at = now
+            submitted += 1
+        await record_audit(
+            session, "exam.closed", actor_user_id=None,
+            institution_id=exam.institution_id, target=str(exam.id),
+            detail={"automatic": True, "auto_submitted_attempts": submitted},
+        )
     if (
         exam.result_release_rule != ResultReleaseRule.after_close.value
         or exam.results_published

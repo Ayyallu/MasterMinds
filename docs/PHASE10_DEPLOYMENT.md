@@ -104,6 +104,20 @@ provision anything until the provider, region, and budget are approved.
   Postgres `max_connections`. Start conservative (pool_size 5, overflow 10) and tune
   from real connection metrics; consider a provider pooler (RDS Proxy / PgBouncer).
 
+### Exam scheduler (US-20)
+
+- Every API instance runs a background loop (`SCHEDULER_ENABLED`, default on; every
+  `SCHEDULER_INTERVAL_SECONDS`, default 30) that moves exams scheduled → live → closed
+  on the clock, submits open attempts, and auto-publishes `after_close` results, even
+  when nobody opens the exam. Several instances are safe (`FOR UPDATE SKIP LOCKED` per
+  exam; each transition and its audit entry happen once).
+- Hosts that put idle instances to sleep (e.g. a free web service) never run that loop
+  on time. For those, set `SCHEDULER_SECRET` (32+ random characters) on the backend; it
+  enables `POST /internal/scheduler/tick` (header `X-Scheduler-Secret`; 404 when unset).
+  The frontend Worker (`frontend/worker.ts`) has a once-a-minute Cloudflare cron that
+  calls it: set the same value with `npx wrangler secret put SCHEDULER_SECRET`. Without
+  that secret the cron does nothing. Note the cron also keeps a sleeping backend awake.
+
 ## 6. Database migrations as a release step
 
 - Migrations are **never** run at app startup. The release pipeline runs
