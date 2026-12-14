@@ -56,6 +56,14 @@ class Settings(BaseSettings):
     # unset, the X-Client-IP header is ignored (it could be spoofed).
     proxy_shared_secret: str = ""
 
+    # Exam scheduler (US-20): each API instance runs a background tick that
+    # moves exams live/closed and auto-publishes on time. Several instances
+    # are safe. SCHEDULER_SECRET enables POST /internal/scheduler/tick for an
+    # external cron (needed where idle instances sleep); unset = endpoint off.
+    scheduler_enabled: bool = True
+    scheduler_interval_seconds: float = 30.0
+    scheduler_secret: str = ""
+
     # Login rate limiting (per identifier+IP, in-process window).
     login_max_attempts: int = 5
     login_window_seconds: int = 300
@@ -141,6 +149,11 @@ class Settings(BaseSettings):
         if not self.is_development and not self.super_admin_mfa_required:
             raise RuntimeError(
                 "super_admin_mfa_required can only be turned off in local development."
+            )
+
+        if self.scheduler_secret and len(self.scheduler_secret) < 32:
+            raise RuntimeError(
+                "scheduler_secret must be at least 32 characters (or unset)."
             )
 
     @field_validator("frontend_origin")

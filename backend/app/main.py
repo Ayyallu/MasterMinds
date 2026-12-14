@@ -21,6 +21,7 @@ from app.routers import exams as exams_router
 from app.routers import questions as questions_router
 from app.routers import library as library_router
 from app.routers import people as people_router
+from app.routers import scheduler as scheduler_router
 
 logger = logging.getLogger("masterminds")
 
@@ -32,8 +33,20 @@ settings.validate_production_secrets()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Startup: nothing to warm; migrations run as a release step, not here.
+    # Startup: migrations run as a release step, not here. The exam scheduler
+    # (US-20) runs in the background; several instances are safe.
+    task = None
+    if settings.scheduler_enabled:
+        from app.services.scheduler_service import run_forever
+
+        task = asyncio.create_task(run_forever(settings.scheduler_interval_seconds))
     yield
+    if task is not None:
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
     # Graceful shutdown: drain the connection pool.
     await engine.dispose()
 
@@ -147,3 +160,4 @@ app.include_router(scoring_router.platform_router)
 app.include_router(teacher_assignments_router.router)
 app.include_router(people_router.router)
 app.include_router(audit_router.router)
+app.include_router(scheduler_router.router)
