@@ -315,3 +315,33 @@ class BatchPromote(BaseModel):
 class StudentImportRequest(BaseModel):
     csv_text: str = Field(min_length=1)
     commit: bool = False
+
+
+# --- Course offerings and registrations (US-31) ---
+class OfferingIn(BaseModel):
+    course_id: int
+    term_id: int
+    name: str | None = Field(default=None, max_length=255)
+    registration_mode: Literal["section", "selected"] = "section"
+    section_ids: list[int] = Field(min_length=1, max_length=50)
+    faculty_user_ids: list[int] = Field(default_factory=list, max_length=20)
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        v = " ".join(v.split())
+        return v or None
+
+
+class OfferingUpdate(BaseModel):
+    name: str = Field(min_length=1, max_length=255)
+    section_ids: list[int] = Field(min_length=1, max_length=50)
+    faculty_user_ids: list[int] = Field(default_factory=list, max_length=20)
+
+    _name = field_validator("name")(classmethod(lambda cls, v: _clean_name(v)))
+
+
+class RegistrationAdd(BaseModel):
+    student_user_ids: list[int] = Field(min_length=1, max_length=1000)

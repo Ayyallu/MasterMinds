@@ -605,6 +605,11 @@ class CourseOffering(Base):
         ForeignKey("terms.id", ondelete="SET NULL"), nullable=True
     )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
+    # US-31: "section" registers every student of the linked sections (core
+    # courses); "selected" registers only chosen students from them (electives).
+    registration_mode: Mapped[str] = mapped_column(
+        String(16), default="section", server_default="section", nullable=False
+    )
     legacy_class_group_id: Mapped[int | None] = mapped_column(
         Integer, nullable=True, unique=True
     )
@@ -652,6 +657,7 @@ class CourseRegistration(Base):
     __tablename__ = "course_registrations"
     __table_args__ = (
         Index("ix_course_registrations_offering_status", "offering_id", "status"),
+        Index("ix_course_registrations_student_status", "student_user_id", "status"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)

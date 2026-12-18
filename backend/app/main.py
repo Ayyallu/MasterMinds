@@ -24,6 +24,7 @@ from app.routers import people as people_router
 from app.routers import scheduler as scheduler_router
 from app.routers import programmes as programmes_router
 from app.routers import cohorts as cohorts_router
+from app.routers import offerings as offerings_router
 
 logger = logging.getLogger("masterminds")
 
@@ -164,4 +165,5 @@ app.include_router(people_router.router)
 app.include_router(audit_router.router)
 app.include_router(programmes_router.router)
 app.include_router(cohorts_router.router)
+app.include_router(offerings_router.router)
 app.include_router(scheduler_router.router)

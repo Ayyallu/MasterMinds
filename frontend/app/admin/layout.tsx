@@ -54,6 +54,7 @@ function buildNav(me: Me): NavGroup[] {
     groups.push({
       label: "Assessment",
       items: [
+        { href: "/admin/courses", label: "Courses", icon: <Icon.Book size={18} /> },
         { href: "/admin/questions", label: "Question bank", icon: <Icon.FileText size={18} /> },
         { href: "/admin/ai", label: "AI generation", icon: <Icon.Sparkles size={18} /> },
         { href: "/admin/exams", label: "Exams", icon: <Icon.ClipboardCheck size={18} /> },
