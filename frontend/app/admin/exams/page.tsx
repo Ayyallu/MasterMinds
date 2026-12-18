@@ -106,7 +106,7 @@ export default function ExamsPage() {
           }
         >
           {() => (
-            <Table columns={["Title", "Class group", "Status", "Window", ""]}>
+            <Table columns={["Title", "Section", "Status", "Window", ""]}>
               {visible.map((ex) => (
                 <tr key={ex.id}>
                   <td className="strong">{ex.title}</td>

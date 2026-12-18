@@ -45,7 +45,7 @@ def test_student_signs_in_answers_and_submits_exam(page: Page) -> None:
         elif path == "/student/exams" and method == "GET":
             respond(route, 200, [{
                 "id": 501, "institution_id": 77,
-                "institution_name": "Automation Demo School",
+                "institution_name": "Automation Demo College",
                 "title": "Playwright Mathematics Test", "status": "live",
                 "start_at": None, "end_at": None, "duration_minutes": 30,
                 "attempt_limit": 1, "results_published": False, "can_start": True,

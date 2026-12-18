@@ -29,13 +29,13 @@ export default function AcademicPage() {
     <>
       <PageHeader
         title="Academic structure"
-        subtitle="Define the academic framework: years, terms, grades, departments, courses and class groups. Each list supports edit and delete."
+        subtitle="Define the academic framework: academic years, terms, years of study, departments, courses and sections. Each list supports edit and delete."
       />
       <Tabs
         tabs={[
           { id: "years", label: "Years & terms" },
-          { id: "structure", label: "Grades, departments & courses" },
-          { id: "groups", label: "Class groups" },
+          { id: "structure", label: "Study years, departments & courses" },
+          { id: "groups", label: "Sections" },
         ]}
         value={tab}
         onChange={setTab}
@@ -115,12 +115,12 @@ function StructureTab({ institutionId }: { institutionId: number }) {
     <div className="stack gap-4">
       <div className="grid crud-grid">
         <CrudSection
-          title="Grade level"
-          noun="grade level"
+          title="Year of study"
+          noun="year of study"
           basePath={`${base}/grade-levels`}
           emptyIcon={<Icon.GraduationCap size={24} />}
-          emptyHint="Add grade levels such as Grade 10 or Year 1."
-          fields={[{ key: "name", label: "Name", required: true, placeholder: "e.g. Grade 10" }]}
+          emptyHint="Add years of study such as Year 1 or Year 2."
+          fields={[{ key: "name", label: "Name", required: true, placeholder: "e.g. Year 1" }]}
           columns={[{ label: "Name", render: (r) => String(r.name) }]}
         />
       </div>
@@ -176,13 +176,13 @@ function GroupsTab({ institutionId }: { institutionId: number }) {
   return (
     <div className="grid crud-grid">
       <CrudSection
-        title="Class group"
-        noun="class group"
+        title="Section"
+        noun="section"
         basePath={`${base}/class-groups`}
         emptyIcon={<Icon.Users size={24} />}
         emptyHint="Create classes, sections or batches here."
         fields={[
-          { key: "name", label: "Name", required: true, placeholder: "e.g. Grade 10 - Section A" },
+          { key: "name", label: "Name", required: true, placeholder: "e.g. B.Tech CSE Year 1 - Section A" },
           {
             key: "kind",
             label: "Kind",
@@ -196,7 +196,7 @@ function GroupsTab({ institutionId }: { institutionId: number }) {
               { value: "batch", label: "Batch" },
             ],
           },
-          { key: "grade_level_id", label: "Grade level (optional)", type: "select", options: grades.options },
+          { key: "grade_level_id", label: "Year of study (optional)", type: "select", options: grades.options },
           { key: "term_id", label: "Term (optional)", type: "select", options: terms.options },
           { key: "course_id", label: "Course (optional)", type: "select", options: courses.options },
         ]}

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import enum
 from datetime import date, datetime, timezone
+from decimal import Decimal
 
 from sqlalchemy import (
     JSON,
@@ -14,6 +15,7 @@ from sqlalchemy import (
     Index,
     Integer,
     LargeBinary,
+    Numeric,
     String,
     UniqueConstraint,
 )
@@ -403,6 +405,9 @@ class Course(Base):
     )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     code: Mapped[str] = mapped_column(String(64), nullable=False)
+    credits: Mapped[Decimal | None] = mapped_column(Numeric(4, 1), nullable=True)
+    course_type: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    regulation: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
 
 class ClassGroup(Base):
@@ -478,6 +483,219 @@ class Enrollment(Base):
     ended_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+
+
+class ProgrammeLevel(str, enum.Enum):
+    ug = "ug"
+    pg = "pg"
+    diploma = "diploma"
+    phd = "phd"
+    legacy = "legacy"  # created by the US-34 backfill; to be re-filed by an admin
+
+
+class Programme(Base):
+    """A degree programme, e.g. B.Tech CSE (ADR-0001)."""
+
+    __tablename__ = "programmes"
+    __table_args__ = (
+        UniqueConstraint("institution_id", "code", name="uq_programme_code"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    institution_id: Mapped[int] = mapped_column(
+        ForeignKey("institutions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    department_id: Mapped[int | None] = mapped_column(
+        ForeignKey("departments.id", ondelete="SET NULL"), nullable=True
+    )
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    code: Mapped[str] = mapped_column(String(64), nullable=False)
+    level: Mapped[str] = mapped_column(
+        String(16), default=ProgrammeLevel.ug.value, nullable=False
+    )
+    semesters: Mapped[int] = mapped_column(Integer, default=8, nullable=False)
+    regulation: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    is_legacy: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+
+class ProgrammeCourse(Base):
+    """A course placed in one semester of a programme (shared courses allowed)."""
+
+    __tablename__ = "programme_courses"
+    __table_args__ = (
+        UniqueConstraint("programme_id", "course_id", name="uq_programme_course"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    programme_id: Mapped[int] = mapped_column(
+        ForeignKey("programmes.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    course_id: Mapped[int] = mapped_column(
+        ForeignKey("courses.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    semester: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class Batch(Base):
+    """An intake of a programme, e.g. 2023-27."""
+
+    __tablename__ = "batches"
+    __table_args__ = (
+        UniqueConstraint("programme_id", "name", name="uq_batch_name"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    institution_id: Mapped[int] = mapped_column(
+        ForeignKey("institutions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    programme_id: Mapped[int] = mapped_column(
+        ForeignKey("programmes.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(64), nullable=False)
+    start_year: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    end_year: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    current_semester: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Backfill source (US-34): the old grade level this batch stands for.
+    legacy_grade_level_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class Section(Base):
+    __tablename__ = "sections"
+    __table_args__ = (
+        UniqueConstraint("batch_id", "name", name="uq_section_name"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    institution_id: Mapped[int] = mapped_column(
+        ForeignKey("institutions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    batch_id: Mapped[int] = mapped_column(
+        ForeignKey("batches.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    legacy_class_group_id: Mapped[int | None] = mapped_column(
+        Integer, nullable=True, unique=True
+    )
+
+
+class CourseOffering(Base):
+    """A course taught in a term to one or more sections (ADR-0001)."""
+
+    __tablename__ = "course_offerings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    institution_id: Mapped[int] = mapped_column(
+        ForeignKey("institutions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    # Required for new offerings; legacy ones may have no course.
+    course_id: Mapped[int | None] = mapped_column(
+        ForeignKey("courses.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    term_id: Mapped[int | None] = mapped_column(
+        ForeignKey("terms.id", ondelete="SET NULL"), nullable=True
+    )
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    legacy_class_group_id: Mapped[int | None] = mapped_column(
+        Integer, nullable=True, unique=True
+    )
+
+
+class OfferingSection(Base):
+    __tablename__ = "offering_sections"
+    __table_args__ = (
+        UniqueConstraint("offering_id", "section_id", name="uq_offering_section"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    offering_id: Mapped[int] = mapped_column(
+        ForeignKey("course_offerings.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    section_id: Mapped[int] = mapped_column(
+        ForeignKey("sections.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+
+
+class OfferingFaculty(Base):
+    __tablename__ = "offering_faculty"
+    __table_args__ = (
+        UniqueConstraint("offering_id", "user_id", name="uq_offering_faculty"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    institution_id: Mapped[int] = mapped_column(
+        ForeignKey("institutions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    offering_id: Mapped[int] = mapped_column(
+        ForeignKey("course_offerings.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    legacy_assignment_id: Mapped[int | None] = mapped_column(
+        Integer, nullable=True, unique=True
+    )
+
+
+class CourseRegistration(Base):
+    """A student registered for a course offering (replaces enrolments)."""
+
+    __tablename__ = "course_registrations"
+    __table_args__ = (
+        Index("ix_course_registrations_offering_status", "offering_id", "status"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    institution_id: Mapped[int] = mapped_column(
+        ForeignKey("institutions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    offering_id: Mapped[int] = mapped_column(
+        ForeignKey("course_offerings.id", ondelete="CASCADE"), nullable=False
+    )
+    student_user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    status: Mapped[str] = mapped_column(
+        String(16), default=EnrollmentStatus.active.value, nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
+    )
+    ended_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    legacy_enrollment_id: Mapped[int | None] = mapped_column(
+        Integer, nullable=True, unique=True
+    )
+
+
+class StudentProfile(Base):
+    """A student's programme, batch, section and current semester in one college."""
+
+    __tablename__ = "student_profiles"
+    __table_args__ = (
+        UniqueConstraint("institution_id", "user_id", name="uq_student_profile"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    institution_id: Mapped[int] = mapped_column(
+        ForeignKey("institutions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    programme_id: Mapped[int | None] = mapped_column(
+        ForeignKey("programmes.id", ondelete="SET NULL"), nullable=True
+    )
+    batch_id: Mapped[int | None] = mapped_column(
+        ForeignKey("batches.id", ondelete="SET NULL"), nullable=True
+    )
+    section_id: Mapped[int | None] = mapped_column(
+        ForeignKey("sections.id", ondelete="SET NULL"), nullable=True
+    )
+    current_semester: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # True while the profile only mirrors a backfilled enrolment (US-34); an
+    # admin edit sets it False and the backfill then leaves it alone.
+    legacy_derived: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
 
 class Invitation(Base):
@@ -824,6 +1042,13 @@ class Exam(Base):
     class_group_id: Mapped[int | None] = mapped_column(
         ForeignKey("class_groups.id", ondelete="SET NULL"), nullable=True
     )
+    # College model (ADR-0001, US-34): the course offering this exam is for.
+    # Backfilled from class_group_id; the app switches to it in US-32.
+    course_offering_id: Mapped[int | None] = mapped_column(
+        ForeignKey("course_offerings.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    exam_type: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    weightage: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True)
 
     # Blueprint
     num_questions: Mapped[int] = mapped_column(Integer, default=0, nullable=False)

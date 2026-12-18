@@ -41,7 +41,7 @@ export default function RegisterInstitutionPage() {
   return (
     <AuthLayout
       eyebrow="Institution registration"
-      title="Register your school or college"
+      title="Register your college or university"
       subtitle="Your request is reviewed by the platform team. Once approved, the contact receives an admin account."
       footer={
         <>

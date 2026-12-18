@@ -77,7 +77,7 @@ export default function PeoplePage() {
       <Tabs
         tabs={[
           { id: "students", label: "Students" },
-          { id: "staff", label: "Teachers & assignments" },
+          { id: "staff", label: "Faculty & assignments" },
           { id: "invite", label: "Invitations" },
           { id: "roster", label: "Roster import" },
         ]}
@@ -97,7 +97,7 @@ function PageHeaderLocal() {
     <div className="page-header">
       <div>
         <h1 className="page-title">People</h1>
-        <p className="page-subtitle">Approve and enroll students, assign teachers, send invitations and import rosters.</p>
+        <p className="page-subtitle">Approve and enroll students, assign faculty, send invitations and import rosters.</p>
       </div>
     </div>
   );
@@ -270,7 +270,7 @@ function StudentsTab({ institutionId, myId }: { institutionId: number; myId: num
           empty={<EmptyState title="No students found">Invite students, let them self-register, or import a roster.</EmptyState>}
         >
           {() => (
-            <Table columns={["Name", "Register no.", "Status", "Class group", "Actions"]}>
+            <Table columns={["Name", "Register no.", "Status", "Section", "Actions"]}>
               {visible.map((m) => (
                 <tr key={m.user_id}>
                   <td>
@@ -398,9 +398,9 @@ function EnrollDialog({
     >
       <div className="stack gap-3">
         {current && <p className="muted text-sm" style={{ margin: 0 }}>Currently in <strong>{current.class_group_name}</strong>. The old enrollment is kept in history.</p>}
-        <Field label="Class group">
-          <Select value={classGroupId} onChange={(e) => setClassGroupId(e.target.value)} aria-label="Class group">
-            <option value="">Select a class group…</option>
+        <Field label="Section">
+          <Select value={classGroupId} onChange={(e) => setClassGroupId(e.target.value)} aria-label="Section">
+            <option value="">Select a section…</option>
             {groups
               .filter((g) => g.id !== current?.class_group_id)
               .map((g) => (
@@ -408,7 +408,7 @@ function EnrollDialog({
               ))}
           </Select>
         </Field>
-        {groups.length === 0 && <Alert tone="info">Create a class group under Academic structure first.</Alert>}
+        {groups.length === 0 && <Alert tone="info">Create a section under Academic structure first.</Alert>}
         {error && <Alert tone="error">{error}</Alert>}
       </div>
     </Dialog>
@@ -436,11 +436,11 @@ function StaffTab({ institutionId, myId }: { institutionId: number; myId: number
         method: "POST",
         body: { teacher_user_id: Number(teacherId), class_group_id: Number(classGroupId) },
       });
-      toast.push("Teacher assigned.", "success");
+      toast.push("Faculty member assigned.", "success");
       setClassGroupId("");
       await assignments.reload();
     } catch (err) {
-      setError(errorText(err, "Could not assign the teacher."));
+      setError(errorText(err, "Could not assign the faculty member."));
     } finally {
       setBusy(false);
     }
@@ -466,19 +466,19 @@ function StaffTab({ institutionId, myId }: { institutionId: number; myId: number
   return (
     <div className="stack gap-6">
       <Card pad={false}>
-        <CardHeader title="Assign a teacher to a class group" />
+        <CardHeader title="Assign faculty to a section" />
         <form className="card-pad row gap-3 wrap" style={{ alignItems: "flex-end" }} onSubmit={assign}>
-          <Field label="Teacher">
-            <Select value={teacherId} onChange={(e) => setTeacherId(e.target.value)} aria-label="Teacher" style={{ minWidth: 220 }}>
-              <option value="">Select a teacher…</option>
+          <Field label="Faculty member">
+            <Select value={teacherId} onChange={(e) => setTeacherId(e.target.value)} aria-label="Faculty member" style={{ minWidth: 220 }}>
+              <option value="">Select a faculty member…</option>
               {activeTeachers.map((t) => (
                 <option key={t.user_id} value={t.user_id}>{t.full_name}{t.email ? ` (${t.email})` : ""}</option>
               ))}
             </Select>
           </Field>
-          <Field label="Class group">
-            <Select value={classGroupId} onChange={(e) => setClassGroupId(e.target.value)} aria-label="Class group" style={{ minWidth: 200 }}>
-              <option value="">Select a class group…</option>
+          <Field label="Section">
+            <Select value={classGroupId} onChange={(e) => setClassGroupId(e.target.value)} aria-label="Section" style={{ minWidth: 200 }}>
+              <option value="">Select a section…</option>
               {(groups.data ?? []).map((g) => (
                 <option key={g.id} value={g.id}>{g.name}</option>
               ))}
@@ -490,10 +490,10 @@ function StaffTab({ institutionId, myId }: { institutionId: number; myId: number
         <AsyncView
           state={assignments}
           isEmpty={(rows) => rows.length === 0}
-          empty={<EmptyState title="No assignments yet">Teachers can only create exams for class groups they are assigned to.</EmptyState>}
+          empty={<EmptyState title="No assignments yet">Faculty can only create exams for sections they are assigned to.</EmptyState>}
         >
           {(rows) => (
-            <Table columns={["Class group", "Teacher", ""]}>
+            <Table columns={["Section", "Faculty", ""]}>
               {rows.map((a) => (
                 <tr key={a.id}>
                   <td className="strong">{a.class_group_name}</td>
@@ -509,11 +509,11 @@ function StaffTab({ institutionId, myId }: { institutionId: number; myId: number
       </Card>
 
       <Card pad={false}>
-        <CardHeader title="Teachers" />
+        <CardHeader title="Faculty" />
         <AsyncView
           state={teachers}
           isEmpty={(rows) => rows.length === 0}
-          empty={<EmptyState title="No teachers yet">Invite teachers from the Invitations tab.</EmptyState>}
+          empty={<EmptyState title="No faculty yet">Invite faculty from the Invitations tab.</EmptyState>}
         >
           {(rows) => (
             <Table columns={["Name", "Email", "Status", ""]}>
@@ -593,7 +593,7 @@ function InviteTab({ institutionId }: { institutionId: number }) {
         <form className="card-pad stack gap-4" onSubmit={submit}>
           <Field label="Role">
             <Select value={role} onChange={(e) => setRole(e.target.value)} aria-label="Role">
-              <option value="teacher">Teacher / Faculty</option>
+              <option value="teacher">Faculty</option>
               <option value="student">Student</option>
             </Select>
           </Field>
@@ -663,8 +663,8 @@ function RosterTab({ institutionId }: { institutionId: number }) {
       <Card pad={false}>
         <CardHeader title="Import roster from CSV" />
         <div className="card-pad stack gap-4">
-          <Field label="Class group code (optional)">
-            <Input value={classCode} onChange={(e) => setClassCode(e.target.value)} placeholder="e.g. G10-A" aria-label="Class group code" style={{ maxWidth: 260 }} />
+          <Field label="Section code (optional)">
+            <Input value={classCode} onChange={(e) => setClassCode(e.target.value)} placeholder="e.g. CSE-1A" aria-label="Section code" style={{ maxWidth: 260 }} />
           </Field>
           <Field label="CSV content" hint="Paste roster rows. Validate first, then commit once clean.">
             <Textarea

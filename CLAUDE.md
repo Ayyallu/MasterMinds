@@ -17,9 +17,15 @@ Multi-tenant online examination platform for schools and colleges.
 
 - **Phase 11 (cross-institution question reuse):** implemented — reduces AI usage by reusing approved questions across institutions. Question versions carry an institution-independent classification (`subject`, `grade_label`, `topics_key`, normalized lower-case). Institution Admin may **opt in per question** to share an **approved, AI-generated** private question: an **anonymous, detached copy** goes to the global library as `in_review` and needs **Central Academic Reviewer** approval (blocked while the question is in an approved/scheduled/live exam; identical text not duplicated). Before generating, staff get a **library-first** check (`/library/matches`) and can **adopt** matching approved global questions so only the shortfall is generated. **Only adopted global questions are eligible for an institution's exam pools** (previously any approved global question could fill a pool regardless of subject); adoptions may map onto the adopter's own topic. Migration `0010_library_reuse`.
 
-- **Latest migration:** `0013_audit_log_indexes` (US-08).
+- **Latest migration:** `0014_college_model` (US-34).
 
 **All phases (1 → 11) are implemented and verified.**
+
+## College data model migration (US-34)
+- Product is for colleges/universities (`specs/masterminds_college_user_stories.md`, ADRs in `docs/adr/`). Migration `0014_college_model` adds `programmes`, `programme_courses`, `batches`, `sections`, `course_offerings`, `offering_sections`, `offering_faculty`, `course_registrations`, `student_profiles`; `courses.credits/course_type/regulation`; `exams.course_offering_id/exam_type/weightage`. Downgrade drops only these.
+- `app/college_backfill.py`: `sync(conn)` maps the old model per ADR-0001 (one legacy programme `_LEGACY` per college; batch per grade level + "Unassigned year"; each class group → section + course offering; enrolments → registrations; teacher assignments → offering faculty; exam offering from its class group; student profile from latest active enrolment, `legacy_derived`). Rows are matched on `legacy_*` ids, so it is idempotent and re-runnable; old tables are only read; admin edits in the new model (non-legacy offerings, non-derived profiles, manually added faculty) are kept. `verify(conn)` reports ids only, never names/emails.
+- The app still reads the old tables until US-31/US-32 switch over; that release must re-run the sync: `python -m scripts.verify_college_migration --sync` (without `--sync` it only verifies; exit 1 on problems). Tests: `tests/test_college_backfill.py`.
+- UI wording: Teacher → Faculty, Class group → Section, Grade level → Year of study; "School" type is shown only for existing records. API paths/fields keep their old names.
 
 ## Audit log viewer (US-08)
 - `app/services/audit_service.py` + `app/routers/audit.py`. Institution scope (`require_institution_admin`): `GET /institutions/{id}/audit-events` (filters `action` exact or `prefix.`, `actor_user_id`, `date_from`/`date_to` as dates in the institution's time zone, `page`; 50 per page, newest first), `…/audit-events.csv` (max 10,000 rows), `…/audit-events/filters`. Platform (`require_super_admin`): same under `/admin/audit-events` with optional `institution_id` (dates in UTC unless an institution is chosen).

@@ -55,8 +55,8 @@ export default function StudentRegistrationPage() {
       {submitted ? (
         <div className="stack gap-4">
           <Alert tone="success">
-            <strong>Registration received.</strong> Your account is pending approval by your school or
-            college administrator. You can sign in once it has been approved.
+            <strong>Registration received.</strong> Your account is pending approval by your college or
+            university administrator. You can sign in once it has been approved.
           </Alert>
           <Link href="/student" className="btn btn-primary btn-block">
             Go to student sign in

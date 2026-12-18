@@ -119,20 +119,20 @@ with sync_playwright() as p:
                                     "/admin/exams", "/admin/results", "/admin/settings"])
     # Academic CRUD through the UI.
     page.goto(f"{WEB}/admin/academic"); page.wait_for_load_state("networkidle")
-    page.get_by_role("tab", name="Grades, departments & courses").click()
+    page.get_by_role("tab", name="Study years, departments & courses").click()
     name = f"UI Grade {time.strftime('%H%M%S')}"
     grade_form = page.locator("form").filter(has=page.get_by_label("Name")).first
     grade_form.get_by_label("Name").fill(name)
     grade_form.get_by_role("button", name="Create").click()
     page.get_by_role("cell", name=name, exact=True).wait_for(timeout=8000)
     check("U12", "Create a grade level from the UI; it appears in the list", True)
-    page.get_by_role("button", name=f"Edit grade level {name}").click()
+    page.get_by_role("button", name=f"Edit year of study {name}").click()
     dlg = page.get_by_role("dialog")
     dlg.get_by_label("Name").fill(name + " (edited)")
     dlg.get_by_role("button", name="Save changes").click()
     page.get_by_role("cell", name=name + " (edited)", exact=True).wait_for(timeout=8000)
     check("U13", "Edit the grade level in the dialog", True)
-    page.get_by_role("button", name=f"Delete grade level {name} (edited)").click()
+    page.get_by_role("button", name=f"Delete year of study {name} (edited)").click()
     page.get_by_role("dialog").get_by_role("button", name="Delete").click()
     page.wait_for_timeout(1500)
     check("U14", "Delete the grade level after confirmation", page.get_by_role("cell", name=name + " (edited)", exact=True).count() == 0)
@@ -142,7 +142,7 @@ with sync_playwright() as p:
     grade_form.get_by_label("Name").fill("Dup Grade X"); grade_form.get_by_role("button", name="Create").click(); page.wait_for_timeout(1500)
     toasts = page.locator(".toast-error")
     check("U15", "Duplicate name shows a friendly error toast (not a crash)", toasts.count() > 0 and not w.bad, (toasts.count(), w.bad[:2]))
-    page.get_by_role("button", name="Delete grade level Dup Grade X").click()
+    page.get_by_role("button", name="Delete year of study Dup Grade X").click()
     page.get_by_role("dialog").get_by_role("button", name="Delete").click(); page.wait_for_timeout(800)
     ctx.close()
 

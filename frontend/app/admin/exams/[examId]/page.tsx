@@ -190,7 +190,7 @@ export default function ExamDetailPage() {
           <CardHeader title="Configuration" />
           <div className="card-pad stack gap-3 text-sm">
             <Row label="Randomize per student" value={exam.randomize ? "Yes" : "No"} />
-            <Row label="Class group" value={exam.class_group_name ?? "—"} />
+            <Row label="Section" value={exam.class_group_name ?? "—"} />
             <Row label="Time zone" value={exam.timezone} />
             <Row label="Starts" value={exam.start_at ? formatInZone(exam.start_at, exam.timezone) : "Not scheduled"} />
             <Row label="Ends" value={exam.end_at ? formatInZone(exam.end_at, exam.timezone) : "Not scheduled"} />

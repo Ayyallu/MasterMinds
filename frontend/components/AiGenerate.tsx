@@ -191,8 +191,8 @@ export function GenerateForm({
           <Field label="Subject (optional)">
             <Input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="e.g. Physics" aria-label="Subject" />
           </Field>
-          <Field label="Grade (optional)">
-            <Input value={grade} onChange={(e) => setGrade(e.target.value)} placeholder="e.g. Grade 10" aria-label="Grade" />
+          <Field label="Level (optional)">
+            <Input value={grade} onChange={(e) => setGrade(e.target.value)} placeholder="e.g. 2nd year UG" aria-label="Level" />
           </Field>
         </div>
         <Field label="Topics (optional)" hint="Comma-separated.">

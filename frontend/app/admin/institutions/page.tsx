@@ -53,7 +53,7 @@ export default function InstitutionsPage() {
     <>
       <PageHeader
         title="Institutions"
-        subtitle="Every school and college on the platform — create new institutions, edit their profiles and control access."
+        subtitle="Every college and university on the platform — create new institutions, edit their profiles and control access."
         actions={
           <Link href="/admin/institutions/new" className="btn btn-primary">
             <Icon.Plus size={16} /> New institution

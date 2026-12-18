@@ -178,7 +178,7 @@ export default function StudentHome() {
       <AuthLayout
         eyebrow="Student portal"
         title="Welcome back"
-        subtitle="Sign in with the institution code and register number supplied by your school or college."
+        subtitle="Sign in with the institution code and register number supplied by your college or university."
         footer={
           <>
             New here? <Link href="/student/register">Register for admin approval</Link>

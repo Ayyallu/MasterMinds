@@ -86,7 +86,7 @@ def test_invitation_and_password_link_are_emailed(page: Page) -> None:
     expect(page.get_by_role("dialog")).to_have_count(0)  # no link to copy
     assert api.invites == [{"role": "teacher", "email": "new.teacher@demo.example.com", "register_number": None}]
 
-    page.get_by_role("tab", name="Teachers & assignments").click()
+    page.get_by_role("tab", name="Faculty & assignments").click()
     page.get_by_role("button", name="Password link").click()
     expect(page.get_by_text("Password link emailed to tara@demo.example.com", exact=False)).to_be_visible()
     expect(page.get_by_role("dialog")).to_have_count(0)
@@ -102,6 +102,6 @@ def test_links_shown_once_when_email_not_configured(page: Page) -> None:
     expect(dialog.locator("input")).to_have_value(f"{BASE_URL}/invite?token=inv-token-123")
     dialog.get_by_role("button", name="Done").click()
 
-    page.get_by_role("tab", name="Teachers & assignments").click()
+    page.get_by_role("tab", name="Faculty & assignments").click()
     page.get_by_role("button", name="Password link").click()
     expect(page.get_by_role("dialog").locator("input")).to_have_value(f"{BASE_URL}/reset-password?token=reset-token-456")
