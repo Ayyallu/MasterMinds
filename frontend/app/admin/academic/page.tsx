@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { useMe } from "@/components/SessionProvider";
 import { Icon } from "@/components/icons";
 import { CrudSection, type CrudRow } from "@/components/CrudSection";
+import { BatchesPanel } from "@/components/Cohorts";
 import {
   AsyncView,
   Badge,
@@ -23,7 +24,7 @@ import {
   useToast,
 } from "@/components/ui";
 
-type Tab = "years" | "structure" | "programmes" | "groups";
+type Tab = "years" | "structure" | "programmes" | "batches" | "groups";
 
 export default function AcademicPage() {
   const me = useMe();
@@ -52,7 +53,8 @@ export default function AcademicPage() {
           { id: "years", label: "Years & terms" },
           { id: "structure", label: "Study years, departments & courses" },
           { id: "programmes", label: "Programmes" },
-          { id: "groups", label: "Sections" },
+          { id: "batches", label: "Batches & sections" },
+          { id: "groups", label: "Sections (old)" },
         ]}
         value={tab}
         onChange={setTab}
@@ -60,6 +62,7 @@ export default function AcademicPage() {
       {tab === "years" && <YearsTab institutionId={institutionId} />}
       {tab === "structure" && <StructureTab institutionId={institutionId} />}
       {tab === "programmes" && <ProgrammesTab institutionId={institutionId} />}
+      {tab === "batches" && <BatchesPanel institutionId={institutionId} />}
       {tab === "groups" && <GroupsTab institutionId={institutionId} />}
     </>
   );

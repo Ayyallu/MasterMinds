@@ -11,8 +11,7 @@ from app.services.auth_service import AuthError, record_audit
 
 DUPLICATE_CODE = "A programme with this code already exists"
 LEGACY_LOCKED = (
-    "The unassigned programme holds migrated data and cannot be changed here. "
-    "Move its batches into a real programme instead."
+    "The unassigned programme holds migrated data and cannot be changed yet."
 )
 
 

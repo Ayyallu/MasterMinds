@@ -1,5 +1,6 @@
 "use client";
 
+import { StudentRecords } from "@/components/Cohorts";
 import { useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { tokenLink } from "@/lib/urlToken";
@@ -58,7 +59,7 @@ type Assignment = {
 export default function PeoplePage() {
   const me = useMe();
   const institutionId = me.institution_ids[0];
-  const [tab, setTab] = useState<"students" | "staff" | "invite" | "roster">("students");
+  const [tab, setTab] = useState<"students" | "records" | "staff" | "invite" | "roster">("students");
 
   if (!institutionId) {
     return (
@@ -77,6 +78,7 @@ export default function PeoplePage() {
       <Tabs
         tabs={[
           { id: "students", label: "Students" },
+          { id: "records", label: "Student records" },
           { id: "staff", label: "Faculty & assignments" },
           { id: "invite", label: "Invitations" },
           { id: "roster", label: "Roster import" },
@@ -85,6 +87,7 @@ export default function PeoplePage() {
         onChange={setTab}
       />
       {tab === "students" && <StudentsTab institutionId={institutionId} myId={me.id} />}
+      {tab === "records" && <StudentRecords institutionId={institutionId} />}
       {tab === "staff" && <StaffTab institutionId={institutionId} myId={me.id} />}
       {tab === "invite" && <InviteTab institutionId={institutionId} />}
       {tab === "roster" && <RosterTab institutionId={institutionId} />}

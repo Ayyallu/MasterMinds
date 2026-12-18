@@ -244,3 +244,74 @@ class ProgrammeIn(BaseModel):
             return None
         v = v.strip()
         return v or None
+
+
+# --- Batches, sections and student details (US-30) ---
+def _clean_name(v: str) -> str:
+    v = " ".join(v.split())
+    if not v:
+        raise ValueError("Name is required")
+    return v
+
+
+class SectionIn(BaseModel):
+    name: str = Field(min_length=1, max_length=128)
+
+    _name = field_validator("name")(classmethod(lambda cls, v: _clean_name(v)))
+
+
+class BatchIn(BaseModel):
+    programme_id: int
+    name: str = Field(min_length=1, max_length=64)
+    start_year: int | None = Field(default=None, ge=1950, le=2200)
+    end_year: int | None = Field(default=None, ge=1950, le=2200)
+    current_semester: int = Field(default=1, ge=1, le=12)
+    sections: list[str] = Field(default_factory=list, max_length=26)
+
+    _name = field_validator("name")(classmethod(lambda cls, v: _clean_name(v)))
+
+    @field_validator("sections")
+    @classmethod
+    def _sections(cls, v: list[str]) -> list[str]:
+        out: list[str] = []
+        for s in v:
+            s = " ".join(s.split())
+            if not s:
+                continue
+            if len(s) > 128:
+                raise ValueError("Section names are at most 128 characters")
+            if s.upper() in {x.upper() for x in out}:
+                raise ValueError(f"Section {s} is listed twice")
+            out.append(s)
+        return out
+
+    @model_validator(mode="after")
+    def _years(self):
+        if self.start_year and self.end_year and self.end_year < self.start_year:
+            raise ValueError("The end year cannot be before the start year")
+        return self
+
+
+class BatchUpdate(BaseModel):
+    name: str = Field(min_length=1, max_length=64)
+    start_year: int | None = Field(default=None, ge=1950, le=2200)
+    end_year: int | None = Field(default=None, ge=1950, le=2200)
+
+    _name = field_validator("name")(classmethod(lambda cls, v: _clean_name(v)))
+
+    @model_validator(mode="after")
+    def _years(self):
+        if self.start_year and self.end_year and self.end_year < self.start_year:
+            raise ValueError("The end year cannot be before the start year")
+        return self
+
+
+class BatchPromote(BaseModel):
+    """`from_semester` must match the batch's semester, so a repeated click is refused."""
+
+    from_semester: int = Field(ge=1, le=12)
+
+
+class StudentImportRequest(BaseModel):
+    csv_text: str = Field(min_length=1)
+    commit: bool = False
