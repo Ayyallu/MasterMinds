@@ -33,6 +33,10 @@ export type CrudField = {
   /** Select values are numeric ids (default). Set false for string enums. */
   numeric?: boolean;
   default?: string | number | boolean;
+  /** Number fields: send null when left blank (instead of 0). */
+  nullable?: boolean;
+  /** Number fields: input step, e.g. "0.5". */
+  step?: string;
 };
 
 export type CrudRow = { id: number } & Record<string, unknown>;
@@ -62,7 +66,7 @@ function buildBody(fields: CrudField[], values: Values, base?: CrudRow) {
   for (const f of fields) {
     const v = values[f.key];
     if (f.type === "checkbox") body[f.key] = Boolean(v);
-    else if (f.type === "number") body[f.key] = Number(v) || 0;
+    else if (f.type === "number") body[f.key] = f.nullable && String(v).trim() === "" ? null : Number(v) || 0;
     else if (f.type === "select" && f.numeric !== false) body[f.key] = v === "" ? null : Number(v);
     else {
       const t = String(v).trim();
@@ -106,6 +110,7 @@ function FormFields({
             ) : (
               <Input
                 type={f.type === "number" ? "number" : "text"}
+                step={f.type === "number" ? f.step : undefined}
                 required={f.required}
                 value={String(values[f.key])}
                 onChange={(e) => set(f.key, e.target.value)}
@@ -129,6 +134,9 @@ export function CrudSection({
   emptyIcon,
   emptyHint,
   onChanged,
+  nounPlural,
+  isReadOnly,
+  readOnlyNote,
 }: {
   title: string;
   /** Singular lower-case name used in messages, e.g. "academic year". */
@@ -141,6 +149,12 @@ export function CrudSection({
   emptyHint: string;
   /** Called after any create/update/delete so dependants can refresh. */
   onChanged?: () => void;
+  /** Plural used in the empty state; defaults to `${noun}s`. */
+  nounPlural?: string;
+  /** Rows for which edit/delete are hidden (e.g. migrated placeholders). */
+  isReadOnly?: (row: CrudRow) => boolean;
+  /** Shown in the actions cell of a read-only row. */
+  readOnlyNote?: ReactNode;
 }) {
   const toast = useToast();
   const list = useAsync<CrudRow[]>(() => api(basePath), [basePath]);
@@ -219,7 +233,7 @@ export function CrudSection({
           state={list}
           isEmpty={(d) => d.length === 0}
           empty={
-            <EmptyState icon={emptyIcon} title={`No ${noun}s yet`}>
+            <EmptyState icon={emptyIcon} title={`No ${nounPlural ?? `${noun}s`} yet`}>
               {emptyHint}
             </EmptyState>
           }
@@ -234,6 +248,9 @@ export function CrudSection({
                     </td>
                   ))}
                   <td>
+                    {isReadOnly?.(r) ? (
+                      <span className="faint text-sm">{readOnlyNote ?? "Read-only"}</span>
+                    ) : (
                     <div className="row gap-2">
                       <Button size="sm" variant="secondary" icon={<Icon.Pencil size={14} />} onClick={() => startEdit(r)} aria-label={`Edit ${noun} ${String(r.name ?? r.id)}`}>
                         Edit
@@ -242,6 +259,7 @@ export function CrudSection({
                         Delete
                       </Button>
                     </div>
+                    )}
                   </td>
                 </tr>
               ))}

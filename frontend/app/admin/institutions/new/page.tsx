@@ -147,7 +147,7 @@ export default function NewInstitutionPage() {
     <>
       <PageHeader
         title="New institution"
-        subtitle="Enter the school or college's basic information. Fields marked * are required."
+        subtitle="Enter the college or university's basic information. Fields marked * are required."
         actions={
           <Link href="/admin/institutions" className="btn btn-secondary">
             <Icon.ChevronLeft size={16} /> All institutions

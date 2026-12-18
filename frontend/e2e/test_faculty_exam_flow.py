@@ -79,7 +79,7 @@ def test_faculty_creates_exam_admin_schedules_and_student_can_start(page: Page) 
                     "institution_ids": [INSTITUTION_ID],
                 })
         elif path == f"/institutions/{INSTITUTION_ID}/class-groups/available-for-exam" and method == "GET":
-            fulfill(route, 200, [{"id": 770, "name": "Grade 10 - Section A"}])
+            fulfill(route, 200, [{"id": 770, "name": "CSE Year 1 - Section A"}])
         elif path == f"/institutions/{INSTITUTION_ID}/exams" and method == "GET":
             fulfill(route, 200, [])
         elif path == f"/institutions/{INSTITUTION_ID}/exams" and method == "POST":
@@ -97,7 +97,7 @@ def test_faculty_creates_exam_admin_schedules_and_student_can_start(page: Page) 
         elif path == "/student/exams" and method == "GET":
             fulfill(route, 200, [{
                 "id": EXAM_ID, "institution_id": INSTITUTION_ID,
-                "institution_name": "Automation Demo School",
+                "institution_name": "Automation Demo College",
                 "title": "Faculty-created Mathematics Assessment",
                 "status": "live", "start_at": None, "end_at": None,
                 "duration_minutes": 30, "attempt_limit": 1,
@@ -146,7 +146,7 @@ def test_faculty_creates_exam_admin_schedules_and_student_can_start(page: Page) 
     page.get_by_role("link", name="Exams", exact=True).click()
     page.get_by_role("button", name="Create exam").click()
     page.get_by_label("Exam title").fill("Faculty-created Mathematics Assessment")
-    expect(page.get_by_label("Target class group")).to_have_value("770")
+    expect(page.get_by_label("Target section")).to_have_value("770")
     page.get_by_role("button", name="Create draft").click()
 
     expect(page.get_by_role("heading", name="Faculty-created Mathematics Assessment")).to_be_visible()

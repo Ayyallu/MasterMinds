@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 from datetime import date
+from decimal import Decimal
+from typing import Literal
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
 
 # --- Institution onboarding ---
@@ -68,9 +70,55 @@ class DepartmentCreate(BaseModel):
 
 
 class CourseCreate(BaseModel):
+    """A catalogue course (US-29). The code is unique per regulation in a college."""
+
     name: str = Field(min_length=1, max_length=255)
     code: str = Field(min_length=1, max_length=64)
     department_id: int | None = None
+    credits: Decimal | None = Field(default=None, ge=0, le=40)
+    course_type: Literal["theory", "lab", "project", "elective"] | None = None
+    regulation: str | None = Field(default=None, max_length=32)
+
+    @field_validator("name", "code")
+    @classmethod
+    def _strip(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if not v:
+            raise ValueError("This field is required")
+        return v
+
+    @field_validator("credits")
+    @classmethod
+    def _credits(cls, v: Decimal | None) -> Decimal | None:
+        if v is not None and (v * 2) % 1 != 0:
+            raise ValueError("Credits must be a whole or half number")
+        return v
+
+    @field_validator("regulation")
+    @classmethod
+    def _regulation(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        v = v.strip()
+        return v or None
+
+
+class ProgrammeCourseIn(BaseModel):
+    """Place a course in a programme semester: an existing course, or a new one."""
+
+    semester: int = Field(ge=1, le=12)
+    course_id: int | None = None
+    new_course: CourseCreate | None = None
+
+    @model_validator(mode="after")
+    def _one_source(self):
+        if (self.course_id is None) == (self.new_course is None):
+            raise ValueError("Give either course_id or new_course")
+        return self
+
+
+class ProgrammeCourseMove(BaseModel):
+    semester: int = Field(ge=1, le=12)
 
 
 class ClassGroupCreate(BaseModel):
@@ -155,3 +203,115 @@ class RosterResult(BaseModel):
     error_rows: int
     errors: list[RosterError]
     committed: bool
+
+
+# --- Programmes (US-28) ---
+PROGRAMME_LEVELS = ("ug", "pg", "diploma", "phd")
+
+
+class ProgrammeIn(BaseModel):
+    """Create or edit a programme. The "legacy" level is reserved for migrated data."""
+
+    department_id: int
+    name: str = Field(min_length=1, max_length=255)
+    code: str = Field(min_length=1, max_length=32)
+    level: Literal["ug", "pg", "diploma", "phd"]
+    semesters: int = Field(ge=1, le=12)
+    regulation: str | None = Field(default=None, max_length=32)
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if not v:
+            raise ValueError("Name is required")
+        return v
+
+    @field_validator("code")
+    @classmethod
+    def _code(cls, v: str) -> str:
+        v = v.strip().upper()
+        if not v or not all(c.isalnum() or c in "-_." for c in v):
+            raise ValueError("Use letters, digits, '-', '_' or '.' in the code")
+        if v.startswith("_"):
+            raise ValueError("Codes starting with '_' are reserved")
+        return v
+
+    @field_validator("regulation")
+    @classmethod
+    def _regulation(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        v = v.strip()
+        return v or None
+
+
+# --- Batches, sections and student details (US-30) ---
+def _clean_name(v: str) -> str:
+    v = " ".join(v.split())
+    if not v:
+        raise ValueError("Name is required")
+    return v
+
+
+class SectionIn(BaseModel):
+    name: str = Field(min_length=1, max_length=128)
+
+    _name = field_validator("name")(classmethod(lambda cls, v: _clean_name(v)))
+
+
+class BatchIn(BaseModel):
+    programme_id: int
+    name: str = Field(min_length=1, max_length=64)
+    start_year: int | None = Field(default=None, ge=1950, le=2200)
+    end_year: int | None = Field(default=None, ge=1950, le=2200)
+    current_semester: int = Field(default=1, ge=1, le=12)
+    sections: list[str] = Field(default_factory=list, max_length=26)
+
+    _name = field_validator("name")(classmethod(lambda cls, v: _clean_name(v)))
+
+    @field_validator("sections")
+    @classmethod
+    def _sections(cls, v: list[str]) -> list[str]:
+        out: list[str] = []
+        for s in v:
+            s = " ".join(s.split())
+            if not s:
+                continue
+            if len(s) > 128:
+                raise ValueError("Section names are at most 128 characters")
+            if s.upper() in {x.upper() for x in out}:
+                raise ValueError(f"Section {s} is listed twice")
+            out.append(s)
+        return out
+
+    @model_validator(mode="after")
+    def _years(self):
+        if self.start_year and self.end_year and self.end_year < self.start_year:
+            raise ValueError("The end year cannot be before the start year")
+        return self
+
+
+class BatchUpdate(BaseModel):
+    name: str = Field(min_length=1, max_length=64)
+    start_year: int | None = Field(default=None, ge=1950, le=2200)
+    end_year: int | None = Field(default=None, ge=1950, le=2200)
+
+    _name = field_validator("name")(classmethod(lambda cls, v: _clean_name(v)))
+
+    @model_validator(mode="after")
+    def _years(self):
+        if self.start_year and self.end_year and self.end_year < self.start_year:
+            raise ValueError("The end year cannot be before the start year")
+        return self
+
+
+class BatchPromote(BaseModel):
+    """`from_semester` must match the batch's semester, so a repeated click is refused."""
+
+    from_semester: int = Field(ge=1, le=12)
+
+
+class StudentImportRequest(BaseModel):
+    csv_text: str = Field(min_length=1)
+    commit: bool = False

@@ -6,7 +6,7 @@ const features = [
   {
     icon: <Icon.Shield size={20} />,
     title: "Secure, tenant-isolated",
-    body: "Server-enforced role-based access and institution isolation keep every school's data separate and private.",
+    body: "Server-enforced role-based access and institution isolation keep every college's data separate and private.",
   },
   {
     icon: <Icon.ClipboardCheck size={20} />,
@@ -65,7 +65,7 @@ export default function Home() {
             Online examinations, made <span className="gradient-text">simpler and secure.</span>
           </h1>
           <p className="hero-sub">
-            A secure examination platform for schools and colleges — from question banks and
+            A secure examination platform for colleges and universities — from question banks and
             AI-assisted authoring to reliable delivery, scoring and reporting.
           </p>
           <div className="hero-actions">

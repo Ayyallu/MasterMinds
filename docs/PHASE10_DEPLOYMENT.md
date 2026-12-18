@@ -176,6 +176,7 @@ provision anything until the provider, region, and budget are approved.
 4. Object store (private) provisioned; backend configured to use it for uploads.
 5. Images built from pinned Dockerfiles, scanned, pushed to the registry.
 6. `alembic upgrade head` run as a release step; verify `alembic current` = head.
+   After `0014_college_model`, run `python -m scripts.verify_college_migration` (take a Neon backup branch first); it must print no problems.
 7. App rolled out; `/health` green; smoke-test login + one exam flow with synthetic data.
 8. Backups + PITR enabled and a test restore performed.
 9. Monitoring/alerts wired with named owners.

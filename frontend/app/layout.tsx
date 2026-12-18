@@ -22,7 +22,7 @@ const display = Plus_Jakarta_Sans({
 export const metadata: Metadata = {
   title: "MasterMinds — Online Exam Platform",
   description:
-    "A secure online examination platform for schools and colleges.",
+    "A secure online examination platform for colleges and universities.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

@@ -33,6 +33,8 @@ export type InstitutionProfile = {
   updated_at: string | null;
 };
 
+// "school" is kept only so records created before the college model still display;
+// it is not offered for new or other institutions.
 export const INSTITUTION_TYPES = [
   { value: "school", label: "School" },
   { value: "college", label: "College" },
@@ -387,7 +389,7 @@ export function InstitutionForm({
       <section className="form-section">
         <div className="form-section-head">
           <h3>Basic details</h3>
-          <p className="muted text-sm">How the school or college appears to its staff and students.</p>
+          <p className="muted text-sm">How the college or university appears to its staff and students.</p>
         </div>
         <div className="form-grid">
           <div className="span-2 logo-picker">
@@ -421,7 +423,7 @@ export function InstitutionForm({
           </div>
           <div className="span-2">
             <Field label="Institution name *">
-              <Input required minLength={2} maxLength={255} value={values.name} onChange={set("name")} placeholder="e.g. Sunrise Public School" aria-label="Institution name" />
+              <Input required minLength={2} maxLength={255} value={values.name} onChange={set("name")} placeholder="e.g. Sunrise Engineering College" aria-label="Institution name" />
             </Field>
           </div>
           {mode === "create" ? (
@@ -445,14 +447,14 @@ export function InstitutionForm({
           <Field label="Type *">
             <Select required value={values.institution_type} onChange={set("institution_type")} aria-label="Institution type">
               <option value="">Select…</option>
-              {INSTITUTION_TYPES.map((t) => (
+              {INSTITUTION_TYPES.filter((t) => t.value !== "school" || values.institution_type === "school").map((t) => (
                 <option key={t.value} value={t.value}>
                   {t.label}
                 </option>
               ))}
             </Select>
           </Field>
-          <Field label="Board / affiliation" hint="e.g. CBSE, State Board, Anna University">
+          <Field label="Board / affiliation" hint="e.g. Anna University, AICTE, UGC autonomous">
             <Input maxLength={255} value={values.affiliation} onChange={set("affiliation")} aria-label="Affiliation" />
           </Field>
           <Field label="Established year">
@@ -473,14 +475,14 @@ export function InstitutionForm({
         </div>
         <div className="form-grid">
           <Field label="Official email *">
-            <Input type="email" required maxLength={320} value={values.email} onChange={set("email")} placeholder="office@school.edu" aria-label="Official email" />
+            <Input type="email" required maxLength={320} value={values.email} onChange={set("email")} placeholder="office@college.edu" aria-label="Official email" />
           </Field>
           <Field label="Phone *">
             <Input type="tel" required maxLength={32} pattern="[0-9+()\-.\s]{6,32}" value={values.phone} onChange={set("phone")} placeholder="+91 44 1234 5678" aria-label="Phone" />
           </Field>
           <div className="span-2">
             <Field label="Website">
-              <Input maxLength={255} value={values.website} onChange={set("website")} placeholder="www.school.edu" aria-label="Website" />
+              <Input maxLength={255} value={values.website} onChange={set("website")} placeholder="www.college.edu" aria-label="Website" />
             </Field>
           </div>
         </div>

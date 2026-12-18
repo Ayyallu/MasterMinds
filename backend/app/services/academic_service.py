@@ -92,19 +92,41 @@ async def create_department(session, institution_id, data) -> Department:
     return obj
 
 
+DUPLICATE_COURSE = "This course code already exists for this regulation"
+
+
+async def check_course_code(
+    session: AsyncSession,
+    institution_id: int,
+    code: str,
+    regulation: str | None,
+    exclude_id: int | None = None,
+) -> None:
+    """US-29: a code is unique per regulation (case-insensitive) within a college."""
+    q = select(Course.id).where(
+        Course.institution_id == institution_id,
+        func.upper(Course.code) == code.upper(),
+        func.coalesce(Course.regulation, "") == (regulation or ""),
+    )
+    if exclude_id is not None:
+        q = q.where(Course.id != exclude_id)
+    if await session.scalar(q.limit(1)) is not None:
+        raise AuthError(DUPLICATE_COURSE, 409)
+
+
 async def create_course(session, institution_id, data) -> Course:
     if data.department_id is not None:
         dept = await session.get(Department, data.department_id)
         if dept is None or dept.institution_id != institution_id:
             raise AuthError("Department not in this institution", status_code=404)
-    obj = Course(
-        institution_id=institution_id,
-        department_id=data.department_id,
-        name=data.name,
-        code=data.code,
-    )
+    await check_course_code(session, institution_id, data.code, data.regulation)
+    obj = Course(institution_id=institution_id, **data.model_dump())
     session.add(obj)
-    await session.flush()
+    try:
+        await session.flush()
+    except IntegrityError:
+        await session.rollback()
+        raise AuthError(DUPLICATE_COURSE, 409)
     return obj
 
 
@@ -199,12 +221,18 @@ async def update_row(
 ):
     obj = await _get_owned(session, model, institution_id, obj_id)
     await _check_tenant_refs(session, model, institution_id, values)
+    if model is Course:
+        await check_course_code(
+            session, institution_id, values["code"], values.get("regulation"), exclude_id=obj.id
+        )
     for field, val in values.items():
         setattr(obj, field, val)
     try:
         await session.flush()
     except IntegrityError:
         await session.rollback()
+        if model is Course:
+            raise AuthError(DUPLICATE_COURSE, 409)
         raise AuthError("Another record already uses these values", 409)
     return obj
 

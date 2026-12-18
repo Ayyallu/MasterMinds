@@ -22,6 +22,8 @@ from app.routers import questions as questions_router
 from app.routers import library as library_router
 from app.routers import people as people_router
 from app.routers import scheduler as scheduler_router
+from app.routers import programmes as programmes_router
+from app.routers import cohorts as cohorts_router
 
 logger = logging.getLogger("masterminds")
 
@@ -160,4 +162,6 @@ app.include_router(scoring_router.platform_router)
 app.include_router(teacher_assignments_router.router)
 app.include_router(people_router.router)
 app.include_router(audit_router.router)
+app.include_router(programmes_router.router)
+app.include_router(cohorts_router.router)
 app.include_router(scheduler_router.router)

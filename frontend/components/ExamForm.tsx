@@ -62,7 +62,7 @@ export function ExamForm({
         if (groups.length === 1) setClassGroupId((cur) => cur || String(groups[0].id));
       })
       .catch((err) => {
-        if (active) setError(err instanceof Error ? err.message : "Could not load assigned class groups.");
+        if (active) setError(err instanceof Error ? err.message : "Could not load assigned sections.");
       })
       .finally(() => { if (active) setGroupsLoading(false); });
     return () => { active = false; };
@@ -71,7 +71,7 @@ export function ExamForm({
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!classGroupId) {
-      setError("Select a class group before creating the exam.");
+      setError("Select a section before creating the exam.");
       return;
     }
     setBusy(true);
@@ -128,21 +128,21 @@ export function ExamForm({
         <Field label="Exam title">
           <Input required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Physics — Unit 1 Test" aria-label="Exam title" />
         </Field>
-        <Field label="Target class group" hint="Teachers can select only class groups assigned to them.">
+        <Field label="Target section" hint="Faculty can select only sections assigned to them.">
           <Select
             required
             value={classGroupId}
             onChange={(e) => setClassGroupId(e.target.value)}
-            aria-label="Target class group"
+            aria-label="Target section"
             disabled={groupsLoading || classGroups.length === 0}
           >
-            <option value="">{groupsLoading ? "Loading class groups…" : "Select a class group"}</option>
+            <option value="">{groupsLoading ? "Loading sections…" : "Select a section"}</option>
             {classGroups.map((group) => (
               <option key={group.id} value={group.id}>{group.name}</option>
             ))}
           </Select>
           {!groupsLoading && classGroups.length === 0 && (
-            <p className="muted text-sm">No class groups are available. Ask your Institution Admin to create a class group or assign you to one.</p>
+            <p className="muted text-sm">No sections are available. Ask your Institution Admin to create a section or assign you to one.</p>
           )}
         </Field>
 

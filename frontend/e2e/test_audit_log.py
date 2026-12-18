@@ -65,7 +65,11 @@ def test_admin_filters_score_corrections_and_exports(page: Page) -> None:
     _open(page, api)
     expect(page.get_by_role("heading", name="Audit log")).to_be_visible()
     expect(page.get_by_role("link", name="Audit log")).to_be_visible()  # in the nav
-    # Default view: last 30 days, newest first.
+    # Default view: last 30 days, newest first. Wait for the first list request.
+    for _ in range(50):
+        if api.queries:
+            break
+        page.wait_for_timeout(100)
     assert "date_from" in api.queries[-1]
 
     page.get_by_label("Action filter").select_option("score.corrected")

@@ -251,8 +251,8 @@ export default function QuestionBankPage() {
           <Field label="Subject" hint="Required — used to match the same subject in other institutions.">
             <Input value={shareForm.subject} onChange={(e) => setShareForm({ ...shareForm, subject: e.target.value })} aria-label="Share subject" />
           </Field>
-          <Field label="Grade (optional)">
-            <Input value={shareForm.grade} onChange={(e) => setShareForm({ ...shareForm, grade: e.target.value })} aria-label="Share grade" />
+          <Field label="Level (optional)">
+            <Input value={shareForm.grade} onChange={(e) => setShareForm({ ...shareForm, grade: e.target.value })} aria-label="Share level" />
           </Field>
           <Field label="Topics (optional)" hint="Comma-separated.">
             <Input value={shareForm.topics} onChange={(e) => setShareForm({ ...shareForm, topics: e.target.value })} aria-label="Share topics" />

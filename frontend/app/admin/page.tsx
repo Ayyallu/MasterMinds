@@ -62,7 +62,7 @@ function SuperAdminOverview({ me }: { me: Me }) {
       <h2 style={{ marginBottom: "var(--s-4)" }}>Jump back in</h2>
       <div className="grid grid-cards">
         <QuickLink href="/admin/registrations" icon={<Icon.Inbox size={20} />} title="Registrations" body="Approve or reject institution registration requests and provision admins." />
-        <QuickLink href="/admin/institutions" icon={<Icon.Building size={20} />} title="Institutions" body="Create schools and colleges, edit their profiles and control access." />
+        <QuickLink href="/admin/institutions" icon={<Icon.Building size={20} />} title="Institutions" body="Create colleges and universities, edit their profiles and control access." />
         <QuickLink href="/admin/global" icon={<Icon.Globe size={20} />} title="Global library" body="Generate and review shared questions available to all institutions." />
         <QuickLink href="/admin/reports" icon={<Icon.Chart size={20} />} title="Reports" body="Audited cross-tenant exam reporting." />
       </div>
@@ -111,7 +111,7 @@ function InstitutionOverview({ me }: { me: Me }) {
             <AsyncView state={state}>
               {(d) => (
                 <div className="grid grid-stats" style={{ marginBottom: "var(--s-8)" }}>
-                  <Stat label="Class groups" value={d.classGroups} icon={<Icon.Users size={18} />} foot={<Link href="/admin/academic">Manage →</Link>} />
+                  <Stat label="Sections" value={d.classGroups} icon={<Icon.Users size={18} />} foot={<Link href="/admin/academic">Manage →</Link>} />
                   <Stat label="Academic years" value={d.years} icon={<Icon.Calendar size={18} />} foot={<Link href="/admin/academic">Manage →</Link>} />
                 </div>
               )}
@@ -121,7 +121,7 @@ function InstitutionOverview({ me }: { me: Me }) {
           <div className="grid grid-cards">
             {isAdmin && (
               <>
-                <QuickLink href="/admin/academic" icon={<Icon.Layers size={20} />} title="Academic structure" body="Years, terms, grades, departments, courses and class groups." />
+                <QuickLink href="/admin/academic" icon={<Icon.Layers size={20} />} title="Academic structure" body="Academic years, terms, years of study, departments, courses and sections." />
                 <QuickLink href="/admin/people" icon={<Icon.Users size={20} />} title="People" body="Invite staff, approve students, enroll and import rosters." />
               </>
             )}
