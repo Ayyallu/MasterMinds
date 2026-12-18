@@ -22,6 +22,7 @@ changes; it works on a plain synchronous SQLAlchemy connection (Alembic's
 """
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass, field
 
 import sqlalchemy as sa
@@ -40,7 +41,10 @@ _TABLES = (
 
 def _tables(conn: Connection) -> dict[str, sa.Table]:
     md = sa.MetaData()
-    md.reflect(bind=conn, only=_TABLES)
+    with warnings.catch_warnings():
+        # Expression indexes (e.g. uq_course_code_regulation) are not needed here.
+        warnings.filterwarnings("ignore", message="Skipped unsupported reflection of expression-based index")
+        md.reflect(bind=conn, only=_TABLES)
     return md.tables
 
 

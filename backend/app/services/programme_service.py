@@ -5,7 +5,8 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Batch, Department, Programme, ProgrammeCourse, StudentProfile
+from app.models import Batch, Course, Department, Programme, ProgrammeCourse, StudentProfile
+from app.services import academic_service
 from app.services.auth_service import AuthError, record_audit
 
 DUPLICATE_CODE = "A programme with this code already exists"
@@ -203,4 +204,133 @@ async def delete_programme(
         institution_id=institution_id,
         target=f"programme:{programme_id}",
         detail={"code": code},
+    )
+
+
+# --- Course placements in programme semesters (US-29) ---
+def _placement(pc: ProgrammeCourse, course: Course) -> dict:
+    return {
+        "id": pc.id,
+        "programme_id": pc.programme_id,
+        "semester": pc.semester,
+        "course_id": course.id,
+        "code": course.code,
+        "name": course.name,
+        "credits": course.credits,
+        "course_type": course.course_type,
+        "regulation": course.regulation,
+        "department_id": course.department_id,
+    }
+
+
+async def list_programme_courses(
+    session: AsyncSession, institution_id: int, programme_id: int, semester: int | None = None
+) -> list[dict]:
+    await get_owned(session, institution_id, programme_id)
+    q = (
+        select(ProgrammeCourse, Course)
+        .join(Course, Course.id == ProgrammeCourse.course_id)
+        .where(ProgrammeCourse.programme_id == programme_id)
+    )
+    if semester is not None:
+        q = q.where(ProgrammeCourse.semester == semester)
+    rows = (await session.execute(q.order_by(ProgrammeCourse.semester, Course.code))).all()
+    return [_placement(pc, c) for pc, c in rows]
+
+
+def _check_semester(prog: Programme, semester: int) -> None:
+    if semester > prog.semesters:
+        raise AuthError(
+            f"This programme has {prog.semesters} semesters; choose a semester from 1 to {prog.semesters}.",
+            422,
+        )
+
+
+async def add_programme_course(
+    session: AsyncSession, institution_id: int, programme_id: int, data, actor_id: int
+) -> dict:
+    prog = await get_owned(session, institution_id, programme_id)
+    if prog.is_legacy:
+        raise AuthError(LEGACY_LOCKED, 409)
+    _check_semester(prog, data.semester)
+    if data.course_id is not None:
+        course = await session.get(Course, data.course_id)
+        if course is None or course.institution_id != institution_id:
+            raise AuthError("Course not in this institution", 404)
+        existing = await session.scalar(
+            select(ProgrammeCourse).where(
+                ProgrammeCourse.programme_id == prog.id, ProgrammeCourse.course_id == course.id
+            )
+        )
+        if existing is not None:
+            raise AuthError(
+                f"{course.code} is already in this programme (semester {existing.semester})", 409
+            )
+    else:
+        course = await academic_service.create_course(session, institution_id, data.new_course)
+    pc = ProgrammeCourse(programme_id=prog.id, course_id=course.id, semester=data.semester)
+    session.add(pc)
+    try:
+        await session.flush()
+    except IntegrityError:
+        await session.rollback()
+        raise AuthError("This course is already in this programme", 409)
+    await record_audit(
+        session,
+        "programme.course_added",
+        actor_user_id=actor_id,
+        institution_id=institution_id,
+        target=f"programme:{prog.id}",
+        detail={"course_id": course.id, "semester": data.semester, "new_course": data.course_id is None},
+    )
+    return _placement(pc, course)
+
+
+async def _owned_placement(
+    session: AsyncSession, institution_id: int, programme_id: int, placement_id: int
+) -> tuple[Programme, ProgrammeCourse]:
+    prog = await get_owned(session, institution_id, programme_id)
+    pc = await session.get(ProgrammeCourse, placement_id)
+    if pc is None or pc.programme_id != prog.id:
+        raise AuthError("Not found", 404)
+    if prog.is_legacy:
+        raise AuthError(LEGACY_LOCKED, 409)
+    return prog, pc
+
+
+async def move_programme_course(
+    session: AsyncSession, institution_id: int, programme_id: int, placement_id: int, data, actor_id: int
+) -> dict:
+    prog, pc = await _owned_placement(session, institution_id, programme_id, placement_id)
+    _check_semester(prog, data.semester)
+    previous = pc.semester
+    pc.semester = data.semester
+    await session.flush()
+    await record_audit(
+        session,
+        "programme.course_moved",
+        actor_user_id=actor_id,
+        institution_id=institution_id,
+        target=f"programme:{prog.id}",
+        detail={"course_id": pc.course_id, "semester": data.semester, "previous": previous},
+    )
+    course = await session.get(Course, pc.course_id)
+    return _placement(pc, course)
+
+
+async def remove_programme_course(
+    session: AsyncSession, institution_id: int, programme_id: int, placement_id: int, actor_id: int
+) -> None:
+    """Unlink only; the course record stays (it may be shared or used by exams)."""
+    prog, pc = await _owned_placement(session, institution_id, programme_id, placement_id)
+    detail = {"course_id": pc.course_id, "semester": pc.semester}
+    await session.delete(pc)
+    await session.flush()
+    await record_audit(
+        session,
+        "programme.course_removed",
+        actor_user_id=actor_id,
+        institution_id=institution_id,
+        target=f"programme:{prog.id}",
+        detail=detail,
     )

@@ -17,7 +17,7 @@ Multi-tenant online examination platform for schools and colleges.
 
 - **Phase 11 (cross-institution question reuse):** implemented — reduces AI usage by reusing approved questions across institutions. Question versions carry an institution-independent classification (`subject`, `grade_label`, `topics_key`, normalized lower-case). Institution Admin may **opt in per question** to share an **approved, AI-generated** private question: an **anonymous, detached copy** goes to the global library as `in_review` and needs **Central Academic Reviewer** approval (blocked while the question is in an approved/scheduled/live exam; identical text not duplicated). Before generating, staff get a **library-first** check (`/library/matches`) and can **adopt** matching approved global questions so only the shortfall is generated. **Only adopted global questions are eligible for an institution's exam pools** (previously any approved global question could fill a pool regardless of subject); adoptions may map onto the adopter's own topic. Migration `0010_library_reuse`.
 
-- **Latest migration:** `0014_college_model` (US-34).
+- **Latest migration:** `0015_course_catalogue` (US-29).
 
 **All phases (1 → 11) are implemented and verified.**
 
@@ -31,6 +31,11 @@ Multi-tenant online examination platform for schools and colleges.
 - `app/services/programme_service.py` + `app/routers/programmes.py`: `GET /institutions/{id}/programmes` (staff; `?department_id=`), `POST`, `PUT /{pid}`, `DELETE /{pid}` (admin). Body `ProgrammeIn`: department (required, same college), name, code (trimmed, upper-cased, unique per college case-insensitively → 409 "A programme with this code already exists"; `_` prefix reserved), level ug/pg/diploma/phd, semesters 1–12, regulation. Response adds `department_name`, `semester_list`, batch/course/student counts.
 - Delete refused (409, names what still uses it) when batches, courses or student profiles reference the programme; reducing semesters below a placed course or a batch's current semester is refused. The migrated `_LEGACY` programme is read-only. Audit `programme.created/updated/deleted`.
 - UI: Academic structure → Programmes tab (`CrudSection` gained `nounPlural`, `isReadOnly`, `readOnlyNote`). Tests: `tests/test_programmes.py`, `frontend/e2e/test_programmes.py`. No migration.
+
+## Course catalogue (US-29)
+- Courses carry `credits` (0–40, whole or half), `course_type` (theory/lab/project/elective) and `regulation` via the existing `/courses` CRUD. A code is unique per regulation in a college, case-insensitive (`academic_service.check_course_code` → 409 "This course code already exists for this regulation"); migration `0015_course_catalogue` replaces `uq_course_code` with the unique index `uq_course_code_regulation` on (institution_id, code, coalesce(regulation,'')). Its downgrade fails if a code now exists under two regulations.
+- Placements (`programme_courses`): `GET/POST /institutions/{id}/programmes/{pid}/courses` (`?semester=`; POST takes `semester` plus either `course_id` to link a shared course or `new_course`), `PUT …/courses/{placement_id}` (move semester), `DELETE` (unlink only; the course stays). Semester must be within the programme; one placement per course per programme; legacy programme refused. Audit `programme.course_added/moved/removed`.
+- UI: Programmes tab → "Courses by semester". Tests: `tests/test_course_catalogue.py`, `frontend/e2e/test_course_catalogue.py`.
 
 ## Audit log viewer (US-08)
 - `app/services/audit_service.py` + `app/routers/audit.py`. Institution scope (`require_institution_admin`): `GET /institutions/{id}/audit-events` (filters `action` exact or `prefix.`, `actor_user_id`, `date_from`/`date_to` as dates in the institution's time zone, `page`; 50 per page, newest first), `…/audit-events.csv` (max 10,000 rows), `…/audit-events/filters`. Platform (`require_super_admin`): same under `/admin/audit-events` with optional `institution_id` (dates in UTC unless an institution is chosen).

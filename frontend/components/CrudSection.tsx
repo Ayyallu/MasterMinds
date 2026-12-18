@@ -33,6 +33,10 @@ export type CrudField = {
   /** Select values are numeric ids (default). Set false for string enums. */
   numeric?: boolean;
   default?: string | number | boolean;
+  /** Number fields: send null when left blank (instead of 0). */
+  nullable?: boolean;
+  /** Number fields: input step, e.g. "0.5". */
+  step?: string;
 };
 
 export type CrudRow = { id: number } & Record<string, unknown>;
@@ -62,7 +66,7 @@ function buildBody(fields: CrudField[], values: Values, base?: CrudRow) {
   for (const f of fields) {
     const v = values[f.key];
     if (f.type === "checkbox") body[f.key] = Boolean(v);
-    else if (f.type === "number") body[f.key] = Number(v) || 0;
+    else if (f.type === "number") body[f.key] = f.nullable && String(v).trim() === "" ? null : Number(v) || 0;
     else if (f.type === "select" && f.numeric !== false) body[f.key] = v === "" ? null : Number(v);
     else {
       const t = String(v).trim();
@@ -106,6 +110,7 @@ function FormFields({
             ) : (
               <Input
                 type={f.type === "number" ? "number" : "text"}
+                step={f.type === "number" ? f.step : undefined}
                 required={f.required}
                 value={String(values[f.key])}
                 onChange={(e) => set(f.key, e.target.value)}

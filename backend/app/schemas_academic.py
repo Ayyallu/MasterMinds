@@ -2,9 +2,10 @@
 from __future__ import annotations
 
 from datetime import date
+from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
 
 # --- Institution onboarding ---
@@ -69,9 +70,55 @@ class DepartmentCreate(BaseModel):
 
 
 class CourseCreate(BaseModel):
+    """A catalogue course (US-29). The code is unique per regulation in a college."""
+
     name: str = Field(min_length=1, max_length=255)
     code: str = Field(min_length=1, max_length=64)
     department_id: int | None = None
+    credits: Decimal | None = Field(default=None, ge=0, le=40)
+    course_type: Literal["theory", "lab", "project", "elective"] | None = None
+    regulation: str | None = Field(default=None, max_length=32)
+
+    @field_validator("name", "code")
+    @classmethod
+    def _strip(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if not v:
+            raise ValueError("This field is required")
+        return v
+
+    @field_validator("credits")
+    @classmethod
+    def _credits(cls, v: Decimal | None) -> Decimal | None:
+        if v is not None and (v * 2) % 1 != 0:
+            raise ValueError("Credits must be a whole or half number")
+        return v
+
+    @field_validator("regulation")
+    @classmethod
+    def _regulation(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        v = v.strip()
+        return v or None
+
+
+class ProgrammeCourseIn(BaseModel):
+    """Place a course in a programme semester: an existing course, or a new one."""
+
+    semester: int = Field(ge=1, le=12)
+    course_id: int | None = None
+    new_course: CourseCreate | None = None
+
+    @model_validator(mode="after")
+    def _one_source(self):
+        if (self.course_id is None) == (self.new_course is None):
+            raise ValueError("Give either course_id or new_course")
+        return self
+
+
+class ProgrammeCourseMove(BaseModel):
+    semester: int = Field(ge=1, le=12)
 
 
 class ClassGroupCreate(BaseModel):

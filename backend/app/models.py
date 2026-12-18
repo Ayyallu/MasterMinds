@@ -18,6 +18,7 @@ from sqlalchemy import (
     Numeric,
     String,
     UniqueConstraint,
+    func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -392,9 +393,6 @@ class Department(Base):
 
 class Course(Base):
     __tablename__ = "courses"
-    __table_args__ = (
-        UniqueConstraint("institution_id", "code", name="uq_course_code"),
-    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     institution_id: Mapped[int] = mapped_column(
@@ -408,6 +406,17 @@ class Course(Base):
     credits: Mapped[Decimal | None] = mapped_column(Numeric(4, 1), nullable=True)
     course_type: Mapped[str | None] = mapped_column(String(16), nullable=True)
     regulation: Mapped[str | None] = mapped_column(String(32), nullable=True)
+
+
+# US-29: a course code is unique per regulation within a college (a course with
+# no regulation counts as its own regulation). Migration 0015.
+Index(
+    "uq_course_code_regulation",
+    Course.institution_id,
+    Course.code,
+    func.coalesce(Course.regulation, ""),
+    unique=True,
+)
 
 
 class ClassGroup(Base):
@@ -524,6 +533,7 @@ class ProgrammeCourse(Base):
     __tablename__ = "programme_courses"
     __table_args__ = (
         UniqueConstraint("programme_id", "course_id", name="uq_programme_course"),
+        Index("ix_programme_courses_semester", "programme_id", "semester"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
