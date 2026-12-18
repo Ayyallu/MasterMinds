@@ -129,6 +129,9 @@ export function CrudSection({
   emptyIcon,
   emptyHint,
   onChanged,
+  nounPlural,
+  isReadOnly,
+  readOnlyNote,
 }: {
   title: string;
   /** Singular lower-case name used in messages, e.g. "academic year". */
@@ -141,6 +144,12 @@ export function CrudSection({
   emptyHint: string;
   /** Called after any create/update/delete so dependants can refresh. */
   onChanged?: () => void;
+  /** Plural used in the empty state; defaults to `${noun}s`. */
+  nounPlural?: string;
+  /** Rows for which edit/delete are hidden (e.g. migrated placeholders). */
+  isReadOnly?: (row: CrudRow) => boolean;
+  /** Shown in the actions cell of a read-only row. */
+  readOnlyNote?: ReactNode;
 }) {
   const toast = useToast();
   const list = useAsync<CrudRow[]>(() => api(basePath), [basePath]);
@@ -219,7 +228,7 @@ export function CrudSection({
           state={list}
           isEmpty={(d) => d.length === 0}
           empty={
-            <EmptyState icon={emptyIcon} title={`No ${noun}s yet`}>
+            <EmptyState icon={emptyIcon} title={`No ${nounPlural ?? `${noun}s`} yet`}>
               {emptyHint}
             </EmptyState>
           }
@@ -234,6 +243,9 @@ export function CrudSection({
                     </td>
                   ))}
                   <td>
+                    {isReadOnly?.(r) ? (
+                      <span className="faint text-sm">{readOnlyNote ?? "Read-only"}</span>
+                    ) : (
                     <div className="row gap-2">
                       <Button size="sm" variant="secondary" icon={<Icon.Pencil size={14} />} onClick={() => startEdit(r)} aria-label={`Edit ${noun} ${String(r.name ?? r.id)}`}>
                         Edit
@@ -242,6 +254,7 @@ export function CrudSection({
                         Delete
                       </Button>
                     </div>
+                    )}
                   </td>
                 </tr>
               ))}

@@ -7,7 +7,7 @@ import { Icon } from "@/components/icons";
 import { CrudSection, type CrudRow } from "@/components/CrudSection";
 import { Badge, Card, PageHeader, Tabs, useAsync } from "@/components/ui";
 
-type Tab = "years" | "structure" | "groups";
+type Tab = "years" | "structure" | "programmes" | "groups";
 
 export default function AcademicPage() {
   const me = useMe();
@@ -29,12 +29,13 @@ export default function AcademicPage() {
     <>
       <PageHeader
         title="Academic structure"
-        subtitle="Define the academic framework: academic years, terms, years of study, departments, courses and sections. Each list supports edit and delete."
+        subtitle="Define the academic framework: academic years, terms, years of study, departments, programmes, courses and sections. Each list supports edit and delete."
       />
       <Tabs
         tabs={[
           { id: "years", label: "Years & terms" },
           { id: "structure", label: "Study years, departments & courses" },
+          { id: "programmes", label: "Programmes" },
           { id: "groups", label: "Sections" },
         ]}
         value={tab}
@@ -42,6 +43,7 @@ export default function AcademicPage() {
       />
       {tab === "years" && <YearsTab institutionId={institutionId} />}
       {tab === "structure" && <StructureTab institutionId={institutionId} />}
+      {tab === "programmes" && <ProgrammesTab institutionId={institutionId} />}
       {tab === "groups" && <GroupsTab institutionId={institutionId} />}
     </>
   );
@@ -117,6 +119,7 @@ function StructureTab({ institutionId }: { institutionId: number }) {
         <CrudSection
           title="Year of study"
           noun="year of study"
+          nounPlural="years of study"
           basePath={`${base}/grade-levels`}
           emptyIcon={<Icon.GraduationCap size={24} />}
           emptyHint="Add years of study such as Year 1 or Year 2."
@@ -132,8 +135,8 @@ function StructureTab({ institutionId }: { institutionId: number }) {
           emptyIcon={<Icon.Building size={24} />}
           emptyHint="Add departments to group your courses."
           fields={[
-            { key: "name", label: "Name", required: true, placeholder: "e.g. Science" },
-            { key: "code", label: "Code (optional)", placeholder: "e.g. SCI" },
+            { key: "name", label: "Name", required: true, placeholder: "e.g. Computer Science" },
+            { key: "code", label: "Code (optional)", placeholder: "e.g. CSE" },
           ]}
           columns={[
             { label: "Name", render: (r) => String(r.name) },
@@ -148,10 +151,10 @@ function StructureTab({ institutionId }: { institutionId: number }) {
           noun="course"
           basePath={`${base}/courses`}
           emptyIcon={<Icon.Book size={24} />}
-          emptyHint="Add the courses or subjects you teach."
+          emptyHint="Add the courses your departments teach."
           fields={[
-            { key: "name", label: "Name", required: true, placeholder: "e.g. Physics" },
-            { key: "code", label: "Code", required: true, placeholder: "e.g. PHY101" },
+            { key: "name", label: "Name", required: true, placeholder: "e.g. Data Structures" },
+            { key: "code", label: "Code", required: true, placeholder: "e.g. CS201" },
             { key: "department_id", label: "Department (optional)", type: "select", options: depts.options },
           ]}
           columns={[
@@ -203,11 +206,69 @@ function GroupsTab({ institutionId }: { institutionId: number }) {
         columns={[
           { label: "Name", render: (r) => String(r.name) },
           { label: "Kind", render: (r) => <Badge tone="neutral">{String(r.kind)}</Badge> },
-          { label: "Grade", render: (r) => label(grades.options, r.grade_level_id) },
+          { label: "Year of study", render: (r) => label(grades.options, r.grade_level_id) },
           { label: "Term", render: (r) => label(terms.options, r.term_id) },
           { label: "Course", render: (r) => label(courses.options, r.course_id) },
         ]}
       />
+    </div>
+  );
+}
+
+const LEVELS = [
+  { value: "ug", label: "UG" },
+  { value: "pg", label: "PG" },
+  { value: "diploma", label: "Diploma" },
+  { value: "phd", label: "PhD" },
+];
+
+function ProgrammesTab({ institutionId }: { institutionId: number }) {
+  const base = `/institutions/${institutionId}`;
+  const depts = useOptions(institutionId, "/departments");
+
+  return (
+    <div className="stack gap-4">
+      {depts.options.length === 0 && (
+        <Card>
+          <p className="muted">Add a department first (Study years, departments &amp; courses); every programme belongs to one.</p>
+        </Card>
+      )}
+      <div className="grid crud-grid">
+        <CrudSection
+          title="Programme"
+          noun="programme"
+          basePath={`${base}/programmes`}
+          emptyIcon={<Icon.GraduationCap size={24} />}
+          emptyHint="Add programmes such as B.Tech Computer Science (UG, 8 semesters)."
+          fields={[
+            { key: "department_id", label: "Department", type: "select", required: true, options: depts.options },
+            { key: "name", label: "Name", required: true, placeholder: "e.g. B.Tech Computer Science" },
+            { key: "code", label: "Code", required: true, placeholder: "e.g. BTCSE" },
+            { key: "level", label: "Level", type: "select", required: true, numeric: false, default: "ug", options: LEVELS },
+            { key: "semesters", label: "Semesters (1-12)", type: "number", required: true, default: 8 },
+            { key: "regulation", label: "Regulation (optional)", placeholder: "e.g. R2023" },
+          ]}
+          columns={[
+            { label: "Name", render: (r) => String(r.name) },
+            { label: "Code", render: (r) => (r.is_legacy ? none : String(r.code)) },
+            { label: "Department", render: (r) => (r.department_name ? String(r.department_name) : none) },
+            {
+              label: "Level",
+              render: (r) =>
+                r.is_legacy ? (
+                  <Badge tone="neutral">Migrated</Badge>
+                ) : (
+                  <Badge tone="neutral">{LEVELS.find((l) => l.value === r.level)?.label ?? String(r.level)}</Badge>
+                ),
+            },
+            { label: "Semesters", render: (r) => `1–${String(r.semesters)}` },
+            { label: "Regulation", render: (r) => (r.regulation ? String(r.regulation) : none) },
+            { label: "Batches", render: (r) => String(r.batch_count ?? 0) },
+          ]}
+          isReadOnly={(r) => Boolean(r.is_legacy)}
+          readOnlyNote="Holds migrated data"
+        />
+      </div>
     </div>
   );
 }

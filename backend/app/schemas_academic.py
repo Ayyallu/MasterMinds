@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 from datetime import date
+from typing import Literal
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 
 
 # --- Institution onboarding ---
@@ -155,3 +156,44 @@ class RosterResult(BaseModel):
     error_rows: int
     errors: list[RosterError]
     committed: bool
+
+
+# --- Programmes (US-28) ---
+PROGRAMME_LEVELS = ("ug", "pg", "diploma", "phd")
+
+
+class ProgrammeIn(BaseModel):
+    """Create or edit a programme. The "legacy" level is reserved for migrated data."""
+
+    department_id: int
+    name: str = Field(min_length=1, max_length=255)
+    code: str = Field(min_length=1, max_length=32)
+    level: Literal["ug", "pg", "diploma", "phd"]
+    semesters: int = Field(ge=1, le=12)
+    regulation: str | None = Field(default=None, max_length=32)
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if not v:
+            raise ValueError("Name is required")
+        return v
+
+    @field_validator("code")
+    @classmethod
+    def _code(cls, v: str) -> str:
+        v = v.strip().upper()
+        if not v or not all(c.isalnum() or c in "-_." for c in v):
+            raise ValueError("Use letters, digits, '-', '_' or '.' in the code")
+        if v.startswith("_"):
+            raise ValueError("Codes starting with '_' are reserved")
+        return v
+
+    @field_validator("regulation")
+    @classmethod
+    def _regulation(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        v = v.strip()
+        return v or None
