@@ -9,13 +9,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db import get_session
 from app.dependencies import get_current_user
 from app.models import (
-    Enrollment, EnrollmentStatus, Exam, ExamAttempt, ExamStatus,
+    Exam, ExamAttempt, ExamStatus,
     Institution, InstitutionMembership, Role, RoleName, UserRole, UserStatus,
 )
 from app.schemas import CurrentUser
 from app.schemas_attempts import AnswerIn, AnswerSaved
 from app.services import attempt_service, scoring_service
 from app.services.auth_service import AuthError
+from app.services.exam_audience import student_can_take
 
 router = APIRouter(tags=["attempts"])
 
@@ -151,17 +152,8 @@ async def list_student_exams(
         # staff side has opened the exam since its window started or ended.
         # "after close" exams also publish their results here (US-01).
         await scoring_service.release_if_due(session, exam, now)
-        if exam.class_group_id is not None:
-            enrollment = await session.execute(
-                select(Enrollment.id).where(
-                    Enrollment.student_user_id == current.id,
-                    Enrollment.institution_id == exam.institution_id,
-                    Enrollment.class_group_id == exam.class_group_id,
-                    Enrollment.status == EnrollmentStatus.active.value,
-                ).limit(1)
-            )
-            if enrollment.scalar() is None:
-                continue
+        if not await student_can_take(session, exam, current.id):
+            continue
 
         attempts_result = await session.execute(
             select(ExamAttempt)

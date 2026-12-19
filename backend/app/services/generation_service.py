@@ -26,6 +26,7 @@ from app.models import (
     QuestionVersion,
 )
 from app.schemas_questions import QuestionCreate
+from app.services import ai_budget_service
 from app.services.auth_service import AuthError, record_audit
 from app.services.question_service import normalize_label, topics_key
 
@@ -118,6 +119,14 @@ async def run_generation(
         if prior is not None:
             return prior
 
+    # US-37: hold the estimated cost against the college's month first. This
+    # refuses (with no provider call) when the budget cannot cover it.
+    reservation = None
+    if not is_global and institution_id is not None:
+        reservation = await ai_budget_service.reserve(
+            session, institution_id=institution_id, provider=provider, count=spec.count
+        )
+
     job = GenerationJob(
         institution_id=institution_id,
         is_global=is_global,
@@ -134,9 +143,16 @@ async def run_generation(
         },
         idempotency_key=idempotency_key,
         requested_count=spec.count,
+        model=provider.model,
     )
+    if reservation is not None:
+        job.spend_month, job.reserved_inr = reservation
     session.add(job)
     await session.flush()
+    if reservation is not None:
+        # Commit now: the reservation becomes visible to other requests and
+        # the row lock is not held while the provider works.
+        await session.commit()
 
     # Call the provider with bounded retries on transient failures.
     result = None
@@ -160,6 +176,7 @@ async def run_generation(
         # Provider messages are written to be secret-free and actionable.
         job.error = (str(last_error) or type(last_error).__name__)[:500]
         job.finished_at = _utcnow()
+        await ai_budget_service.release(session, job)
         await record_audit(
             session,
             "ai.generation_failed",
@@ -205,12 +222,21 @@ async def run_generation(
     # Usage/cost metadata only — never secrets or full prompts.
     job.usage = result.usage or None
     job.finished_at = _utcnow()
+    # US-36: tokens and INR cost on the job; add the cost to the college's month.
+    await ai_budget_service.charge_job(session, job, result.usage)
     await record_audit(
         session,
         "ai.generation_completed",
         actor_user_id=actor_id,
         institution_id=institution_id,
-        detail={"stored": stored, "rejected": rejected, "duplicate": duplicate},
+        detail={
+            "stored": stored,
+            "rejected": rejected,
+            "duplicate": duplicate,
+            "input_tokens": job.input_tokens,
+            "output_tokens": job.output_tokens,
+            "cost_inr": None if job.cost_inr is None else str(job.cost_inr),
+        },
     )
     await session.flush()
     return job

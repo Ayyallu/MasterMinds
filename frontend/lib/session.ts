@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { api, clearTokens, getToken, isAuthFailure, signOutSession } from "@/lib/api";
+import { signOutToLogin } from "@/lib/loginRedirect";
 
 export type Me = {
   id: number;
@@ -55,8 +56,7 @@ export function useSession(): SessionState {
   }, [reload]);
 
   const signOut = useCallback(() => {
-    void signOutSession();
-    setMe(null);
+    void signOutToLogin(signOutSession);
   }, []);
 
   return { me, loading, error, reload, signOut };

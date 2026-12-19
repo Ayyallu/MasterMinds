@@ -5,7 +5,6 @@ from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import PlainTextResponse
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_session
@@ -16,7 +15,8 @@ from app.dependencies import (
     require_institution_staff,
     require_super_admin,
 )
-from app.models import Exam, RoleName, TeacherAssignment
+from app.models import Exam, RoleName
+from app.services.exam_audience import faculty_teaches
 from app.schemas import CurrentUser
 from app.schemas_scoring import CorrectionIn
 from app.services import scoring_service
@@ -101,19 +101,15 @@ async def attempt_score_history(
 async def _teacher_report_scope(
     session: AsyncSession, current: CurrentUser, institution_id: int, exam_id: int
 ) -> None:
-    """Teachers may only report on exams for their assigned class groups."""
+    """Faculty may only report on exams of course offerings they teach."""
     if current.is_super_admin or RoleName.institution_admin.value in current.roles:
         return
     exam = await session.get(Exam, exam_id)
     if exam is None or exam.institution_id != institution_id:
         raise AuthError("Exam not found", 404)
-    res = await session.execute(
-        select(TeacherAssignment.id).where(
-            TeacherAssignment.teacher_user_id == current.id,
-            TeacherAssignment.class_group_id == exam.class_group_id,
-        )
-    )
-    if res.scalar_one_or_none() is None:
+    if not await faculty_teaches(
+        session, institution_id, current.id, exam.course_offering_id, exam.class_group_id
+    ):
         raise AuthError("Not authorized for this exam's report", 403)
 
 

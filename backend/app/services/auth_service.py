@@ -126,17 +126,23 @@ async def _find_user_for_login(
         res = await session.execute(select(User).where(User.email == email.lower()))
         return res.scalar_one_or_none()
 
-    # Register-number login is scoped to a single institution.
-    inst_res = await session.execute(
-        select(Institution).where(Institution.code == institution_code)
-    )
-    institution = inst_res.scalar_one_or_none()
+    # Register-number login is scoped to a single institution. Codes are
+    # matched ignoring case and surrounding spaces; an exact match wins.
+    code = (institution_code or "").strip()
+    institution = (await session.execute(
+        select(Institution).where(Institution.code == code)
+    )).scalar_one_or_none()
+    if institution is None and code:
+        candidates = (await session.execute(
+            select(Institution).where(func.upper(Institution.code) == code.upper()).limit(2)
+        )).scalars().all()
+        institution = candidates[0] if len(candidates) == 1 else None
     if institution is None:
         return None
     mem_res = await session.execute(
         select(InstitutionMembership).where(
             InstitutionMembership.institution_id == institution.id,
-            InstitutionMembership.register_number == register_number,
+            InstitutionMembership.register_number == (register_number or "").strip(),
         )
     )
     membership = mem_res.scalar_one_or_none()
@@ -144,6 +150,11 @@ async def _find_user_for_login(
         return None
     user_res = await session.execute(select(User).where(User.id == membership.user_id))
     return user_res.scalar_one_or_none()
+
+
+# One message for an unknown user and a wrong password, so sign-in never
+# reveals whether an account exists (US-47).
+LOGIN_FAILED = "Email/roll number or password is incorrect"
 
 
 async def authenticate(
@@ -165,10 +176,10 @@ async def authenticate(
     # Always verify against something to reduce user-enumeration timing signals.
     if user is None:
         verify_password(password, hash_password("placeholder"))
-        raise AuthError("Invalid credentials")
+        raise AuthError(LOGIN_FAILED)
 
     if not verify_password(password, user.hashed_password):
-        raise AuthError("Invalid credentials")
+        raise AuthError(LOGIN_FAILED)
 
     if user.status == UserStatus.disabled.value:
         raise AuthError("Account is disabled", status_code=403)

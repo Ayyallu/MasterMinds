@@ -19,6 +19,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models import AttemptStatus, Exam, ExamAttempt, ExamStatus, ResultReleaseRule
+from app.services import ai_budget_service
 
 logger = logging.getLogger("masterminds.scheduler")
 
@@ -138,12 +139,23 @@ async def run_tick(
             failed += 1
             logger.exception("scheduler: exam %s failed", exam_id)
     attempts = await _submit_expired_attempts(maker, now)
-    if changed or attempts or failed:
+    try:
+        released = await ai_budget_service.release_stale_reservations(maker, now)
+    except Exception:  # never let the AI sweep stop exam processing
+        released = 0
+        logger.exception("scheduler: releasing stale AI reservations failed")
+    if changed or attempts or failed or released:
         logger.info(
-            "scheduler: %d exam(s) advanced, %d attempt(s) submitted, %d failed",
-            changed, attempts, failed,
+            "scheduler: %d exam(s) advanced, %d attempt(s) submitted, %d failed, "
+            "%d AI reservation(s) released",
+            changed, attempts, failed, released,
         )
-    return {"exams_advanced": changed, "attempts_submitted": attempts, "exams_failed": failed}
+    return {
+        "exams_advanced": changed,
+        "attempts_submitted": attempts,
+        "exams_failed": failed,
+        "ai_reservations_released": released,
+    }
 
 
 async def run_forever(interval_seconds: float) -> None:

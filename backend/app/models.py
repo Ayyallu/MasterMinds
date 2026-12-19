@@ -88,6 +88,11 @@ class Institution(Base):
     updated_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # US-36: monthly AI budget in INR. Set from the platform default when the
+    # college is created; NULL (older rows only) falls back to that default.
+    ai_monthly_budget_inr: Mapped[Decimal | None] = mapped_column(
+        Numeric(12, 2), nullable=True
+    )
 
 
 class User(Base):
@@ -605,6 +610,11 @@ class CourseOffering(Base):
         ForeignKey("terms.id", ondelete="SET NULL"), nullable=True
     )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
+    # US-31: "section" registers every student of the linked sections (core
+    # courses); "selected" registers only chosen students from them (electives).
+    registration_mode: Mapped[str] = mapped_column(
+        String(16), default="section", server_default="section", nullable=False
+    )
     legacy_class_group_id: Mapped[int | None] = mapped_column(
         Integer, nullable=True, unique=True
     )
@@ -652,6 +662,7 @@ class CourseRegistration(Base):
     __tablename__ = "course_registrations"
     __table_args__ = (
         Index("ix_course_registrations_offering_status", "offering_id", "status"),
+        Index("ix_course_registrations_student_status", "student_user_id", "status"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -1279,6 +1290,7 @@ class GenerationStatus(str, enum.Enum):
 
 class GenerationJob(Base):
     __tablename__ = "generation_jobs"
+    __table_args__ = (Index("ix_generation_jobs_status_created", "status", "created_at"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     # Null institution_id = a platform-global generation job.
@@ -1304,12 +1316,79 @@ class GenerationJob(Base):
     rejected_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     duplicate_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     usage: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # US-36: tokens and their cost in INR (NULL cost = no price for the model).
+    input_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    output_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    cost_inr: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True)
+    # First day of the college-time-zone month the cost was charged to.
+    spend_month: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # US-37: estimate held against the budget while the job runs. It stays on
+    # the job afterwards as a record; the job status says whether it is live.
+    reserved_inr: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True)
     error: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, nullable=False
     )
     finished_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
+    )
+
+
+class AiPlatformSettings(Base):
+    """Single-row platform AI settings (US-36). Row id is always 1."""
+
+    __tablename__ = "ai_platform_settings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    default_college_budget_inr: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_by_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+
+
+class AiModelPrice(Base):
+    """INR price per million tokens for one provider model (US-36)."""
+
+    __tablename__ = "ai_model_prices"
+    __table_args__ = (UniqueConstraint("provider", "model", name="uq_ai_model_price"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    provider: Mapped[str] = mapped_column(String(32), nullable=False)
+    model: Mapped[str] = mapped_column(String(128), nullable=False)
+    input_inr_per_million: Mapped[Decimal] = mapped_column(Numeric(12, 4), nullable=False)
+    output_inr_per_million: Mapped[Decimal] = mapped_column(Numeric(12, 4), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
+    )
+    updated_by_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+
+
+class AiMonthlySpend(Base):
+    """A college's AI spend for one month in its own time zone (US-36).
+
+    US-37 locks this row to reserve budget, so there is exactly one row per
+    college and month.
+    """
+
+    __tablename__ = "ai_monthly_spend"
+
+    institution_id: Mapped[int] = mapped_column(
+        ForeignKey("institutions.id", ondelete="CASCADE"), primary_key=True
+    )
+    month: Mapped[date] = mapped_column(Date, primary_key=True)
+    spent_inr: Mapped[Decimal] = mapped_column(
+        Numeric(14, 4), default=Decimal("0"), nullable=False
+    )
+    # Sum of estimates held by running jobs (US-37).
+    reserved_inr: Mapped[Decimal] = mapped_column(
+        Numeric(14, 4), default=Decimal("0"), nullable=False
+    )
+    job_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
     )
 
 

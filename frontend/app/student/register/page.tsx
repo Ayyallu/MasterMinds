@@ -48,7 +48,7 @@ export default function StudentRegistrationPage() {
       subtitle="Use the institution code and register number provided by your institution."
       footer={
         <>
-          Already registered? <Link href="/student">Sign in</Link>
+          Already registered? <Link href="/login">Sign in</Link>
         </>
       }
     >
@@ -58,7 +58,7 @@ export default function StudentRegistrationPage() {
             <strong>Registration received.</strong> Your account is pending approval by your college or
             university administrator. You can sign in once it has been approved.
           </Alert>
-          <Link href="/student" className="btn btn-primary btn-block">
+          <Link href="/login" className="btn btn-primary btn-block">
             Go to student sign in
           </Link>
         </div>

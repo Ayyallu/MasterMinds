@@ -154,16 +154,30 @@ async def test_garbage_output_is_provider_error(nim):
 async def test_auth_failure_not_retried_and_reason_kept(nim, sessionmaker, factory):
     state, calls = nim
     state["handler"] = lambda req, body: httpx.Response(403, json={"detail": "Authorization failed"})
+    from decimal import Decimal
+
+    from app.models import AiModelPrice, AiMonthlySpend, RoleName
+
     inst = await factory.institution("NIM1")
+    user = await factory.user(email="nim1@example.com", role=RoleName.teacher, institution=inst)
+    provider = nvidia.NvidiaNimProvider()
+    async with sessionmaker() as s:
+        # US-37: a college job on a billable model needs a price first.
+        s.add(AiModelPrice(provider="nvidia", model=provider.model,
+                           input_inr_per_million=Decimal("10"), output_inr_per_million=Decimal("20")))
+        await s.commit()
     async with sessionmaker() as s:
         job = await generation_service.run_generation(
-            s, provider=nvidia.NvidiaNimProvider(), institution_id=inst.id, is_global=False,
-            actor_id=1, spec=GenerationSpec(question_type="single_mcq", count=2),
+            s, provider=provider, institution_id=inst.id, is_global=False,
+            actor_id=user.id, spec=GenerationSpec(question_type="single_mcq", count=2),
         )
         await s.commit()
     assert job.status == "failed"
     assert "rejected the API key" in job.error
     assert len(calls) == 1  # no pointless retries
+    async with sessionmaker() as s:
+        row = await s.get(AiMonthlySpend, (inst.id, job.spend_month))
+        assert row.reserved_inr == 0 and row.spent_inr == 0  # the hold was released
 
 
 async def test_ai_status_endpoint(client, factory, monkeypatch):

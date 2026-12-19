@@ -48,6 +48,11 @@ class ProviderAuthError(ProviderError):
 
 class QuestionProvider(abc.ABC):
     name: str = "base"
+    # The model the next call will use, so its cost can be estimated first.
+    model: str | None = None
+    # False only for providers that cost nothing (the mock); billable
+    # providers must have a price before a college can use them (US-37).
+    billable: bool = True
 
     @abc.abstractmethod
     async def generate(self, spec: GenerationSpec) -> GenerationResult:

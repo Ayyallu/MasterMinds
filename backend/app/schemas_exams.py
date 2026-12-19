@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 from datetime import datetime
+from decimal import Decimal
+from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -19,6 +21,11 @@ def _check_zone(value: str | None) -> str | None:
     return value.strip()
 
 
+EXAM_TYPES = ("CIA-1", "CIA-2", "Mid-semester", "End-semester", "Quiz", "Practical")
+ExamType = Literal["CIA-1", "CIA-2", "Mid-semester", "End-semester", "Quiz", "Practical"]
+WEIGHTAGE_MSG = "Enter a weightage between 0 and 100"
+
+
 class DistributionRule(BaseModel):
     count: int = Field(ge=1)
     type: QuestionType | None = None
@@ -31,7 +38,10 @@ class ExamCreate(BaseModel):
     course_id: int | None = None
     grade_level_id: int | None = None
     term_id: int | None = None
-    class_group_id: int | None = None
+    class_group_id: int | None = None  # pre-US-32 target; prefer course_offering_id
+    course_offering_id: int | None = None
+    exam_type: ExamType | None = None
+    weightage: Decimal | None = None
     duration_minutes: int = Field(default=60, ge=1)
     attempt_limit: int = Field(default=1, ge=1)
     distribution: list[DistributionRule] = Field(default_factory=list)
@@ -49,8 +59,25 @@ class ExamCreate(BaseModel):
     def _valid_zone(cls, value: str | None) -> str | None:
         return _check_zone(value)
 
+    @field_validator("weightage", mode="before")
+    @classmethod
+    def _weightage(cls, value):
+        if value is None or value == "":
+            return None
+        try:
+            num = Decimal(str(value))
+        except Exception:
+            raise ValueError(WEIGHTAGE_MSG)
+        if not num.is_finite() or num < 0 or num > 100 or num != num.quantize(Decimal("0.01")):
+            raise ValueError(WEIGHTAGE_MSG)
+        return num.quantize(Decimal("0.01"))
+
     @model_validator(mode="after")
     def _check_schedule(self) -> "ExamCreate":
+        if self.course_offering_id is not None and self.exam_type is None:
+            raise ValueError("Choose an exam type")
+        if self.exam_type is not None and self.weightage is None:
+            raise ValueError(WEIGHTAGE_MSG)
         if self.start_at and self.end_at and self.end_at <= self.start_at:
             raise ValueError("end_at must be after start_at")
         return self
@@ -102,6 +129,10 @@ class ExamOut(BaseModel):
     timezone: str
     class_group_id: int | None = None
     class_group_name: str | None = None
+    course_offering_id: int | None = None
+    offering_name: str | None = None
+    exam_type: str | None = None
+    weightage: float | None = None
     results_published: bool = False
     negative_marking: bool = False
     distribution: list[dict] = Field(default_factory=list)

@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import (
     AttemptStatus,
     ClassGroup,
+    CourseOffering,
     Exam,
     ExamAttempt,
     ExamQuestion,
@@ -19,10 +20,10 @@ from app.models import (
     QuestionStatus,
     QuestionVersion,
     RoleName,
-    TeacherAssignment,
 )
 from app.schemas import CurrentUser
 from app.services.auth_service import AuthError, record_audit
+from app.services.exam_audience import faculty_exam_filter, faculty_teaches
 
 # Server-enforced lifecycle transitions.
 ALLOWED_TRANSITIONS: dict[str, set[str]] = {
@@ -72,24 +73,45 @@ async def _check_author_scope(
     session: AsyncSession,
     current: CurrentUser,
     institution_id: int,
+    offering_id: int | None,
     class_group_id: int | None,
 ) -> None:
-    """Teachers may author only within classes they are assigned to."""
+    """Faculty may author only for course offerings they teach (US-32)."""
     if _is_admin(current):
         return
     if RoleName.teacher.value not in current.roles:
         raise AuthError("Not permitted to author exams", 403)
-    if class_group_id is None:
-        raise AuthError("Teachers must target an assigned class group", 400)
-    res = await session.execute(
-        select(TeacherAssignment.id).where(
-            TeacherAssignment.institution_id == institution_id,
-            TeacherAssignment.teacher_user_id == current.id,
-            TeacherAssignment.class_group_id == class_group_id,
+    if offering_id is None and class_group_id is None:
+        raise AuthError("Choose a course offering you teach", 400)
+    if not await faculty_teaches(session, institution_id, current.id, offering_id, class_group_id):
+        raise AuthError("You do not teach this course offering", 403)
+
+
+async def _resolve_target(
+    session: AsyncSession, institution_id: int, data
+) -> tuple[CourseOffering | None, int | None]:
+    """Work out (offering, class_group_id) for a create/update payload.
+
+    A course offering is the US-32 target. A payload that still names only a
+    class group (pre-US-32 clients) is linked to that group's migrated offering.
+    """
+    if data.course_offering_id is not None:
+        off = await session.get(CourseOffering, data.course_offering_id)
+        if off is None or off.institution_id != institution_id:
+            raise AuthError("Course offering not found in this college", 404)
+        return off, off.legacy_class_group_id
+    if data.class_group_id is not None:
+        cg = await session.get(ClassGroup, data.class_group_id)
+        if cg is None or cg.institution_id != institution_id:
+            raise AuthError("Section not found in this college", 404)
+        off = await session.scalar(
+            select(CourseOffering).where(
+                CourseOffering.institution_id == institution_id,
+                CourseOffering.legacy_class_group_id == data.class_group_id,
+            ).limit(1)
         )
-    )
-    if res.scalar_one_or_none() is None:
-        raise AuthError("You are not assigned to this class group", 403)
+        return off, data.class_group_id
+    return None, None
 
 
 def _aware(dt: datetime) -> datetime:
@@ -175,26 +197,28 @@ async def _load_exam(session: AsyncSession, institution_id: int, exam_id: int) -
 
 async def list_exams(
     session: AsyncSession, institution_id: int, current: CurrentUser
-) -> list[tuple[Exam, str | None]]:
-    """Admins see every exam; teachers see their own and their assigned classes'."""
+) -> list[tuple[Exam, str | None, str | None]]:
+    """Admins see every exam; faculty see their own and those of offerings they teach."""
     stmt = (
-        select(Exam, ClassGroup.name)
+        select(Exam, ClassGroup.name, CourseOffering.name)
         .outerjoin(ClassGroup, ClassGroup.id == Exam.class_group_id)
+        .outerjoin(CourseOffering, CourseOffering.id == Exam.course_offering_id)
         .where(Exam.institution_id == institution_id)
         .order_by(Exam.id.desc())
     )
     if not _is_admin(current):
-        assigned = select(TeacherAssignment.class_group_id).where(
-            TeacherAssignment.institution_id == institution_id,
-            TeacherAssignment.teacher_user_id == current.id,
-        )
-        stmt = stmt.where(
-            (Exam.created_by_user_id == current.id) | Exam.class_group_id.in_(assigned)
-        )
+        stmt = stmt.where(faculty_exam_filter(institution_id, current.id))
     rows = (await session.execute(stmt)).all()
-    for exam, _ in rows:
+    for exam, _, _ in rows:
         await _sync_and_release(session, exam)
-    return [(exam, name) for exam, name in rows]
+    return [(exam, cg_name, off_name) for exam, cg_name, off_name in rows]
+
+
+async def target_names(session: AsyncSession, exam: Exam) -> tuple[str | None, str | None]:
+    """(class group name, offering name) for a single exam response."""
+    cg = await session.get(ClassGroup, exam.class_group_id) if exam.class_group_id else None
+    off = await session.get(CourseOffering, exam.course_offering_id) if exam.course_offering_id else None
+    return (cg.name if cg else None, off.name if off else None)
 
 
 async def close_now(
@@ -284,12 +308,15 @@ async def archive(
     return exam
 
 
-def _apply(exam: Exam, data) -> None:
+def _apply(exam: Exam, data, offering: CourseOffering | None, class_group_id: int | None) -> None:
     exam.title = data.title
-    exam.course_id = data.course_id
+    exam.course_id = offering.course_id if offering and offering.course_id else data.course_id
     exam.grade_level_id = data.grade_level_id
-    exam.term_id = data.term_id
-    exam.class_group_id = data.class_group_id
+    exam.term_id = offering.term_id if offering and offering.term_id else data.term_id
+    exam.class_group_id = class_group_id
+    exam.course_offering_id = offering.id if offering else None
+    exam.exam_type = data.exam_type
+    exam.weightage = data.weightage
     exam.duration_minutes = data.duration_minutes
     exam.attempt_limit = data.attempt_limit
     exam.distribution = [r.model_dump(mode="json") for r in data.distribution]
@@ -305,19 +332,27 @@ def _apply(exam: Exam, data) -> None:
 async def create_exam(
     session: AsyncSession, institution_id: int, current: CurrentUser, data
 ) -> Exam:
-    await _check_author_scope(session, current, institution_id, data.class_group_id)
+    offering, class_group_id = await _resolve_target(session, institution_id, data)
+    await _check_author_scope(
+        session, current, institution_id, offering.id if offering else None, class_group_id
+    )
     exam = Exam(
         institution_id=institution_id,
         created_by_user_id=current.id,
         status=ExamStatus.draft.value,
     )
     zone = data.timezone or await _institution_zone(session, institution_id)
-    _apply(exam, data)
+    _apply(exam, data, offering, class_group_id)
     exam.timezone = zone
     session.add(exam)
     await record_audit(
         session, "exam.created", actor_user_id=current.id,
         institution_id=institution_id, target=data.title,
+        detail={
+            "course_offering_id": exam.course_offering_id,
+            "exam_type": exam.exam_type,
+            "weightage": str(exam.weightage) if exam.weightage is not None else None,
+        },
     )
     await session.flush()
     return exam
@@ -329,9 +364,17 @@ async def update_exam(
     exam = await _load_exam(session, institution_id, exam_id)
     if exam.status != ExamStatus.draft.value:
         raise AuthError("Only draft exams can be edited; reopen to change", 409)
-    await _check_author_scope(session, current, institution_id, data.class_group_id)
+    # Faculty must teach both the exam's current offering and the new one.
+    if exam.course_offering_id is not None or exam.class_group_id is not None:
+        await _check_author_scope(
+            session, current, institution_id, exam.course_offering_id, exam.class_group_id
+        )
+    offering, class_group_id = await _resolve_target(session, institution_id, data)
+    await _check_author_scope(
+        session, current, institution_id, offering.id if offering else None, class_group_id
+    )
     zone = data.timezone or exam.timezone or await _institution_zone(session, institution_id)
-    _apply(exam, data)
+    _apply(exam, data, offering, class_group_id)
     exam.timezone = zone
     await record_audit(
         session, "exam.updated", actor_user_id=current.id,
@@ -344,7 +387,9 @@ async def submit_for_approval(
     session: AsyncSession, institution_id: int, exam_id: int, current: CurrentUser
 ) -> Exam:
     exam = await _load_exam(session, institution_id, exam_id)
-    await _check_author_scope(session, current, institution_id, exam.class_group_id)
+    await _check_author_scope(
+        session, current, institution_id, exam.course_offering_id, exam.class_group_id
+    )
     _require_transition(exam, ExamStatus.awaiting_approval.value)
     if not exam.distribution:
         raise AuthError("Blueprint distribution is required before submission", 400)

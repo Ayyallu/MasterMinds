@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { api, clearTokens, getToken, isAuthFailure, setToken, signOutSession } from "@/lib/api";
+import { api, clearTokens, getToken, isAuthFailure, signOutSession } from "@/lib/api";
+import { redirectToLogin, signOutToLogin } from "@/lib/loginRedirect";
 import { AuthLayout } from "@/components/AuthLayout";
 import { StudentShell } from "@/components/StudentShell";
 import { InstitutionProfileCard, useInstitutionProfile } from "@/components/Institution";
@@ -13,8 +14,6 @@ import {
   Button,
   Card,
   EmptyState,
-  Field,
-  Input,
   LoadingState,
   StatusBadge,
   useToast,
@@ -47,10 +46,6 @@ export default function StudentHome() {
   const toast = useToast();
   const [me, setMe] = useState<StudentMe | null>(null);
   const [exams, setExams] = useState<StudentExam[]>([]);
-  const [institutionCode, setInstitutionCode] = useState("");
-  const [registerNumber, setRegisterNumber] = useState("");
-  const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState<number | null>(null);
@@ -95,36 +90,8 @@ export default function StudentHome() {
     void loadDashboard();
   }, [loadDashboard]);
 
-  async function signIn(e: React.FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
-      const result = await api<{ access_token: string }>("/auth/login", {
-        method: "POST",
-        auth: false,
-        body: {
-          institution_code: institutionCode.trim(),
-          register_number: registerNumber.trim(),
-          password,
-        },
-      });
-      setToken(result.access_token);
-      setPassword("");
-      setLoading(true);
-      await loadDashboard();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Sign in failed.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
   function signOut() {
-    void signOutSession();
-    setMe(null);
-    setExams([]);
-    setError(null);
+    void signOutToLogin(signOutSession);
   }
 
   async function startExam(exam: StudentExam) {
@@ -174,36 +141,12 @@ export default function StudentHome() {
   }
 
   if (!me) {
+    // One sign-in page for everyone (US-47); come back here afterwards.
+    redirectToLogin();
     return (
-      <AuthLayout
-        eyebrow="Student portal"
-        title="Welcome back"
-        subtitle="Sign in with the institution code and register number supplied by your college or university."
-        footer={
-          <>
-            New here? <Link href="/student/register">Register for admin approval</Link>
-            <br />
-            Forgot your password or never set one? Ask your institution admin for a reset link, then{" "}
-            <Link href="/reset-password">set your password</Link>.
-          </>
-        }
-      >
-        <form className="stack gap-4" onSubmit={signIn}>
-          <Field label="Institution code">
-            <Input autoComplete="organization" required value={institutionCode} onChange={(e) => setInstitutionCode(e.target.value)} aria-label="Institution code" />
-          </Field>
-          <Field label="Register number">
-            <Input autoComplete="username" required value={registerNumber} onChange={(e) => setRegisterNumber(e.target.value)} aria-label="Register number" />
-          </Field>
-          <Field label="Password">
-            <Input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} aria-label="Password" />
-          </Field>
-          {error && <Alert tone="error">{error}</Alert>}
-          <Button type="submit" block size="lg" loading={busy}>
-            Sign in
-          </Button>
-        </form>
-      </AuthLayout>
+      <div style={{ display: "grid", placeItems: "center", minHeight: "100vh" }}>
+        <LoadingState label="Redirecting to sign in…" />
+      </div>
     );
   }
 

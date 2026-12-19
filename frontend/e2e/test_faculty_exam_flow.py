@@ -78,8 +78,10 @@ def test_faculty_creates_exam_admin_schedules_and_student_can_start(page: Page) 
                     "is_super_admin": False, "roles": [role],
                     "institution_ids": [INSTITUTION_ID],
                 })
-        elif path == f"/institutions/{INSTITUTION_ID}/class-groups/available-for-exam" and method == "GET":
-            fulfill(route, 200, [{"id": 770, "name": "CSE Year 1 - Section A"}])
+        elif path == f"/institutions/{INSTITUTION_ID}/offerings" and method == "GET":
+            fulfill(route, 200, [{"id": 770, "name": "MA101 Mathematics I (Odd 2026)", "course_code": "MA101",
+                                  "term_name": "Odd 2026", "registered_count": 60,
+                                  "sections": [{"label": "BTCSE 2026-30 A"}]}])
         elif path == f"/institutions/{INSTITUTION_ID}/exams" and method == "GET":
             fulfill(route, 200, [])
         elif path == f"/institutions/{INSTITUTION_ID}/exams" and method == "POST":
@@ -94,6 +96,8 @@ def test_faculty_creates_exam_admin_schedules_and_student_can_start(page: Page) 
         elif path == f"/institutions/{INSTITUTION_ID}/exams/{EXAM_ID}/schedule" and method == "POST":
             state["scheduled"] = True
             fulfill(route, 200, exam("scheduled"))
+        elif path == "/public/colleges" and method == "GET":
+            fulfill(route, 200, [{"code": "DEMO01", "name": "Automation Demo College", "city": "Pune", "has_logo": False}])
         elif path == "/student/exams" and method == "GET":
             fulfill(route, 200, [{
                 "id": EXAM_ID, "institution_id": INSTITUTION_ID,
@@ -138,15 +142,22 @@ def test_faculty_creates_exam_admin_schedules_and_student_can_start(page: Page) 
 
     # Faculty creates a draft and submits it for Institution Admin approval.
     page.goto(f"{BASE_URL}/admin")
-    expect(page.get_by_role("heading", name="Sign in to your workspace")).to_be_visible()
-    page.get_by_label("Email").fill("teacher@demo.example.com")
+    expect(page).to_have_url(f"{BASE_URL}/login?next=%2Fadmin")
+    expect(page.get_by_role("heading", name="Sign in")).to_be_visible()
+    page.get_by_label("Email or roll number").fill("teacher@demo.example.com")
     page.get_by_label("Password").fill("Automation-Only-Password")
     page.get_by_role("button", name="Sign in").click()
     expect(page.get_by_text("Automation Faculty")).to_be_visible()
     page.get_by_role("link", name="Exams", exact=True).click()
     page.get_by_role("button", name="Create exam").click()
     page.get_by_label("Exam title").fill("Faculty-created Mathematics Assessment")
-    expect(page.get_by_label("Target section")).to_have_value("770")
+    expect(page.get_by_label("Course offering")).to_have_value("770")
+    # Weightage is required once a type is chosen.
+    page.get_by_label("Exam type").select_option("CIA-1")
+    page.get_by_role("button", name="Create draft").click()
+    expect(page.get_by_text("Enter a weightage between 0 and 100")).to_be_visible()
+    assert state["created_payload"] is None
+    page.get_by_label("Weightage").fill("20")
     page.get_by_role("button", name="Create draft").click()
 
     expect(page.get_by_role("heading", name="Faculty-created Mathematics Assessment")).to_be_visible()
@@ -155,7 +166,9 @@ def test_faculty_creates_exam_admin_schedules_and_student_can_start(page: Page) 
     expect(page.get_by_text("Awaiting Approval", exact=True)).to_be_visible()
     assert state["created_payload"] == {
         "title": "Faculty-created Mathematics Assessment",
-        "class_group_id": 770,
+        "course_offering_id": 770,
+        "exam_type": "CIA-1",
+        "weightage": 20,
         "duration_minutes": 60,
         "attempt_limit": 1,
         "randomize": True,
@@ -169,9 +182,10 @@ def test_faculty_creates_exam_admin_schedules_and_student_can_start(page: Page) 
     admin = page.context.browser.new_context().new_page()
     admin.route(f"{API_ORIGIN}/**", mock_api)
     admin.goto(f"{BASE_URL}/admin")
-    admin.get_by_label("Email").fill("admin@demo.example.com")
+    admin.get_by_label("Email or roll number").fill("admin@demo.example.com")
     admin.get_by_label("Password").fill("Automation-Only-Password")
     admin.get_by_role("button", name="Sign in").click()
+    expect(admin).to_have_url(f"{BASE_URL}/admin")  # back to the bookmarked page
     admin.goto(f"{BASE_URL}/admin/exams/{EXAM_ID}")
     expect(admin.get_by_role("heading", name="Faculty-created Mathematics Assessment")).to_be_visible()
     admin.get_by_role("button", name="Approve").click()
@@ -187,8 +201,9 @@ def test_faculty_creates_exam_admin_schedules_and_student_can_start(page: Page) 
     student = page.context.browser.new_context().new_page()
     student.route(f"{API_ORIGIN}/**", mock_api)
     student.goto(f"{BASE_URL}/student")
-    student.get_by_label("Institution code").fill("DEMO01")
-    student.get_by_label("Register number").fill("MM-AUTO-001")
+    student.get_by_label("Email or roll number").fill("MM-AUTO-001")
+    student.get_by_label("Find your college").fill("Demo")
+    student.get_by_role("button", name="Automation Demo College, Pune").click()
     student.get_by_label("Password").fill("Automation-Only-Password")
     student.get_by_role("button", name="Sign in").click()
     expect(student.get_by_role("heading", name="Your exams")).to_be_visible()

@@ -36,6 +36,7 @@ type Exam = EditableExam & {
   start_at: string | null;
   end_at: string | null;
   class_group_name: string | null;
+  offering_name: string | null;
   results_published: boolean;
 };
 
@@ -190,7 +191,9 @@ export default function ExamDetailPage() {
           <CardHeader title="Configuration" />
           <div className="card-pad stack gap-3 text-sm">
             <Row label="Randomize per student" value={exam.randomize ? "Yes" : "No"} />
-            <Row label="Section" value={exam.class_group_name ?? "—"} />
+            <Row label="Course offering" value={exam.offering_name ?? exam.class_group_name ?? "None"} />
+            <Row label="Exam type" value={exam.exam_type ?? "Not set"} />
+            <Row label="Weightage" value={exam.weightage != null ? `${exam.weightage}%` : "Not set"} />
             <Row label="Time zone" value={exam.timezone} />
             <Row label="Starts" value={exam.start_at ? formatInZone(exam.start_at, exam.timezone) : "Not scheduled"} />
             <Row label="Ends" value={exam.end_at ? formatInZone(exam.end_at, exam.timezone) : "Not scheduled"} />

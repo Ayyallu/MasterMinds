@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { AppShell, type NavGroup } from "@/components/AppShell";
-import { StaffLogin } from "@/components/StaffLogin";
+import { redirectToLogin } from "@/lib/loginRedirect";
 import { SessionProvider } from "@/components/SessionProvider";
 import { Icon } from "@/components/icons";
 import { Alert, LoadingState, PageHeader } from "@/components/ui";
@@ -18,6 +18,7 @@ function buildNav(me: Me): NavGroup[] {
         items: [
           { href: "/admin/registrations", label: "Registrations", icon: <Icon.Inbox size={18} /> },
           { href: "/admin/institutions", label: "Institutions", icon: <Icon.Building size={18} /> },
+          { href: "/admin/ai-budgets", label: "AI budgets", icon: <Icon.Sparkles size={18} /> },
           { href: "/admin/reports", label: "Reports", icon: <Icon.Chart size={18} /> },
           { href: "/admin/audit", label: "Audit log", icon: <Icon.Shield size={18} /> },
         ],
@@ -54,6 +55,7 @@ function buildNav(me: Me): NavGroup[] {
     groups.push({
       label: "Assessment",
       items: [
+        { href: "/admin/courses", label: "Courses", icon: <Icon.Book size={18} /> },
         { href: "/admin/questions", label: "Question bank", icon: <Icon.FileText size={18} /> },
         { href: "/admin/ai", label: "AI generation", icon: <Icon.Sparkles size={18} /> },
         { href: "/admin/exams", label: "Exams", icon: <Icon.ClipboardCheck size={18} /> },
@@ -88,7 +90,15 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
     );
   }
 
-  if (!me) return <StaffLogin onSignedIn={reload} />;
+  if (!me) {
+    // One sign-in page for everyone (US-47); come back here afterwards.
+    redirectToLogin();
+    return (
+      <div style={{ display: "grid", placeItems: "center", minHeight: "100vh" }}>
+        <LoadingState label="Redirecting to sign in…" />
+      </div>
+    );
+  }
 
   if (me.roles.includes("student") && !me.is_super_admin && me.roles.length === 1) {
     // A pure student landed on the staff portal — guide them without removing access.

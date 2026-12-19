@@ -1,7 +1,8 @@
 # ADR-0002: AI cost limits per college
 
 ## Status
-Proposed (2026-12-18). Stories US-36 to US-39.
+Accepted (2026-12-19). US-36 and US-37 implemented; US-38 and US-39 to follow.
+Estimates use the model's recent average tokens per question (not per question type).
 
 ## Context
 `GenerationJob.usage` stores token counts, but nothing converts them to money

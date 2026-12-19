@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
+import { redirectToLogin } from "@/lib/loginRedirect";
 import { ApiError, api, clearTokens, getToken } from "@/lib/api";
 import {
   backoffMs,
@@ -95,8 +96,7 @@ export default function StudentAttemptPage() {
 
   const loadAttempt = useCallback(async () => {
     if (!getToken()) {
-      setError("Please sign in to continue.");
-      setLoading(false);
+      redirectToLogin(); // returns to this attempt after sign-in (US-47)
       return;
     }
     try {

@@ -40,7 +40,7 @@ export default function ForgotPasswordPage() {
       subtitle="Enter the email address you sign in with."
       footer={
         <>
-          Remembered it? <Link href="/admin">Back to sign in</Link>
+          Remembered it? <Link href="/login">Back to sign in</Link>
         </>
       }
     >
