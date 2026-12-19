@@ -95,7 +95,12 @@ async def login(
     session: AsyncSession = Depends(get_session),
 ) -> TokenResponse:
     ip = _client_ip(request)
-    identifier = payload.email or f"{payload.institution_code}:{payload.register_number}"
+    # Normalised so case/spacing variants share one rate-limit counter.
+    identifier = (
+        payload.email.lower()
+        if payload.email
+        else f"{(payload.institution_code or '').strip().upper()}:{(payload.register_number or '').strip()}"
+    )
     rl_key = f"{identifier}|{ip}"
 
     # Reserve this attempt before checking the password (atomic across

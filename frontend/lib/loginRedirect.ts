@@ -1,0 +1,28 @@
+/** Where sign-in sends people, and how signed-out pages get there (US-47). */
+
+/** Only same-origin paths inside the app; anything else falls back to the role default. */
+export function safeNext(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  if (!raw.startsWith("/") || raw.startsWith("//") || raw.startsWith("/\\")) return null;
+  if (raw.startsWith("/login") || raw.startsWith("/api/")) return null;
+  return raw;
+}
+
+/** The dashboard for a signed-in user: students to /student, everyone else to /admin. */
+export function homeFor(me: { roles: string[]; is_super_admin: boolean }): string {
+  const studentOnly = !me.is_super_admin && me.roles.length > 0 && me.roles.every((r) => r === "student");
+  return studentOnly ? "/student" : "/admin";
+}
+
+/** Send a signed-out visitor to /login, returning to the current page afterwards. */
+export function redirectToLogin(): void {
+  if (typeof window === "undefined") return;
+  const here = window.location.pathname + window.location.search;
+  window.location.replace(`/login?next=${encodeURIComponent(here)}`);
+}
+
+/** Sign out, then show the sign-in page (no return path: the next person may be someone else). */
+export async function signOutToLogin(signOut: () => Promise<void>): Promise<void> {
+  await signOut();
+  if (typeof window !== "undefined") window.location.replace("/login");
+}

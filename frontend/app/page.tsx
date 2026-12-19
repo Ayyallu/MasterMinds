@@ -46,11 +46,8 @@ export default function Home() {
           MasterMinds
         </span>
         <div className="row gap-3">
-          <Link href="/student" className="btn btn-ghost btn-sm">
-            Student sign in
-          </Link>
-          <Link href="/admin" className="btn btn-primary btn-sm">
-            Admin sign in
+          <Link href="/login" className="btn btn-primary btn-sm">
+            Sign in
           </Link>
         </div>
       </header>

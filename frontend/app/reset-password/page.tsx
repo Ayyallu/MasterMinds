@@ -51,8 +51,7 @@ export default function ResetPasswordPage() {
         <div className="stack gap-4">
           <Alert tone="success">Your password is set. You can sign in now.</Alert>
           <div className="row gap-3 wrap">
-            <Link className="btn btn-primary" href="/student">Student sign in</Link>
-            <Link className="btn btn-secondary" href="/admin">Staff sign in</Link>
+            <Link className="btn btn-primary" href="/login">Sign in</Link>
           </div>
         </div>
       ) : (

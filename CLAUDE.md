@@ -62,6 +62,12 @@ Multi-tenant online examination platform for schools and colleges.
 - The release that ships this should still run `python -m scripts.verify_college_migration --sync`.
 - UI: ExamForm picks a course offering (faculty see only theirs), exam type and weightage; exam list/detail show them. Tests: `tests/test_exam_offerings.py`, `frontend/e2e/test_faculty_exam_flow.py`.
 
+## One sign-in page (US-47)
+- `/login` (`app/login/page.tsx`, `components/LoginForm.tsx`, which replaced `StaffLogin`) is the only sign-in form: "Email or roll number" plus password. Anything without `@` is a roll number and needs the college code (prefilled from `?college=`; US-48 adds name/logo and remembering it). The Super Admin MFA / recovery-code step is unchanged.
+- After sign-in it goes to `?next=` when that is a same-origin app path (`lib/loginRedirect.safeNext` rejects `//host`, `/\`, `/login`, `/api/`), otherwise students to `/student` and everyone else to `/admin`. Signed-out `/admin/*`, `/student` and `/student/attempts/*` redirect to `/login?next=<page>`; sign-out goes to `/login` with no return path. Public pages link to `/login`.
+- API: unknown user and wrong password both return 401 "Email/roll number or password is incorrect" (`auth_service.LOGIN_FAILED`). College codes match ignoring case and spaces (an exact match wins; an ambiguous case-insensitive match fails), roll numbers are trimmed, and the rate-limit key is normalised (email lower-cased, code upper-cased) so spelling variants share one counter.
+- Tests: `tests/test_unified_login.py`, `frontend/e2e/test_login.py` (student and faculty flows updated). No migration.
+
 ## Audit log viewer (US-08)
 - `app/services/audit_service.py` + `app/routers/audit.py`. Institution scope (`require_institution_admin`): `GET /institutions/{id}/audit-events` (filters `action` exact or `prefix.`, `actor_user_id`, `date_from`/`date_to` as dates in the institution's time zone, `page`; 50 per page, newest first), `…/audit-events.csv` (max 10,000 rows), `…/audit-events/filters`. Platform (`require_super_admin`): same under `/admin/audit-events` with optional `institution_id` (dates in UTC unless an institution is chosen).
 - `detail` passes through `redact()` (keys like password/token/secret/hash/otp/recovery/answer → `[redacted]`); CSV cells starting with `= + - @` are prefixed with `'`. Super Admin views (`audit.viewed`) and all exports (`audit.exported`) are themselves audited. Migration `0013_audit_log_indexes` adds `(institution_id, created_at)` and `(created_at)` indexes.

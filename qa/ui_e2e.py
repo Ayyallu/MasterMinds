@@ -34,8 +34,8 @@ class Watch:
 
 def staff_login(page, email, password):
     page.goto(f"{WEB}/admin")
-    page.get_by_label("Email").wait_for(timeout=15000)
-    page.get_by_label("Email").fill(email)
+    page.get_by_label("Email or roll number").wait_for(timeout=15000)
+    page.get_by_label("Email or roll number").fill(email)
     page.get_by_label("Password").fill(password)
     page.get_by_role("button", name="Sign in").click()
 
@@ -65,7 +65,7 @@ with sync_playwright() as p:
     ctx = b.new_context(viewport={"width": 1440, "height": 900}); page = ctx.new_page(); w = Watch(page)
     sweep(page, w, "U01", "public", ["/", "/student/register"])
     w.reset(); page.goto(f"{WEB}/admin")
-    hd = page.get_by_role("heading", name="Sign in to your workspace")
+    hd = page.get_by_role("heading", name="Sign in", exact=True)
     hd.wait_for(timeout=15000)
     check("U02", "Staff login screen shows sign-in heading", hd.is_visible())
     staff_login(page, "admin@demo.example.com", "definitely-wrong")
@@ -99,13 +99,13 @@ with sync_playwright() as p:
     page.get_by_role("button", name="Cancel").click()
     page.get_by_role("button", name="Sign out").click()
     try:
-        page.get_by_role("heading", name="Sign in to your workspace").wait_for(timeout=8000); ok9 = True
+        page.get_by_role("heading", name="Sign in", exact=True).wait_for(timeout=8000); ok9 = True
     except Exception:
         ok9 = False
     check("U09", "Sign out returns to the login screen", ok9, page.url)
     page.goto(f"{WEB}/admin/institutions")
     try:
-        page.get_by_role("heading", name="Sign in to your workspace").wait_for(timeout=8000); ok10 = True
+        page.get_by_role("heading", name="Sign in", exact=True).wait_for(timeout=8000); ok10 = True
     except Exception:
         ok10 = False
     check("U10", "After sign-out, protected pages show login (no data)", ok10, page.url)
@@ -165,9 +165,9 @@ with sync_playwright() as p:
     # ---------------------------------------------------------------- student
     ctx = b.new_context(viewport={"width": 1440, "height": 900}); page = ctx.new_page(); w = Watch(page)
     page.goto(f"{WEB}/student")
-    page.get_by_label("Institution code").wait_for(timeout=15000)
-    page.get_by_label("Institution code").fill("DEMO01")
-    page.get_by_label("Register number").fill("MM-DEMO-001")
+    page.get_by_label("Email or roll number").wait_for(timeout=15000)
+    page.get_by_label("Email or roll number").fill("MM-DEMO-001")
+    page.get_by_label("College code").fill("DEMO01")
     page.get_by_label("Password").fill("Demo-Student#2026")
     page.get_by_role("button", name="Sign in").click()
     page.get_by_role("heading", name="Your exams").wait_for(timeout=15000)

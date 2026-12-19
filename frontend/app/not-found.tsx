@@ -24,11 +24,8 @@ export default function NotFound() {
             <Link href="/" className="btn btn-primary">
               Go to home
             </Link>
-            <Link href="/student" className="btn btn-secondary">
-              Student portal
-            </Link>
-            <Link href="/admin" className="btn btn-ghost">
-              Staff sign in
+            <Link href="/login" className="btn btn-secondary">
+              Sign in
             </Link>
           </div>
         </div>

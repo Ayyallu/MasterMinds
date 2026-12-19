@@ -71,9 +71,11 @@ def test_student_signs_in_answers_and_submits_exam(page: Page) -> None:
 
     page.route(f"{API_ORIGIN}/**", mock_api)
     page.goto(f"{BASE_URL}/student")
-    expect(page.get_by_role("heading", name="Welcome back")).to_be_visible()
-    page.get_by_label("Institution code").fill("DEMO01")
-    page.get_by_label("Register number").fill("MM-AUTO-001")
+    # Signed out: /student sends the student to the shared sign-in page.
+    expect(page).to_have_url(f"{BASE_URL}/login?next=%2Fstudent")
+    expect(page.get_by_role("heading", name="Sign in")).to_be_visible()
+    page.get_by_label("Email or roll number").fill("MM-AUTO-001")
+    page.get_by_label("College code").fill("DEMO01")
     page.get_by_label("Password").fill("Automation-Only-Password")
     page.get_by_role("button", name="Sign in").click()
 

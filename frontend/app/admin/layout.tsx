@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { AppShell, type NavGroup } from "@/components/AppShell";
-import { StaffLogin } from "@/components/StaffLogin";
+import { redirectToLogin } from "@/lib/loginRedirect";
 import { SessionProvider } from "@/components/SessionProvider";
 import { Icon } from "@/components/icons";
 import { Alert, LoadingState, PageHeader } from "@/components/ui";
@@ -89,7 +89,15 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
     );
   }
 
-  if (!me) return <StaffLogin onSignedIn={reload} />;
+  if (!me) {
+    // One sign-in page for everyone (US-47); come back here afterwards.
+    redirectToLogin();
+    return (
+      <div style={{ display: "grid", placeItems: "center", minHeight: "100vh" }}>
+        <LoadingState label="Redirecting to sign in…" />
+      </div>
+    );
+  }
 
   if (me.roles.includes("student") && !me.is_super_admin && me.roles.length === 1) {
     // A pure student landed on the staff portal — guide them without removing access.
