@@ -1,7 +1,9 @@
 """Schemas for Phase 5 AI generation."""
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from decimal import Decimal
+
+from pydantic import BaseModel, Field, field_validator
 
 from app.models import Difficulty, QuestionType
 
@@ -28,3 +30,67 @@ class GenerationJobOut(BaseModel):
     duplicate_count: int
     error: str | None
     usage: dict | None
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    cost_inr: str | None = None
+
+
+# --- US-36: AI budgets and model prices ---
+
+MAX_BUDGET_INR = Decimal("10000000")  # 1 crore a month per college
+MAX_PRICE_INR = Decimal("1000000")
+BUDGET_MSG = "Enter a budget between 0 and 10000000 rupees"
+PRICE_MSG = "Enter a price between 0 and 1000000 rupees per million tokens"
+
+
+def _amount(value, step: str, maximum: Decimal, msg: str) -> Decimal:
+    try:
+        amount = Decimal(str(value).replace(",", "").strip())
+    except Exception:
+        raise ValueError(msg)
+    if not amount.is_finite() or amount < 0 or amount > maximum:
+        raise ValueError(msg)
+    quantized = amount.quantize(Decimal(step))
+    if quantized != amount:
+        raise ValueError(msg)
+    return quantized
+
+
+class BudgetIn(BaseModel):
+    monthly_budget_inr: Decimal
+
+    @field_validator("monthly_budget_inr", mode="before")
+    @classmethod
+    def _check(cls, v):
+        return _amount(v, "0.01", MAX_BUDGET_INR, BUDGET_MSG)
+
+
+class DefaultBudgetIn(BaseModel):
+    default_college_budget_inr: Decimal
+
+    @field_validator("default_college_budget_inr", mode="before")
+    @classmethod
+    def _check(cls, v):
+        return _amount(v, "0.01", MAX_BUDGET_INR, BUDGET_MSG)
+
+
+class ModelPriceIn(BaseModel):
+    provider: str = Field(min_length=1, max_length=32)
+    model: str = Field(min_length=1, max_length=128)
+    input_inr_per_million: Decimal
+    output_inr_per_million: Decimal
+
+    @field_validator("provider", "model", mode="before")
+    @classmethod
+    def _trim(cls, v):
+        return v.strip() if isinstance(v, str) else v
+
+    @field_validator("provider")
+    @classmethod
+    def _lower(cls, v: str) -> str:
+        return v.lower()
+
+    @field_validator("input_inr_per_million", "output_inr_per_million", mode="before")
+    @classmethod
+    def _price(cls, v):
+        return _amount(v, "0.0001", MAX_PRICE_INR, PRICE_MSG)

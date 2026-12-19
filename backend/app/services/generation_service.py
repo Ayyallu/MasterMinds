@@ -26,6 +26,7 @@ from app.models import (
     QuestionVersion,
 )
 from app.schemas_questions import QuestionCreate
+from app.services import ai_budget_service
 from app.services.auth_service import AuthError, record_audit
 from app.services.question_service import normalize_label, topics_key
 
@@ -205,12 +206,21 @@ async def run_generation(
     # Usage/cost metadata only — never secrets or full prompts.
     job.usage = result.usage or None
     job.finished_at = _utcnow()
+    # US-36: tokens and INR cost on the job; add the cost to the college's month.
+    await ai_budget_service.charge_job(session, job, result.usage)
     await record_audit(
         session,
         "ai.generation_completed",
         actor_user_id=actor_id,
         institution_id=institution_id,
-        detail={"stored": stored, "rejected": rejected, "duplicate": duplicate},
+        detail={
+            "stored": stored,
+            "rejected": rejected,
+            "duplicate": duplicate,
+            "input_tokens": job.input_tokens,
+            "output_tokens": job.output_tokens,
+            "cost_inr": None if job.cost_inr is None else str(job.cost_inr),
+        },
     )
     await session.flush()
     return job

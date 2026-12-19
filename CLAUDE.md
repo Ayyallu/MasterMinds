@@ -25,7 +25,7 @@ Multi-tenant online examination platform for schools and colleges.
 
 - **Phase 11 (cross-institution question reuse):** implemented — reduces AI usage by reusing approved questions across institutions. Question versions carry an institution-independent classification (`subject`, `grade_label`, `topics_key`, normalized lower-case). Institution Admin may **opt in per question** to share an **approved, AI-generated** private question: an **anonymous, detached copy** goes to the global library as `in_review` and needs **Central Academic Reviewer** approval (blocked while the question is in an approved/scheduled/live exam; identical text not duplicated). Before generating, staff get a **library-first** check (`/library/matches`) and can **adopt** matching approved global questions so only the shortfall is generated. **Only adopted global questions are eligible for an institution's exam pools** (previously any approved global question could fill a pool regardless of subject); adoptions may map onto the adopter's own topic. Migration `0010_library_reuse`.
 
-- **Latest migration:** `0016_offering_registration_mode` (US-31).
+- **Latest migration:** `0017_ai_budgets` (US-36).
 
 **All phases (1 → 11) are implemented and verified.**
 
@@ -78,6 +78,13 @@ Multi-tenant online examination platform for schools and colleges.
 - Dark theme: `:root[data-theme="dark"]` redefines tokens only. `lib/theme.ts` + the inline boot script in `app/layout.tsx` set `data-theme` before paint from `localStorage` `mm_theme` (light/dark, absent = follow the device); `components/ThemeToggle.tsx` is in both shell headers.
 - College branding: `InstitutionChip` (logo + name) is in the header of `AppShell` (moved from the sidebar) and `StudentShell`; on phones secondary text and the Sign out label are hidden (`.btn-label`).
 - Accessibility: `frontend/e2e/a11y.py` injects pinned `axe-core` (devDependency 4.14.1) and fails on serious/critical WCAG 2.1 A/AA issues after waiting for entrance animations. `frontend/e2e/test_accessibility.py` covers sign-in, student dashboard, exam screen and faculty dashboard in light and dark, theme persistence, header branding, and a planted-contrast self-check. No migration.
+
+## AI budgets per college (US-36)
+- `app/services/ai_budget_service.py` + `app/routers/ai_budget.py` (Super Admin only, under `/admin/ai`): `GET /budgets` (platform default, each college's budget, this month's spend and job count, and whether the active model has a price), `PUT /default-budget`, `PUT /budgets/{institution_id}`, `GET/POST /prices`, `PUT/DELETE /prices/{id}`. Amounts in INR: budgets 0 to 10,000,000 with 2 decimals (422 "Enter a budget between 0 and 10000000 rupees"); prices per million tokens 0 to 1,000,000 with 4 decimals; one price per (provider lower-cased, model) → 409. Audit `ai.budget_changed` / `ai.default_budget_changed` (previous + new), `ai.price_created/updated/deleted`.
+- New colleges (direct create and registration approval) get the platform default copied into `institutions.ai_monthly_budget_inr`; later default changes do not touch them. NULL (older rows) falls back to the default.
+- `generation_service` calls `charge_job` when a job completes: tokens (`prompt_tokens`/`completion_tokens`) and `cost_inr` on the job, plus `ai_monthly_spend` (one row per college and month, month in the college's time zone, created/locked with `FOR UPDATE`) gets the cost and a job count. A model with no price records `cost_inr` NULL (shown as a warning on the page), never 0. Global-library jobs are costed but not charged to a college. No reservations or refusals yet (US-37).
+- Migration `0017_ai_budgets`: `ai_platform_settings` (seeded default 1000.00), `ai_model_prices`, `ai_monthly_spend`, `institutions.ai_monthly_budget_inr` (existing rows set to 1000.00), job token/cost columns.
+- UI: `/admin/ai-budgets` (nav Platform → AI budgets). Tests: `tests/test_ai_budget.py`, `frontend/e2e/test_ai_budgets.py`.
 
 ## Audit log viewer (US-08)
 - `app/services/audit_service.py` + `app/routers/audit.py`. Institution scope (`require_institution_admin`): `GET /institutions/{id}/audit-events` (filters `action` exact or `prefix.`, `actor_user_id`, `date_from`/`date_to` as dates in the institution's time zone, `page`; 50 per page, newest first), `…/audit-events.csv` (max 10,000 rows), `…/audit-events/filters`. Platform (`require_super_admin`): same under `/admin/audit-events` with optional `institution_id` (dates in UTC unless an institution is chosen).

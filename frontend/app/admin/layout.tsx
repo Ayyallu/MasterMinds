@@ -18,6 +18,7 @@ function buildNav(me: Me): NavGroup[] {
         items: [
           { href: "/admin/registrations", label: "Registrations", icon: <Icon.Inbox size={18} /> },
           { href: "/admin/institutions", label: "Institutions", icon: <Icon.Building size={18} /> },
+          { href: "/admin/ai-budgets", label: "AI budgets", icon: <Icon.Sparkles size={18} /> },
           { href: "/admin/reports", label: "Reports", icon: <Icon.Chart size={18} /> },
           { href: "/admin/audit", label: "Audit log", icon: <Icon.Shield size={18} /> },
         ],

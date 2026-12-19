@@ -37,6 +37,9 @@ def _job_out(job: GenerationJob) -> GenerationJobOut:
         duplicate_count=job.duplicate_count,
         error=job.error,
         usage=job.usage,
+        input_tokens=job.input_tokens,
+        output_tokens=job.output_tokens,
+        cost_inr=None if job.cost_inr is None else str(job.cost_inr),
     )
 
 

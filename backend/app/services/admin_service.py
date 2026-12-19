@@ -16,7 +16,7 @@ from app.models import (
 )
 from app.email import email_enabled
 from app.security import generate_opaque_token, hash_token
-from app.services import provisioning
+from app.services import ai_budget_service, provisioning
 from app.services.auth_service import AuthError, record_audit
 
 
@@ -103,6 +103,7 @@ async def approve_registration(
         name=req.institution_name,
         code=req.requested_code,
         status=InstitutionStatus.active.value,
+        ai_monthly_budget_inr=await ai_budget_service.get_default_budget(session),
     )
     session.add(institution)
     await session.flush()
@@ -200,6 +201,7 @@ async def create_institution(
     institution = Institution(
         code=data.code,
         status=InstitutionStatus.active.value,
+        ai_monthly_budget_inr=await ai_budget_service.get_default_budget(session),
         **{f: getattr(data, f) for f in _PROFILE_FIELDS},
     )
     session.add(institution)
