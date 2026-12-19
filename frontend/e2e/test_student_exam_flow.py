@@ -42,6 +42,8 @@ def test_student_signs_in_answers_and_submits_exam(page: Page) -> None:
                 "id": 9001, "full_name": "Automation Student", "email": None,
                 "is_super_admin": False, "roles": ["student"], "institution_ids": [77],
             })
+        elif path == "/public/colleges" and method == "GET":
+            respond(route, 200, [{"code": "DEMO01", "name": "Automation Demo College", "city": "Pune", "has_logo": False}])
         elif path == "/student/exams" and method == "GET":
             respond(route, 200, [{
                 "id": 501, "institution_id": 77,
@@ -75,7 +77,9 @@ def test_student_signs_in_answers_and_submits_exam(page: Page) -> None:
     expect(page).to_have_url(f"{BASE_URL}/login?next=%2Fstudent")
     expect(page.get_by_role("heading", name="Sign in")).to_be_visible()
     page.get_by_label("Email or roll number").fill("MM-AUTO-001")
-    page.get_by_label("College code").fill("DEMO01")
+    page.get_by_label("Find your college").fill("DEMO01")
+    page.get_by_role("button", name="Automation Demo College, Pune").click()
+    expect(page.get_by_text("Not your college?")).to_be_visible()
     page.get_by_label("Password").fill("Automation-Only-Password")
     page.get_by_role("button", name="Sign in").click()
 

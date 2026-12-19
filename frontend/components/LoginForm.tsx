@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, setToken } from "@/lib/api";
 import { AuthLayout } from "./AuthLayout";
+import { CollegeCard, CollegeSearch, lookupCollege, rememberCollege, rememberedCollege, type College } from "./CollegePicker";
 import { Alert, Button, Field, Input } from "./ui";
 
 const LOGIN_FAILED = "Email/roll number or password is incorrect";
@@ -15,7 +16,9 @@ export function isEmail(identifier: string): boolean {
 
 /**
  * One sign-in form for everyone (US-47): email or roll number plus password.
- * A roll number also needs the college code. Super Admins get the MFA step.
+ * A roll number also needs the college: from the college link (`?college=`),
+ * the last college used on this device, or "Find your college" (US-48).
+ * Super Admins get the MFA step.
  */
 export function LoginForm({
   initialCollege = "",
@@ -25,7 +28,8 @@ export function LoginForm({
   onSignedIn: () => void;
 }) {
   const [identifier, setIdentifier] = useState("");
-  const [college, setCollege] = useState(initialCollege);
+  const [college, setCollege] = useState<College | null>(null);
+  const [collegeReady, setCollegeReady] = useState(false);
   const [password, setPassword] = useState("");
   const [totp, setTotp] = useState("");
   const [mfaNeeded, setMfaNeeded] = useState(false);
@@ -34,8 +38,31 @@ export function LoginForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const fromLink = initialCollege.trim();
+      const code = fromLink || rememberedCollege();
+      if (code) {
+        const found = await lookupCollege(code);
+        if (!active) return;
+        if (found) setCollege(found);
+        else if (fromLink) setError("This college link isn't recognised. Find your college below.");
+        else rememberCollege(null); // remembered college is gone or disabled
+      }
+      if (active) setCollegeReady(true);
+    })();
+    return () => {
+      active = false;
+    };
+  }, [initialCollege]);
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (!isEmail(identifier) && !college) {
+      setError("Choose your college first.");
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -47,7 +74,7 @@ export function LoginForm({
           body: {
             ...(isEmail(identifier)
               ? { email: identifier.trim() }
-              : { institution_code: college.trim(), register_number: identifier.trim() }),
+              : { institution_code: college!.code, register_number: identifier.trim() }),
             password,
             ...(useRecovery && recovery.trim()
               ? { recovery_code: recovery.trim() }
@@ -63,6 +90,7 @@ export function LoginForm({
         return;
       }
       setToken(res.access_token);
+      if (!isEmail(identifier) && college) rememberCollege(college.code);
       setPassword("");
       setTotp("");
       setRecovery("");
@@ -87,12 +115,17 @@ export function LoginForm({
   }
 
   const rollNumber = identifier.trim() !== "" && !isEmail(identifier);
+  const label = college ? "Roll number" : "Email or roll number";
 
   return (
     <AuthLayout
       eyebrow="MasterMinds"
       title="Sign in"
-      subtitle="Students use their roll number. Faculty and admins use their email."
+      subtitle={
+        college
+          ? "Sign in with your roll number and password."
+          : "Students use their roll number. Faculty and admins use their email."
+      }
       footer={
         <>
           <Link href="/forgot-password">Forgot password?</Link> · New student?{" "}
@@ -101,29 +134,35 @@ export function LoginForm({
       }
     >
       <form className="stack gap-4" onSubmit={submit}>
-        <Field label="Email or roll number">
+        {college && (
+          <CollegeCard
+            college={college}
+            onChange={() => {
+              setCollege(null);
+              rememberCollege(null);
+              setError(null);
+            }}
+          />
+        )}
+        <Field label={label}>
           <Input
             autoComplete="username"
             autoCapitalize="none"
             spellCheck={false}
             required
             value={identifier}
-            aria-label="Email or roll number"
+            aria-label={label}
             onChange={(e) => setIdentifier(e.target.value)}
-            placeholder="you@college.edu or 23CS001"
+            placeholder={college ? "e.g. 23CS001" : "you@college.edu or 23CS001"}
           />
         </Field>
-        {(rollNumber || (initialCollege && !isEmail(identifier))) && (
-          <Field label="College code" hint="Given by your college, for example ABC.">
-            <Input
-              autoComplete="organization"
-              autoCapitalize="characters"
-              required
-              value={college}
-              aria-label="College code"
-              onChange={(e) => setCollege(e.target.value)}
-            />
-          </Field>
+        {!college && collegeReady && rollNumber && (
+          <CollegeSearch
+            onPick={(c) => {
+              setCollege(c);
+              setError(null);
+            }}
+          />
         )}
         <Field label="Password">
           <Input

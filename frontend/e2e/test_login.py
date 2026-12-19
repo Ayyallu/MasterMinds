@@ -1,8 +1,8 @@
-"""US-47: one sign-in page for everyone. API is a test double at /api."""
+"""US-47 and US-48: one sign-in page for everyone, with the college worked out. API is a test double at /api."""
 from __future__ import annotations
 
 import os
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from playwright.sync_api import Page, expect
 
@@ -15,6 +15,18 @@ USERS = {
                        "roles": ["teacher"], "institution_ids": [5]},
     "ABC:23CS001": {"id": 3, "full_name": "Student One", "email": None, "is_super_admin": False,
                     "roles": ["student"], "institution_ids": [5]},
+}
+
+
+# 1x1 transparent PNG.
+PNG = bytes.fromhex(
+    "89504e470d0a1a0a0000000d4948445200000001000000010806000000"
+    "1f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082"
+)
+
+COLLEGES = {
+    "ABC": {"code": "ABC", "name": "Anna Bharathi College", "city": "Coimbatore", "has_logo": True},
+    "XYZ": {"code": "XYZ", "name": "Xavier Institute", "city": "Chennai", "has_logo": False},
 }
 
 
@@ -34,6 +46,17 @@ def _api(page: Page, logins: list) -> None:
                                                  "token_type": "bearer", "mfa_required": False})
             else:
                 route.fulfill(status=401, json={"detail": FAILED})
+        elif path == "/public/colleges/ABC/logo":
+            route.fulfill(status=200, body=PNG, content_type="image/png")
+        elif path.startswith("/public/colleges"):
+            code = path.removeprefix("/public/colleges").strip("/").upper()
+            if path == "/public/colleges":
+                q = (parse_qs(urlparse(req.url).query).get("q") or [""])[0].lower()
+                route.fulfill(status=200, json=[c for c in COLLEGES.values() if q in c["name"].lower() or q in c["city"].lower()])
+            elif code in COLLEGES:
+                route.fulfill(status=200, json=COLLEGES[code])
+            else:
+                route.fulfill(status=404, json={"detail": "College not found"})
         elif path == "/auth/me":
             if state["user"]:
                 route.fulfill(status=200, json=state["user"])
@@ -60,16 +83,47 @@ def test_bookmark_returns_after_faculty_sign_in(page: Page) -> None:
     assert logins[-1] == {"email": "rao@abc.edu.in", "password": "Password123!"}
 
 
-def test_student_signs_in_with_roll_number_and_lands_on_dashboard(page: Page) -> None:
+def test_college_link_asks_only_for_roll_number_then_is_remembered(page: Page) -> None:
     logins: list = []
     _api(page, logins)
     page.goto(f"{BASE_URL}/login?college=abc")
-    expect(page.get_by_label("College code")).to_have_value("ABC")
-    page.get_by_label("Email or roll number").fill("23CS001")
+    card = page.get_by_label("Your college")
+    expect(card.get_by_text("Anna Bharathi College")).to_be_visible()
+    expect(card.get_by_text("Coimbatore")).to_be_visible()
+    logo = card.locator("img")
+    expect(logo).to_have_attribute("src", "/api/public/colleges/ABC/logo")
+    page.wait_for_function("() => document.querySelector('[aria-label=\"Your college\"] img')?.naturalWidth === 1")
+    expect(page.get_by_label("Email or roll number")).to_have_count(0)
+    page.get_by_label("Roll number").fill("23CS001")
     page.get_by_label("Password").fill("Password123!")
     page.get_by_role("button", name="Sign in").click()
     expect(page).to_have_url(f"{BASE_URL}/student")
     assert logins[-1] == {"institution_code": "ABC", "register_number": "23CS001", "password": "Password123!"}
+
+    # Next visit on this device: the college is pre-selected.
+    # Leave the dashboard first, so its own signed-out redirect cannot race this navigation.
+    page.goto("about:blank")
+    page.add_init_script("localStorage.removeItem('mm_access_token')")
+    page.goto(f"{BASE_URL}/login")
+    expect(page.get_by_label("Your college").get_by_text("Anna Bharathi College")).to_be_visible()
+    # "Not your college?" switches to the search.
+    page.get_by_role("button", name="Not your college?").click()
+    page.get_by_label("Email or roll number").fill("21IT004")
+    page.get_by_label("Find your college").fill("chen")
+    page.get_by_role("button", name="Xavier Institute, Chennai").click()
+    expect(page.get_by_label("Your college").get_by_text("Xavier Institute")).to_be_visible()
+    assert page.evaluate("localStorage.getItem('mm_last_college')") is None
+
+
+def test_unknown_college_link_falls_back_to_search(page: Page) -> None:
+    _api(page, [])
+    page.goto(f"{BASE_URL}/login?college=NOPE")
+    expect(page.get_by_text("This college link isn't recognised.")).to_be_visible()
+    page.get_by_label("Email or roll number").fill("23CS001")
+    page.get_by_label("Find your college").fill("an")
+    expect(page.get_by_role("button", name="Anna Bharathi College, Coimbatore")).to_have_count(0)  # under 3 letters
+    page.get_by_label("Find your college").fill("anna")
+    expect(page.get_by_role("button", name="Anna Bharathi College, Coimbatore")).to_be_visible()
 
 
 def test_failures_show_one_message_and_unsafe_next_is_ignored(page: Page) -> None:

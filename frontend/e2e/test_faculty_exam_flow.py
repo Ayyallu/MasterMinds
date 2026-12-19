@@ -96,6 +96,8 @@ def test_faculty_creates_exam_admin_schedules_and_student_can_start(page: Page) 
         elif path == f"/institutions/{INSTITUTION_ID}/exams/{EXAM_ID}/schedule" and method == "POST":
             state["scheduled"] = True
             fulfill(route, 200, exam("scheduled"))
+        elif path == "/public/colleges" and method == "GET":
+            fulfill(route, 200, [{"code": "DEMO01", "name": "Automation Demo College", "city": "Pune", "has_logo": False}])
         elif path == "/student/exams" and method == "GET":
             fulfill(route, 200, [{
                 "id": EXAM_ID, "institution_id": INSTITUTION_ID,
@@ -200,7 +202,8 @@ def test_faculty_creates_exam_admin_schedules_and_student_can_start(page: Page) 
     student.route(f"{API_ORIGIN}/**", mock_api)
     student.goto(f"{BASE_URL}/student")
     student.get_by_label("Email or roll number").fill("MM-AUTO-001")
-    student.get_by_label("College code").fill("DEMO01")
+    student.get_by_label("Find your college").fill("Demo")
+    student.get_by_role("button", name="Automation Demo College, Pune").click()
     student.get_by_label("Password").fill("Automation-Only-Password")
     student.get_by_role("button", name="Sign in").click()
     expect(student.get_by_role("heading", name="Your exams")).to_be_visible()
