@@ -1290,6 +1290,7 @@ class GenerationStatus(str, enum.Enum):
 
 class GenerationJob(Base):
     __tablename__ = "generation_jobs"
+    __table_args__ = (Index("ix_generation_jobs_status_created", "status", "created_at"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     # Null institution_id = a platform-global generation job.
@@ -1321,6 +1322,9 @@ class GenerationJob(Base):
     cost_inr: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True)
     # First day of the college-time-zone month the cost was charged to.
     spend_month: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # US-37: estimate held against the budget while the job runs. It stays on
+    # the job afterwards as a record; the job status says whether it is live.
+    reserved_inr: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True)
     error: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, nullable=False
@@ -1376,6 +1380,10 @@ class AiMonthlySpend(Base):
     )
     month: Mapped[date] = mapped_column(Date, primary_key=True)
     spent_inr: Mapped[Decimal] = mapped_column(
+        Numeric(14, 4), default=Decimal("0"), nullable=False
+    )
+    # Sum of estimates held by running jobs (US-37).
+    reserved_inr: Mapped[Decimal] = mapped_column(
         Numeric(14, 4), default=Decimal("0"), nullable=False
     )
     job_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)

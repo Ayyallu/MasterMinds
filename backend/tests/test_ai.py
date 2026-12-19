@@ -120,6 +120,7 @@ async def test_pool_size_cap(client, inst_staff):
 # --- Service-level: malformed output, timeout, duplicates ---
 class _MalformedProvider(QuestionProvider):
     name = "stub"
+    billable = False
 
     async def generate(self, spec: GenerationSpec) -> GenerationResult:
         return GenerationResult(
@@ -136,6 +137,7 @@ class _MalformedProvider(QuestionProvider):
 
 class _TimeoutProvider(QuestionProvider):
     name = "stub"
+    billable = False
 
     async def generate(self, spec: GenerationSpec) -> GenerationResult:
         raise ProviderError("boom")
@@ -161,13 +163,14 @@ async def test_malformed_candidates_rejected(sessionmaker, factory):
 
 async def test_provider_failure_marks_job_failed(sessionmaker, factory):
     inst = await factory.institution("SVC2")
+    user = await factory.user(email="svc2@example.com", role=RoleName.teacher, institution=inst)
     async with sessionmaker() as s:
         job = await generation_service.run_generation(
             s,
             provider=_TimeoutProvider(),
             institution_id=inst.id,
             is_global=False,
-            actor_id=1,
+            actor_id=user.id,
             spec=GenerationSpec(question_type="single_mcq", count=2),
         )
         await s.commit()
@@ -177,9 +180,11 @@ async def test_provider_failure_marks_job_failed(sessionmaker, factory):
 
 async def test_duplicate_detection(sessionmaker, factory):
     inst = await factory.institution("SVC3")
+    user = await factory.user(email="svc3@example.com", role=RoleName.teacher, institution=inst)
 
     class _DupProvider(QuestionProvider):
         name = "stub"
+        billable = False
 
         async def generate(self, spec):
             one = {"type": "single_mcq", "text": "same text", "options": [
@@ -189,7 +194,7 @@ async def test_duplicate_detection(sessionmaker, factory):
     async with sessionmaker() as s:
         job = await generation_service.run_generation(
             s, provider=_DupProvider(), institution_id=inst.id, is_global=False,
-            actor_id=1, spec=GenerationSpec(question_type="single_mcq", count=2),
+            actor_id=user.id, spec=GenerationSpec(question_type="single_mcq", count=2),
         )
         await s.commit()
     assert job.stored_count == 1

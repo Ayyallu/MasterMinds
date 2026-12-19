@@ -30,6 +30,7 @@ type CollegeBudget = {
   uses_default: boolean;
   month: string;
   spent_inr: string;
+  reserved_inr: string;
   job_count: number;
 };
 
@@ -116,7 +117,7 @@ export default function AiBudgetsPage() {
             {!o.active_model_priced && (
               <Alert tone="warning">
                 The active model <span className="mono">{o.active_provider} / {o.active_model}</span> has no price, so
-                its jobs are recorded without a cost. Add a price below.
+                colleges cannot generate questions with it. Add a price below.
               </Alert>
             )}
 
@@ -148,7 +149,7 @@ export default function AiBudgetsPage() {
                 <Table columns={["College", "Monthly budget", "Spent this month", "Jobs", "Actions"]}>
                   {o.colleges.map((c) => {
                     const budget = Number(c.monthly_budget_inr);
-                    const spent = Number(c.spent_inr);
+                    const spent = Number(c.spent_inr) + Number(c.reserved_inr);
                     const pct = budget > 0 ? Math.round((spent / budget) * 100) : spent > 0 ? 100 : 0;
                     return (
                       <tr key={c.institution_id}>
@@ -170,7 +171,10 @@ export default function AiBudgetsPage() {
                               {rupees(c.spent_inr)}{" "}
                               <Badge tone={pct >= 100 ? "danger" : pct >= 80 ? "warning" : "neutral"}>{pct}%</Badge>
                             </span>
-                            <span className="muted text-xs">{monthLabel(c.month)}</span>
+                            <span className="muted text-xs">
+                              {monthLabel(c.month)}
+                              {Number(c.reserved_inr) > 0 && <> · {rupees(c.reserved_inr)} held by running jobs</>}
+                            </span>
                           </div>
                         </td>
                         <td>{c.job_count}</td>
@@ -289,7 +293,7 @@ export default function AiBudgetsPage() {
         onClose={() => setDeleting(null)}
         onConfirm={removePrice}
         title="Remove price?"
-        message={`Jobs on ${deleting?.model ?? "this model"} will be recorded without a cost until a price is added again.`}
+        message={`Jobs on ${deleting?.model ?? "this model"} cannot be used by colleges until a price is added again.`}
         confirmLabel="Remove"
         tone="danger"
         loading={busy}

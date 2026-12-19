@@ -6,6 +6,8 @@ from app.ai.base import GenerationResult, GenerationSpec, QuestionProvider
 
 class MockProvider(QuestionProvider):
     name = "mock"
+    model = "mock-1"
+    billable = False
 
     async def generate(self, spec: GenerationSpec) -> GenerationResult:
         topic = (spec.topics[0] if spec.topics else spec.subject) or "general"

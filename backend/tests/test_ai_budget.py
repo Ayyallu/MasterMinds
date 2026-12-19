@@ -9,6 +9,7 @@ from sqlalchemy import select
 from app.ai.base import GenerationResult, GenerationSpec, QuestionProvider
 from app.models import AiMonthlySpend, AuditEvent, GenerationJob, Institution, RoleName
 from app.services import ai_budget_service, generation_service
+from app.services.auth_service import AuthError
 from tests.test_institution_profile import _create_body
 
 
@@ -131,30 +132,35 @@ async def test_usage_is_valued_in_rupees(client, factory, sessionmaker):
         job2 = await generation_service.run_generation(
             s, provider=TokenProvider(prompt=40_000), institution_id=inst.id, is_global=False,
             actor_id=faculty.id, spec=spec)
-        # A model with no price records tokens but no cost.
-        job3 = await generation_service.run_generation(
-            s, provider=TokenProvider(model="unpriced"), institution_id=inst.id, is_global=False,
-            actor_id=faculty.id, spec=spec)
         await s.commit()
-        ids = (job1.id, job2.id, job3.id)
+        ids = (job1.id, job2.id)
+        # A billable model with no price is refused before any provider call (US-37).
+        try:
+            await generation_service.run_generation(
+                s, provider=TokenProvider(model="unpriced"), institution_id=inst.id, is_global=False,
+                actor_id=faculty.id, spec=spec)
+            raise AssertionError("unpriced model was not refused")
+        except AuthError as exc:
+            assert exc.status_code == 503 and "sets a price for this AI model" in exc.message
+        await s.rollback()
 
     month = ai_budget_service.month_start("Asia/Kolkata")
     async with sessionmaker() as s:
-        j1, j2, j3 = [await s.get(GenerationJob, i) for i in ids]
+        j1, j2 = [await s.get(GenerationJob, i) for i in ids]
         # 20,000 x 150 / 1M = 3.00 ; 5,000 x 600.5 / 1M = 3.0025
         assert (j1.input_tokens, j1.output_tokens, j1.cost_inr) == (20_000, 5_000, Decimal("6.0025"))
         assert j2.cost_inr == Decimal("9.0025")
-        assert j3.input_tokens == 20_000 and j3.cost_inr is None
         assert j1.spend_month == month
         spend = await s.get(AiMonthlySpend, (inst.id, month))
-        assert spend.spent_inr == Decimal("15.0050") and spend.job_count == 3
+        assert spend.spent_inr == Decimal("15.0050") and spend.job_count == 2
+        assert spend.reserved_inr == Decimal("0")
         ev = (await s.execute(select(AuditEvent).where(
             AuditEvent.event_type == "ai.generation_completed").order_by(AuditEvent.id))).scalars().first()
         assert ev.detail["cost_inr"] == "6.0025" and ev.detail["input_tokens"] == 20_000
 
     overview = (await client.get("/admin/ai/budgets", headers=h)).json()
     college = _college(overview, inst.id)
-    assert college["spent_inr"] == "15.01" and college["job_count"] == 3
+    assert college["spent_inr"] == "15.01" and college["job_count"] == 2
     assert college["month"] == month.isoformat()
 
     # The generate endpoint reports tokens and cost (the mock provider uses none).

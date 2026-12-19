@@ -1,25 +1,29 @@
-"""Monthly AI budgets per college, model prices and spend (US-36).
+"""Monthly AI budgets per college, model prices and spend (US-36, US-37).
 
-Costs are in INR. A generation job's tokens are valued with the price set for
-its provider and model, and the cost is added to the college's spend for the
-current month in the college's own time zone. US-37 will reserve budget
-against the same `ai_monthly_spend` row before calling the provider.
+Costs are in INR. Before a college job calls the provider, its estimated cost
+is reserved against the college's month under a row lock on
+`ai_monthly_spend`, and refused if it would exceed the budget (US-37). When
+the job ends the reservation is replaced by the actual cost (tokens valued
+with the model's price), or released if the job failed. Months follow the
+college's time zone.
 """
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+import math
+from datetime import date, datetime, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models import (
     AiModelPrice,
     AiMonthlySpend,
     AiPlatformSettings,
     GenerationJob,
+    GenerationStatus,
     Institution,
 )
 from app.services.auth_service import AuthError, record_audit
@@ -28,6 +32,20 @@ from app.services.auth_service import AuthError, record_audit
 FALLBACK_DEFAULT_BUDGET = Decimal("1000.00")
 _MILLION = Decimal(1_000_000)
 _COST_STEP = Decimal("0.0001")
+_ZERO = Decimal("0")
+
+BUDGET_USED_UP = "Your college's AI budget for this month is used up. Ask your College Admin."
+MODEL_NOT_PRICED = (
+    "AI generation is paused until the Super Admin sets a price for this AI model."
+)
+# Estimate per requested question when a model has no history yet.
+FALLBACK_INPUT_TOKENS = 300
+FALLBACK_OUTPUT_TOKENS = 400
+# Recent completed jobs used for the average, and the safety margin on it.
+ESTIMATE_SAMPLE_JOBS = 20
+ESTIMATE_MARGIN = Decimal("1.25")
+# A reservation older than this belongs to a job that never finished.
+STALE_RESERVATION = timedelta(hours=1)
 
 
 def _utcnow() -> datetime:
@@ -147,6 +165,7 @@ async def budgets_overview(session: AsyncSession) -> list[dict]:
                 "uses_default": inst.ai_monthly_budget_inr is None,
                 "month": month.isoformat(),
                 "spent_inr": _money(row.spent_inr if row else Decimal("0")),
+                "reserved_inr": _money(row.reserved_inr if row else Decimal("0")),
                 "job_count": row.job_count if row else 0,
             }
         )
@@ -310,6 +329,7 @@ async def _spend_row(session: AsyncSession, institution_id: int, month: date) ->
                 institution_id=institution_id,
                 month=month,
                 spent_inr=Decimal("0"),
+                reserved_inr=Decimal("0"),
                 job_count=0,
                 updated_at=_utcnow(),
             )
@@ -321,11 +341,106 @@ async def _spend_row(session: AsyncSession, institution_id: int, month: date) ->
         return (await session.execute(stmt.execution_options(populate_existing=True))).scalar_one()
 
 
-async def charge_job(session: AsyncSession, job: GenerationJob, usage: dict | None) -> None:
-    """Record the job's tokens and INR cost, and add it to the college's month.
+async def _tokens_per_question(session: AsyncSession, provider: str, model: str) -> tuple[Decimal, Decimal]:
+    """Average tokens per requested question over recent completed jobs on
+    this model, with a margin; a fixed fallback before there is history."""
+    recent = (
+        select(
+            GenerationJob.input_tokens.label("i"),
+            GenerationJob.output_tokens.label("o"),
+            GenerationJob.requested_count.label("n"),
+        )
+        .where(
+            GenerationJob.provider == provider,
+            GenerationJob.model == model,
+            GenerationJob.status == GenerationStatus.completed.value,
+            (GenerationJob.input_tokens + GenerationJob.output_tokens) > 0,
+            GenerationJob.requested_count > 0,
+        )
+        .order_by(GenerationJob.id.desc())
+        .limit(ESTIMATE_SAMPLE_JOBS)
+        .subquery()
+    )
+    i, o, n = (
+        await session.execute(
+            select(func.sum(recent.c.i), func.sum(recent.c.o), func.sum(recent.c.n))
+        )
+    ).one()
+    if not n:
+        return Decimal(FALLBACK_INPUT_TOKENS), Decimal(FALLBACK_OUTPUT_TOKENS)
+    return (
+        Decimal(i or 0) / Decimal(n) * ESTIMATE_MARGIN,
+        Decimal(o or 0) / Decimal(n) * ESTIMATE_MARGIN,
+    )
 
-    A model with no price keeps cost_inr NULL, so the gap is visible instead of
-    being counted as free.
+
+async def estimate_cost(session: AsyncSession, provider, count: int) -> Decimal | None:
+    """Estimated INR cost of generating `count` questions, or None when the
+    model has no price."""
+    price = await price_for(session, provider.name, provider.model)
+    if price is None:
+        return None
+    per_in, per_out = await _tokens_per_question(session, provider.name, provider.model)
+    return cost_of(
+        price,
+        math.ceil(per_in * count),
+        math.ceil(per_out * count),
+    )
+
+
+async def reserve(
+    session: AsyncSession, *, institution_id: int, provider, count: int
+) -> tuple[date, Decimal] | None:
+    """Hold the estimated cost against the college's month, or refuse.
+
+    Runs under a row lock on the month's spend row, so two requests cannot
+    both see the same headroom. Returns (month, amount), or None for a
+    provider that costs nothing. The caller commits promptly to release the
+    lock before calling the provider.
+    """
+    if not provider.billable:
+        return None
+    estimate = await estimate_cost(session, provider, count)
+    if estimate is None:
+        raise AuthError(MODEL_NOT_PRICED, 503)
+    inst = await session.get(Institution, institution_id)
+    if inst is None:
+        raise AuthError("College not found", 404)
+    month = month_start(inst.time_zone)
+    row = await _spend_row(session, inst.id, month)
+    budget = await college_budget(session, inst)
+    committed = (row.spent_inr or _ZERO) + (row.reserved_inr or _ZERO)
+    if committed + estimate > budget:
+        raise AuthError(BUDGET_USED_UP, 403)
+    row.reserved_inr = (row.reserved_inr or _ZERO) + estimate
+    row.updated_at = _utcnow()
+    await session.flush()
+    return month, estimate
+
+
+async def _drop_reservation(session: AsyncSession, job: GenerationJob) -> AiMonthlySpend | None:
+    """Take the job's reservation off its month row; returns the locked row."""
+    if job.institution_id is None or job.spend_month is None:
+        return None
+    row = await _spend_row(session, job.institution_id, job.spend_month)
+    held = job.reserved_inr or _ZERO
+    row.reserved_inr = max((row.reserved_inr or _ZERO) - held, _ZERO)
+    row.updated_at = _utcnow()
+    return row
+
+
+async def release(session: AsyncSession, job: GenerationJob) -> None:
+    """A failed job spends nothing: give its reservation back."""
+    await _drop_reservation(session, job)
+    await session.flush()
+
+
+async def charge_job(session: AsyncSession, job: GenerationJob, usage: dict | None) -> None:
+    """Record the job's tokens and INR cost, and settle it on the college's month.
+
+    The reservation (if any) is replaced by the actual cost, in the month the
+    reservation was made. A model with no price keeps cost_inr NULL, so the
+    gap is visible instead of being counted as free.
     """
     job.input_tokens = _tokens(usage, "prompt_tokens", "input_tokens")
     job.output_tokens = _tokens(usage, "completion_tokens", "output_tokens")
@@ -333,13 +448,52 @@ async def charge_job(session: AsyncSession, job: GenerationJob, usage: dict | No
     job.cost_inr = cost_of(price, job.input_tokens, job.output_tokens) if price else None
     if job.institution_id is None or job.is_global:
         return  # global library jobs use the platform budget (later story)
-    inst = await session.get(Institution, job.institution_id)
-    if inst is None:
-        return
-    month = month_start(inst.time_zone)
-    job.spend_month = month
-    row = await _spend_row(session, inst.id, month)
-    row.spent_inr = (row.spent_inr or Decimal("0")) + (job.cost_inr or Decimal("0"))
+    if job.spend_month is None:
+        inst = await session.get(Institution, job.institution_id)
+        if inst is None:
+            return
+        job.spend_month = month_start(inst.time_zone)
+    row = await _drop_reservation(session, job)
+    row.spent_inr = (row.spent_inr or _ZERO) + (job.cost_inr or _ZERO)
     row.job_count = (row.job_count or 0) + 1
-    row.updated_at = _utcnow()
     await session.flush()
+
+
+async def release_stale_reservations(
+    maker: async_sessionmaker[AsyncSession], now: datetime | None = None
+) -> int:
+    """Fail jobs that have held a reservation for over an hour (the request
+    died mid-call) and give the budget back. Returns how many."""
+    cutoff = (now or _utcnow()) - STALE_RESERVATION
+    async with maker() as session:
+        ids = list(
+            (
+                await session.execute(
+                    select(GenerationJob.id).where(
+                        GenerationJob.status == GenerationStatus.running.value,
+                        GenerationJob.created_at < cutoff,
+                        GenerationJob.reserved_inr.is_not(None),
+                    )
+                )
+            ).scalars()
+        )
+    released = 0
+    for job_id in ids:
+        async with maker() as session:
+            job = await session.get(GenerationJob, job_id, with_for_update=True)
+            if job is None or job.status != GenerationStatus.running.value:
+                continue
+            job.status = GenerationStatus.failed.value
+            job.error = "The job did not finish; its budget reservation was released."
+            job.finished_at = _utcnow()
+            await release(session, job)
+            await record_audit(
+                session,
+                "ai.reservation_released",
+                institution_id=job.institution_id,
+                target=f"generation_job:{job.id}",
+                detail={"reserved_inr": str(job.reserved_inr), "automatic": True},
+            )
+            await session.commit()
+            released += 1
+    return released

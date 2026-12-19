@@ -20,7 +20,7 @@ class FakeApi:
         self.colleges = [
             {"institution_id": 7, "name": "ABC Engineering", "code": "ABCE", "status": "active",
              "time_zone": "Asia/Kolkata", "monthly_budget_inr": "1000.00", "uses_default": False,
-             "month": "2026-12-01", "spent_inr": "850.50", "job_count": 12},
+             "month": "2026-12-01", "spent_inr": "850.50", "reserved_inr": "0.00", "job_count": 12},
         ]
         self.prices: list[dict] = []
         self.calls: list[tuple[str, str, dict | None]] = []
@@ -105,3 +105,34 @@ def test_super_admin_sets_budgets_and_prices(page: Page) -> None:
     expect(page.get_by_text("has no price", exact=False)).to_have_count(0)
     assert api.calls[-1][2] == {"provider": "nvidia", "model": "nemo-1",
                                 "input_inr_per_million": "150", "output_inr_per_million": "600.5"}
+
+
+USED_UP = "Your college's AI budget for this month is used up. Ask your College Admin."
+
+
+def test_faculty_sees_budget_used_up(page: Page) -> None:
+    """US-37: the refusal message reaches the faculty member as written."""
+    posts: list[str] = []
+
+    def handle(route) -> None:
+        req = route.request
+        path = urlparse(req.url).path.removeprefix("/api")
+        if path == "/auth/me":
+            return route.fulfill(json={
+                "id": 9, "full_name": "Fatima Faculty", "email": "fatima@demo.example.com", "is_super_admin": False,
+                "roles": ["teacher"], "institution_ids": [7], "mfa_enabled": False, "mfa_setup_required": False})
+        if path == "/ai/status":
+            return route.fulfill(json={"provider": "nvidia", "model": "nemo-1", "configured": True})
+        if path == "/institutions/7/ai/generate":
+            posts.append(req.method)
+            return route.fulfill(status=403, json={"detail": USED_UP})
+        if path == "/institutions/7/library/stats":
+            return route.fulfill(json={"reused_from_library": 0, "ai_generated": 0, "shared_to_library": 0})
+        route.fulfill(status=404, json={"detail": "Not found"})
+
+    page.add_init_script("localStorage.setItem('mm_access_token', 'automation-token');")
+    page.route(f"{API_ORIGIN}/**", handle)
+    page.goto(f"{BASE_URL}/admin/ai")
+    page.get_by_role("button", name="Generate", exact=True).click()
+    expect(page.get_by_role("alert").filter(has_text=USED_UP)).to_be_visible()
+    assert posts == ["POST"]

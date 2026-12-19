@@ -69,6 +69,10 @@ _SYSTEM = (
 class NvidiaNimProvider(QuestionProvider):
     name = "nvidia"
 
+    @property
+    def model(self) -> str:  # type: ignore[override]
+        return self._settings.nvidia_model
+
     def __init__(self) -> None:
         self._settings = get_settings()
         if not self._settings.nvidia_api_key.strip():
