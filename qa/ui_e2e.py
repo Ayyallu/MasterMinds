@@ -167,7 +167,8 @@ with sync_playwright() as p:
     page.goto(f"{WEB}/student")
     page.get_by_label("Email or roll number").wait_for(timeout=15000)
     page.get_by_label("Email or roll number").fill("MM-DEMO-001")
-    page.get_by_label("College code").fill("DEMO01")
+    page.get_by_label("Find your college").fill("DEMO01")  # exact code match
+    page.get_by_role("list", name="Matching colleges").get_by_role("button").first.click()
     page.get_by_label("Password").fill("Demo-Student#2026")
     page.get_by_role("button", name="Sign in").click()
     page.get_by_role("heading", name="Your exams").wait_for(timeout=15000)
