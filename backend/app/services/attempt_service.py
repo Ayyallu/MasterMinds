@@ -11,8 +11,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import (
     AttemptAnswer,
     AttemptStatus,
-    Enrollment,
-    EnrollmentStatus,
     Exam,
     ExamAttempt,
     ExamQuestion,
@@ -23,6 +21,7 @@ from app.models import (
     UserStatus,
 )
 from app.schemas import CurrentUser
+from app.services.exam_audience import student_can_take
 from app.services.auth_service import AuthError, record_audit
 
 
@@ -47,16 +46,8 @@ async def _eligible(
     if res.scalars().first() is None or exam.institution_id not in current.institution_ids:
         # institution_ids only contains ACTIVE institutions (disabled ones drop out).
         raise AuthError("Not eligible for this exam", 403)
-    if exam.class_group_id is not None:
-        enr = await session.execute(
-            select(Enrollment.id).where(
-                Enrollment.student_user_id == current.id,
-                Enrollment.class_group_id == exam.class_group_id,
-                Enrollment.status == EnrollmentStatus.active.value,
-            ).limit(1)
-        )
-        if enr.scalar() is None:
-            raise AuthError("Not enrolled in this exam's class", 403)
+    if not await student_can_take(session, exam, current.id):
+        raise AuthError("You are not registered for this exam's course", 403)
 
 
 def _available(exam: Exam, now: datetime) -> None:

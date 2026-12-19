@@ -7,13 +7,25 @@ import { Alert, Button, Dialog, Field, Input, Select } from "./ui";
 
 type Rule = { count: number; type: string; difficulty: string; topic_id?: number | null };
 type ExamOut = { id: number; title: string; status: string };
-type ClassGroup = { id: number; name: string };
+type Offering = {
+  id: number;
+  name: string;
+  course_code: string | null;
+  term_name: string | null;
+  registered_count: number;
+  sections: { label: string }[];
+};
+
+export const EXAM_TYPES = ["CIA-1", "CIA-2", "Mid-semester", "End-semester", "Quiz", "Practical"];
 
 /** The draft fields the form can edit (a subset of the exam API's response). */
 export type EditableExam = {
   id: number;
   title: string;
   class_group_id: number | null;
+  course_offering_id: number | null;
+  exam_type: string | null;
+  weightage: number | null;
   duration_minutes: number;
   attempt_limit: number;
   randomize: boolean;
@@ -37,9 +49,11 @@ export function ExamForm({
 }) {
   const editing = Boolean(initial);
   const [title, setTitle] = useState(initial?.title ?? "");
-  const [classGroups, setClassGroups] = useState<ClassGroup[]>([]);
-  const [classGroupId, setClassGroupId] = useState(initial?.class_group_id ? String(initial.class_group_id) : "");
-  const [groupsLoading, setGroupsLoading] = useState(true);
+  const [offerings, setOfferings] = useState<Offering[]>([]);
+  const [offeringId, setOfferingId] = useState(initial?.course_offering_id ? String(initial.course_offering_id) : "");
+  const [offeringsLoading, setOfferingsLoading] = useState(true);
+  const [examType, setExamType] = useState(initial?.exam_type ?? "");
+  const [weightage, setWeightage] = useState(initial?.weightage != null ? String(initial.weightage) : "");
   const [duration, setDuration] = useState(initial?.duration_minutes ?? 60);
   const [attemptLimit, setAttemptLimit] = useState(initial?.attempt_limit ?? 1);
   const [randomize, setRandomize] = useState(initial?.randomize ?? true);
@@ -55,23 +69,33 @@ export function ExamForm({
 
   useEffect(() => {
     let active = true;
-    api<ClassGroup[]>(`/institutions/${institutionId}/class-groups/available-for-exam`)
-      .then((groups) => {
+    // Faculty get only the offerings they teach; admins get all.
+    api<Offering[]>(`/institutions/${institutionId}/offerings`)
+      .then((rows) => {
         if (!active) return;
-        setClassGroups(groups);
-        if (groups.length === 1) setClassGroupId((cur) => cur || String(groups[0].id));
+        setOfferings(rows);
+        if (rows.length === 1) setOfferingId((cur) => cur || String(rows[0].id));
       })
       .catch((err) => {
-        if (active) setError(err instanceof Error ? err.message : "Could not load assigned sections.");
+        if (active) setError(err instanceof Error ? err.message : "Could not load course offerings.");
       })
-      .finally(() => { if (active) setGroupsLoading(false); });
+      .finally(() => { if (active) setOfferingsLoading(false); });
     return () => { active = false; };
   }, [institutionId]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!classGroupId) {
-      setError("Select a section before creating the exam.");
+    if (!offeringId) {
+      setError("Select a course offering before saving the exam.");
+      return;
+    }
+    if (!examType) {
+      setError("Choose an exam type");
+      return;
+    }
+    const w = Number(weightage);
+    if (weightage.trim() === "" || !Number.isFinite(w) || w < 0 || w > 100) {
+      setError("Enter a weightage between 0 and 100");
       return;
     }
     setBusy(true);
@@ -87,7 +111,9 @@ export function ExamForm({
         method: editing ? "PUT" : "POST",
         body: {
           title: title.trim(),
-          class_group_id: Number(classGroupId),
+          course_offering_id: Number(offeringId),
+          exam_type: examType,
+          weightage: w,
           duration_minutes: duration,
           attempt_limit: attemptLimit,
           randomize,
@@ -126,25 +152,52 @@ export function ExamForm({
     >
       <form id="exam-form" className="stack gap-4" onSubmit={submit}>
         <Field label="Exam title">
-          <Input required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Physics — Unit 1 Test" aria-label="Exam title" />
+          <Input required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. CS301 CIA-1" aria-label="Exam title" />
         </Field>
-        <Field label="Target section" hint="Faculty can select only sections assigned to them.">
+        <Field label="Course offering" hint="All students registered in the offering see the exam. Faculty can choose only offerings they teach.">
           <Select
             required
-            value={classGroupId}
-            onChange={(e) => setClassGroupId(e.target.value)}
-            aria-label="Target section"
-            disabled={groupsLoading || classGroups.length === 0}
+            value={offeringId}
+            onChange={(e) => setOfferingId(e.target.value)}
+            aria-label="Course offering"
+            disabled={offeringsLoading || offerings.length === 0}
           >
-            <option value="">{groupsLoading ? "Loading sections…" : "Select a section"}</option>
-            {classGroups.map((group) => (
-              <option key={group.id} value={group.id}>{group.name}</option>
+            <option value="">{offeringsLoading ? "Loading offerings…" : "Select a course offering"}</option>
+            {offerings.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.name}
+                {o.sections.length ? ` · ${o.sections.map((s) => s.label).join(", ")}` : ""}
+                {` · ${o.registered_count} student${o.registered_count === 1 ? "" : "s"}`}
+              </option>
             ))}
           </Select>
-          {!groupsLoading && classGroups.length === 0 && (
-            <p className="muted text-sm">No sections are available. Ask your Institution Admin to create a section or assign you to one.</p>
+          {!offeringsLoading && offerings.length === 0 && (
+            <p className="muted text-sm">No course offerings are available. Ask your Institution Admin to create one under Courses, or to add you as its faculty.</p>
           )}
         </Field>
+
+        <div className="row gap-3 wrap">
+          <Field label="Exam type">
+            <Select required value={examType} onChange={(e) => setExamType(e.target.value)} aria-label="Exam type" style={{ width: 180 }}>
+              <option value="">Select a type</option>
+              {EXAM_TYPES.map((t) => (
+                <option key={t} value={t}>{t}</option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Weightage (%)" hint="Share of the course's final marks, 0 to 100.">
+            <Input
+              type="number"
+              min={0}
+              max={100}
+              step={0.01}
+              value={weightage}
+              onChange={(e) => setWeightage(e.target.value)}
+              aria-label="Weightage"
+              style={{ width: 120 }}
+            />
+          </Field>
+        </div>
 
         <div className="row gap-3 wrap">
           <Field label="Duration (min)">

@@ -28,6 +28,9 @@ type ExamListRow = {
   title: string;
   status: string;
   class_group_name: string | null;
+  offering_name: string | null;
+  exam_type: string | null;
+  weightage: number | null;
   num_questions: number;
   start_at: string | null;
   end_at: string | null;
@@ -54,7 +57,7 @@ export default function ExamsPage() {
       (e) =>
         // Archived exams are hidden unless asked for explicitly.
         (status ? e.status === status : e.status !== "archived") &&
-        (!q || e.title.toLowerCase().includes(q) || (e.class_group_name ?? "").toLowerCase().includes(q)),
+        (!q || e.title.toLowerCase().includes(q) || (e.offering_name ?? e.class_group_name ?? "").toLowerCase().includes(q)),
     );
   }, [exams.data, query, status]);
 
@@ -106,11 +109,14 @@ export default function ExamsPage() {
           }
         >
           {() => (
-            <Table columns={["Title", "Section", "Status", "Window", ""]}>
+            <Table columns={["Title", "Course offering", "Type", "Status", "Window", ""]}>
               {visible.map((ex) => (
                 <tr key={ex.id}>
                   <td className="strong">{ex.title}</td>
-                  <td>{ex.class_group_name ?? "—"}</td>
+                  <td>{ex.offering_name ?? ex.class_group_name ?? <span className="muted">None</span>}</td>
+                  <td className="text-sm">
+                    {ex.exam_type ? `${ex.exam_type}${ex.weightage != null ? ` · ${ex.weightage}%` : ""}` : <span className="muted">Not set</span>}
+                  </td>
                   <td><StatusBadge status={ex.status} /></td>
                   <td className="text-sm">
                     {ex.start_at ? `${formatInZone(ex.start_at, ex.timezone)} – ${formatInZone(ex.end_at, ex.timezone)}` : <span className="muted">Not scheduled</span>}

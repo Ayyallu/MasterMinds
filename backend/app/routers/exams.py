@@ -15,10 +15,16 @@ from app.services.auth_service import AuthError
 router = APIRouter(prefix="/institutions/{institution_id}/exams", tags=["exams"])
 
 
-def _out(exam: Exam, class_group_name: str | None = None) -> ExamOut:
+def _out(
+    exam: Exam, class_group_name: str | None = None, offering_name: str | None = None
+) -> ExamOut:
     return ExamOut(
         class_group_id=exam.class_group_id,
         class_group_name=class_group_name,
+        course_offering_id=exam.course_offering_id,
+        offering_name=offering_name,
+        exam_type=exam.exam_type,
+        weightage=float(exam.weightage) if exam.weightage is not None else None,
         results_published=exam.results_published,
         negative_marking=exam.negative_marking,
         distribution=list(exam.distribution or []),
@@ -37,6 +43,11 @@ def _out(exam: Exam, class_group_name: str | None = None) -> ExamOut:
     )
 
 
+async def _one(session: AsyncSession, exam: Exam) -> ExamOut:
+    cg_name, off_name = await exam_service.target_names(session, exam)
+    return _out(exam, cg_name, off_name)
+
+
 def _err(exc: AuthError) -> HTTPException:
     return HTTPException(status_code=exc.status_code, detail=exc.message)
 
@@ -49,7 +60,7 @@ async def list_exams(
 ) -> list[ExamOut]:
     rows = await exam_service.list_exams(session, institution_id, current)
     await session.commit()  # persist any clock-driven status changes
-    return [_out(exam, name) for exam, name in rows]
+    return [_out(exam, cg, off) for exam, cg, off in rows]
 
 
 @router.post("/{exam_id}/close", response_model=ExamOut)
@@ -64,7 +75,7 @@ async def close_exam(
     except AuthError as exc:
         raise _err(exc)
     await session.commit()
-    return _out(exam)
+    return await _one(session, exam)
 
 
 @router.post("/{exam_id}/cancel", response_model=ExamOut)
@@ -82,7 +93,7 @@ async def cancel_exam(
     except AuthError as exc:
         raise _err(exc)
     await session.commit()
-    return _out(exam)
+    return await _one(session, exam)
 
 
 @router.post("/{exam_id}/archive", response_model=ExamOut)
@@ -97,7 +108,7 @@ async def archive_exam(
     except AuthError as exc:
         raise _err(exc)
     await session.commit()
-    return _out(exam)
+    return await _one(session, exam)
 
 
 @router.post("", response_model=ExamOut, status_code=201)
@@ -112,7 +123,7 @@ async def create_exam(
     except AuthError as exc:
         raise _err(exc)
     await session.commit()
-    return _out(exam)
+    return await _one(session, exam)
 
 
 @router.put("/{exam_id}", response_model=ExamOut)
@@ -130,7 +141,7 @@ async def update_exam(
     except AuthError as exc:
         raise _err(exc)
     await session.commit()
-    return _out(exam)
+    return await _one(session, exam)
 
 
 @router.post("/{exam_id}/submit", response_model=ExamOut)
@@ -147,7 +158,7 @@ async def submit(
     except AuthError as exc:
         raise _err(exc)
     await session.commit()
-    return _out(exam)
+    return await _one(session, exam)
 
 
 @router.post("/{exam_id}/approve", response_model=ExamOut)
@@ -162,7 +173,7 @@ async def approve(
     except AuthError as exc:
         raise _err(exc)
     await session.commit()
-    return _out(exam)
+    return await _one(session, exam)
 
 
 @router.post("/{exam_id}/reject", response_model=ExamOut)
@@ -177,7 +188,7 @@ async def reject(
     except AuthError as exc:
         raise _err(exc)
     await session.commit()
-    return _out(exam)
+    return await _one(session, exam)
 
 
 @router.post("/{exam_id}/schedule", response_model=ExamOut)
@@ -195,7 +206,7 @@ async def schedule(
     except AuthError as exc:
         raise _err(exc)
     await session.commit()
-    return _out(exam)
+    return await _one(session, exam)
 
 
 @router.post("/{exam_id}/reopen", response_model=ExamOut)
@@ -210,7 +221,7 @@ async def reopen(
     except AuthError as exc:
         raise _err(exc)
     await session.commit()
-    return _out(exam)
+    return await _one(session, exam)
 
 
 @router.get("/{exam_id}", response_model=ExamOut)
@@ -225,7 +236,7 @@ async def get_exam(
     except AuthError as exc:
         raise _err(exc)
     await session.commit()  # persist any clock-driven status changes
-    return _out(exam)
+    return await _one(session, exam)
 
 
 @router.get("/{exam_id}/preview")
