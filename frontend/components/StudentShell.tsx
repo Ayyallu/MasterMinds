@@ -6,6 +6,7 @@ import { Icon } from "./icons";
 import { Button } from "./ui";
 import { initials } from "@/lib/session";
 import { InstitutionChip } from "./Institution";
+import { ThemeToggle } from "./ThemeToggle";
 
 /** Top-bar shell for the student portal (no sidebar — fewer, focused screens). */
 export function StudentShell({
@@ -31,7 +32,7 @@ export function StudentShell({
           <span className="sidebar-logo">
             <Icon.GraduationCap size={18} />
           </span>
-          MasterMinds
+          <span className="brand-text">MasterMinds</span>
         </Link>
         {institutionId !== undefined && (
           <div className="student-inst">
@@ -39,9 +40,10 @@ export function StudentShell({
           </div>
         )}
         <div className="row gap-3">
+          <ThemeToggle />
           {right}
           {userName && (
-            <span className="row gap-2">
+            <span className="row gap-2 student-user">
               <span className="avatar" style={{ width: 32, height: 32, fontSize: "var(--text-xs)", background: "var(--grad-brand)", color: "#fff" }}>
                 {initials(userName)}
               </span>
@@ -51,8 +53,8 @@ export function StudentShell({
             </span>
           )}
           {onSignOut && (
-            <Button variant="secondary" size="sm" icon={<Icon.Logout size={16} />} onClick={onSignOut}>
-              Sign out
+            <Button variant="secondary" size="sm" icon={<Icon.Logout size={16} />} onClick={onSignOut} aria-label="Sign out">
+              <span className="btn-label">Sign out</span>
             </Button>
           )}
         </div>

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { Icon } from "./icons";
 import { InstitutionChip } from "./Institution";
+import { ThemeToggle } from "./ThemeToggle";
 import { Button, cx } from "./ui";
 import { initials, type Me, primaryRoleLabel } from "@/lib/session";
 
@@ -41,9 +42,6 @@ export function AppShell({
           </span>
           MasterMinds
         </Link>
-        {!me.is_super_admin && me.institution_ids[0] !== undefined && (
-          <InstitutionChip institutionId={me.institution_ids[0]} />
-        )}
         <nav className="stack gap-1">
           {nav.map((group, gi) => (
             <div key={gi} className="stack gap-1">
@@ -82,13 +80,20 @@ export function AppShell({
           >
             <Icon.Menu size={20} />
           </button>
+          {/* College branding: logo and name in the header (US-50). */}
+          {!me.is_super_admin && me.institution_ids[0] !== undefined && (
+            <div className="topbar-inst">
+              <InstitutionChip institutionId={me.institution_ids[0]} variant="light" />
+            </div>
+          )}
           <div className="row gap-3 grow" style={{ minWidth: 0 }}>
             <span className="topbar-title">{activeLabel ?? `${primaryRoleLabel(me)} workspace`}</span>
           </div>
           <div className="row gap-3">
+            <ThemeToggle />
             {me.email && <span className="topbar-chip">{me.email}</span>}
-            <Button variant="secondary" size="sm" icon={<Icon.Logout size={16} />} onClick={onSignOut}>
-              Sign out
+            <Button variant="secondary" size="sm" icon={<Icon.Logout size={16} />} onClick={onSignOut} aria-label="Sign out">
+              <span className="btn-label">Sign out</span>
             </Button>
           </div>
         </header>

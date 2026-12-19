@@ -95,7 +95,7 @@
 .palette-btn.current {
   border-color: var(--indigo-500);
   box-shadow: var(--shadow-focus);
-  color: var(--indigo-600);
+  color: var(--accent);
 }
 
 .exam-option {

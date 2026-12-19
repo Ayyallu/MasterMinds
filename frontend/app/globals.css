@@ -6,7 +6,8 @@
    ========================================================================= */
 
 :root {
-  /* The UI is designed light-only; keep native controls and defaults light too. */
+  /* Light by default; [data-theme="dark"] below redefines the semantic tokens.
+     The theme is set before paint by the script in app/layout.tsx (US-50). */
   color-scheme: light;
   /* ---- Brand ---- */
   --brand-500: #6366f1; /* indigo */
@@ -137,6 +138,66 @@
   --topbar-h: 64px;
   --maxw: 1240px;
 }
+
+/* ---- Dark theme (US-50) ----
+   Only tokens change; components keep their class names. Text colours are
+   chosen for at least 4.5:1 contrast on --bg-surface and --bg-app. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --brand-600: #a5b4fc; /* text/link use: light indigo on dark surfaces */
+  --brand-700: #c7d2fe;
+  --navy-600: #6366f1;
+  --indigo-600: #a5b4fc; /* text use */
+  --indigo-100: rgba(129, 140, 248, 0.28);
+  --indigo-50: rgba(129, 140, 248, 0.16);
+
+  --grey-25: #121933;
+  --grey-50: #161e36;
+  --grey-100: #1d2640;
+  --grey-150: #232d4a;
+  --grey-200: #2a3553;
+  --grey-300: #3a4666;
+  --grey-400: #8992ad;
+  --grey-500: #a3acc4;
+  --grey-600: #c0c7d9;
+  --grey-700: #d3d9e8;
+  --grey-800: #e4e8f2;
+  --grey-900: #f2f4fb;
+
+  --success-700: #75e0a7;
+  --success-50: rgba(18, 183, 106, 0.14);
+  --success-200: rgba(18, 183, 106, 0.38);
+  --warning-700: #fec84b;
+  --warning-50: rgba(247, 144, 9, 0.14);
+  --warning-200: rgba(247, 144, 9, 0.38);
+  --danger-700: #fda29b;
+  --danger-50: rgba(240, 68, 56, 0.14);
+  --danger-200: rgba(240, 68, 56, 0.4);
+  --info-500: #84caff;
+  --info-50: rgba(21, 112, 239, 0.16);
+
+  --bg-app: #0b1020;
+  --bg-surface: #131a2e;
+  --bg-glass: rgba(19, 26, 46, 0.82);
+  --bg-subtle: #172038;
+  --bg-muted: #1d2640;
+  --border: rgba(255, 255, 255, 0.1);
+  --border-strong: rgba(255, 255, 255, 0.2);
+  --text-strong: #f2f4fb;
+  --text: #d3d9e8;
+  --text-muted: #a3acc4;
+  --text-faint: #8992ad;
+  --accent: #a5b4fc;
+  --accent-contrast: #0b1020;
+  --focus-ring: rgba(165, 180, 252, 0.45);
+  --grad-brand-soft: linear-gradient(135deg, rgba(129, 140, 248, 0.18), rgba(167, 139, 250, 0.12));
+
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3), 0 2px 8px -2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 2px 4px -1px rgba(0, 0, 0, 0.3), 0 12px 24px -6px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 8px 16px -4px rgba(0, 0, 0, 0.35), 0 24px 48px -12px rgba(0, 0, 0, 0.6);
+}
+:root[data-theme="dark"] .badge-info { border-color: rgba(132, 202, 255, 0.35); }
 
 * {
   box-sizing: border-box;
@@ -1360,8 +1421,25 @@ input[type="radio"] {
   justify-content: center;
 }
 .student-inst .inst-chip { max-width: 360px; }
+/* College branding in the staff header (US-50). */
+.topbar-inst { min-width: 0; flex: none; }
+.topbar-inst .inst-chip { max-width: 280px; }
+/* On phones keep the logo and name, drop the type/code line. */
 @media (max-width: 700px) {
-  .student-inst { display: none; }
+  .student-inst .inst-chip,
+  .topbar-inst .inst-chip { max-width: 150px; }
+  .student-inst .inst-chip-meta,
+  .topbar-inst .inst-chip-meta { display: none; }
+  .topbar-chip { display: none; }
+}
+.theme-select { width: auto; min-width: 0; padding-top: 6px; padding-bottom: 6px; font-size: var(--text-sm); }
+/* Phones: the student header keeps logo, college, theme and Sign out. */
+@media (max-width: 700px) {
+  .topbar .brand-text,
+  .student-user { display: none; }
+  .theme-select { max-width: 96px; padding-left: 10px; padding-right: 26px; }
+  .topbar .btn-label { display: none; }
+  .student-inst { justify-content: flex-start; }
 }
 
 /* Inline text button that looks like a link (used inside alerts). */
