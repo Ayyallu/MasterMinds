@@ -11,8 +11,8 @@ from app.db import get_session
 from app.dependencies import require_super_admin
 from app.email import send_email, templates as email_templates
 from app.schemas import CurrentUser
-from app.schemas_platform_users import CollegeUserIn
-from app.services import platform_user_service
+from app.schemas_platform_users import CollegeImportIn, CollegeUserIn
+from app.services import platform_import_service, platform_user_service
 from app.services.auth_service import AuthError
 
 router = APIRouter(prefix="/admin/institutions/{institution_id}", tags=["platform-users"])
@@ -67,3 +67,35 @@ async def create_user(
     else:
         result["token"] = raw
     return result
+
+
+@router.post("/import")
+async def import_users(
+    institution_id: int, payload: CollegeImportIn, current: SuperDep, session: DbDep
+) -> dict:
+    """Preview (commit=false) or run a CSV import of students or staff.
+
+    New staff accounts get a set-password email after the import is saved;
+    tokens are never returned in bulk. Those not emailed can use Forgot
+    password or a People access link.
+    """
+    try:
+        inst, report, new_accounts = await platform_import_service.run_import(
+            session, institution_id=institution_id, actor_id=current.id, kind=payload.kind,
+            csv_text=payload.csv_text, commit=payload.commit,
+        )
+        await session.commit()
+    except AuthError as exc:
+        await session.rollback()
+        raise HTTPException(status_code=exc.status_code, detail=exc.message)
+    except IntegrityError:
+        await session.rollback()
+        raise HTTPException(status_code=409, detail="Another import changed these accounts at the same time; run it again")
+    sent = 0
+    for email, raw in new_accounts:
+        if await send_email(email_templates.account_created(email, raw, inst.name), kind="account_created"):
+            sent += 1
+    report["kind"] = payload.kind
+    report["emails_sent"] = sent
+    report["emails_not_sent"] = len(new_accounts) - sent
+    return report

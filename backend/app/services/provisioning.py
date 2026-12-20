@@ -84,11 +84,15 @@ async def create_user(
     password: str,
     status: str = UserStatus.active.value,
     is_super_admin: bool = False,
+    password_hash: str | None = None,
 ) -> User:
+    """`password_hash` lets a bulk import reuse one hash of a discarded random
+    secret for every new account (nobody can sign in with it, and it avoids an
+    argon2 run per row). Such accounts are activated by a set-password link."""
     user = User(
         email=email.lower() if email else None,
         full_name=full_name,
-        hashed_password=hash_password(password),
+        hashed_password=password_hash or hash_password(password),
         status=status,
         is_super_admin=is_super_admin,
     )

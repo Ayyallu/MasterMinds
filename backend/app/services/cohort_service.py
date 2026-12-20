@@ -24,7 +24,7 @@ from app.models import (
     UserRole,
     UserStatus,
 )
-from app.security import generate_opaque_token
+from app.security import generate_opaque_token, hash_password
 from app.services import provisioning
 from app.services.auth_service import AuthError, record_audit
 from app.services.programme_service import get_owned as get_programme
@@ -529,12 +529,15 @@ async def import_students(
 
     created = updated = 0
     if commit:
+        # One hash of a discarded secret for all new rows (see provisioning.create_user).
+        unusable_hash = hash_password(generate_opaque_token()) if valid else None
         for v in valid:
             user = v["user"]
             if user is None:
                 user = await provisioning.create_user(
                     session, email=v["email"], full_name=v["name"],
                     password=generate_opaque_token(), status=UserStatus.active.value,
+                    password_hash=unusable_hash,
                 )
                 await provisioning.grant_role(session, user.id, RoleName.student, institution_id)
                 await provisioning.ensure_membership(

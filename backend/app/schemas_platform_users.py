@@ -48,3 +48,9 @@ class CollegeUserIn(BaseModel):
     @classmethod
     def _roles(cls, v: list[str]) -> list[str]:
         return list(dict.fromkeys(v))
+
+
+class CollegeImportIn(BaseModel):
+    kind: Literal["students", "staff"]
+    csv_text: str = Field(min_length=1, max_length=2_000_000)
+    commit: bool = False

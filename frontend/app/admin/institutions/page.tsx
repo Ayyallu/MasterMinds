@@ -130,6 +130,9 @@ export default function InstitutionsPage() {
                         <Button size="sm" variant="secondary" onClick={() => setAddingTo(r)} aria-label={`Add user to ${r.name}`}>
                           <Icon.Plus size={14} /> Add user
                         </Button>
+                        <Link href={`/admin/institutions/${r.id}/import`} className="btn btn-ghost btn-sm" aria-label={`Import users into ${r.name}`}>
+                          <Icon.Upload size={14} /> Import users
+                        </Link>
                         <Button
                           size="sm"
                           variant={r.status === "active" ? "ghost" : "success"}
