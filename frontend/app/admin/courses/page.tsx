@@ -8,6 +8,7 @@ import { api } from "@/lib/api";
 import { hasRole } from "@/lib/session";
 import { useMe } from "@/components/SessionProvider";
 import { Icon } from "@/components/icons";
+import { InternalMarks } from "@/components/InternalMarks";
 import type { BatchRow } from "@/components/Cohorts";
 import {
   Alert,
@@ -93,6 +94,7 @@ export default function CoursesPage() {
             onDeleted={() => { setSelected(null); refresh(); }}
           />
         )}
+        {selected !== null && <InternalMarks key={`marks-${selected}-${version}`} institutionId={institutionId} offeringId={selected} />}
       </div>
     </>
   );

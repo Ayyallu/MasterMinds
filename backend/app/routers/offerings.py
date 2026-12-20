@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import PlainTextResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_session
@@ -9,7 +10,7 @@ from app.dependencies import require_institution_admin, require_institution_staf
 from app.models import RoleName
 from app.schemas import CurrentUser
 from app.schemas_academic import OfferingIn, OfferingUpdate, RegistrationAdd
-from app.services import offering_service
+from app.services import internal_marks_service, offering_service
 from app.services.auth_service import AuthError
 
 router = APIRouter(prefix="/institutions/{institution_id}/offerings", tags=["offerings"])
@@ -158,3 +159,36 @@ async def drop_registration(
     except AuthError as exc:
         raise _err(exc)
     await session.commit()
+
+
+# --- US-35: internal assessment marks ---
+@router.get("/{offering_id}/internal-marks")
+async def internal_marks(
+    institution_id: int,
+    offering_id: int,
+    current: CurrentUser = Depends(require_institution_staff()),
+    session: AsyncSession = Depends(get_session),
+):
+    try:
+        sheet = await internal_marks_service.internal_marks(session, institution_id, offering_id, current)
+    except AuthError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message)
+    return sheet
+
+
+@router.get("/{offering_id}/internal-marks.csv", response_class=PlainTextResponse)
+async def internal_marks_csv(
+    institution_id: int,
+    offering_id: int,
+    current: CurrentUser = Depends(require_institution_staff()),
+    session: AsyncSession = Depends(get_session),
+):
+    try:
+        sheet = await internal_marks_service.internal_marks(session, institution_id, offering_id, current)
+    except AuthError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message)
+    code = "".join(ch for ch in (sheet["course_code"] or "course") if ch.isalnum() or ch in "-_") or "course"
+    return PlainTextResponse(
+        internal_marks_service.to_csv(sheet), media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="internal-marks-{code}-{offering_id}.csv"'},
+    )

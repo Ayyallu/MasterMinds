@@ -92,6 +92,12 @@ Multi-tenant online examination platform for schools and colleges.
 - Providers declare `model` and `billable` (`app/ai/base.py`). The mock is not billable (never reserved or refused). A billable model with no price is refused for college jobs (503 "AI generation is paused until the Super Admin sets a price for this AI model."). Global jobs are not limited yet (platform budget is a later story).
 - Migration `0018_ai_budget_reservations`: `ai_monthly_spend.reserved_inr`, `generation_jobs.reserved_inr`, index `(status, created_at)` on jobs. Tests: `tests/test_ai_budget_limits.py` (Postgres two-instance race test via `PG_TEST_DATABASE_URL`), `frontend/e2e/test_ai_budgets.py`.
 
+## Internal assessment marks (US-35)
+- `app/services/internal_marks_service.py`; `GET /institutions/{id}/offerings/{oid}/internal-marks` and `…/internal-marks.csv` (College Admin, faculty of the offering, or the HoD of the course's department; anyone else gets 404). No migration.
+- Counted exams: the offering's exams with an exam type, weightage > 0, held (closed / results_pending / published / archived) and a frozen total. Others are listed in `not_counted` with a reason. Per exam: best scored attempt / exam total x weightage (half-up, 2 decimals); internal total out of the sum of counted weightages (CIA-1 20 + CIA-2 20 → out of 40). No submitted attempt = "Absent", submitted but unscored = "Not scored"; both count 0 and mark the row incomplete. Rows are active registrations of the offering, by roll number.
+- CSV: roll_number, full_name, per exam marks + weighted, internal total, complete (cells guarded with `audit_service._cell`).
+- UI: Courses → open an offering → "Internal marks" card with Export CSV (`components/InternalMarks.tsx`). Tests: `tests/test_internal_marks.py`, `frontend/e2e/test_internal_marks.py`.
+
 ## Head of Department (US-33)
 - `departments.hod_user_id` (migration `0020_department_hod`, FK users SET NULL). `PUT /institutions/{id}/departments/{did}/hod` `{user_id | null}` (College Admin; must be an active faculty member of this college → else 422 "Choose an active faculty member of this college"); audit `department.hod_assigned` / `department.hod_removed` (previous + new user id). The generic department list returns `hod_user_id`.
 - `CurrentUser.hod_department_ids` (also on `/auth/me`): departments the user heads, only in colleges where they have an active membership and the teacher role (`auth_service.get_hod_department_ids`).
