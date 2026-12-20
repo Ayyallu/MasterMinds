@@ -82,3 +82,15 @@ def first_admin_welcome(to: str, token: str, institution_name: str) -> EmailMess
         "Choose my password",
         [_IGNORE],
     )
+
+
+def account_created(to: str, token: str, institution_name: str) -> EmailMessage:
+    return _render(
+        to,
+        f"Your {PRODUCT} account at {institution_name}",
+        [f"An account was created for you at {institution_name} on {PRODUCT}.",
+         "Open the link to choose your password. It works once and expires in 7 days."],
+        app_link("/reset-password", token),
+        "Choose my password",
+        [_IGNORE],
+    )

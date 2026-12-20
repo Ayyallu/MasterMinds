@@ -1,0 +1,50 @@
+"""US-44: Super Admin creates a user in any college."""
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, EmailStr, Field, field_validator
+
+CollegeRole = Literal["institution_admin", "teacher", "student"]
+
+
+class CollegeUserIn(BaseModel):
+    full_name: str = Field(min_length=1, max_length=255)
+    email: EmailStr | None = None
+    roles: list[CollegeRole] = Field(default_factory=list, max_length=3)
+    central_reviewer: bool = False
+    # Faculty / College Admin
+    department_id: int | None = None
+    # Student
+    roll_number: str | None = Field(default=None, max_length=64)
+    programme_id: int | None = None
+    batch_id: int | None = None
+    section_id: int | None = None
+    current_semester: int | None = Field(default=None, ge=1, le=12)
+
+    @field_validator("full_name")
+    @classmethod
+    def _name(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if not v:
+            raise ValueError("Enter the person's name")
+        return v
+
+    @field_validator("roll_number")
+    @classmethod
+    def _roll(cls, v: str | None) -> str | None:
+        v = (v or "").strip()
+        return v or None
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def _email(cls, v):
+        if isinstance(v, str):
+            v = v.strip()
+            return v or None
+        return v
+
+    @field_validator("roles")
+    @classmethod
+    def _roles(cls, v: list[str]) -> list[str]:
+        return list(dict.fromkeys(v))

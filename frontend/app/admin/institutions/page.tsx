@@ -5,6 +5,7 @@ import { useState } from "react";
 import { api } from "@/lib/api";
 import { Icon } from "@/components/icons";
 import { InstitutionLogo, typeLabel, type InstitutionProfile } from "@/components/Institution";
+import { AddCollegeUserDialog } from "@/components/AddCollegeUser";
 import {
   AsyncView,
   Badge,
@@ -26,6 +27,7 @@ export default function InstitutionsPage() {
   const [query, setQuery] = useState("");
   const [toggling, setToggling] = useState<InstitutionProfile | null>(null);
   const [busy, setBusy] = useState(false);
+  const [addingTo, setAddingTo] = useState<InstitutionProfile | null>(null);
 
   async function toggleStatus() {
     if (!toggling) return;
@@ -125,6 +127,9 @@ export default function InstitutionsPage() {
                         <Link href={`/admin/institutions/${r.id}`} className="btn btn-secondary btn-sm">
                           <Icon.Pencil size={14} /> Edit
                         </Link>
+                        <Button size="sm" variant="secondary" onClick={() => setAddingTo(r)} aria-label={`Add user to ${r.name}`}>
+                          <Icon.Plus size={14} /> Add user
+                        </Button>
                         <Button
                           size="sm"
                           variant={r.status === "active" ? "ghost" : "success"}
@@ -142,6 +147,8 @@ export default function InstitutionsPage() {
           }}
         </AsyncView>
       </Card>
+
+      {addingTo && <AddCollegeUserDialog college={addingTo} onClose={() => setAddingTo(null)} />}
 
       <ConfirmDialog
         open={toggling !== null}

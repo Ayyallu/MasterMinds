@@ -177,6 +177,10 @@ class InstitutionMembership(Base):
     status: Mapped[str] = mapped_column(
         String(16), default=UserStatus.active.value, nullable=False
     )
+    # US-44: the department a faculty member belongs to (optional).
+    department_id: Mapped[int | None] = mapped_column(
+        ForeignKey("departments.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, nullable=False
     )

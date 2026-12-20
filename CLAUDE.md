@@ -25,7 +25,7 @@ Multi-tenant online examination platform for schools and colleges.
 
 - **Phase 11 (cross-institution question reuse):** implemented — reduces AI usage by reusing approved questions across institutions. Question versions carry an institution-independent classification (`subject`, `grade_label`, `topics_key`, normalized lower-case). Institution Admin may **opt in per question** to share an **approved, AI-generated** private question: an **anonymous, detached copy** goes to the global library as `in_review` and needs **Central Academic Reviewer** approval (blocked while the question is in an approved/scheduled/live exam; identical text not duplicated). Before generating, staff get a **library-first** check (`/library/matches`) and can **adopt** matching approved global questions so only the shortfall is generated. **Only adopted global questions are eligible for an institution's exam pools** (previously any approved global question could fill a pool regardless of subject); adoptions may map onto the adopter's own topic. Migration `0010_library_reuse`.
 
-- **Latest migration:** `0018_ai_budget_reservations` (US-37).
+- **Latest migration:** `0019_member_department` (US-44).
 
 **All phases (1 → 11) are implemented and verified.**
 
@@ -91,6 +91,13 @@ Multi-tenant online examination platform for schools and colleges.
 - On completion `charge_job` swaps the reservation for the actual cost in the reservation's month; on provider failure `release` gives it back. `scheduler_service.run_tick` calls `release_stale_reservations` (running jobs holding a reservation for over 1 hour → failed, released, audit `ai.reservation_released`).
 - Providers declare `model` and `billable` (`app/ai/base.py`). The mock is not billable (never reserved or refused). A billable model with no price is refused for college jobs (503 "AI generation is paused until the Super Admin sets a price for this AI model."). Global jobs are not limited yet (platform budget is a later story).
 - Migration `0018_ai_budget_reservations`: `ai_monthly_spend.reserved_inr`, `generation_jobs.reserved_inr`, index `(status, created_at)` on jobs. Tests: `tests/test_ai_budget_limits.py` (Postgres two-instance race test via `PG_TEST_DATABASE_URL`), `frontend/e2e/test_ai_budgets.py`.
+
+## Super Admin creates college users (US-44)
+- `app/services/platform_user_service.py` + `app/routers/platform_users.py` (Super Admin only): `GET /admin/institutions/{id}/user-options` (departments; programmes with batches and sections) and `POST /admin/institutions/{id}/users` (`CollegeUserIn`: full_name, email, `roles` from institution_admin/teacher/student, `central_reviewer` (platform role, granted with no college), `department_id` for staff, `roll_number`/`programme_id`/`batch_id`/`section_id`/`current_semester` for students).
+- Rules: at least one role; a student cannot also be staff or reviewer; staff need an email and no roll number; students need roll number, programme, batch and section of this college (semester defaults to the batch's); roll numbers are unique per college ignoring case (409 "This roll number is already used in this college"); an existing email is refused (409 "An account with this email already exists"). Reviewer-only accounts get no college membership.
+- The account gets a random password and a 7-day set-password token: emailed (`templates.account_created`) when there is an address and email works, otherwise the raw token is returned once. Audit `user.created_by_platform` with the college id; detail holds roles and ids only, no names or emails. Student profiles are created with `legacy_derived=False`.
+- Migration `0019_member_department` adds `institution_memberships.department_id` (FK, SET NULL); a department used by a member can no longer be deleted. HoD is not built yet (ADR-0001).
+- UI: Institutions page, "Add user" per college (`components/AddCollegeUser.tsx`). Tests: `tests/test_platform_users.py`, `frontend/e2e/test_platform_users.py`.
 
 ## Audit log viewer (US-08)
 - `app/services/audit_service.py` + `app/routers/audit.py`. Institution scope (`require_institution_admin`): `GET /institutions/{id}/audit-events` (filters `action` exact or `prefix.`, `actor_user_id`, `date_from`/`date_to` as dates in the institution's time zone, `page`; 50 per page, newest first), `…/audit-events.csv` (max 10,000 rows), `…/audit-events/filters`. Platform (`require_super_admin`): same under `/admin/audit-events` with optional `institution_id` (dates in UTC unless an institution is chosen).
