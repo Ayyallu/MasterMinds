@@ -164,6 +164,7 @@ function StructureTab({ institutionId }: { institutionId: number }) {
           onChanged={depts.reload}
         />
       </div>
+      <HodPanel institutionId={institutionId} />
       <div className="grid crud-grid">
         <CrudSection
           title="Course"
@@ -561,6 +562,71 @@ function ProgrammeCourses({ institutionId, version }: { institutionId: number; v
         confirmLabel="Remove"
         tone="danger"
       />
+    </Card>
+  );
+}
+
+type Member = { user_id: number; full_name: string; email: string | null; roles: string[]; status: string };
+
+/* US-33: the College Admin makes a faculty member Head of a Department. An HoD
+   approves or rejects exams of that department only. */
+function HodPanel({ institutionId }: { institutionId: number }) {
+  const base = `/institutions/${institutionId}`;
+  const toast = useToast();
+  const depts = useAsync<CrudRow[]>(() => api(`${base}/departments`), [base]);
+  const faculty = useAsync<Member[]>(() => api(`${base}/members?role=teacher&status=active`), [base]);
+  const [saving, setSaving] = useState<number | null>(null);
+
+  async function save(dept: CrudRow, value: string) {
+    setSaving(Number(dept.id));
+    try {
+      await api(`${base}/departments/${dept.id}/hod`, { method: "PUT", body: { user_id: value ? Number(value) : null } });
+      toast.push(value ? `Head of ${String(dept.name)} updated.` : `${String(dept.name)} has no head now.`, "success");
+      await depts.reload();
+    } catch (err) {
+      toast.push(err instanceof Error ? err.message : "Could not save the head of department.", "error");
+    } finally {
+      setSaving(null);
+    }
+  }
+
+  const people = faculty.data ?? [];
+  return (
+    <Card pad={false}>
+      <CardHeader title="Heads of department" />
+      <div className="card-pad stack gap-3">
+        <p className="muted text-sm" style={{ margin: 0 }}>
+          A Head of Department approves or rejects exams of their department&apos;s courses. College settings, the audit log and scheduling stay with College Admins.
+        </p>
+        <AsyncView state={depts} isEmpty={(d) => d.length === 0} empty={<p className="muted text-sm">Add a department first.</p>}>
+          {(rows) => (
+            <Table columns={["Department", "Head of department"]}>
+              {rows.map((d) => (
+                <tr key={String(d.id)}>
+                  <td>{String(d.name)}</td>
+                  <td>
+                    <Select
+                      aria-label={`Head of ${String(d.name)}`}
+                      value={d.hod_user_id ? String(d.hod_user_id) : ""}
+                      disabled={saving === Number(d.id) || faculty.loading}
+                      onChange={(e) => void save(d, e.target.value)}
+                      style={{ maxWidth: 320 }}
+                    >
+                      <option value="">No head</option>
+                      {people.map((p) => (
+                        <option key={p.user_id} value={p.user_id}>
+                          {p.full_name}
+                          {p.email ? ` (${p.email})` : ""}
+                        </option>
+                      ))}
+                    </Select>
+                  </td>
+                </tr>
+              ))}
+            </Table>
+          )}
+        </AsyncView>
+      </div>
     </Card>
   );
 }

@@ -3,13 +3,15 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from sqlalchemy import delete, select
+from sqlalchemy import and_, delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
     AttemptStatus,
     ClassGroup,
+    Course,
     CourseOffering,
+    Department,
     Exam,
     ExamAttempt,
     ExamQuestion,
@@ -67,6 +69,53 @@ def _require_transition(exam: Exam, new_status: str) -> None:
 
 def _is_admin(current: CurrentUser) -> bool:
     return current.is_super_admin or RoleName.institution_admin.value in current.roles
+
+
+HOD_OUTSIDE_DEPARTMENT = "You can only approve or reject exams of the department you head"
+
+
+async def exam_department_id(session: AsyncSession, exam: Exam) -> int | None:
+    """The exam's department: its course's department (offering course first)."""
+    course_id = exam.course_id
+    if exam.course_offering_id is not None:
+        off = await session.get(CourseOffering, exam.course_offering_id)
+        if off is not None:
+            course_id = off.course_id
+    if course_id is None:
+        return None
+    course = await session.get(Course, course_id)
+    return course.department_id if course else None
+
+
+async def hod_may_decide(
+    session: AsyncSession, institution_id: int, exam_id: int, current: CurrentUser, action: str
+) -> bool:
+    """US-33: an HoD may approve/reject only exams of a department they head in
+    this college. A refusal is audited; the caller commits it and returns 403."""
+    exam = await _load_exam(session, institution_id, exam_id)
+    dept_id = await exam_department_id(session, exam)
+    own = set()
+    if current.hod_department_ids:
+        own = set((await session.scalars(select(Department.id).where(
+            Department.id.in_(current.hod_department_ids),
+            Department.institution_id == institution_id,
+        ))).all())
+    if dept_id is not None and dept_id in own:
+        return True
+    await record_audit(
+        session, "exam.approval_denied", actor_user_id=current.id,
+        institution_id=institution_id, target=str(exam_id),
+        detail={"action": action, "exam_department_id": dept_id, "reason": "outside_hod_department"},
+    )
+    return False
+
+
+def hod_exam_filter(current: CurrentUser):
+    """Exams whose course belongs to a department the user heads."""
+    courses = select(Course.id).where(Course.department_id.in_(current.hod_department_ids))
+    offerings = select(CourseOffering.id).where(CourseOffering.course_id.in_(courses))
+    return or_(Exam.course_offering_id.in_(offerings),
+               and_(Exam.course_offering_id.is_(None), Exam.course_id.in_(courses)))
 
 
 async def _check_author_scope(
@@ -207,7 +256,10 @@ async def list_exams(
         .order_by(Exam.id.desc())
     )
     if not _is_admin(current):
-        stmt = stmt.where(faculty_exam_filter(institution_id, current.id))
+        scope = faculty_exam_filter(institution_id, current.id)
+        if current.hod_department_ids:
+            scope = or_(scope, hod_exam_filter(current))
+        stmt = stmt.where(scope)
     rows = (await session.execute(stmt)).all()
     for exam, _, _ in rows:
         await _sync_and_release(session, exam)

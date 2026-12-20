@@ -30,6 +30,7 @@ import {
 } from "@/components/ui";
 
 type Exam = EditableExam & {
+  department_id: number | null;
   status: string;
   num_questions: number;
   frozen: boolean;
@@ -122,6 +123,9 @@ export default function ExamDetailPage() {
   }
 
   const s = exam.status;
+  // US-33: a Head of Department may approve/reject exams of their department.
+  const canDecide =
+    isAdmin || (exam.department_id !== null && (me.hod_department_ids ?? []).includes(exam.department_id));
   return (
     <>
       <div style={{ marginBottom: "var(--s-4)" }}>
@@ -146,7 +150,7 @@ export default function ExamDetailPage() {
                 <Button disabled={acting} onClick={() => act("/submit", "Submitted for approval.")}>Submit for approval</Button>
               </>
             )}
-            {s === "awaiting_approval" && isAdmin && (
+            {s === "awaiting_approval" && canDecide && (
               <>
                 <Button variant="success" icon={<Icon.Check size={16} />} disabled={acting} onClick={() => act("/approve", "Exam approved.")}>Approve</Button>
                 <Button variant="secondary" disabled={acting} onClick={() => act("/reject", "Exam rejected.")}>Reject</Button>

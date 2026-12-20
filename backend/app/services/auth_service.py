@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import get_settings
 from app.models import (
     AuditEvent,
+    Department,
     Institution,
     InstitutionMembership,
     InstitutionStatus,
@@ -83,6 +84,26 @@ async def get_user_roles(session: AsyncSession, user_id: int) -> list[str]:
         .where(UserRole.user_id == user_id)
     )
     return sorted({r for (r,) in rows.all()})
+
+
+async def get_hod_department_ids(
+    session: AsyncSession, user_id: int, institution_ids: list[int]
+) -> list[int]:
+    """Departments the user heads, only in colleges where they are an active
+    teacher (US-33). Losing the faculty role or membership drops the HoD rights."""
+    if not institution_ids:
+        return []
+    teacher = select(UserRole.institution_id).join(Role, Role.id == UserRole.role_id).where(
+        UserRole.user_id == user_id, Role.name == RoleName.teacher.value
+    )
+    rows = await session.scalars(
+        select(Department.id).where(
+            Department.hod_user_id == user_id,
+            Department.institution_id.in_(institution_ids),
+            Department.institution_id.in_(teacher),
+        ).order_by(Department.id)
+    )
+    return list(rows.all())
 
 
 async def get_user_institution_ids(session: AsyncSession, user_id: int) -> list[int]:
