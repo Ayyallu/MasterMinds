@@ -94,3 +94,30 @@ class ModelPriceIn(BaseModel):
     @classmethod
     def _price(cls, v):
         return _amount(v, "0.0001", MAX_PRICE_INR, PRICE_MSG)
+
+
+# --- US-38: one-off top-up for the current month ---
+
+TOPUP_MSG = "Enter a top-up between 0.01 and 10000000 rupees"
+REASON_MSG = "A reason is required"
+
+
+class TopupIn(BaseModel):
+    amount_inr: Decimal
+    reason: str
+
+    @field_validator("amount_inr", mode="before")
+    @classmethod
+    def _check_amount(cls, v):
+        amount = _amount(v, "0.01", MAX_BUDGET_INR, TOPUP_MSG)
+        if amount <= 0:
+            raise ValueError(TOPUP_MSG)
+        return amount
+
+    @field_validator("reason", mode="before")
+    @classmethod
+    def _check_reason(cls, v):
+        text = str(v or "").strip()
+        if len(text) < 3 or len(text) > 500:
+            raise ValueError(REASON_MSG)
+        return text

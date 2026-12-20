@@ -223,7 +223,8 @@ async def run_generation(
     job.usage = result.usage or None
     job.finished_at = _utcnow()
     # US-36: tokens and INR cost on the job; add the cost to the college's month.
-    await ai_budget_service.charge_job(session, job, result.usage)
+    # US-38: the router sends the 80% warning after the commit when this is set.
+    job.budget_warning_due = await ai_budget_service.charge_job(session, job, result.usage)
     await record_audit(
         session,
         "ai.generation_completed",

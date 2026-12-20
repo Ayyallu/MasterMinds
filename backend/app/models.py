@@ -1395,6 +1395,12 @@ class AiMonthlySpend(Base):
         Numeric(14, 4), default=Decimal("0"), nullable=False
     )
     job_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    # US-38: one-off top-ups for this month (added to the college's budget).
+    topup_inr: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), default=Decimal("0"), nullable=False
+    )
+    # US-38: when the 80% warning went out for this month (once per month).
+    warned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, nullable=False
     )

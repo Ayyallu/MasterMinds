@@ -1,4 +1,4 @@
-"""US-36: Super Admin AI budgets per college and model prices (INR)."""
+"""US-36/US-38: Super Admin AI budgets per college, top-ups and model prices (INR)."""
 from __future__ import annotations
 
 from typing import Annotated
@@ -10,7 +10,7 @@ from app.config import get_settings
 from app.db import get_session
 from app.dependencies import require_super_admin
 from app.schemas import CurrentUser
-from app.schemas_ai import BudgetIn, DefaultBudgetIn, ModelPriceIn
+from app.schemas_ai import BudgetIn, DefaultBudgetIn, ModelPriceIn, TopupIn
 from app.services import ai_budget_service
 from app.services.auth_service import AuthError
 
@@ -69,6 +69,25 @@ async def put_college_budget(
         raise _http(exc)
     await session.commit()
     return {"institution_id": inst.id, "monthly_budget_inr": str(inst.ai_monthly_budget_inr)}
+
+
+@router.post("/budgets/{institution_id}/topups")
+async def post_topup(
+    institution_id: int, payload: TopupIn, current: SuperAdmin, session: DbDep
+) -> dict:
+    """US-38: add a one-off top-up to the college's budget for this month."""
+    try:
+        status = await ai_budget_service.add_topup(
+            session,
+            actor_id=current.id,
+            institution_id=institution_id,
+            amount=payload.amount_inr,
+            reason=payload.reason,
+        )
+    except AuthError as exc:
+        raise _http(exc)
+    await session.commit()
+    return status
 
 
 @router.get("/prices")

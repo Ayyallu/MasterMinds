@@ -1,4 +1,4 @@
-"""Monthly AI budgets per college, model prices and spend (US-36, US-37).
+"""Monthly AI budgets per college, model prices and spend (US-36, US-37, US-38).
 
 Costs are in INR. Before a college job calls the provider, its estimated cost
 is reserved against the college's month under a row lock on
@@ -6,6 +6,10 @@ is reserved against the college's month under a row lock on
 the job ends the reservation is replaced by the actual cost (tokens valued
 with the model's price), or released if the job failed. Months follow the
 college's time zone.
+
+US-38: a month's one-off top-ups are added to the budget, and the first job
+that brings spend to 80% of it marks the month warned (one email round per
+month; a top-up that drops usage below 80% re-arms the warning).
 """
 from __future__ import annotations
 
@@ -25,6 +29,12 @@ from app.models import (
     GenerationJob,
     GenerationStatus,
     Institution,
+    InstitutionMembership,
+    Role,
+    RoleName,
+    User,
+    UserRole,
+    UserStatus,
 )
 from app.services.auth_service import AuthError, record_audit
 
@@ -46,6 +56,7 @@ ESTIMATE_SAMPLE_JOBS = 20
 ESTIMATE_MARGIN = Decimal("1.25")
 # A reservation older than this belongs to a job that never finished.
 STALE_RESERVATION = timedelta(hours=1)
+WARN_AT = Decimal("0.80")
 
 
 def _utcnow() -> datetime:
@@ -166,10 +177,82 @@ async def budgets_overview(session: AsyncSession) -> list[dict]:
                 "month": month.isoformat(),
                 "spent_inr": _money(row.spent_inr if row else Decimal("0")),
                 "reserved_inr": _money(row.reserved_inr if row else Decimal("0")),
+                "topup_inr": _money(row.topup_inr if row else Decimal("0")),
+                "effective_budget_inr": _money(budget + (row.topup_inr if row else Decimal("0"))),
                 "job_count": row.job_count if row else 0,
             }
         )
     return out
+
+
+# --- US-38: top-ups, status and the 80% warning -----------------------------
+
+
+async def add_topup(
+    session: AsyncSession, *, actor_id: int, institution_id: int, amount: Decimal, reason: str
+) -> dict:
+    """A one-off top-up for the college's current month, audited with the reason."""
+    inst = await session.get(Institution, institution_id)
+    if inst is None:
+        raise AuthError("College not found", 404)
+    month = month_start(inst.time_zone)
+    row = await _spend_row(session, inst.id, month)
+    row.topup_inr = (row.topup_inr or _ZERO) + amount
+    row.updated_at = _utcnow()
+    effective = await college_budget(session, inst) + row.topup_inr
+    if row.warned_at is not None and (row.spent_inr or _ZERO) < effective * WARN_AT:
+        row.warned_at = None  # back under 80%: warn again if it is reached later
+    await record_audit(
+        session, "ai.budget_topup", actor_user_id=actor_id, institution_id=inst.id,
+        target=f"month:{month.isoformat()}",
+        detail={"amount_inr": _money(amount), "reason": reason, "month": month.isoformat(),
+                "topup_total_inr": _money(row.topup_inr), "effective_budget_inr": _money(effective)},
+    )
+    await session.flush()
+    return await college_status(session, inst)
+
+
+async def college_status(session: AsyncSession, institution: Institution) -> dict:
+    """This month's budget, top-ups, spend and warning state for the AI page."""
+    month = month_start(institution.time_zone)
+    row = await session.get(AiMonthlySpend, (institution.id, month))
+    budget = await college_budget(session, institution)
+    topup = row.topup_inr if row else _ZERO
+    spent = row.spent_inr if row else _ZERO
+    reserved = row.reserved_inr if row else _ZERO
+    effective = budget + topup
+    used = spent + reserved
+    percent = int((used / effective * 100).to_integral_value(rounding=ROUND_HALF_UP)) if effective > 0 else (100 if used > 0 else 0)
+    return {
+        "month": month.isoformat(),
+        "budget_inr": _money(budget),
+        "topup_inr": _money(topup),
+        "effective_budget_inr": _money(effective),
+        "spent_inr": _money(spent),
+        "reserved_inr": _money(reserved),
+        "percent_used": percent,
+        "warning": used > _ZERO and used >= effective * WARN_AT,
+        "used_up": used > _ZERO and used >= effective,
+    }
+
+
+async def warning_recipients(session: AsyncSession, institution_id: int) -> list[str]:
+    """Active College Admins of the college plus active Super Admins (emails only)."""
+    admins = await session.scalars(
+        select(User.email)
+        .join(InstitutionMembership, InstitutionMembership.user_id == User.id)
+        .join(UserRole, (UserRole.user_id == User.id) & (UserRole.institution_id == institution_id))
+        .join(Role, Role.id == UserRole.role_id)
+        .where(InstitutionMembership.institution_id == institution_id,
+               InstitutionMembership.status == UserStatus.active.value,
+               Role.name == RoleName.institution_admin.value,
+               User.status == UserStatus.active.value, User.email.is_not(None))
+    )
+    supers = await session.scalars(
+        select(User.email).where(User.is_super_admin.is_(True), User.status == UserStatus.active.value,
+                                 User.email.is_not(None))
+    )
+    return sorted(set(admins.all()) | set(supers.all()))
 
 
 # --- Model prices -----------------------------------------------------------
@@ -408,7 +491,7 @@ async def reserve(
         raise AuthError("College not found", 404)
     month = month_start(inst.time_zone)
     row = await _spend_row(session, inst.id, month)
-    budget = await college_budget(session, inst)
+    budget = await college_budget(session, inst) + (row.topup_inr or _ZERO)
     committed = (row.spent_inr or _ZERO) + (row.reserved_inr or _ZERO)
     if committed + estimate > budget:
         raise AuthError(BUDGET_USED_UP, 403)
@@ -435,7 +518,7 @@ async def release(session: AsyncSession, job: GenerationJob) -> None:
     await session.flush()
 
 
-async def charge_job(session: AsyncSession, job: GenerationJob, usage: dict | None) -> None:
+async def charge_job(session: AsyncSession, job: GenerationJob, usage: dict | None) -> bool:
     """Record the job's tokens and INR cost, and settle it on the college's month.
 
     The reservation (if any) is replaced by the actual cost, in the month the
@@ -447,16 +530,28 @@ async def charge_job(session: AsyncSession, job: GenerationJob, usage: dict | No
     price = await price_for(session, job.provider, job.model)
     job.cost_inr = cost_of(price, job.input_tokens, job.output_tokens) if price else None
     if job.institution_id is None or job.is_global:
-        return  # global library jobs use the platform budget (later story)
+        return False  # global library jobs use the platform budget (later story)
+    inst = await session.get(Institution, job.institution_id)
+    if inst is None:
+        return False
     if job.spend_month is None:
-        inst = await session.get(Institution, job.institution_id)
-        if inst is None:
-            return
         job.spend_month = month_start(inst.time_zone)
     row = await _drop_reservation(session, job)
     row.spent_inr = (row.spent_inr or _ZERO) + (job.cost_inr or _ZERO)
     row.job_count = (row.job_count or 0) + 1
+    # US-38: the job that brings this month to 80% triggers the one warning.
+    crossed = False
+    if row.warned_at is None and row.spent_inr > _ZERO:
+        effective = await college_budget(session, inst) + (row.topup_inr or _ZERO)
+        if row.spent_inr >= effective * WARN_AT:
+            row.warned_at = _utcnow()
+            crossed = True
+            await record_audit(
+                session, "ai.budget_warning", institution_id=inst.id, target=f"month:{row.month.isoformat()}",
+                detail={"spent_inr": _money(row.spent_inr), "budget_inr": _money(effective), "threshold": "80%"},
+            )
     await session.flush()
+    return crossed
 
 
 async def release_stale_reservations(

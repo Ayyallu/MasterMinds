@@ -16,6 +16,7 @@ import {
   Input,
   PageHeader,
   Table,
+  Textarea,
   useAsync,
   useToast,
 } from "@/components/ui";
@@ -27,6 +28,8 @@ type CollegeBudget = {
   status: string;
   time_zone: string;
   monthly_budget_inr: string;
+  topup_inr: string;
+  effective_budget_inr: string;
   uses_default: boolean;
   month: string;
   spent_inr: string;
@@ -53,6 +56,8 @@ type Price = {
 const MAX_BUDGET = 10_000_000;
 const MAX_PRICE = 1_000_000;
 const BUDGET_MSG = "Enter a budget between 0 and 10000000 rupees";
+const TOPUP_MSG = "Enter a top-up between 0.01 and 10000000 rupees";
+const REASON_MSG = "A reason is required";
 const PRICE_MSG = "Enter a price between 0 and 1000000 rupees per million tokens";
 
 const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
@@ -85,6 +90,7 @@ export default function AiBudgetsPage() {
 
   const [defaultOpen, setDefaultOpen] = useState(false);
   const [editing, setEditing] = useState<CollegeBudget | null>(null);
+  const [toppingUp, setToppingUp] = useState<CollegeBudget | null>(null);
   const [priceForm, setPriceForm] = useState<Price | "new" | null>(null);
   const [deleting, setDeleting] = useState<Price | null>(null);
   const [busy, setBusy] = useState(false);
@@ -148,7 +154,7 @@ export default function AiBudgetsPage() {
               ) : (
                 <Table columns={["College", "Monthly budget", "Spent this month", "Jobs", "Actions"]}>
                   {o.colleges.map((c) => {
-                    const budget = Number(c.monthly_budget_inr);
+                    const budget = Number(c.effective_budget_inr);
                     const spent = Number(c.spent_inr) + Number(c.reserved_inr);
                     const pct = budget > 0 ? Math.round((spent / budget) * 100) : spent > 0 ? 100 : 0;
                     return (
@@ -163,6 +169,9 @@ export default function AiBudgetsPage() {
                           {rupees(c.monthly_budget_inr)}
                           {c.uses_default && (
                             <span className="muted text-xs"> (default)</span>
+                          )}
+                          {Number(c.topup_inr) > 0 && (
+                            <div className="muted text-xs">+ {rupees(c.topup_inr)} top-up this month</div>
                           )}
                         </td>
                         <td>
@@ -179,6 +188,7 @@ export default function AiBudgetsPage() {
                         </td>
                         <td>{c.job_count}</td>
                         <td>
+                          <div className="row gap-2">
                           <Button
                             size="sm"
                             variant="secondary"
@@ -187,6 +197,15 @@ export default function AiBudgetsPage() {
                           >
                             <Icon.Pencil size={14} /> Edit budget
                           </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => setToppingUp(c)}
+                            aria-label={`Add top-up for ${c.name}`}
+                          >
+                            <Icon.Plus size={14} /> Add top-up
+                          </Button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -271,6 +290,17 @@ export default function AiBudgetsPage() {
               body: { monthly_budget_inr: value },
             });
             toast.push(`Budget for ${editing.name} saved.`, "success");
+            await overview.reload();
+          }}
+        />
+      )}
+
+      {toppingUp && (
+        <TopupDialog
+          college={toppingUp}
+          onClose={() => setToppingUp(null)}
+          onSaved={async () => {
+            toast.push(`Top-up added for ${toppingUp.name}.`, "success");
             await overview.reload();
           }}
         />
@@ -444,6 +474,79 @@ function PriceDialog({
         </Field>
         <Field label="Output price (₹ per million tokens)" htmlFor="price-output" error={errors.output}>
           <Input id="price-output" inputMode="decimal" value={output} onChange={(e) => setOutput(e.target.value)} />
+        </Field>
+      </form>
+    </Dialog>
+  );
+}
+
+function TopupDialog({
+  college,
+  onClose,
+  onSaved,
+}: {
+  college: CollegeBudget;
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  const [amount, setAmount] = useState("");
+  const [reason, setReason] = useState("");
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  async function submit(e?: FormEvent) {
+    e?.preventDefault();
+    const next: Record<string, string> = {};
+    const amountProblem = amountError(amount, MAX_BUDGET, 2, TOPUP_MSG);
+    if (amountProblem || Number(amount.replace(/,/g, "")) <= 0) next.amount = TOPUP_MSG;
+    const why = reason.trim();
+    if (why.length < 3 || why.length > 500) next.reason = REASON_MSG;
+    setErrors(next);
+    if (Object.keys(next).length) return;
+    setSaving(true);
+    setFormError(null);
+    try {
+      await api(`/admin/ai/budgets/${college.institution_id}/topups`, {
+        method: "POST",
+        body: { amount_inr: amount.replace(/,/g, "").trim(), reason: why },
+      });
+      await onSaved();
+      onClose();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "Could not add the top-up.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`Top-up for ${college.name}`}
+      actions={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={saving}>
+            Cancel
+          </Button>
+          <Button onClick={() => submit()} loading={saving}>
+            Add top-up
+          </Button>
+        </>
+      }
+    >
+      <form onSubmit={submit} noValidate className="stack gap-3">
+        <p className="muted text-sm">
+          Adds to the budget for {monthLabel(college.month)} only. Currently {rupees(college.effective_budget_inr)} with{" "}
+          {rupees(college.spent_inr)} spent. The reason is kept in the audit log.
+        </p>
+        {formError && <Alert tone="error">{formError}</Alert>}
+        <Field label="Top-up amount (₹)" htmlFor="topup-amount" error={errors.amount}>
+          <Input id="topup-amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus />
+        </Field>
+        <Field label="Reason" htmlFor="topup-reason" error={errors.reason}>
+          <Textarea id="topup-reason" rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
         </Field>
       </form>
     </Dialog>

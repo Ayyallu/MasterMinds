@@ -25,7 +25,7 @@ Multi-tenant online examination platform for schools and colleges.
 
 - **Phase 11 (cross-institution question reuse):** implemented — reduces AI usage by reusing approved questions across institutions. Question versions carry an institution-independent classification (`subject`, `grade_label`, `topics_key`, normalized lower-case). Institution Admin may **opt in per question** to share an **approved, AI-generated** private question: an **anonymous, detached copy** goes to the global library as `in_review` and needs **Central Academic Reviewer** approval (blocked while the question is in an approved/scheduled/live exam; identical text not duplicated). Before generating, staff get a **library-first** check (`/library/matches`) and can **adopt** matching approved global questions so only the shortfall is generated. **Only adopted global questions are eligible for an institution's exam pools** (previously any approved global question could fill a pool regardless of subject); adoptions may map onto the adopter's own topic. Migration `0010_library_reuse`.
 
-- **Latest migration:** `0020_department_hod` (US-33).
+- **Latest migration:** `0021_ai_budget_topups` (US-38).
 
 **All phases (1 → 11) are implemented and verified.**
 
@@ -91,6 +91,13 @@ Multi-tenant online examination platform for schools and colleges.
 - On completion `charge_job` swaps the reservation for the actual cost in the reservation's month; on provider failure `release` gives it back. `scheduler_service.run_tick` calls `release_stale_reservations` (running jobs holding a reservation for over 1 hour → failed, released, audit `ai.reservation_released`).
 - Providers declare `model` and `billable` (`app/ai/base.py`). The mock is not billable (never reserved or refused). A billable model with no price is refused for college jobs (503 "AI generation is paused until the Super Admin sets a price for this AI model."). Global jobs are not limited yet (platform budget is a later story).
 - Migration `0018_ai_budget_reservations`: `ai_monthly_spend.reserved_inr`, `generation_jobs.reserved_inr`, index `(status, created_at)` on jobs. Tests: `tests/test_ai_budget_limits.py` (Postgres two-instance race test via `PG_TEST_DATABASE_URL`), `frontend/e2e/test_ai_budgets.py`.
+
+## AI budget warning and top-ups (US-38)
+- Migration `0021_ai_budget_topups`: `ai_monthly_spend.topup_inr` (default 0) and `warned_at`. The effective budget for a month is the college budget + that month's top-ups; `reserve` (US-37) uses it.
+- 80% warning: `charge_job` returns True for the job whose cost brings spend to 80% of the effective budget while `warned_at` is NULL; it sets `warned_at` and audits `ai.budget_warning`. `routers/ai.generate_private` then queues one email (`templates.ai_budget_warning`) per active College Admin of the college and active Super Admin (`ai_budget_service.warning_recipients`) as background tasks. Later jobs that month send nothing.
+- Top-up: `POST /admin/ai/budgets/{institution_id}/topups` (Super Admin; `TopupIn` amount 0.01 to 10,000,000 with 2 decimals → 422 "Enter a top-up between 0.01 and 10000000 rupees"; reason trimmed 3 to 500 chars → 422 "A reason is required"). Adds to the current month (college time zone) only; audit `ai.budget_topup` with amount, reason, month and totals. A top-up that brings spend back under 80% clears `warned_at`, so the warning can fire again.
+- `GET /institutions/{id}/ai/budget` (staff): month, budget, top-up, effective budget, spent, reserved, `percent_used`, `warning`, `used_up`. `/admin/ai/budgets` rows add `topup_inr` and `effective_budget_inr`.
+- UI: warning/used-up banner on `/admin/ai`; "Add top-up" per college on `/admin/ai-budgets`. Tests: `tests/test_ai_budget_topups.py`, `frontend/e2e/test_ai_budgets.py`.
 
 ## Internal assessment marks (US-35)
 - `app/services/internal_marks_service.py`; `GET /institutions/{id}/offerings/{oid}/internal-marks` and `…/internal-marks.csv` (College Admin, faculty of the offering, or the HoD of the course's department; anyone else gets 404). No migration.
