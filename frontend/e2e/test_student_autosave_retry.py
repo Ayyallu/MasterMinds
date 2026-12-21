@@ -80,10 +80,10 @@ def test_failed_save_retries_without_student_action(page: Page) -> None:
     _open_attempt(page, api)
 
     page.get_by_label("4", exact=True).check()
-    expect(page.get_by_text("Save failed — retrying")).to_be_visible()
+    expect(page.get_by_text("Saved on this device, will retry")).to_be_visible()
 
     # No further interaction: the backoff retry must save it on its own.
-    expect(page.get_by_text("All changes saved")).to_be_visible(timeout=15000)
+    expect(page.get_by_text("Saved", exact=True)).to_be_visible(timeout=15000)
     assert api.failed_puts == 2
     assert api.saved[-1] == {"selected_option_ids": [802]}
     assert page.evaluate(f"localStorage.getItem('{PENDING_KEY}')") is None
@@ -94,7 +94,7 @@ def test_unsaved_answer_survives_reload(page: Page) -> None:
     _open_attempt(page, api)
 
     page.get_by_label("4", exact=True).check()
-    expect(page.get_by_text("Save failed — retrying")).to_be_visible()
+    expect(page.get_by_text("Saved on this device, will retry")).to_be_visible()
     pending = page.evaluate(f"JSON.parse(localStorage.getItem('{PENDING_KEY}'))")
     assert pending == {"701": {"selected_option_ids": [802]}}
 
@@ -104,7 +104,7 @@ def test_unsaved_answer_survives_reload(page: Page) -> None:
     page.reload()
     expect(page.get_by_text("What is 2 + 2?")).to_be_visible()
     expect(page.get_by_label("4", exact=True)).to_be_checked()
-    expect(page.get_by_text("All changes saved")).to_be_visible(timeout=15000)
+    expect(page.get_by_text("Saved", exact=True)).to_be_visible(timeout=15000)
     assert api.saved[-1] == {"selected_option_ids": [802]}
     assert page.evaluate(f"localStorage.getItem('{PENDING_KEY}')") is None
 
@@ -114,7 +114,7 @@ def test_submit_waits_for_unsaved_answers(page: Page) -> None:
     _open_attempt(page, api)
 
     page.get_by_label("4", exact=True).check()
-    expect(page.get_by_text("Save failed — retrying")).to_be_visible()
+    expect(page.get_by_text("Saved on this device, will retry")).to_be_visible()
 
     page.get_by_role("button", name="Review & submit").click()
     page.get_by_role("button", name="Submit exam", exact=True).last.click()
@@ -122,7 +122,7 @@ def test_submit_waits_for_unsaved_answers(page: Page) -> None:
     assert api.submitted is False
 
     api.go_online()
-    expect(page.get_by_text("All changes saved")).to_be_visible(timeout=20000)
+    expect(page.get_by_text("Saved", exact=True)).to_be_visible(timeout=20000)
     page.get_by_role("button", name="Review & submit").click()
     page.get_by_role("button", name="Submit exam", exact=True).last.click()
     expect(page.get_by_role("heading", name="Exam submitted")).to_be_visible()

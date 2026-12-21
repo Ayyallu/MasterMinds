@@ -4,12 +4,21 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { Icon } from "./icons";
 import { Alert, Button, Dialog, Field, Input, Select } from "./ui";
+import { BLOOM_LEVELS, useOutcomes } from "@/lib/outcomes";
 
-type Rule = { count: number; type: string; difficulty: string; topic_id?: number | null };
+type Rule = {
+  count: number;
+  type: string;
+  difficulty: string;
+  topic_id?: number | null;
+  bloom_level?: string;
+  co_id?: number | null;
+};
 type ExamOut = { id: number; title: string; status: string };
 type Offering = {
   id: number;
   name: string;
+  course_id?: number | null;
   course_code: string | null;
   term_name: string | null;
   registered_count: number;
@@ -32,7 +41,14 @@ export type EditableExam = {
   negative_marking: boolean;
   result_release_rule: string;
   timezone: string;
-  distribution: { count: number; type?: string | null; difficulty?: string | null; topic_id?: number | null }[];
+  distribution: {
+    count: number;
+    type?: string | null;
+    difficulty?: string | null;
+    topic_id?: number | null;
+    bloom_level?: string | null;
+    co_id?: number | null;
+  }[];
 };
 
 /** Create-exam dialog, or edit a draft when `initial` is given. */
@@ -61,9 +77,25 @@ export function ExamForm({
   const [release, setRelease] = useState(initial?.result_release_rule ?? "manual");
   const [rules, setRules] = useState<Rule[]>(
     initial?.distribution?.length
-      ? initial.distribution.map((r) => ({ count: r.count, type: r.type ?? "", difficulty: r.difficulty ?? "", topic_id: r.topic_id ?? null }))
+      ? initial.distribution.map((r) => ({
+          count: r.count,
+          type: r.type ?? "",
+          difficulty: r.difficulty ?? "",
+          topic_id: r.topic_id ?? null,
+          bloom_level: r.bloom_level ?? "",
+          co_id: r.co_id ?? null,
+        }))
       : [{ count: 10, type: "", difficulty: "" }],
   );
+  // US-42: rules can ask for a Course Outcome of the offering's course.
+  const courseId = offerings.find((o) => String(o.id) === offeringId)?.course_id ?? null;
+  const outcomeList = useOutcomes(institutionId, courseId);
+  const courseOutcomes = outcomeList.data?.outcomes ?? [];
+  useEffect(() => {
+    if (!outcomeList.data) return;
+    const ids = new Set(outcomeList.data.outcomes.map((o) => o.id));
+    setRules((p) => (p.some((r) => r.co_id && !ids.has(r.co_id)) ? p.map((r) => (r.co_id && !ids.has(r.co_id) ? { ...r, co_id: null } : r)) : p));
+  }, [outcomeList.data]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -106,6 +138,8 @@ export function ExamForm({
         ...(r.type ? { type: r.type } : {}),
         ...(r.difficulty ? { difficulty: r.difficulty } : {}),
         ...(r.topic_id ? { topic_id: r.topic_id } : {}),
+        ...(r.bloom_level ? { bloom_level: r.bloom_level } : {}),
+        ...(r.co_id ? { co_id: r.co_id } : {}),
       }));
       const exam = await api<ExamOut>(`/institutions/${institutionId}/exams${editing ? `/${initial!.id}` : ""}`, {
         method: editing ? "PUT" : "POST",
@@ -252,6 +286,34 @@ export function ExamForm({
                   <option value="medium">Medium</option>
                   <option value="hard">Hard</option>
                 </Select>
+                <Select
+                  value={r.bloom_level ?? ""}
+                  onChange={(e) => setRules((p) => p.map((x, idx) => (idx === i ? { ...x, bloom_level: e.target.value } : x)))}
+                  aria-label={`Rule ${i + 1} Bloom's level`}
+                  style={{ width: 150 }}
+                >
+                  <option value="">Any Bloom&apos;s level</option>
+                  {BLOOM_LEVELS.map((b) => (
+                    <option key={b.value} value={b.value}>
+                      {b.label}
+                    </option>
+                  ))}
+                </Select>
+                {courseOutcomes.length > 0 && (
+                  <Select
+                    value={r.co_id ? String(r.co_id) : ""}
+                    onChange={(e) => setRules((p) => p.map((x, idx) => (idx === i ? { ...x, co_id: e.target.value ? Number(e.target.value) : null } : x)))}
+                    aria-label={`Rule ${i + 1} course outcome`}
+                    style={{ width: 130 }}
+                  >
+                    <option value="">Any outcome</option>
+                    {courseOutcomes.map((o) => (
+                      <option key={o.id} value={o.id} title={o.description}>
+                        {o.code}
+                      </option>
+                    ))}
+                  </Select>
+                )}
                 {rules.length > 1 && (
                   <Button type="button" variant="ghost" size="sm" className="btn-icon" aria-label="Remove rule" onClick={() => setRules((p) => p.filter((_, idx) => idx !== i))}>
                     <Icon.Close size={16} />

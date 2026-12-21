@@ -4,19 +4,67 @@ import { useCallback, useEffect, useState } from "react";
 import { api, clearTokens, getToken, isAuthFailure, signOutSession } from "@/lib/api";
 import { signOutToLogin } from "@/lib/loginRedirect";
 
+export type CollegeRef = { id: number; code: string; name: string };
+
 export type Me = {
   id: number;
   email: string | null;
   full_name: string;
   is_super_admin: boolean;
+  /** Roles in the active college plus platform roles (see scopeMe). */
   roles: string[];
   institution_ids: number[];
+  /** US-49: the college every page works in (last used, else the first). */
+  active_institution_id?: number;
+  /** Roles across all colleges, as the API sent them. */
+  all_roles?: string[];
+  roles_by_institution?: Record<string, string[]>;
+  hod_by_institution?: Record<string, number[]>;
+  platform_roles?: string[];
+  last_institution_id?: number | null;
+  colleges?: CollegeRef[];
   /** US-33: departments this user heads (may approve/reject their exams). */
   hod_department_ids?: number[];
   mfa_enabled?: boolean;
   /** A Super Admin without MFA: only MFA setup is reachable until it is on. */
   mfa_setup_required?: boolean;
 };
+
+/** Roles the user holds in one college, plus platform roles. */
+export function rolesIn(me: Me, institutionId: number | undefined): string[] {
+  const all = me.all_roles ?? me.roles;
+  if (institutionId === undefined || !me.roles_by_institution) return all;
+  const college = me.roles_by_institution[String(institutionId)] ?? [];
+  return Array.from(new Set([...(me.platform_roles ?? []), ...college])).sort();
+}
+
+/** US-49: narrow /auth/me to the active college so every page shows that
+ * college's data with the user's role there. The server checks roles per
+ * college on every request; this only keeps the UI consistent with it. */
+export function scopeMe(raw: Me, prefer?: (me: Me, id: number) => boolean): Me {
+  const ids = raw.institution_ids;
+  const ok = (id: number | null | undefined): id is number =>
+    typeof id === "number" && ids.includes(id) && (!prefer || prefer(raw, id));
+  let active: number | undefined = ok(raw.last_institution_id) ? raw.last_institution_id : ids.find((id) => ok(id));
+  if (active === undefined) active = ids[0];
+  const base = { ...raw, all_roles: raw.roles };
+  if (active === undefined) return base;
+  return {
+    ...base,
+    active_institution_id: active,
+    roles: rolesIn(base, active),
+    hod_department_ids: raw.hod_by_institution ? raw.hod_by_institution[String(active)] ?? [] : raw.hod_department_ids,
+  };
+}
+
+/** Remember the college to work in, then reopen the right portal for the
+ * user's role there. */
+export async function switchCollege(me: Me, institutionId: number): Promise<void> {
+  await api("/auth/me/college", { method: "PUT", body: { institution_id: institutionId } });
+  const roles = rolesIn(me, institutionId);
+  const staff = me.is_super_admin || roles.some((r) => r !== "student");
+  window.location.assign(staff ? "/admin" : "/student");
+}
 
 export type SessionState = {
   me: Me | null;
@@ -40,7 +88,7 @@ export function useSession(): SessionState {
     }
     setLoading(true);
     try {
-      setMe(await api<Me>("/auth/me"));
+      setMe(scopeMe(await api<Me>("/auth/me")));
       setError(null);
     } catch (err) {
       // Only a rejected session signs the user out. A network error or a

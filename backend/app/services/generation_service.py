@@ -26,7 +26,7 @@ from app.models import (
     QuestionVersion,
 )
 from app.schemas_questions import QuestionCreate
-from app.services import ai_budget_service
+from app.services import ai_budget_service, outcome_service
 from app.services.auth_service import AuthError, record_audit
 from app.services.question_service import normalize_label, topics_key
 
@@ -35,6 +35,16 @@ _settings = get_settings()
 
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def _sum_usage(usages: list[dict | None]) -> dict:
+    """Add up numeric usage fields across the parts of a request."""
+    total: dict = {}
+    for usage in usages:
+        for key, value in (usage or {}).items():
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                total[key] = total.get(key, 0) + value
+    return total
 
 
 def question_topics(
@@ -93,6 +103,27 @@ async def _existing_texts(
     return texts
 
 
+def _tag_candidate(raw, outcome_ids: dict[str, int]) -> dict | None:
+    """US-42: map the AI's Bloom's level and CO code onto the candidate. When
+    the course has outcomes, a candidate without a valid level and one of the
+    listed codes is rejected; otherwise the level is kept when valid. Course
+    and CO ids never come from the AI itself."""
+    if not isinstance(raw, dict):
+        return raw
+    out = {k: v for k, v in raw.items() if k not in ("co", "co_id", "bloom", "course_id")}
+    bloom = outcome_service.normalize_bloom(raw.get("bloom_level", raw.get("bloom")))
+    out["bloom_level"] = bloom
+    out["co_id"] = None
+    if outcome_ids:
+        code = outcome_service.normalize_code(raw.get("co"))
+        if code is not None and code.isdigit():
+            code = f"CO{int(code)}"  # a bare "2" means CO2
+        if bloom is None or code not in outcome_ids:
+            return None
+        out["co_id"] = outcome_ids[code]
+    return out
+
+
 async def run_generation(
     session: AsyncSession,
     *,
@@ -103,7 +134,15 @@ async def run_generation(
     spec: GenerationSpec,
     idempotency_key: str | None = None,
     course_id: int | None = None,
+    parts: list[GenerationSpec] | None = None,
+    mix: dict | None = None,
+    outcome_ids: dict[str, int] | None = None,
 ) -> GenerationJob:
+    """Generate one request. `spec` describes the whole request (its count is
+    the total); `parts` (US-41) are the (type, difficulty, count) pieces sent
+    to the provider, defaulting to `[spec]`. `mix` holds the request's mix and
+    difficulty split for the job record, plus `label` for messages."""
+    parts = parts or [spec]
     if spec.count < 1 or spec.count > _settings.ai_max_pool_size:
         raise AuthError(
             f"Pool size must be between 1 and {_settings.ai_max_pool_size}", 400
@@ -124,9 +163,19 @@ async def run_generation(
     # refuses (with no provider call) when the budget cannot cover it.
     reservation = None
     if not is_global and institution_id is not None:
-        reservation = await ai_budget_service.reserve(
-            session, institution_id=institution_id, provider=provider, count=spec.count
-        )
+        try:
+            reservation = await ai_budget_service.reserve(
+                session, institution_id=institution_id, provider=provider, count=spec.count
+            )
+        except AuthError as exc:
+            # US-41: the estimate covers the whole mix, and so does the refusal.
+            if exc.status_code == 403 and mix and mix.get("label"):
+                raise AuthError(
+                    "Your college's AI budget for this month cannot cover this request "
+                    f"({mix['label']}). Ask your College Admin.",
+                    403,
+                ) from exc
+            raise
 
     job = GenerationJob(
         institution_id=institution_id,
@@ -141,6 +190,10 @@ async def run_generation(
             "subject": spec.subject,
             "topics": spec.topics,
             "grade": spec.grade,
+            "course": spec.course,
+            "instructions": spec.instructions,
+            **({"outcomes": sorted(outcome_ids)} if outcome_ids else {}),
+            **({"mix": mix.get("mix"), "difficulty_split": mix.get("difficulty_split")} if mix else {}),
         },
         idempotency_key=idempotency_key,
         requested_count=spec.count,
@@ -156,24 +209,34 @@ async def run_generation(
         # the row lock is not held while the provider works.
         await session.commit()
 
-    # Call the provider with bounded retries on transient failures.
-    result = None
+    # Call the provider for each part, with bounded retries on transient failures.
+    results: list[tuple[GenerationSpec, object]] = []
+    failed_parts: list[GenerationSpec] = []
     last_error: Exception | None = None
-    for attempt in range(_settings.ai_retry_max + 1):
-        try:
-            result = await provider.generate(spec)
-            break
-        except ProviderAuthError as exc:
-            # Bad key / unavailable model: retrying cannot succeed.
-            last_error = exc
-            break
-        except ProviderError as exc:
-            last_error = exc
-            if attempt < _settings.ai_retry_max:
-                await asyncio.sleep(0.5 * (attempt + 1))  # short backoff
-            continue
+    for part in parts:
+        part_result = None
+        for attempt in range(_settings.ai_retry_max + 1):
+            try:
+                part_result = await provider.generate(part)
+                break
+            except ProviderAuthError as exc:
+                # Bad key / unavailable model: retrying cannot succeed.
+                last_error = exc
+                break
+            except ProviderError as exc:
+                last_error = exc
+                if attempt < _settings.ai_retry_max:
+                    await asyncio.sleep(0.5 * (attempt + 1))  # short backoff
+                continue
+        if part_result is None:
+            failed_parts.append(part)
+            if isinstance(last_error, ProviderAuthError):
+                failed_parts.extend(p for p in parts[parts.index(part) + 1:])
+                break
+        else:
+            results.append((part, part_result))
 
-    if result is None:
+    if not results:
         job.status = GenerationStatus.failed.value
         # Provider messages are written to be secret-free and actionable.
         job.error = (str(last_error) or type(last_error).__name__)[:500]
@@ -191,8 +254,28 @@ async def run_generation(
 
     seen = await _existing_texts(session, institution_id, is_global)
     stored = rejected = duplicate = 0
+    by_type: dict[str, int] = {}
+    by_difficulty: dict[str, int] = {}
+    by_bloom: dict[str, int] = {}
+    by_co: dict[str, int] = {}
+    split_given = bool(mix and mix.get("difficulty_split"))
+    candidates = [(part, raw) for part, res in results for raw in res.candidates]
+    model = results[-1][1].model
+    usage = _sum_usage([res.usage for _, res in results])
 
-    for raw in result.candidates:
+    for part, raw in candidates:
+        if len(parts) > 1 or split_given:
+            # US-41: each part is held to the type (and difficulty) it asked for.
+            if not isinstance(raw, dict) or raw.get("type", part.question_type) != part.question_type:
+                rejected += 1
+                continue
+            if split_given:
+                raw = {**raw, "difficulty": part.difficulty}
+        tagged = _tag_candidate(raw, outcome_ids or {})
+        if tagged is None:
+            rejected += 1
+            continue
+        raw = tagged
         try:
             validated = QuestionCreate(**raw)
         except (ValidationError, TypeError):
@@ -210,23 +293,37 @@ async def run_generation(
             actor_id=actor_id,
             data=validated,
             provider_name=provider.name,
-            model=result.model,
+            model=model,
             job_id=job.id,
             spec=spec,
+            course_id=job.course_id,
         )
         stored += 1
+        if validated.bloom_level:
+            by_bloom[validated.bloom_level.value] = by_bloom.get(validated.bloom_level.value, 0) + 1
+        if validated.co_id:
+            code = next(c for c, i in (outcome_ids or {}).items() if i == validated.co_id)
+            by_co[code] = by_co.get(code, 0) + 1
+        by_type[validated.type.value] = by_type.get(validated.type.value, 0) + 1
+        by_difficulty[validated.difficulty.value] = by_difficulty.get(validated.difficulty.value, 0) + 1
 
-    job.model = result.model
+    job.model = model
+    job.params = {**(job.params or {}), "stored_by_type": by_type, "stored_by_difficulty": by_difficulty,
+                  **({"stored_by_bloom": by_bloom} if by_bloom else {}),
+                  **({"stored_by_co": by_co} if by_co else {})}
+    if failed_parts:
+        missing = ", ".join(f"{p.count} {p.question_type} ({p.difficulty})" for p in failed_parts)
+        job.error = f"Some parts could not be generated: {missing}"[:500]
     job.status = GenerationStatus.completed.value
     job.stored_count = stored
     job.rejected_count = rejected
     job.duplicate_count = duplicate
     # Usage/cost metadata only — never secrets or full prompts.
-    job.usage = result.usage or None
+    job.usage = usage or None
     job.finished_at = _utcnow()
     # US-36: tokens and INR cost on the job; add the cost to the college's month.
     # US-38: the router sends the 80% warning after the commit when this is set.
-    job.budget_warning_due = await ai_budget_service.charge_job(session, job, result.usage)
+    job.budget_warning_due = await ai_budget_service.charge_job(session, job, usage)
     await record_audit(
         session,
         "ai.generation_completed",
@@ -256,6 +353,7 @@ async def _store_candidate(
     model: str,
     job_id: int,
     spec: GenerationSpec | None = None,
+    course_id: int | None = None,
 ) -> None:
     question = Question(
         institution_id=None if is_global else institution_id,
@@ -273,7 +371,10 @@ async def _store_candidate(
         explanation=data.explanation,
         difficulty=data.difficulty.value,
         marks=data.marks,
-        course_id=data.course_id,
+        bloom_level=data.bloom_level.value if data.bloom_level else None,
+        co_id=data.co_id,
+        # US-40: candidates are tagged with the course the job was for.
+        course_id=data.course_id or course_id,
         topic_id=data.topic_id,
         objective_id=data.objective_id,
         grade_level_id=data.grade_level_id,

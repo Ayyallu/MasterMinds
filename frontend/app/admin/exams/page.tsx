@@ -42,7 +42,7 @@ export default function ExamsPage() {
   const me = useMe();
   const router = useRouter();
   const toast = useToast();
-  const institutionId = me.institution_ids[0];
+  const institutionId = me.active_institution_id;
   const [creating, setCreating] = useState(false);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");

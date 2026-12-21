@@ -1,9 +1,9 @@
 """Schemas for Phase 4 syllabus & question bank, incl. validation rules."""
 from __future__ import annotations
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
-from app.models import Difficulty, QuestionType
+from app.models import BloomLevel, Difficulty, QuestionType
 
 
 # --- Syllabus ---
@@ -33,6 +33,9 @@ class QuestionCreate(BaseModel):
     explanation: str | None = Field(default=None, max_length=4000)
     difficulty: Difficulty = Difficulty.medium
     marks: int = Field(default=1, ge=1)
+    # US-42: Bloom's level and a Course Outcome of course_id.
+    bloom_level: BloomLevel | None = None
+    co_id: int | None = None
     course_id: int | None = None
     topic_id: int | None = None
     objective_id: int | None = None
@@ -113,6 +116,10 @@ class QuestionVersionOut(BaseModel):
     difficulty: str
     marks: int
     status: str
+    bloom_level: str | None = None
+    co_id: int | None = None
+    co_code: str | None = None
+    course_id: int | None = None
     options: list[OptionOut]
     numerical_answer: str | None = None
     numerical_tolerance: str | None = None
@@ -130,6 +137,29 @@ class QuestionSearch(BaseModel):
     subject: str | None = Field(default=None, max_length=128)
     grade: str | None = Field(default=None, max_length=64)
     topic: str | None = Field(default=None, max_length=128)
+    # US-42
+    co_id: int | None = None
+    bloom_level: BloomLevel | None = None
+
+
+class TagsUpdate(BaseModel):
+    """US-42: change a version's Bloom's level and Course Outcome in place."""
+
+    bloom_level: BloomLevel | None = None
+    co_id: int | None = None
+
+
+class OutcomeIn(BaseModel):
+    code: str = Field(min_length=1, max_length=32)
+    description: str = Field(min_length=1, max_length=1000)
+
+    @field_validator("description")
+    @classmethod
+    def _trim(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if not v:
+            raise ValueError("Enter a description")
+        return v
 
 
 # --- Cross-institution library reuse ---

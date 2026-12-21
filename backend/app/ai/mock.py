@@ -4,6 +4,9 @@ from __future__ import annotations
 from app.ai.base import GenerationResult, GenerationSpec, QuestionProvider
 
 
+_BLOOM = ["Remember", "Understand", "Apply", "Analyze", "Evaluate", "Create"]
+
+
 class MockProvider(QuestionProvider):
     name = "mock"
     model = "mock-1"
@@ -12,8 +15,17 @@ class MockProvider(QuestionProvider):
     async def generate(self, spec: GenerationSpec) -> GenerationResult:
         topic = (spec.topics[0] if spec.topics else spec.subject) or "general"
         candidates: list[dict] = []
-        for i in range(spec.count):
-            candidates.append(self._one(spec.question_type, topic, i, spec.difficulty))
+        # The seed offsets the numbering, so parts of a mixed request (US-41)
+        # do not repeat each other's text.
+        start = spec.seed or 0
+        codes = [o.split(":", 1)[0].strip() for o in spec.outcomes]
+        for i in range(start, start + spec.count):
+            item = self._one(spec.question_type, topic, i, spec.difficulty)
+            # US-42: cycle through Bloom's levels and the course's outcomes.
+            item["bloom"] = _BLOOM[i % len(_BLOOM)]
+            if codes:
+                item["co"] = codes[i % len(codes)]
+            candidates.append(item)
         usage = {"prompt_tokens": 0, "completion_tokens": 0, "cost": 0.0}
         return GenerationResult(candidates=candidates, model="mock-1", usage=usage)
 

@@ -16,7 +16,10 @@ export function StudentShell({
   onSignOut,
   children,
   maxWidth = 1080,
+  switcher,
 }: {
+  /** US-49: college switcher for students in more than one college. */
+  switcher?: ReactNode;
   userName?: string;
   /** When set, the member's institution logo + name are shown in the header. */
   institutionId?: number;
@@ -40,6 +43,7 @@ export function StudentShell({
           </div>
         )}
         <div className="row gap-3">
+          {switcher}
           <ThemeToggle />
           {right}
           {userName && (

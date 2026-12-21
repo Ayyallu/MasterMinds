@@ -33,7 +33,7 @@ const PUBLISHABLE = ["closed", "results_pending"];
 export default function ResultsPage() {
   const me = useMe();
   const toast = useToast();
-  const institutionId = me.institution_ids[0];
+  const institutionId = me.active_institution_id;
   const isAdmin = me.roles.includes("institution_admin") || me.is_super_admin;
 
   const exams = useAsync<ExamRow[]>(

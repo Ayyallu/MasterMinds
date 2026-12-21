@@ -70,9 +70,32 @@ class CurrentUser(BaseModel):
     institution_ids: list[int]
     # US-33: departments this user heads (in colleges where they are active).
     hod_department_ids: list[int] = []
+    # US-49: roles and headed departments per college, platform roles
+    # (super admin, central reviewer) and the college the user used last.
+    # Institution-scoped dependencies narrow `roles` and `hod_department_ids`
+    # to the college in the route, so one college's role never applies in another.
+    roles_by_institution: dict[int, list[str]] = {}
+    hod_by_institution: dict[int, list[int]] = {}
+    platform_roles: list[str] = []
+    last_institution_id: int | None = None
     mfa_enabled: bool = False
     # A Super Admin without MFA can reach only MFA setup until it is enabled.
     mfa_setup_required: bool = False
+
+
+class CollegeRef(BaseModel):
+    id: int
+    code: str
+    name: str
+
+
+class MeOut(CurrentUser):
+    """/auth/me: the session user plus the colleges they can switch between (US-49)."""
+    colleges: list[CollegeRef] = []
+
+
+class ActiveCollegeIn(BaseModel):
+    institution_id: int
 
 
 class MFASetupResponse(BaseModel):

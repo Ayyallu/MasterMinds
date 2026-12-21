@@ -271,3 +271,21 @@ async def preview(
         return await exam_service.preview_questions(session, institution_id, exam_id)
     except AuthError as exc:
         raise _err(exc)
+
+
+@router.get("/{exam_id}/coverage")
+async def coverage(
+    institution_id: int,
+    exam_id: int,
+    _: CurrentUser = Depends(require_institution_staff()),
+    session: AsyncSession = Depends(get_session),
+):
+    """US-42: marks per Course Outcome and per Bloom's level of the pinned
+    questions (empty until the exam is approved)."""
+    from app.services import outcome_service
+
+    try:
+        exam = await exam_service.get_exam(session, institution_id, exam_id)
+    except AuthError as exc:
+        raise _err(exc)
+    return await outcome_service.exam_coverage(session, institution_id, exam)

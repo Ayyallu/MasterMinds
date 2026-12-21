@@ -3,6 +3,7 @@
 import { Badge, StatusBadge } from "./ui";
 import { Icon } from "./icons";
 import { MathText } from "./MathText";
+import { bloomLabel } from "@/lib/outcomes";
 
 export type QuestionOption = { id: number; text: string; order_index?: number; is_correct: boolean | null };
 export type QuestionVersion = {
@@ -23,6 +24,11 @@ export type QuestionVersion = {
   grade?: string | null;
   topics?: string[];
   ai_generated?: boolean;
+  /** US-42 tags (staff only). */
+  bloom_level?: string | null;
+  co_id?: number | null;
+  co_code?: string | null;
+  course_id?: number | null;
 };
 
 const TYPE_LABEL: Record<string, string> = {
@@ -73,6 +79,8 @@ export function QuestionCard({
           {(q.topics ?? []).map((t) => (
             <Badge key={t} tone="neutral">#{t}</Badge>
           ))}
+          {q.co_code && <Badge tone="accent">{q.co_code}</Badge>}
+          {q.bloom_level && <Badge tone="accent">Bloom: {bloomLabel(q.bloom_level)}</Badge>}
           {q.ai_generated && <Badge tone="accent">AI</Badge>}
         </div>
         {selectable && (

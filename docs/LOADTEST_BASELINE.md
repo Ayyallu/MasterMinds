@@ -1,0 +1,68 @@
+# Load test baseline (US-54)
+
+How to run: `loadtest/README.md`. All runs below are **local smoke runs** on a
+single 4-core container where Locust, the API (uvicorn, 2 workers,
+`DB_POOL_SIZE=20`, overflow 10) and PostgreSQL shared the CPU. They show where
+the system bends first; they are not a capacity figure for staging. The full
+1,000-student run belongs on staging-sized infrastructure with the load
+generator on a separate machine.
+
+## Run A: 300 students, start burst of 30/s
+
+Autosave every 5 s for 1 minute.
+
+| Endpoint | Requests | Req/s | p50 ms | p95 ms | p99 ms | Errors | Error rate |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| GET /institutions/{id}/dashboard | 3 | 0.0 | 48 | 8270 | 8270 | 0 | 0.00% |
+| GET /institutions/{id}/exams/{id}/report | 7 | 0.0 | 4900 | 9697 | 9697 | 0 | 0.00% |
+| GET /student/exams | 196 | 1.3 | 5600 | 30000 | 30000 | 25 | 12.76% |
+| POST /attempts/{id}/submit | 165 | 1.1 | 120 | 230 | 290 | 12 | 7.27% |
+| POST /auth/login (staff) | 2 | 0.0 | 3300 | 3300 | 3300 | 0 | 0.00% |
+| POST /auth/login (student) | 300 | 2.0 | 34000 | 63000 | 64000 | 104 | 34.67% |
+| POST /exams/{id}/attempts/start | 196 | 1.3 | 6000 | 31000 | 33000 | 31 | 15.82% |
+| PUT /attempts/{id}/answers/{qid} | 1806 | 12.2 | 21 | 2300 | 25000 | 45 | 2.49% |
+
+The sign-in burst saturated the box: argon2 verification (CPU-bound, about
+0.3 s each here) ran on the event loop while requests held pooled DB
+connections, so the pool (30) ran out and requests failed with
+`QueuePool limit ... connection timed out`. Verification reported attempts that
+never got their submit through; that run predates the connection retries.
+
+## Run B: 120 students, start burst of 4/s
+
+Autosave every 5 s for 1 minute, with connection retries.
+
+| Endpoint | Requests | Req/s | p50 ms | p95 ms | p99 ms | Errors | Error rate |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| GET /institutions/{id}/dashboard | 1 | 0.0 | 37 | 37 | 37 | 0 | 0.00% |
+| GET /institutions/{id}/exams/{id}/report | 4 | 0.0 | 37 | 45 | 45 | 0 | 0.00% |
+| GET /student/exams | 120 | 1.0 | 28 | 37 | 42 | 0 | 0.00% |
+| POST /attempts/{id}/submit | 121 | 1.0 | 110 | 190 | 220 | 1 | 0.83% |
+| POST /auth/login (staff) | 1 | 0.0 | 393 | 393 | 393 | 0 | 0.00% |
+| POST /auth/login (student) | 120 | 1.0 | 300 | 370 | 390 | 0 | 0.00% |
+| POST /exams/{id}/attempts/start | 120 | 1.0 | 220 | 350 | 420 | 0 | 0.00% |
+| PUT /attempts/{id}/answers/{qid} | 1483 | 11.9 | 20 | 39 | 59 | 43 | 2.90% |
+
+Verify: OK (120 attempts, 1,440 acknowledged saves, 1,266 distinct answers all
+stored, 120 submitted exactly once). The 44 errors are all connection resets
+or "remote end closed connection" (status 0) on reused keep-alive connections;
+each was retried and succeeded, so no answer or submit was lost.
+
+## Findings and recommendations
+
+Not changed in US-54; each needs its own story and a re-run.
+
+1. **Sign-in burst is the bottleneck.** Move argon2 verification off the event
+   loop (`run_in_executor`) and do it without holding a DB connection, or
+   stagger exam starts. Size the pool per worker so that
+   workers x (pool + overflow) stays under the Postgres/Neon connection limit.
+2. **N+1 queries** in `attempt_service.build_output` (per question version and
+   options) and in `/student/exams` (per exam). Batch-load them; start and the
+   exam list were the slowest student calls after sign-in.
+3. **Keep-alive resets.** About 3% of autosaves on reused connections were
+   reset by the server. The browser queue (US-19) already retries these; check
+   whether uvicorn's `--timeout-keep-alive` (default 5 s) or the platform proxy
+   timeout should be raised above the 15 s autosave interval.
+4. **Autosave itself is cheap** (p50 about 20 ms, p95 under 60 ms when the box is
+   not saturated), so 1,000 students x 1 save / 15 s (about 67 req/s) should be
+   well within reach once sign-in is fixed.

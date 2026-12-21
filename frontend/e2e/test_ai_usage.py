@@ -1,4 +1,5 @@
-"""US-39: AI usage by month, faculty member and course; platform view.
+"""US-39/US-40: AI usage by month, faculty member and course; platform view;
+course and instructions on the generate form.
 The API is a test double at /api."""
 from __future__ import annotations
 
@@ -145,7 +146,7 @@ def test_super_admin_platform_view_and_drill_down(page: Page) -> None:
     expect(page.get_by_role("heading", name="AI usage", exact=True)).to_be_visible()
 
 
-def test_faculty_can_tag_generation_with_a_course(page: Page) -> None:
+def test_faculty_generates_for_a_course_with_instructions(page: Page) -> None:
     posts: list[dict] = []
 
     def handle(route) -> None:
@@ -181,9 +182,16 @@ def test_faculty_can_tag_generation_with_a_course(page: Page) -> None:
     course = page.get_by_label("Course")
     expect(course.locator("option")).to_have_count(2)  # "No course" + one de-duplicated course
     course.select_option(label="EC301 - Digital Signal Processing")
+    box = page.get_by_label("Instructions (optional)")
+    box.fill("z" * 600)  # the box stops at 500
+    expect(page.get_by_text("500/500 characters")).to_be_visible()
+    box.fill("  application-based, with short scenarios ")
+    expect(page.get_by_text("42/500 characters")).to_be_visible()
+    assert_accessible(page, "AI generate form with course and instructions")
     page.get_by_role("button", name="Generate", exact=True).click()
     for _ in range(50):
         if posts:
             break
         page.wait_for_timeout(100)
     assert len(posts) == 1 and posts[0]["course_id"] == 5
+    assert posts[0]["instructions"] == "application-based, with short scenarios"

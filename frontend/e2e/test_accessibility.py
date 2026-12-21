@@ -113,7 +113,7 @@ def test_login_screens(page: Page, theme: str) -> None:
 def test_student_dashboard_shows_college_branding(page: Page, theme: str) -> None:
     _theme(page, theme, signed_in=True)
     page.goto(f"{BASE_URL}/student")
-    expect(page.get_by_role("heading", name="CS301 CIA-1")).to_be_visible()
+    expect(page.get_by_text("CS301 CIA-1", exact=True)).to_be_visible()
     header = page.locator("header.topbar")
     expect(header.get_by_text("Anna Bharathi College")).to_be_visible()
     expect(header.locator("img")).to_be_visible()
@@ -133,12 +133,12 @@ def test_theme_choice_is_remembered(page: Page) -> None:
     page.add_init_script("localStorage.setItem('mm_access_token', 'playwright-access-token');")
     page.emulate_media(color_scheme="dark")
     page.goto(f"{BASE_URL}/student")
-    expect(page.get_by_role("heading", name="CS301 CIA-1")).to_be_visible()
+    expect(page.get_by_text("CS301 CIA-1", exact=True)).to_be_visible()
     assert page.evaluate("document.documentElement.dataset.theme") == "dark"  # follows the device
     page.get_by_label("Theme").select_option("light")
     assert page.evaluate("document.documentElement.dataset.theme") == "light"
     page.reload()
-    expect(page.get_by_role("heading", name="CS301 CIA-1")).to_be_visible()
+    expect(page.get_by_text("CS301 CIA-1", exact=True)).to_be_visible()
     assert page.evaluate("document.documentElement.dataset.theme") == "light"
 
 

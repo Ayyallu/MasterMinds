@@ -25,6 +25,9 @@ from app.routers import scheduler as scheduler_router
 from app.routers import colleges_public as colleges_public_router
 from app.routers import ai_budget as ai_budget_router
 from app.routers import platform_users as platform_users_router
+from app.routers import outcomes as outcomes_router
+from app.routers import user_admin as user_admin_router
+from app.routers import dashboard as dashboard_router
 from app.routers import programmes as programmes_router
 from app.routers import cohorts as cohorts_router
 from app.routers import offerings as offerings_router
@@ -173,3 +176,6 @@ app.include_router(scheduler_router.router)
 app.include_router(colleges_public_router.router)
 app.include_router(ai_budget_router.router)
 app.include_router(platform_users_router.router)
+app.include_router(outcomes_router.router)
+app.include_router(user_admin_router.router)
+app.include_router(dashboard_router.router)

@@ -15,9 +15,12 @@ from app.dependencies import (
     require_super_admin,
     require_super_admin_allow_mfa_setup,
 )
-from app.models import User
+from app.models import Institution, User
 from app.schemas import (
+    ActiveCollegeIn,
+    CollegeRef,
     CurrentUser,
+    MeOut,
     LoginRequest,
     LogoutRequest,
     MFAEnableRequest,
@@ -184,11 +187,41 @@ async def logout(
     return out
 
 
-@router.get("/me", response_model=CurrentUser)
+async def _colleges(session: AsyncSession, ids: list[int]) -> list[CollegeRef]:
+    if not ids:
+        return []
+    rows = await session.execute(
+        select(Institution.id, Institution.code, Institution.name)
+        .where(Institution.id.in_(ids))
+        .order_by(Institution.name, Institution.id)
+    )
+    return [CollegeRef(id=i, code=c, name=n) for i, c, n in rows.all()]
+
+
+@router.get("/me", response_model=MeOut)
 async def me(
     current: CurrentUser = Depends(get_current_user_allow_mfa_setup),
-) -> CurrentUser:
-    return current
+    session: AsyncSession = Depends(get_session),
+) -> MeOut:
+    return MeOut(**current.model_dump(), colleges=await _colleges(session, current.institution_ids))
+
+
+@router.put("/me/college", response_model=MeOut)
+async def set_active_college(
+    payload: ActiveCollegeIn,
+    current: CurrentUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> MeOut:
+    """US-49: remember the college the user is working in. Only one of the
+    user's own active colleges; the server still checks roles per request."""
+    if payload.institution_id not in current.institution_ids:
+        raise HTTPException(status_code=403, detail="You are not a member of this college")
+    user = await session.get(User, current.id)
+    if user.last_institution_id != payload.institution_id:
+        user.last_institution_id = payload.institution_id
+        await session.commit()
+    out = current.model_copy(update={"last_institution_id": payload.institution_id})
+    return MeOut(**out.model_dump(), colleges=await _colleges(session, current.institution_ids))
 
 
 @router.post("/password/reset-request", status_code=status.HTTP_202_ACCEPTED)

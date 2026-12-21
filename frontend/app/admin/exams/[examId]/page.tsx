@@ -8,6 +8,7 @@ import { useMe } from "@/components/SessionProvider";
 import { Icon } from "@/components/icons";
 import { QuestionCard, type QuestionVersion } from "@/components/QuestionView";
 import { ExamForm, type EditableExam } from "@/components/ExamForm";
+import { ExamCoverage, type Coverage } from "@/components/ExamCoverage";
 import { timeZones, useInstitutionProfile } from "@/components/Institution";
 import { formatInZone, isoToZonedLocal, zonedLocalToIso } from "@/lib/zonedTime";
 import {
@@ -48,7 +49,7 @@ export default function ExamDetailPage() {
   const examId = params.examId;
   const me = useMe();
   const toast = useToast();
-  const institutionId = me.institution_ids[0];
+  const institutionId = me.active_institution_id;
   const isAdmin = me.roles.includes("institution_admin") || me.is_super_admin;
 
   const [exam, setExam] = useState<Exam | null>(null);
@@ -57,6 +58,7 @@ export default function ExamDetailPage() {
   const [acting, setActing] = useState(false);
   const [preview, setPreview] = useState<QuestionVersion[] | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
+  const [coverage, setCoverage] = useState<Coverage | null>(null);
   const [scheduling, setScheduling] = useState(false);
   const [editing, setEditing] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
@@ -99,7 +101,12 @@ export default function ExamDetailPage() {
   async function loadPreview() {
     setPreviewLoading(true);
     try {
-      setPreview(await api<QuestionVersion[]>(`${base}/preview`));
+      const [questions, cov] = await Promise.all([
+        api<QuestionVersion[]>(`${base}/preview`),
+        api<Coverage>(`${base}/coverage`),
+      ]);
+      setPreview(questions);
+      setCoverage(cov);
     } catch (err) {
       toast.push(err instanceof Error ? err.message : "Could not load preview.", "error");
     } finally {
@@ -242,6 +249,11 @@ export default function ExamDetailPage() {
         />
         <div className="card-pad">
           <Alert tone="info">Preview never shows answer keys — exactly as students will see the questions.</Alert>
+          {coverage && coverage.questions > 0 && (
+            <div style={{ marginTop: "var(--s-4)" }}>
+              <ExamCoverage coverage={coverage} />
+            </div>
+          )}
           {preview && (
             <div className="stack gap-4" style={{ marginTop: "var(--s-4)" }}>
               {preview.length === 0 ? (

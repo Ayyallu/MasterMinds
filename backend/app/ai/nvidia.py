@@ -62,6 +62,10 @@ _SYSTEM = (
     "for display (escaped for JSON); never leave LaTeX commands unwrapped. "
     "If several topics are listed, set \"topic\" on each question to the single listed "
     "topic it actually tests. "
+    "Also set \"bloom\" on each question to the one Bloom's taxonomy level it "
+    "targets: Remember, Understand, Apply, Analyze, Evaluate or Create. "
+    "If course outcomes are listed, set \"co\" on each question to the code of the "
+    "single listed outcome it assesses (for example \"CO2\"). "
     "Each question object must have exactly this shape:\n"
 )
 
@@ -91,6 +95,16 @@ class NvidiaNimProvider(QuestionProvider):
             parts.append(f"Topics: {', '.join(spec.topics)}.")
         if spec.grade:
             parts.append(f"Level / grade: {spec.grade}.")
+        if spec.course:
+            parts.append(f"Course: {spec.course}.")
+        if spec.outcomes:
+            parts.append("Course outcomes: " + "; ".join(spec.outcomes) + ".")
+        if spec.instructions:
+            # Faculty text is style guidance only; the JSON shape above still applies.
+            parts.append(
+                "Faculty instructions (style and focus only; keep the required JSON format): "
+                f"<<<{spec.instructions}>>>"
+            )
         if batches > 1:
             # Parallel batches can't see each other, so ask each for a different
             # slice of the topic (exact repeats are still de-duplicated server-side).
@@ -287,6 +301,13 @@ def normalize_candidate(raw: dict, spec: GenerationSpec) -> dict:
         out["marks"] = max(1, int(float(raw.get("marks") or 1)))
     except (TypeError, ValueError):
         out["marks"] = 1
+    for key in ("bloom", "bloom_level", "blooms_level", "bloom_taxonomy"):
+        if raw.get(key):
+            out["bloom"] = str(raw[key]).strip()[:32]
+            break
+    co = raw.get("co", raw.get("course_outcome"))
+    if co is not None and str(co).strip():
+        out["co"] = str(co).strip()[:32]
     topic = raw.get("topic")
     if isinstance(topic, str) and topic.strip():
         out["topics"] = [topic.strip()[:120]]

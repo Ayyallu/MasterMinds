@@ -20,11 +20,12 @@ import {
   useToast,
 } from "@/components/ui";
 import { QuestionForm } from "@/components/QuestionForm";
+import { BLOOM_LEVELS, useCourseOptions, useOutcomes } from "@/lib/outcomes";
 
 export default function QuestionBankPage() {
   const me = useMe();
   const toast = useToast();
-  const institutionId = me.institution_ids[0];
+  const institutionId = me.active_institution_id;
   const isAdmin = me.roles.includes("institution_admin");
 
   const [type, setType] = useState("");
@@ -40,6 +41,13 @@ export default function QuestionBankPage() {
   const [sharing, setSharing] = useState<QuestionVersion | null>(null);
   const [shareForm, setShareForm] = useState({ subject: "", grade: "", topics: "" });
   const [shareBusy, setShareBusy] = useState(false);
+  // US-42: filter by course, Course Outcome and Bloom's level; retag in place.
+  const courses = useCourseOptions(institutionId);
+  const [courseFilter, setCourseFilter] = useState("");
+  const [coFilter, setCoFilter] = useState("");
+  const [bloomFilter, setBloomFilter] = useState("");
+  const filterOutcomes = useOutcomes(institutionId, courseFilter ? Number(courseFilter) : null);
+  const [tagging, setTagging] = useState<QuestionVersion | null>(null);
 
   const search = useCallback(
     async (e?: React.FormEvent) => {
@@ -53,6 +61,9 @@ export default function QuestionBankPage() {
           ...(difficulty ? { difficulty } : {}),
           ...(status ? { status } : {}),
           ...(subjectFilter.trim() ? { subject: subjectFilter.trim() } : {}),
+          ...(courseFilter ? { course_id: Number(courseFilter) } : {}),
+          ...(coFilter ? { co_id: Number(coFilter) } : {}),
+          ...(bloomFilter ? { bloom_level: bloomFilter } : {}),
         };
         setResults(await api<QuestionVersion[]>(`/institutions/${institutionId}/questions/search`, { method: "POST", body }));
       } catch (err) {
@@ -61,7 +72,7 @@ export default function QuestionBankPage() {
         setLoading(false);
       }
     },
-    [institutionId, type, difficulty, status, subjectFilter],
+    [institutionId, type, difficulty, status, subjectFilter, courseFilter, coFilter, bloomFilter],
   );
 
   async function submitForReview(versionId: number) {
@@ -170,6 +181,43 @@ export default function QuestionBankPage() {
           <Field label="Subject">
             <Input value={subjectFilter} onChange={(e) => setSubjectFilter(e.target.value)} placeholder="e.g. Physics" aria-label="Subject" />
           </Field>
+          <Field label="Course">
+            <Select
+              value={courseFilter}
+              onChange={(e) => {
+                setCourseFilter(e.target.value);
+                setCoFilter("");
+              }}
+              aria-label="Course filter"
+            >
+              <option value="">Any course</option>
+              {courses.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Course outcome">
+            <Select value={coFilter} onChange={(e) => setCoFilter(e.target.value)} aria-label="Course outcome filter" disabled={!courseFilter}>
+              <option value="">Any outcome</option>
+              {(filterOutcomes.data?.outcomes ?? []).map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.code}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Bloom's level">
+            <Select value={bloomFilter} onChange={(e) => setBloomFilter(e.target.value)} aria-label="Bloom's level filter">
+              <option value="">Any level</option>
+              {BLOOM_LEVELS.map((b) => (
+                <option key={b.value} value={b.value}>
+                  {b.label}
+                </option>
+              ))}
+            </Select>
+          </Field>
           <Button type="submit" icon={<Icon.Search size={16} />} loading={loading}>
             Search
           </Button>
@@ -202,6 +250,11 @@ export default function QuestionBankPage() {
                 <Button size="sm" variant="ghost" icon={<Icon.Pencil size={16} />} disabled={actionId != null} onClick={() => setEditingQ(q)}>
                   Edit
                 </Button>
+                {(isAdmin || q.status === "draft" || q.status === "rejected") && (
+                  <Button size="sm" variant="ghost" icon={<Icon.Layers size={16} />} disabled={actionId != null} onClick={() => setTagging(q)}>
+                    Tags
+                  </Button>
+                )}
                 {q.status === "draft" && (
                   <Button size="sm" variant="secondary" disabled={actionId != null} onClick={() => submitForReview(q.version_id)}>
                     Submit for review
@@ -260,6 +313,19 @@ export default function QuestionBankPage() {
         </div>
       </Dialog>
 
+      {tagging && (
+        <TagsDialog
+          institutionId={institutionId}
+          q={tagging}
+          onClose={() => setTagging(null)}
+          onSaved={(updated) => {
+            setTagging(null);
+            toast.push("Tags saved.", "success");
+            setResults((rows) => rows && rows.map((r) => (r.version_id === updated.version_id ? updated : r)));
+          }}
+        />
+      )}
+
       {editingQ && (
         <QuestionForm
           institutionId={institutionId}
@@ -285,5 +351,86 @@ export default function QuestionBankPage() {
         />
       )}
     </>
+  );
+}
+
+
+/** US-42: change a version's Bloom's level and Course Outcome without a new version. */
+function TagsDialog({
+  institutionId,
+  q,
+  onClose,
+  onSaved,
+}: {
+  institutionId: number;
+  q: QuestionVersion;
+  onClose: () => void;
+  onSaved: (q: QuestionVersion) => void;
+}) {
+  const outcomes = useOutcomes(institutionId, q.course_id ?? null);
+  const [bloom, setBloom] = useState(q.bloom_level ?? "");
+  const [coId, setCoId] = useState(q.co_id ? String(q.co_id) : "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save() {
+    setBusy(true);
+    setError(null);
+    try {
+      const updated = await api<QuestionVersion>(`/institutions/${institutionId}/versions/${q.version_id}/tags`, {
+        method: "PUT",
+        body: { bloom_level: bloom || null, co_id: coId ? Number(coId) : null },
+      });
+      onSaved(updated);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save tags.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title="Bloom's level and course outcome"
+      actions={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button onClick={() => void save()} loading={busy}>
+            Save tags
+          </Button>
+        </>
+      }
+    >
+      <div className="stack gap-3">
+        <Field label="Bloom's level">
+          <Select value={bloom} onChange={(e) => setBloom(e.target.value)} aria-label="Tag Bloom's level">
+            <option value="">Not tagged</option>
+            {BLOOM_LEVELS.map((b) => (
+              <option key={b.value} value={b.value}>
+                {b.label}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field
+          label="Course outcome"
+          hint={q.course_id ? undefined : "This question has no course. Edit it to choose one, then pick an outcome."}
+        >
+          <Select value={coId} onChange={(e) => setCoId(e.target.value)} aria-label="Tag course outcome" disabled={!q.course_id}>
+            <option value="">Not tagged</option>
+            {(outcomes.data?.outcomes ?? []).map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.code}: {o.description.length > 60 ? `${o.description.slice(0, 60)}...` : o.description}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        {error && <Alert tone="error">{error}</Alert>}
+      </div>
+    </Dialog>
   );
 }

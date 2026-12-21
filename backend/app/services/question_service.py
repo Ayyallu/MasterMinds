@@ -13,6 +13,7 @@ from app.models import (
     QuestionType,
     QuestionVersion,
 )
+from app.services import outcome_service
 from app.services.auth_service import AuthError, record_audit
 
 # Upper bound on rows returned by a single search call (hardening).
@@ -69,7 +70,7 @@ def apply_classification_filters(stmt, filters):
 
 _INHERITED_FIELDS = (
     "course_id", "topic_id", "objective_id", "grade_level_id", "term_id",
-    "source", "subject", "grade_label", "topics_key",
+    "source", "subject", "grade_label", "topics_key", "bloom_level",
 )
 
 
@@ -79,6 +80,8 @@ def _apply_version_fields(v: QuestionVersion, data) -> None:
     v.explanation = data.explanation
     v.difficulty = data.difficulty.value
     v.marks = data.marks
+    v.bloom_level = data.bloom_level.value if data.bloom_level else None
+    v.co_id = data.co_id
     v.course_id = data.course_id
     v.topic_id = data.topic_id
     v.objective_id = data.objective_id
@@ -107,6 +110,7 @@ def _add_options(session: AsyncSession, v: QuestionVersion, data) -> None:
 async def create_question(
     session: AsyncSession, institution_id: int, actor_id: int, data
 ) -> QuestionVersion:
+    await outcome_service.check_tags(session, institution_id, data.course_id, data.co_id)
     question = Question(
         institution_id=institution_id,
         is_global=False,
@@ -170,6 +174,14 @@ async def add_version(
         for field in _INHERITED_FIELDS:
             if getattr(version, field) is None and getattr(previous, field) is not None:
                 setattr(version, field, getattr(previous, field))
+        # The CO is kept only while the version stays on the same course.
+        if version.co_id is None and previous.co_id is not None and data.co_id is None:
+            if version.course_id == previous.course_id:
+                version.co_id = previous.co_id
+    if data.course_id is not None or data.co_id is not None:
+        await outcome_service.check_tags(
+            session, institution_id, version.course_id, data.co_id
+        )
     session.add(version)
     await session.flush()
     _add_options(session, version, data)
@@ -286,6 +298,8 @@ async def search_global(
         stmt = stmt.where(QuestionVersion.type == filters.type.value)
     if filters.difficulty is not None:
         stmt = stmt.where(QuestionVersion.difficulty == filters.difficulty.value)
+    if getattr(filters, "bloom_level", None) is not None:
+        stmt = stmt.where(QuestionVersion.bloom_level == filters.bloom_level.value)
     stmt = apply_classification_filters(stmt, filters)
     res = await session.execute(
         stmt.order_by(QuestionVersion.id).limit(MAX_SEARCH_ROWS)
@@ -329,6 +343,10 @@ async def search(
         stmt = stmt.where(QuestionVersion.difficulty == filters.difficulty.value)
     if filters.status is not None:
         stmt = stmt.where(QuestionVersion.status == filters.status)
+    if getattr(filters, "co_id", None) is not None:
+        stmt = stmt.where(QuestionVersion.co_id == filters.co_id)
+    if getattr(filters, "bloom_level", None) is not None:
+        stmt = stmt.where(QuestionVersion.bloom_level == filters.bloom_level.value)
     stmt = apply_classification_filters(stmt, filters)
     # Bound result sets so a large question bank cannot be dumped in one call.
     res = await session.execute(stmt.order_by(QuestionVersion.id).limit(MAX_SEARCH_ROWS))
@@ -361,6 +379,10 @@ def serialize(
         "difficulty": version.difficulty,
         "marks": version.marks,
         "status": version.status,
+        # Tags and course links are staff metadata; students never see them.
+        "bloom_level": getattr(version, "bloom_level", None) if include_keys else None,
+        "co_id": getattr(version, "co_id", None) if include_keys else None,
+        "course_id": getattr(version, "course_id", None) if include_keys else None,
         "options": [
             {
                 "id": o.id,
@@ -378,3 +400,53 @@ def serialize(
         "ai_generated": getattr(version, "generation_job_id", None) is not None,
     }
     return data
+
+
+TAGS_FROZEN_MSG = (
+    "This question is in an approved exam; edit it to save a new version instead"
+)
+TAGS_REVIEW_MSG = "Only the College Admin can change tags once a question is in review"
+
+
+async def set_tags(
+    session: AsyncSession, institution_id: int, version_id: int, current, data
+) -> QuestionVersion:
+    """US-42: change Bloom's level and CO without a new version. Authors may
+    retag drafts; the reviewer (College Admin) may retag at any stage, except
+    on versions pinned in an exam that is past draft (its coverage is fixed)."""
+    from app.models import Exam, ExamQuestion, ExamStatus, RoleName
+
+    v = await _get_version(session, institution_id, version_id)
+    is_admin = current.is_super_admin or RoleName.institution_admin.value in current.roles
+    if v.status in (QuestionStatus.in_review.value, QuestionStatus.approved.value) and not is_admin:
+        raise AuthError(TAGS_REVIEW_MSG, 403)
+    pinned = await session.scalar(
+        select(Exam.id)
+        .join(ExamQuestion, ExamQuestion.exam_id == Exam.id)
+        .where(
+            ExamQuestion.question_version_id == v.id,
+            Exam.status.not_in([ExamStatus.draft.value, ExamStatus.cancelled.value]),
+        )
+        .limit(1)
+    )
+    if pinned is not None:
+        raise AuthError(TAGS_FROZEN_MSG, 409)
+    await outcome_service.check_tags(session, institution_id, v.course_id, data.co_id)
+    new_bloom = data.bloom_level.value if data.bloom_level else None
+    previous = {"bloom_level": v.bloom_level, "co_id": v.co_id}
+    v.bloom_level = new_bloom
+    v.co_id = data.co_id
+    await record_audit(
+        session,
+        "question.tags_changed",
+        actor_user_id=current.id,
+        institution_id=institution_id,
+        target=str(v.question_id),
+        detail={
+            "version_id": v.id,
+            "previous": previous,
+            "bloom_level": new_bloom,
+            "co_id": data.co_id,
+        },
+    )
+    return v

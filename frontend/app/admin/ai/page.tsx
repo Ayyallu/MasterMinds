@@ -29,7 +29,7 @@ type LibraryStats = {
 
 export default function AiGenerationPage() {
   const me = useMe();
-  const institutionId = me.institution_ids[0];
+  const institutionId = me.active_institution_id;
   const [job, setJob] = useState<Job | null>(null);
   const [stats, setStats] = useState<LibraryStats | null>(null);
   const [budget, setBudget] = useState<BudgetStatus | null>(null);

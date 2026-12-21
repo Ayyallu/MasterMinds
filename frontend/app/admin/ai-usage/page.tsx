@@ -127,7 +127,7 @@ export default function AiUsagePage() {
     );
   }
 
-  const institutionId = me.institution_ids[0];
+  const institutionId = me.active_institution_id;
   return (
     <>
       <PageHeader

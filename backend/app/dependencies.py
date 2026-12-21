@@ -62,6 +62,9 @@ async def get_current_user_allow_mfa_setup(
     roles = await auth_service.get_user_roles(session, user_id)
     institution_ids = await auth_service.get_user_institution_ids(session, user_id)
     hod_department_ids = await auth_service.get_hod_department_ids(session, user_id, institution_ids)
+    platform_roles, by_inst = await auth_service.get_roles_by_scope(session, user_id, institution_ids)
+    hod_by_inst = await auth_service.departments_by_institution(session, hod_department_ids)
+    active = set(institution_ids)
     return CurrentUser(
         id=user.id,
         email=user.email,
@@ -70,6 +73,12 @@ async def get_current_user_allow_mfa_setup(
         roles=roles,
         institution_ids=institution_ids,
         hod_department_ids=hod_department_ids,
+        roles_by_institution=by_inst,
+        hod_by_institution=hod_by_inst,
+        platform_roles=platform_roles,
+        last_institution_id=(
+            user.last_institution_id if user.last_institution_id in active else None
+        ),
         mfa_enabled=user.mfa_enabled,
         mfa_setup_required=(
             user.is_super_admin
@@ -86,6 +95,20 @@ async def get_current_user(
     if current.mfa_setup_required:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=MFA_SETUP_REQUIRED)
     return current
+
+
+def scope_to_institution(current: CurrentUser, institution_id: int) -> CurrentUser:
+    """US-49: the caller as seen inside one college. `roles` becomes the
+    platform roles plus this college's roles and `hod_department_ids` only this
+    college's departments, so a College Admin of one college who is Faculty
+    (or a student) in another gets only Faculty (or student) rights there."""
+    if current.is_super_admin:
+        return current
+    roles = sorted(set(current.platform_roles) | set(current.roles_by_institution.get(institution_id, [])))
+    return current.model_copy(update={
+        "roles": roles,
+        "hod_department_ids": list(current.hod_by_institution.get(institution_id, [])),
+    })
 
 
 def require_roles(*required: RoleName):
@@ -139,6 +162,7 @@ def require_institution_admin():
     ) -> CurrentUser:
         if current.is_super_admin:
             return current
+        current = scope_to_institution(current, institution_id)
         if RoleName.institution_admin.value not in current.roles:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -161,6 +185,7 @@ def require_exam_approver():
         if current.is_super_admin:
             return current
         enforce_tenant_scope(current, institution_id)
+        current = scope_to_institution(current, institution_id)
         if RoleName.institution_admin.value in current.roles or current.hod_department_ids:
             return current
         raise HTTPException(
@@ -182,6 +207,7 @@ def require_institution_staff():
     ) -> CurrentUser:
         if current.is_super_admin:
             return current
+        current = scope_to_institution(current, institution_id)
         if not allowed.intersection(current.roles):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN, detail="Staff access required"

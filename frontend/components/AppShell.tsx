@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { Icon } from "./icons";
+import { CollegeSwitcher } from "./CollegeSwitcher";
 import { InstitutionChip } from "./Institution";
 import { ThemeToggle } from "./ThemeToggle";
 import { Button, cx } from "./ui";
@@ -81,11 +82,12 @@ export function AppShell({
             <Icon.Menu size={20} />
           </button>
           {/* College branding: logo and name in the header (US-50). */}
-          {!me.is_super_admin && me.institution_ids[0] !== undefined && (
+          {!me.is_super_admin && me.active_institution_id !== undefined && (
             <div className="topbar-inst">
-              <InstitutionChip institutionId={me.institution_ids[0]} variant="light" />
+              <InstitutionChip institutionId={me.active_institution_id} variant="light" />
             </div>
           )}
+          {!me.is_super_admin && <CollegeSwitcher me={me} />}
           <div className="row gap-3 grow" style={{ minWidth: 0 }}>
             <span className="topbar-title">{activeLabel ?? `${primaryRoleLabel(me)} workspace`}</span>
           </div>

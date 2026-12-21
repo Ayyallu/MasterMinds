@@ -3,14 +3,49 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.models import Difficulty, QuestionType
 
 
-class GenerationRequest(BaseModel):
+INSTRUCTIONS_MAX = 500
+INSTRUCTIONS_MSG = "Instructions can be up to 500 characters"
+
+
+MAX_REQUEST_QUESTIONS = 200
+MIX_TOTAL_MSG = "A request can have up to 200 questions"
+MIX_DUPLICATE_MSG = "Each question type can appear once in the mix"
+TYPE_COUNT_MSG = "Choose a question type and how many questions"
+SPLIT_MSG = "The difficulty split must add up to 100%"
+
+
+class MixPart(BaseModel):
+    """US-41: one question type and how many of it."""
+
     question_type: QuestionType
-    count: int = Field(ge=1, le=200)
+    count: int = Field(ge=1, le=MAX_REQUEST_QUESTIONS)
+
+
+class DifficultySplit(BaseModel):
+    """US-41: percentages of easy/medium/hard questions (must add up to 100)."""
+
+    easy: int = Field(ge=0, le=100)
+    medium: int = Field(ge=0, le=100)
+    hard: int = Field(ge=0, le=100)
+
+    @model_validator(mode="after")
+    def _sums_to_100(self):
+        if self.easy + self.medium + self.hard != 100:
+            raise ValueError(SPLIT_MSG)
+        return self
+
+
+class GenerationRequest(BaseModel):
+    # A single type and count, or (US-41) a `mix` of types.
+    question_type: QuestionType | None = None
+    count: int | None = Field(default=None, ge=1, le=MAX_REQUEST_QUESTIONS)
+    mix: list[MixPart] | None = Field(default=None, min_length=1, max_length=len(QuestionType))
+    difficulty_split: DifficultySplit | None = None
     difficulty: Difficulty = Difficulty.medium
     subject: str | None = None
     topics: list[str] = Field(default_factory=list)
@@ -18,6 +53,39 @@ class GenerationRequest(BaseModel):
     idempotency_key: str | None = Field(default=None, max_length=64)
     # US-39: optional catalogue course, so spend can be reported per course.
     course_id: int | None = None
+    # US-42: limit the request to some of the course's outcomes (default: all).
+    co_ids: list[int] | None = Field(default=None, max_length=20)
+    # US-40: free-text instructions for the AI (style, focus), max 500 characters.
+    instructions: str | None = None
+
+    @field_validator("instructions", mode="before")
+    @classmethod
+    def _check_instructions(cls, v):
+        if v is None:
+            return None
+        # Drop control characters (keep newlines and tabs), collapse to a trimmed string.
+        text = "".join(ch for ch in str(v) if ch in "\n\t" or ch.isprintable()).strip()
+        if len(text) > INSTRUCTIONS_MAX:
+            raise ValueError(INSTRUCTIONS_MSG)
+        return text or None
+
+    @model_validator(mode="after")
+    def _type_or_mix(self):
+        if self.mix:
+            types = [p.question_type for p in self.mix]
+            if len(set(types)) != len(types):
+                raise ValueError(MIX_DUPLICATE_MSG)
+            if sum(p.count for p in self.mix) > MAX_REQUEST_QUESTIONS:
+                raise ValueError(MIX_TOTAL_MSG)
+        elif self.question_type is None or self.count is None:
+            raise ValueError(TYPE_COUNT_MSG)
+        return self
+
+    def parts(self) -> list[tuple[str, int]]:
+        """(question type, count) for every part of the request."""
+        if self.mix:
+            return [(p.question_type.value, p.count) for p in self.mix]
+        return [(self.question_type.value, self.count)]
 
 
 class GenerationJobOut(BaseModel):
@@ -35,6 +103,8 @@ class GenerationJobOut(BaseModel):
     input_tokens: int | None = None
     output_tokens: int | None = None
     cost_inr: str | None = None
+    # US-41: stored candidates per question type and per difficulty.
+    breakdown: dict | None = None
 
 
 # --- US-36: AI budgets and model prices ---

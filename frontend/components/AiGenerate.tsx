@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
+import { BLOOM_LEVELS, type Outcome, type OutcomeList } from "@/lib/outcomes";
 import { Icon } from "./icons";
 import { MathText } from "./MathText";
 import {
@@ -15,6 +16,7 @@ import {
   Select,
   Stat,
   StatusBadge,
+  Textarea,
   useToast,
 } from "./ui";
 
@@ -35,7 +37,23 @@ export type Job = {
   duplicate_count: number;
   error: string | null;
   usage: Record<string, unknown> | null;
+  breakdown?: {
+    by_type: Record<string, number>;
+    by_difficulty: Record<string, number>;
+    by_bloom?: Record<string, number>;
+    by_co?: Record<string, number>;
+  } | null;
 };
+
+const TYPE_OPTIONS: { value: string; label: string }[] = [
+  { value: "single_mcq", label: "Single choice" },
+  { value: "multi_mcq", label: "Multi select" },
+  { value: "true_false", label: "True / False" },
+  { value: "numerical", label: "Numerical" },
+];
+const DIFFICULTIES = ["easy", "medium", "hard"] as const;
+type Difficulty = (typeof DIFFICULTIES)[number];
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 type LibraryOffer = {
   available: number;
@@ -49,6 +67,8 @@ type LibraryOffer = {
  * With `libraryBase` set (institution generation), the shared global library is
  * checked first: approved questions for the same subject can be adopted instead
  * of generated, so only the shortfall is sent to the AI provider. */
+const MAX_INSTRUCTIONS = 500;
+
 export function GenerateForm({
   endpoint,
   global,
@@ -77,6 +97,53 @@ export function GenerateForm({
   const [status, setStatus] = useState<AiStatus | null>(null);
   const [offer, setOffer] = useState<LibraryOffer | null>(null);
   const [courseId, setCourseId] = useState("");
+  const [instructions, setInstructions] = useState("");
+  // US-42: the chosen course's outcomes; questions are tagged with one of the ticked ones.
+  const [outcomes, setOutcomes] = useState<Outcome[]>([]);
+  const [coIds, setCoIds] = useState<number[]>([]);
+  useEffect(() => {
+    setOutcomes([]);
+    setCoIds([]);
+    if (!offeringsPath || !courseId) return;
+    let live = true;
+    api<OutcomeList>(offeringsPath.replace(/\/offerings$/, `/courses/${courseId}/outcomes`))
+      .then((d) => {
+        if (!live) return;
+        setOutcomes(d.outcomes);
+        setCoIds(d.outcomes.map((o) => o.id));
+      })
+      .catch(() => live && setOutcomes([]));
+    return () => {
+      live = false;
+    };
+  }, [offeringsPath, courseId]);
+  // US-41: several types in one request, and an easy/medium/hard split.
+  const [mixed, setMixed] = useState(false);
+  const [mixCounts, setMixCounts] = useState<Record<string, string>>({
+    single_mcq: "10",
+    multi_mcq: "0",
+    true_false: "0",
+    numerical: "5",
+  });
+  const [useSplit, setUseSplit] = useState(false);
+  const [split, setSplit] = useState<Record<Difficulty, string>>({ easy: "40", medium: "40", hard: "20" });
+
+  const mixParts = TYPE_OPTIONS.map((t) => ({ question_type: t.value, count: Math.max(0, Math.floor(Number(mixCounts[t.value]) || 0)) })).filter(
+    (p) => p.count > 0,
+  );
+  const mixTotal = mixParts.reduce((a, p) => a + p.count, 0);
+  const splitTotal = DIFFICULTIES.reduce((a, d) => a + (Number(split[d]) || 0), 0);
+
+  function requestProblem(): string | null {
+    if (mixed && mixTotal === 0) return "Choose a question type and how many questions";
+    if (mixed && mixTotal > MAX_COUNT) return `A request can have up to ${MAX_COUNT} questions`;
+    if (useSplit) {
+      const bad = DIFFICULTIES.some((d) => !/^\d{1,3}$/.test(split[d].trim()) || Number(split[d]) > 100);
+      if (bad || splitTotal !== 100) return "The difficulty split must add up to 100%";
+    }
+    if (outcomes.length > 0 && coIds.length === 0) return "Tick at least one course outcome";
+    return null;
+  }
   const [courseOptions, setCourseOptions] = useState<{ id: number; label: string }[]>([]);
 
   useEffect(() => {
@@ -106,13 +173,15 @@ export function GenerateForm({
 
   async function generate(n: number) {
     const body = {
-      question_type: questionType,
-      count: n,
+      ...(mixed ? { mix: mixParts } : { question_type: questionType, count: n }),
+      ...(useSplit ? { difficulty_split: Object.fromEntries(DIFFICULTIES.map((d) => [d, Number(split[d])])) } : {}),
       difficulty,
       subject: subject.trim() || null,
       grade: grade.trim() || null,
       topics: topicList(),
       ...(courseId ? { course_id: Number(courseId) } : {}),
+      ...(courseId && outcomes.length > 0 && coIds.length < outcomes.length ? { co_ids: coIds } : {}),
+      instructions: instructions.trim() || null,
       idempotency_key: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     };
     const job = await api<Job>(endpoint, { method: "POST", body });
@@ -142,8 +211,13 @@ export function GenerateForm({
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setOffer(null);
+    const problem = requestProblem();
+    if (problem) {
+      setError(problem);
+      return;
+    }
     await run(async () => {
-      if (libraryBase && subject.trim()) {
+      if (libraryBase && subject.trim() && !mixed) {
         // Library first: reuse approved shared questions before calling the AI.
         const found = await api<LibraryOffer>(`${libraryBase}/matches`, {
           method: "POST",
@@ -190,18 +264,81 @@ export function GenerateForm({
     <Card pad={false}>
       <CardHeader title={global ? "Generate global candidates" : "Generate candidates"} action={<Icon.Sparkles size={18} />} />
       <form className="card-pad stack gap-4" onSubmit={submit}>
-        <div className="row gap-3 wrap">
-          <Field label="Question type">
-            <Select value={questionType} onChange={(e) => setQuestionType(e.target.value)} aria-label="Question type">
-              <option value="single_mcq">Single choice</option>
-              <option value="multi_mcq">Multi select</option>
-              <option value="true_false">True / False</option>
-              <option value="numerical">Numerical</option>
-            </Select>
-          </Field>
-          <Field label="Count" hint={`1–${MAX_COUNT}`}>
-            <Input type="number" min={1} max={MAX_COUNT} value={count} onChange={(e) => setCount(Math.min(MAX_COUNT, Math.max(1, Number(e.target.value) || 1)))} aria-label="Count" style={{ width: 100 }} />
-          </Field>
+        <div className="row gap-4 wrap">
+          <label className="row gap-2 text-sm">
+            <input type="checkbox" checked={mixed} onChange={(e) => setMixed(e.target.checked)} /> Mix several question types
+          </label>
+          <label className="row gap-2 text-sm">
+            <input type="checkbox" checked={useSplit} onChange={(e) => setUseSplit(e.target.checked)} /> Split by difficulty
+          </label>
+        </div>
+        {mixed ? (
+          <fieldset className="stack gap-2" style={{ border: 0, padding: 0, margin: 0 }}>
+            <legend className="text-sm strong">How many of each type</legend>
+            <div className="row gap-3 wrap">
+              {TYPE_OPTIONS.map((t) => (
+                <Field key={t.value} label={t.label} htmlFor={`mix-${t.value}`}>
+                  <Input
+                    id={`mix-${t.value}`}
+                    type="number"
+                    min={0}
+                    max={MAX_COUNT}
+                    value={mixCounts[t.value]}
+                    onChange={(e) => setMixCounts({ ...mixCounts, [t.value]: e.target.value })}
+                    style={{ width: 100 }}
+                  />
+                </Field>
+              ))}
+            </div>
+            <span className="muted text-sm" data-testid="mix-total">
+              Total: {mixTotal} of up to {MAX_COUNT} questions
+            </span>
+          </fieldset>
+        ) : (
+          <div className="row gap-3 wrap">
+            <Field label="Question type">
+              <Select value={questionType} onChange={(e) => setQuestionType(e.target.value)} aria-label="Question type">
+                {TYPE_OPTIONS.map((t) => (
+                  <option key={t.value} value={t.value}>
+                    {t.label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Count" hint={`1–${MAX_COUNT}`}>
+              <Input type="number" min={1} max={MAX_COUNT} value={count} onChange={(e) => setCount(Math.min(MAX_COUNT, Math.max(1, Number(e.target.value) || 1)))} aria-label="Count" style={{ width: 100 }} />
+            </Field>
+            {!useSplit && (
+              <Field label="Difficulty">
+                <Select value={difficulty} onChange={(e) => setDifficulty(e.target.value)} aria-label="Difficulty">
+                  <option value="easy">Easy</option>
+                  <option value="medium">Medium</option>
+                  <option value="hard">Hard</option>
+                </Select>
+              </Field>
+            )}
+          </div>
+        )}
+        {useSplit && (
+          <fieldset className="stack gap-2" style={{ border: 0, padding: 0, margin: 0 }}>
+            <legend className="text-sm strong">Difficulty split (%)</legend>
+            <div className="row gap-3 wrap">
+              {DIFFICULTIES.map((d) => (
+                <Field key={d} label={`${cap(d)} %`} htmlFor={`split-${d}`}>
+                  <Input
+                    id={`split-${d}`}
+                    inputMode="numeric"
+                    value={split[d]}
+                    onChange={(e) => setSplit({ ...split, [d]: e.target.value })}
+                    style={{ width: 90 }}
+                  />
+                </Field>
+              ))}
+            </div>
+            <span className="muted text-sm">Total: {splitTotal}% (must be 100%)</span>
+          </fieldset>
+        )}
+        {mixed && !useSplit && (
           <Field label="Difficulty">
             <Select value={difficulty} onChange={(e) => setDifficulty(e.target.value)} aria-label="Difficulty">
               <option value="easy">Easy</option>
@@ -209,7 +346,7 @@ export function GenerateForm({
               <option value="hard">Hard</option>
             </Select>
           </Field>
-        </div>
+        )}
         <div className="row gap-3 wrap">
           <Field label="Subject (optional)">
             <Input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="e.g. Physics" aria-label="Subject" />
@@ -219,7 +356,7 @@ export function GenerateForm({
           </Field>
         </div>
         {courseOptions.length > 0 && (
-          <Field label="Course (optional)" hint="Used for AI spend per course.">
+          <Field label="Course (optional)" hint="Questions are tagged with this course. Leave the subject empty to use the course name.">
             <Select value={courseId} onChange={(e) => setCourseId(e.target.value)} aria-label="Course">
               <option value="">No course</option>
               {courseOptions.map((c) => (
@@ -230,8 +367,40 @@ export function GenerateForm({
             </Select>
           </Field>
         )}
+        {outcomes.length > 0 && (
+          <fieldset className="stack gap-2" style={{ border: 0, padding: 0, margin: 0 }}>
+            <legend className="text-sm strong">Course outcomes</legend>
+            <p className="muted text-sm" style={{ margin: 0 }}>
+              Each question gets one of the ticked outcomes and a Bloom&apos;s level. Reviewers can change either.
+            </p>
+            {outcomes.map((o) => (
+              <label key={o.id} className="row gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={coIds.includes(o.id)}
+                  onChange={() => setCoIds((ids) => (ids.includes(o.id) ? ids.filter((i) => i !== o.id) : [...ids, o.id]))}
+                />
+                {o.code}: {o.description}
+              </label>
+            ))}
+          </fieldset>
+        )}
         <Field label="Topics (optional)" hint="Comma-separated.">
           <Input value={topics} onChange={(e) => setTopics(e.target.value)} placeholder="Kinematics, Newton's laws" aria-label="Topics" />
+        </Field>
+        <Field
+          label="Instructions (optional)"
+          htmlFor="ai-instructions"
+          hint={`${instructions.length}/${MAX_INSTRUCTIONS} characters. Style and focus only; never include student names or roll numbers.`}
+        >
+          <Textarea
+            id="ai-instructions"
+            rows={3}
+            maxLength={MAX_INSTRUCTIONS}
+            value={instructions}
+            onChange={(e) => setInstructions(e.target.value)}
+            placeholder="e.g. application-based, with short scenarios"
+          />
         </Field>
         {status && status.provider === "mock" && (
           <Alert tone="warning">
@@ -272,7 +441,7 @@ export function GenerateForm({
         {!offer && (
           <div>
             <Button type="submit" icon={<Icon.Sparkles size={16} />} loading={busy}>
-              {libraryBase && subject.trim() ? "Check library & generate" : "Generate"}
+              {libraryBase && subject.trim() && !mixed ? "Check library & generate" : "Generate"}
             </Button>
           </div>
         )}
@@ -340,6 +509,36 @@ export function JobResult({ job, reviewHref }: { job: Job; reviewHref: string })
           <Stat label="Rejected" value={job.rejected_count} icon={<Icon.AlertCircle size={18} />} />
           <Stat label="Requested" value={job.requested_count} icon={<Icon.Sparkles size={18} />} />
         </div>
+        {job.breakdown && (Object.keys(job.breakdown.by_type).length > 1 || Object.keys(job.breakdown.by_difficulty).length > 1) && (
+          <p className="text-sm" data-testid="job-breakdown">
+            By type:{" "}
+            {Object.entries(job.breakdown.by_type)
+              .map(([t, n]) => `${n} ${TYPE_OPTIONS.find((o) => o.value === t)?.label.toLowerCase() ?? t}`)
+              .join(", ")}
+            {" · "}By difficulty:{" "}
+            {DIFFICULTIES.filter((d) => job.breakdown?.by_difficulty[d])
+              .map((d) => `${job.breakdown?.by_difficulty[d]} ${d}`)
+              .join(", ")}
+          </p>
+        )}
+        {job.breakdown && (Object.keys(job.breakdown.by_co ?? {}).length > 0 || Object.keys(job.breakdown.by_bloom ?? {}).length > 0) && (
+          <p className="text-sm" data-testid="job-tags">
+            {Object.keys(job.breakdown.by_co ?? {}).length > 0 && (
+              <>
+                By outcome:{" "}
+                {Object.entries(job.breakdown.by_co ?? {})
+                  .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
+                  .map(([code, n]) => `${n} ${code}`)
+                  .join(", ")}
+                {" · "}
+              </>
+            )}
+            By Bloom&apos;s level:{" "}
+            {BLOOM_LEVELS.filter((b) => job.breakdown?.by_bloom?.[b.value])
+              .map((b) => `${job.breakdown?.by_bloom?.[b.value]} ${b.label}`)
+              .join(", ")}
+          </p>
+        )}
         <p className="muted text-sm">
           Provider: <strong className="strong">{job.provider}</strong>
           {job.model ? ` · ${job.model}` : ""}

@@ -71,6 +71,20 @@ def access_link(to: str, token: str, institution_name: str) -> EmailMessage:
     )
 
 
+def platform_access_link(to: str, token: str, institution_name: str | None) -> EmailMessage:
+    """US-46: sent when the Super Admin helps with an account."""
+    where = f" for your {institution_name} account" if institution_name else ""
+    return _render(
+        to,
+        f"Set your {PRODUCT} password",
+        [f"{PRODUCT} support sent you a link to set your password{where}.",
+         "It works once and expires in 7 days."],
+        app_link("/reset-password", token),
+        "Set my password",
+        [_IGNORE],
+    )
+
+
 def first_admin_welcome(to: str, token: str, institution_name: str) -> EmailMessage:
     return _render(
         to,

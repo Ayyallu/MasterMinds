@@ -58,7 +58,7 @@ type Assignment = {
 
 export default function PeoplePage() {
   const me = useMe();
-  const institutionId = me.institution_ids[0];
+  const institutionId = me.active_institution_id;
   const [tab, setTab] = useState<"students" | "records" | "staff" | "invite" | "roster">("students");
 
   if (!institutionId) {

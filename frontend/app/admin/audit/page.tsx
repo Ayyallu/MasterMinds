@@ -64,7 +64,7 @@ export default function AuditLogPage() {
   const me = useMe();
   const toast = useToast();
   const platform = me.is_super_admin;
-  const ownInstitution = me.institution_ids[0];
+  const ownInstitution = me.active_institution_id;
   const allowed = platform || (hasRole(me, "institution_admin") && ownInstitution);
 
   const [institution, setInstitution] = useState<string>("");
