@@ -86,6 +86,47 @@ async def get_user_roles(session: AsyncSession, user_id: int) -> list[str]:
     return sorted({r for (r,) in rows.all()})
 
 
+PLATFORM_ROLE_NAMES = {RoleName.super_admin.value, RoleName.central_academic_reviewer.value}
+
+
+async def get_roles_by_scope(
+    session: AsyncSession, user_id: int, institution_ids: list[int]
+) -> tuple[list[str], dict[int, list[str]]]:
+    """US-49: (platform roles, {institution_id: roles}) for the given active
+    colleges. A college role only counts in the college it was granted in; an
+    old grant with no college applies in each of the user's colleges."""
+    rows = await session.execute(
+        select(UserRole.institution_id, Role.name)
+        .join(Role, Role.id == UserRole.role_id)
+        .where(UserRole.user_id == user_id)
+    )
+    platform: set[str] = set()
+    unscoped: set[str] = set()
+    by_inst: dict[int, set[str]] = {i: set() for i in institution_ids}
+    for iid, name in rows.all():
+        if name in PLATFORM_ROLE_NAMES:
+            platform.add(name)
+        elif iid is None:
+            unscoped.add(name)
+        elif iid in by_inst:
+            by_inst[iid].add(name)
+    return sorted(platform), {k: sorted(v | unscoped) for k, v in by_inst.items()}
+
+
+async def departments_by_institution(
+    session: AsyncSession, department_ids: list[int]
+) -> dict[int, list[int]]:
+    if not department_ids:
+        return {}
+    rows = await session.execute(
+        select(Department.institution_id, Department.id).where(Department.id.in_(department_ids))
+    )
+    out: dict[int, list[int]] = {}
+    for iid, did in rows.all():
+        out.setdefault(iid, []).append(did)
+    return {k: sorted(v) for k, v in out.items()}
+
+
 async def get_hod_department_ids(
     session: AsyncSession, user_id: int, institution_ids: list[int]
 ) -> list[int]:

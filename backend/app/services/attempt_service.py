@@ -46,6 +46,9 @@ async def _eligible(
     if res.scalars().first() is None or exam.institution_id not in current.institution_ids:
         # institution_ids only contains ACTIVE institutions (disabled ones drop out).
         raise AuthError("Not eligible for this exam", 403)
+    # US-49: a student in this college, not staff here who studies elsewhere.
+    if "student" not in current.roles_by_institution.get(exam.institution_id, []):
+        raise AuthError("Not eligible for this exam", 403)
     if not await student_can_take(session, exam, current.id):
         raise AuthError("You are not registered for this exam's course", 403)
 

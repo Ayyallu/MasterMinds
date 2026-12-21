@@ -71,7 +71,7 @@ function SuperAdminOverview({ me }: { me: Me }) {
 }
 
 function InstitutionOverview({ me }: { me: Me }) {
-  const institutionId = me.institution_ids[0];
+  const institutionId = me.active_institution_id;
   const isAdmin = me.roles.includes("institution_admin");
   const profile = useInstitutionProfile(institutionId);
 

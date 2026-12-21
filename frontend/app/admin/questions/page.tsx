@@ -25,7 +25,7 @@ import { BLOOM_LEVELS, useCourseOptions, useOutcomes } from "@/lib/outcomes";
 export default function QuestionBankPage() {
   const me = useMe();
   const toast = useToast();
-  const institutionId = me.institution_ids[0];
+  const institutionId = me.active_institution_id;
   const isAdmin = me.roles.includes("institution_admin");
 
   const [type, setType] = useState("");

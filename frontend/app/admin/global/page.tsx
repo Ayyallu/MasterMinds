@@ -39,7 +39,7 @@ export default function GlobalLibraryPage() {
   const [actionId, setActionId] = useState<number | null>(null);
   const [subject, setSubject] = useState("");
   // Institution staff can adopt approved global questions into their own pool.
-  const institutionId = me.institution_ids[0];
+  const institutionId = me.active_institution_id;
   const [adopted, setAdopted] = useState<Set<number>>(new Set());
 
   const loadAdopted = useCallback(async () => {

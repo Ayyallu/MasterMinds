@@ -25,7 +25,7 @@ Multi-tenant online examination platform for schools and colleges.
 
 - **Phase 11 (cross-institution question reuse):** implemented — reduces AI usage by reusing approved questions across institutions. Question versions carry an institution-independent classification (`subject`, `grade_label`, `topics_key`, normalized lower-case). Institution Admin may **opt in per question** to share an **approved, AI-generated** private question: an **anonymous, detached copy** goes to the global library as `in_review` and needs **Central Academic Reviewer** approval (blocked while the question is in an approved/scheduled/live exam; identical text not duplicated). Before generating, staff get a **library-first** check (`/library/matches`) and can **adopt** matching approved global questions so only the shortfall is generated. **Only adopted global questions are eligible for an institution's exam pools** (previously any approved global question could fill a pool regardless of subject); adoptions may map onto the adopter's own topic. Migration `0010_library_reuse`.
 
-- **Latest migration:** `0023_course_outcomes` (US-42).
+- **Latest migration:** `0024_last_college` (US-49).
 
 **All phases (1 → 11) are implemented and verified.**
 
@@ -154,6 +154,12 @@ Multi-tenant online examination platform for schools and colleges.
 - `POST /{uid}/access-link`: 7-day set-password token, emailed (`templates.platform_access_link`) or returned once when not sent. Refused for Super Admins (403, they use MFA reset), disabled (409) or pending accounts. Audit `account.access_link_issued` per college.
 - `PUT /{uid}/roles` (`CollegeRolesIn`: institution_id, roles from institution_admin/teacher, reason): staff only (students → 409, not a member → 404); removing the college's last active College Admin → 409. Audit `user.roles_changed` with previous/new and reason.
 - College Admins keep `/admin/people` for their own college; `/admin/users` is 403 for them. UI: `/admin/users` (nav Platform → Users). Tests: `tests/test_user_admin.py`, `frontend/e2e/test_user_admin.py`. No migration.
+
+## College switcher and per-college roles (US-49)
+- Roles now count only in the college they were granted in. `CurrentUser` adds `roles_by_institution`, `hod_by_institution`, `platform_roles` (super admin, central reviewer) and `last_institution_id`; `roles`/`hod_department_ids` stay the union for unscoped endpoints. `dependencies.scope_to_institution` narrows them to the route's college and `require_institution_admin` / `require_institution_staff` / `require_exam_approver` use it, so a College Admin of ABC who is Faculty in XYZ is only Faculty in XYZ, and a student in one college is not staff there. A college role granted with no college (old data) applies in each of the user's colleges. Starting an attempt also needs the student role in the exam's college.
+- `GET /auth/me` returns `colleges` [{id, code, name}] (active colleges, by name). `PUT /auth/me/college {institution_id}` saves `users.last_institution_id` (403 "You are not a member of this college" otherwise); a disabled college or ended membership drops out and reads as null.
+- Frontend: `lib/session.scopeMe` sets `me.active_institution_id` (last college, else the first) and narrows `me.roles`/`hod_department_ids` to it (`all_roles` keeps the union); every page uses `me.active_institution_id`, never `institution_ids[0]`. `components/CollegeSwitcher.tsx` ("Switch college", shown with 2+ colleges) is in the `AppShell` and `StudentShell` headers; switching saves the college and reopens `/admin` or `/student` by the role there. The student page works in a college where the user is a student and lists only its exams.
+- Migration `0024_last_college`. Tests: `tests/test_college_switcher.py`, `frontend/e2e/test_college_switcher.py`.
 
 ## Super Admin bulk import into a college (US-45)
 - `app/services/platform_import_service.py`, endpoint `POST /admin/institutions/{id}/import` (Super Admin; `CollegeImportIn` `{kind: students|staff, csv_text (max 2 MB), commit}`). `commit=false` is a preview (created/updated/rejected counts and per-row reasons, nothing saved). Re-running a file updates instead of duplicating.

@@ -55,7 +55,7 @@ const none = <span className="faint">—</span>;
 
 export default function CoursesPage() {
   const me = useMe();
-  const institutionId = me.institution_ids[0];
+  const institutionId = me.active_institution_id;
   const isAdmin = hasRole(me, "institution_admin") || me.is_super_admin;
   const [selected, setSelected] = useState<number | null>(null);
   const [version, setVersion] = useState(0);

@@ -5,7 +5,9 @@ import { useCallback, useEffect, useState } from "react";
 import { api, clearTokens, getToken, isAuthFailure, signOutSession } from "@/lib/api";
 import { redirectToLogin, signOutToLogin } from "@/lib/loginRedirect";
 import { AuthLayout } from "@/components/AuthLayout";
+import { CollegeSwitcher } from "@/components/CollegeSwitcher";
 import { StudentShell } from "@/components/StudentShell";
+import { type Me, rolesIn, scopeMe } from "@/lib/session";
 import { InstitutionProfileCard, useInstitutionProfile } from "@/components/Institution";
 import { Icon } from "@/components/icons";
 import {
@@ -40,11 +42,10 @@ type StudentExam = {
   can_start: boolean;
   attempts: Attempt[];
 };
-type StudentMe = { id: number; full_name: string; email: string | null; roles: string[]; institution_ids: number[] };
 
 export default function StudentHome() {
   const toast = useToast();
-  const [me, setMe] = useState<StudentMe | null>(null);
+  const [me, setMe] = useState<Me | null>(null);
   const [exams, setExams] = useState<StudentExam[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -59,7 +60,10 @@ export default function StudentHome() {
       return;
     }
     try {
-      const user = await api<StudentMe>("/auth/me");
+      const raw = await api<Me>("/auth/me");
+      // US-49: work in a college where this person is a student (the last one
+      // used when it is one of those).
+      const user = scopeMe(raw, (m, id) => rolesIn(m, id).includes("student"));
       if (!user.roles.includes("student")) {
         // Staff who open the student portal keep their session; they just can't use this page.
         setMe(null);
@@ -71,7 +75,7 @@ export default function StudentHome() {
       const data = await api<StudentExam[]>("/student/exams");
       setStaffSession(false);
       setMe(user);
-      setExams(data);
+      setExams(data.filter((e) => e.institution_id === user.active_institution_id));
       setError(null);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Could not load your dashboard.";
@@ -153,7 +157,12 @@ export default function StudentHome() {
   const upcoming = exams.filter((e) => e.can_start || e.attempts.some((a) => a.status === "in_progress"));
 
   return (
-    <StudentShell userName={me.full_name} institutionId={me.institution_ids[0]} onSignOut={signOut}>
+    <StudentShell
+      userName={me.full_name}
+      institutionId={me.active_institution_id}
+      onSignOut={signOut}
+      switcher={<CollegeSwitcher me={me} />}
+    >
       <div className="page-header">
         <div>
           <span className="badge badge-accent">Student dashboard</span>
@@ -167,7 +176,7 @@ export default function StudentHome() {
 
       {error && <Alert tone="error">{error}</Alert>}
 
-      <StudentInstitutionCard institutionId={me.institution_ids[0]} />
+      <StudentInstitutionCard institutionId={me.active_institution_id} />
 
       {exams.length === 0 ? (
         <Card>

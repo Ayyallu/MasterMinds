@@ -1432,6 +1432,12 @@ input[type="radio"] {
   .topbar-inst .inst-chip-meta { display: none; }
   .topbar-chip { display: none; }
 }
+/* US-49: college switcher next to the college chip. */
+.college-switcher { flex: none; min-width: 0; }
+.college-switcher .select { width: auto; max-width: 240px; padding-top: 6px; padding-bottom: 6px; font-size: var(--text-sm); }
+@media (max-width: 700px) {
+  .college-switcher .select { max-width: 120px; padding-left: 10px; padding-right: 26px; }
+}
 .theme-select { width: auto; min-width: 0; padding-top: 6px; padding-bottom: 6px; font-size: var(--text-sm); }
 /* Phones: the student header keeps logo, college, theme and Sign out. */
 @media (max-width: 700px) {
