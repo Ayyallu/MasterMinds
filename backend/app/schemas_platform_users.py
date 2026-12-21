@@ -54,3 +54,29 @@ class CollegeImportIn(BaseModel):
     kind: Literal["students", "staff"]
     csv_text: str = Field(min_length=1, max_length=2_000_000)
     commit: bool = False
+
+
+# --- US-46: account support across colleges ---
+REASON_MSG = "A reason is required"
+
+
+class AccountReasonIn(BaseModel):
+    reason: str
+
+    @field_validator("reason", mode="before")
+    @classmethod
+    def _reason(cls, v):
+        text = " ".join(str(v or "").split())
+        if len(text) < 3 or len(text) > 500:
+            raise ValueError(REASON_MSG)
+        return text
+
+
+class CollegeRolesIn(AccountReasonIn):
+    institution_id: int
+    roles: list[Literal["institution_admin", "teacher"]] = Field(min_length=1, max_length=2)
+
+    @field_validator("roles")
+    @classmethod
+    def _unique(cls, v):
+        return sorted(set(v))
