@@ -16,7 +16,7 @@ import {
   savePending,
 } from "@/lib/answerQueue";
 import { Icon } from "@/components/icons";
-import { Alert, Badge, Button, Card, ConfirmDialog, LoadingState, Spinner } from "@/components/ui";
+import { Alert, Badge, Button, Card, ConfirmDialog, Dialog, LoadingState, Spinner } from "@/components/ui";
 import "../../exam.css";
 import { MathText } from "@/components/MathText";
 
@@ -56,6 +56,28 @@ function isValidNumber(v: string): boolean {
   return /^\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*$/.test(v);
 }
 
+/** US-51: flags are a personal reminder, kept on this device only. */
+function flagKey(attemptId: string) {
+  return `mm_flags_${attemptId}`;
+}
+function loadFlags(attemptId: string): number[] {
+  try {
+    const raw = window.localStorage.getItem(flagKey(attemptId));
+    const ids = raw ? JSON.parse(raw) : [];
+    return Array.isArray(ids) ? ids.filter((x) => typeof x === "number") : [];
+  } catch {
+    return [];
+  }
+}
+function saveFlags(attemptId: string, ids: number[]) {
+  try {
+    if (ids.length) window.localStorage.setItem(flagKey(attemptId), JSON.stringify(ids));
+    else window.localStorage.removeItem(flagKey(attemptId));
+  } catch {
+    /* storage unavailable: flags last for this page only */
+  }
+}
+
 function isAnswered(a: Answer | undefined): boolean {
   if (!a) return false;
   if (a.selected_option_ids && a.selected_option_ids.length > 0) return true;
@@ -77,6 +99,8 @@ export default function StudentAttemptPage() {
     "saved" | "saving" | "retrying" | "failed" | "submitting" | "submitted"
   >("saved");
   const [pendingCount, setPendingCount] = useState(0);
+  const [flags, setFlags] = useState<number[]>([]);
+  const [navOpen, setNavOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const submittedRef = useRef(false);
   const answersRef = useRef<Record<number, Answer>>({});
@@ -115,8 +139,10 @@ export default function StudentAttemptPage() {
         const merged = mergeRestored(restored, loadPending(attemptId), ids);
         answersRef.current = merged;
         setAnswers(merged);
+        setFlags(loadFlags(attemptId).filter((id) => ids.includes(id)));
       } else {
         clearPending(attemptId);
+        saveFlags(attemptId, []);
         setAnswers(restored);
         submittedRef.current = true;
       }
@@ -276,6 +302,7 @@ export default function StudentAttemptPage() {
           retryTimer.current = null;
         }
         clearPending(attemptId);
+        saveFlags(attemptId, []);
         setPendingCount(0);
         setAttempt(data);
         setRemaining(0);
@@ -330,6 +357,14 @@ export default function StudentAttemptPage() {
     window.addEventListener("beforeunload", handler);
     return () => window.removeEventListener("beforeunload", handler);
   }, [attempt]);
+
+  function toggleFlag(questionId: number) {
+    setFlags((prev) => {
+      const next = prev.includes(questionId) ? prev.filter((id) => id !== questionId) : [...prev, questionId];
+      saveFlags(attemptId, next);
+      return next;
+    });
+  }
 
   function setQuestionAnswer(questionId: number, answer: Answer) {
     const next = { ...answersRef.current, [questionId]: answer };
@@ -401,6 +436,46 @@ export default function StudentAttemptPage() {
     );
   }
 
+  const isFlagged = flags.includes(q.question_version_id);
+  const flaggedCount = questions.filter((x) => flags.includes(x.question_version_id)).length;
+  const goTo = (i: number) => {
+    setCurrent(i);
+    setNavOpen(false);
+    window.scrollTo({ top: 0 });
+  };
+  const questionMap = (
+    <>
+      <div className="palette-grid">
+        {questions.map((question, i) => {
+          const answered = isAnswered(answers[question.question_version_id]);
+          const flagged = flags.includes(question.question_version_id);
+          return (
+            <button
+              key={question.question_version_id}
+              className={`palette-btn ${answered ? "answered" : ""} ${flagged ? "flagged" : ""} ${i === current ? "current" : ""}`}
+              onClick={() => goTo(i)}
+              aria-label={`Question ${i + 1}${answered ? ", answered" : ", not answered"}${flagged ? ", flagged" : ""}`}
+              aria-current={i === current}
+            >
+              {i + 1}
+            </button>
+          );
+        })}
+      </div>
+      <div className="palette-legend text-xs muted">
+        <span className="row gap-2">
+          <span className="palette-key answered" /> Answered {answeredCount}
+        </span>
+        <span className="row gap-2">
+          <span className="palette-key" /> Not answered {total - answeredCount}
+        </span>
+        <span className="row gap-2">
+          <span className="palette-key flagged" /> Flagged {flaggedCount}
+        </span>
+      </div>
+    </>
+  );
+
   const timerClass = remaining <= 60 ? "danger" : remaining <= 300 ? "warn" : "";
 
   return (
@@ -417,15 +492,15 @@ export default function StudentAttemptPage() {
             <span className="muted text-xs">Attempt {attempt.attempt_no}</span>
           </div>
           <div className="row gap-4 wrap">
-            <span className={`save-status`} aria-live="polite">
+            <span className="save-status" aria-live="polite" data-state={saveState}>
               {saveState === "saving" ? (
                 <>
                   <Spinner /> Saving…
                 </>
               ) : saveState === "retrying" ? (
-                <span style={{ color: "var(--danger-700)" }} className="row gap-1">
-                  <Icon.AlertCircle size={14} /> Save failed — retrying
-                  {pendingCount > 0 ? ` (${pendingCount} unsaved)` : ""}
+                <span style={{ color: "var(--warning-700)" }} className="row gap-1">
+                  <Icon.AlertCircle size={14} /> Saved on this device, will retry
+                  {pendingCount > 0 ? ` (${pendingCount} waiting)` : ""}
                 </span>
               ) : saveState === "failed" ? (
                 <span style={{ color: "var(--danger-700)" }} className="row gap-1">
@@ -433,7 +508,7 @@ export default function StudentAttemptPage() {
                 </span>
               ) : (
                 <span className="row gap-1" style={{ color: "var(--success-700)" }}>
-                  <Icon.CheckCircle size={14} /> All changes saved
+                  <Icon.CheckCircle size={14} /> Saved
                 </span>
               )}
             </span>
@@ -457,9 +532,19 @@ export default function StudentAttemptPage() {
               <span className="section-title">
                 Question {current + 1} of {total}
               </span>
-              <Badge tone="neutral">
-                {q.marks} mark{q.marks === 1 ? "" : "s"}
-              </Badge>
+              <div className="row gap-2">
+                <Badge tone="neutral">
+                  {q.marks} mark{q.marks === 1 ? "" : "s"}
+                </Badge>
+                <button
+                  type="button"
+                  className={`flag-btn ${isFlagged ? "on" : ""}`}
+                  aria-pressed={isFlagged}
+                  onClick={() => toggleFlag(q.question_version_id)}
+                >
+                  <Icon.AlertTriangle size={14} /> {isFlagged ? "Flagged" : "Flag for review"}
+                </button>
+              </div>
             </div>
             <p style={{ whiteSpace: "pre-wrap", lineHeight: 1.65, fontSize: "var(--text-md)", margin: 0 }}><MathText text={q.text} /></p>
 
@@ -505,7 +590,7 @@ export default function StudentAttemptPage() {
             )}
           </Card>
 
-          <div className="row between wrap gap-3">
+          <div className="row between wrap gap-3 exam-nav">
             <Button variant="secondary" disabled={current === 0} onClick={() => setCurrent((c) => Math.max(0, c - 1))} icon={<Icon.ChevronLeft size={16} />}>
               Previous
             </Button>
@@ -529,30 +614,7 @@ export default function StudentAttemptPage() {
                 {answeredCount}/{total}
               </Badge>
             </div>
-            <div className="palette-grid">
-              {questions.map((question, i) => {
-                const answered = isAnswered(answers[question.question_version_id]);
-                return (
-                  <button
-                    key={question.question_version_id}
-                    className={`palette-btn ${answered ? "answered" : ""} ${i === current ? "current" : ""}`}
-                    onClick={() => setCurrent(i)}
-                    aria-label={`Question ${i + 1}${answered ? ", answered" : ", not answered"}`}
-                    aria-current={i === current}
-                  >
-                    {i + 1}
-                  </button>
-                );
-              })}
-            </div>
-            <div className="stack gap-2 text-xs muted">
-              <span className="row gap-2">
-                <span className="palette-btn answered" style={{ width: 16, height: 16, aspectRatio: "auto" }} /> Answered
-              </span>
-              <span className="row gap-2">
-                <span className="palette-btn" style={{ width: 16, height: 16, aspectRatio: "auto" }} /> Not answered
-              </span>
-            </div>
+            {questionMap}
             <Button block variant="success" icon={<Icon.Check size={16} />} onClick={() => setConfirmOpen(true)}>
               Submit exam
             </Button>
@@ -562,6 +624,41 @@ export default function StudentAttemptPage() {
           </Card>
         </aside>
       </div>
+
+      {/* Phones: Previous / question navigator / Next stay in reach of the thumb. */}
+      <nav className="exam-mobile-bar" aria-label="Question navigation">
+        <Button
+          variant="secondary"
+          disabled={current === 0}
+          onClick={() => goTo(Math.max(0, current - 1))}
+          aria-label="Previous question"
+          icon={<Icon.ChevronLeft size={18} />}
+        />
+        <Button variant="secondary" onClick={() => setNavOpen(true)} aria-haspopup="dialog">
+          Questions {answeredCount}/{total}
+          {flaggedCount > 0 ? ` · ${flaggedCount} flagged` : ""}
+        </Button>
+        {current < total - 1 ? (
+          <Button onClick={() => goTo(Math.min(total - 1, current + 1))} aria-label="Next question" icon={<Icon.ChevronRight size={18} />} />
+        ) : (
+          <Button variant="success" onClick={() => setConfirmOpen(true)} icon={<Icon.Check size={18} />}>
+            Submit
+          </Button>
+        )}
+      </nav>
+
+      <Dialog
+        open={navOpen}
+        onClose={() => setNavOpen(false)}
+        title="Questions"
+        actions={
+          <Button block variant="success" icon={<Icon.Check size={16} />} onClick={() => { setNavOpen(false); setConfirmOpen(true); }}>
+            Submit exam
+          </Button>
+        }
+      >
+        <div className="stack gap-4 exam-navigator">{questionMap}</div>
+      </Dialog>
 
       <ConfirmDialog
         open={confirmOpen}
