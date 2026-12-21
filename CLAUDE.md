@@ -25,7 +25,7 @@ Multi-tenant online examination platform for schools and colleges.
 
 - **Phase 11 (cross-institution question reuse):** implemented — reduces AI usage by reusing approved questions across institutions. Question versions carry an institution-independent classification (`subject`, `grade_label`, `topics_key`, normalized lower-case). Institution Admin may **opt in per question** to share an **approved, AI-generated** private question: an **anonymous, detached copy** goes to the global library as `in_review` and needs **Central Academic Reviewer** approval (blocked while the question is in an approved/scheduled/live exam; identical text not duplicated). Before generating, staff get a **library-first** check (`/library/matches`) and can **adopt** matching approved global questions so only the shortfall is generated. **Only adopted global questions are eligible for an institution's exam pools** (previously any approved global question could fill a pool regardless of subject); adoptions may map onto the adopter's own topic. Migration `0010_library_reuse`.
 
-- **Latest migration:** `0024_last_college` (US-49).
+- **Latest migration:** `0025_observability` (US-56).
 
 **All phases (1 → 11) are implemented and verified.**
 
@@ -178,6 +178,13 @@ Multi-tenant online examination platform for schools and colleges.
 - `backend/scripts/seed_loadtest.py`: synthetic college, N students, offering, 40 approved questions, live exam; refuses production and databases without `perf`/`load` in the name; password only in the seed file (mode 600).
 - `backend/scripts/verify_loadtest.py`: proves every acknowledged answer is stored and every started attempt submitted exactly once (counts only; exit 1 on problems).
 - How to run: `loadtest/README.md`. Results and findings (sign-in burst exhausts the pool, argon2 on the event loop, N+1 in attempt output and the student exam list, keep-alive resets): `docs/LOADTEST_BASELINE.md`. No migration.
+
+## Observability (US-56)
+- `app/observability.py`: outermost pure-ASGI `RequestContextMiddleware` gives every request an id (`X-Request-ID`, incoming kept when it matches `[A-Za-z0-9._-]{8,64}`), writes one access line (method, route template, status, duration, college id; never query string, headers or body), counts metrics, and turns unhandled errors into 500 `{"detail", "request_id"}` + a report. `setup_logging` adds the request id to every `masterminds`/`app` log line; `LOG_FORMAT=json`. Dockerfile runs uvicorn with `--no-access-log`.
+- Error reporter: `ERROR_TRACKER=log` (default) or `sentry` with `SENTRY_DSN` (`sentry-sdk==3.0.2`, integrations off, `scrub_event` drops request/user/breadcrumbs/vars/source lines and exception messages; tags request_id, route, method, institution_id). Tests swap it with `set_error_reporter`.
+- `GET /internal/metrics` (Prometheus text, per worker) only with `METRICS_TOKEN` (32+ chars, Bearer).
+- `app/services/ops_alert_service.py`: `run_ops_tick` (lifespan loop every `OPS_INTERVAL_SECONDS`, also on shutdown) upserts per-minute counts into `api_minute_stats` and, while an exam is live (status live, or scheduled inside its window), alerts `ALERT_OWNER_EMAIL` / `ALERT_WEBHOOK_URL` when each of the last 5 complete minutes is above 1% 5xx with 50+ requests in total; 30-minute cooldown, advisory lock on Postgres, counts only; recorded in `ops_alerts` (`delivered`).
+- Migration `0025_observability`. Docs `docs/OBSERVABILITY.md`. Tests: `tests/test_observability.py`.
 
 ## Super Admin bulk import into a college (US-45)
 - `app/services/platform_import_service.py`, endpoint `POST /admin/institutions/{id}/import` (Super Admin; `CollegeImportIn` `{kind: students|staff, csv_text (max 2 MB), commit}`). `commit=false` is a preview (created/updated/rejected counts and per-row reasons, nothing saved). Re-running a file updates instead of duplicating.

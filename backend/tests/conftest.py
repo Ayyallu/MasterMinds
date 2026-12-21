@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.pool import StaticPool
 
 from app import main, rate_limit
-from app.services import scheduler_service
+from app.services import ops_alert_service, scheduler_service
 from app.db import Base, get_session
 from app.models import (
     Institution,
@@ -86,12 +86,14 @@ async def client(sessionmaker):
     main.app.dependency_overrides[get_session] = _override_get_session
     rate_limit.use_sessionmaker(sessionmaker)
     scheduler_service.use_sessionmaker(sessionmaker)
+    ops_alert_service.use_sessionmaker(sessionmaker)
     transport = httpx.ASGITransport(app=main.app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
         yield c
     main.app.dependency_overrides.clear()
     rate_limit.use_sessionmaker(None)
     scheduler_service.use_sessionmaker(None)
+    ops_alert_service.use_sessionmaker(None)
 
 
 # --- Factory helpers ---

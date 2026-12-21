@@ -2,13 +2,14 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 from sqlalchemy import text
 
 from app.config import get_settings
 from app.db import engine
+from app.observability import RequestContextMiddleware, metrics, setup_logging
 from app.routers import academic as academic_router
 from app.routers import audit as audit_router
 from app.routers import auth as auth_router
@@ -35,6 +36,7 @@ from app.routers import offerings as offerings_router
 logger = logging.getLogger("masterminds")
 
 settings = get_settings()
+setup_logging()
 
 # Reject insecure development defaults when running in production.
 settings.validate_production_secrets()
@@ -44,18 +46,27 @@ settings.validate_production_secrets()
 async def lifespan(app: FastAPI):
     # Startup: migrations run as a release step, not here. The exam scheduler
     # (US-20) runs in the background; several instances are safe.
-    task = None
+    from app.services import ops_alert_service
+
+    tasks = []
     if settings.scheduler_enabled:
         from app.services.scheduler_service import run_forever
 
-        task = asyncio.create_task(run_forever(settings.scheduler_interval_seconds))
+        tasks.append(asyncio.create_task(run_forever(settings.scheduler_interval_seconds)))
+        # Per-minute request counts and the exam error-rate alert (US-56).
+        tasks.append(asyncio.create_task(ops_alert_service.run_forever(settings.ops_interval_seconds)))
     yield
-    if task is not None:
+    for task in tasks:
         task.cancel()
         try:
             await task
         except asyncio.CancelledError:
             pass
+    if settings.scheduler_enabled:
+        try:  # keep the last counts of this instance
+            await ops_alert_service.run_ops_tick()
+        except Exception:  # noqa: BLE001
+            logger.warning("final ops flush failed", exc_info=True)
     # Graceful shutdown: drain the connection pool.
     await engine.dispose()
 
@@ -118,6 +129,24 @@ async def _security_headers(request, call_next):
     if path.startswith("/auth/"):
         response.headers.setdefault("Cache-Control", "no-store")
     return response
+
+
+# Outermost: request id, access log, metrics and the 500 fallback (US-56).
+app.add_middleware(RequestContextMiddleware)
+
+
+@app.get("/internal/metrics", include_in_schema=False)
+async def internal_metrics(authorization: str | None = Header(default=None)) -> PlainTextResponse:
+    """Prometheus text for this worker. Off unless METRICS_TOKEN is set."""
+    import hmac
+
+    token = settings.metrics_token
+    if not token:
+        raise HTTPException(status_code=404, detail="Not Found")
+    given = (authorization or "").removeprefix("Bearer ").strip()
+    if not hmac.compare_digest(given.encode(), token.encode()):
+        raise HTTPException(status_code=401, detail="Not authorised")
+    return PlainTextResponse(metrics.prometheus(), media_type="text/plain; version=0.0.4")
 
 
 async def _check_database() -> bool:

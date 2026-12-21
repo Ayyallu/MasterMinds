@@ -6,6 +6,7 @@ alembic==1.14.0
 pydantic[email]==2.10.4
 pydantic-settings==2.7.1
 tzdata==2025.2  # IANA zones for zoneinfo on Windows / slim images
+sentry-sdk==3.0.2  # error tracker (US-56); only used when ERROR_TRACKER=sentry
 
 # Auth / security
 PyJWT==2.10.1

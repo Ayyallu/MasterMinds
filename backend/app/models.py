@@ -239,6 +239,30 @@ class RateLimitHit(Base):
     hit_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
+class ApiMinuteStat(Base):
+    """Requests and server errors per UTC minute, summed over all API
+    instances (US-56). Feeds the exam-time error-rate alert; kept 2 days."""
+
+    __tablename__ = "api_minute_stats"
+
+    minute: Mapped[datetime] = mapped_column(DateTime(timezone=True), primary_key=True)
+    requests: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    errors: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
+class OpsAlert(Base):
+    """An operational alert that was sent (US-56); also the cooldown record."""
+
+    __tablename__ = "ops_alerts"
+    __table_args__ = (Index("ix_ops_alerts_kind_fired", "kind", "fired_at"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(40), nullable=False)
+    fired_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    detail: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    delivered: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+
 class MfaRecoveryCode(Base):
     """Single-use recovery code for signing in without the authenticator (US-05).
 
