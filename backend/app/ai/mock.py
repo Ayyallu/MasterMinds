@@ -14,6 +14,8 @@ class MockProvider(QuestionProvider):
 
     async def generate(self, spec: GenerationSpec) -> GenerationResult:
         topic = (spec.topics[0] if spec.topics else spec.subject) or "general"
+        if spec.sources:
+            topic = f"{topic} from {spec.sources[0]['label']}"
         candidates: list[dict] = []
         # The seed offsets the numbering, so parts of a mixed request (US-41)
         # do not repeat each other's text.
@@ -25,6 +27,9 @@ class MockProvider(QuestionProvider):
             item["bloom"] = _BLOOM[i % len(_BLOOM)]
             if codes:
                 item["co"] = codes[i % len(codes)]
+            if spec.sources:
+                # US-43: say which section each question came from.
+                item["source"] = spec.sources[i % len(spec.sources)]["code"]
             candidates.append(item)
         usage = {"prompt_tokens": 0, "completion_tokens": 0, "cost": 0.0}
         return GenerationResult(candidates=candidates, model="mock-1", usage=usage)

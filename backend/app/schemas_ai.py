@@ -57,6 +57,10 @@ class GenerationRequest(BaseModel):
     co_ids: list[int] | None = Field(default=None, max_length=20)
     # US-40: free-text instructions for the AI (style, focus), max 500 characters.
     instructions: str | None = None
+    # US-43: ground the questions in an uploaded syllabus of the course; pick
+    # sections (pages/units) when its text is over the size limit.
+    document_id: int | None = None
+    section_ids: list[int] | None = Field(default=None, max_length=1000)
 
     @field_validator("instructions", mode="before")
     @classmethod

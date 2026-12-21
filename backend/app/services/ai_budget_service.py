@@ -457,7 +457,9 @@ async def _tokens_per_question(session: AsyncSession, provider: str, model: str)
     )
 
 
-async def estimate_cost(session: AsyncSession, provider, count: int) -> Decimal | None:
+async def estimate_cost(
+    session: AsyncSession, provider, count: int, extra_input_tokens: int = 0
+) -> Decimal | None:
     """Estimated INR cost of generating `count` questions, or None when the
     model has no price."""
     price = await price_for(session, provider.name, provider.model)
@@ -466,13 +468,14 @@ async def estimate_cost(session: AsyncSession, provider, count: int) -> Decimal 
     per_in, per_out = await _tokens_per_question(session, provider.name, provider.model)
     return cost_of(
         price,
-        math.ceil(per_in * count),
+        math.ceil(per_in * count) + extra_input_tokens,
         math.ceil(per_out * count),
     )
 
 
 async def reserve(
-    session: AsyncSession, *, institution_id: int, provider, count: int
+    session: AsyncSession, *, institution_id: int, provider, count: int,
+    extra_input_tokens: int = 0,
 ) -> tuple[date, Decimal] | None:
     """Hold the estimated cost against the college's month, or refuse.
 
@@ -483,7 +486,7 @@ async def reserve(
     """
     if not provider.billable:
         return None
-    estimate = await estimate_cost(session, provider, count)
+    estimate = await estimate_cost(session, provider, count, extra_input_tokens)
     if estimate is None:
         raise AuthError(MODEL_NOT_PRICED, 503)
     inst = await session.get(Institution, institution_id)

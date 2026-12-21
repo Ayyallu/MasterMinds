@@ -20,11 +20,11 @@ from app.dependencies import (
     require_roles,
 )
 from app.email import send_email, templates as email_templates
-from app.models import Course, CourseOffering, GenerationJob, Institution, OfferingFaculty, RoleName
+from app.models import Course, CourseOffering, Document, GenerationJob, Institution, OfferingFaculty, RoleName
 from app.schemas import CurrentUser
 from app.schemas_ai import GenerationJobOut, GenerationRequest
 from app.schemas_questions import QuestionSearch
-from app.services import ai_budget_service, ai_usage_service, generation_mix, generation_service, outcome_service, question_service
+from app.services import ai_budget_service, ai_usage_service, generation_mix, generation_service, outcome_service, question_service, syllabus_service
 from app.services.auth_service import AuthError
 
 settings = get_settings()
@@ -53,6 +53,8 @@ def _job_out(job: GenerationJob) -> GenerationJobOut:
                 # US-42
                 "by_bloom": job.params.get("stored_by_bloom", {}),
                 "by_co": job.params.get("stored_by_co", {}),
+                # US-43
+                "by_source": job.params.get("stored_by_source", {}),
             }
             if job.params and "stored_by_type" in job.params
             else None
@@ -200,8 +202,25 @@ async def generate_private(
     current: CurrentUser = Depends(require_institution_staff()),
     session: AsyncSession = Depends(get_session),
 ) -> GenerationJobOut:
+    if payload.document_id is not None and payload.course_id is None:
+        # US-43: the syllabus belongs to a course; the same course rules apply.
+        doc = await session.get(Document, payload.document_id)
+        if doc is not None and doc.institution_id == institution_id and doc.course_id is not None:
+            payload.course_id = doc.course_id
     course = await _generation_course(session, institution_id, payload.course_id, current)
     whole = _spec(payload, course)
+    if payload.document_id is not None:
+        try:
+            _, sections = await syllabus_service.resolve_sources(
+                session, institution_id, payload.document_id, payload.section_ids, course
+            )
+        except AuthError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.message)
+        whole.sources = [
+            {"code": f"S{i}", "label": s.label,
+             "text": s.text.replace("<<<", "").replace(">>>", "")}
+            for i, s in enumerate(sections, 1)
+        ]
     outcome_map = await _outcomes(session, institution_id, course, payload.co_ids)
     whole.outcomes = list(outcome_map.values())
     parts, mix = _parts(payload, whole)
@@ -223,6 +242,7 @@ async def generate_private(
             parts=parts,
             mix=mix,
             outcome_ids={code: oid for oid, code in outcome_map.keys()},
+            document_id=payload.document_id,
         )
     except AuthError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message)
@@ -301,6 +321,9 @@ async def generate_global(
     current: CurrentUser = Depends(require_central_reviewer()),
     session: AsyncSession = Depends(get_session),
 ) -> GenerationJobOut:
+    if payload.document_id is not None:
+        # US-43: a college's syllabus never feeds the shared library.
+        raise HTTPException(status_code=422, detail="A syllabus can only be used for your college's own questions")
     await _rate_check(current.id)
     try:
         provider = get_provider()

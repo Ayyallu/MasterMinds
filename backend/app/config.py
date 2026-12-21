@@ -115,6 +115,43 @@ class Settings(BaseSettings):
         "image/jpeg",
     )
 
+    # --- Observability (US-56) ---
+    log_format: str = "text"  # "text" | "json" (one JSON object per line)
+    log_level: str = "INFO"
+    # "log" (default) only logs unhandled errors; "sentry" also sends them to
+    # Sentry when SENTRY_DSN is set (request data and messages removed).
+    error_tracker: str = "log"
+    sentry_dsn: str = ""
+    release_version: str = ""
+    # Bearer token for GET /internal/metrics (Prometheus text). Unset = off.
+    metrics_token: str = ""
+    # Exam-time alert: while an exam is live, the API error rate (5xx) above
+    # alert_error_rate in each of the last alert_window_minutes minutes alerts
+    # the named owner by email and/or a JSON webhook (e.g. a Slack hook).
+    alert_owner_email: str = ""
+    alert_webhook_url: str = ""
+    alert_error_rate: float = 0.01
+    alert_window_minutes: int = 5
+    alert_min_requests: int = 50
+    alert_cooldown_minutes: int = 30
+    ops_interval_seconds: float = 30.0
+
+    # --- File storage (US-43) ---
+    # "local" keeps files in uploads_dir (development; refused elsewhere unless
+    # storage_allow_local=true for a persistent volume). "s3" = any
+    # S3-compatible store (AWS S3, Cloudflare R2: set s3_endpoint_url).
+    storage_backend: str = "local"
+    storage_allow_local: bool = False
+    s3_bucket: str = ""
+    s3_prefix: str = "masterminds"
+    s3_endpoint_url: str = ""
+    s3_region: str = "auto"
+    s3_access_key_id: str = ""
+    s3_secret_access_key: str = ""
+    # Syllabus text sent to the AI in one request (US-43); longer documents
+    # need pages or sections picked first.
+    ai_source_max_chars: int = 12000
+
     _DEV_SECRET_DEFAULTS = frozenset({"dev-insecure-change-me", "", "changeme"})
 
     @property
@@ -150,6 +187,9 @@ class Settings(BaseSettings):
             raise RuntimeError(
                 "super_admin_mfa_required can only be turned off in local development."
             )
+
+        if self.metrics_token and len(self.metrics_token) < 32:
+            raise RuntimeError("metrics_token must be at least 32 characters (or unset).")
 
         if self.scheduler_secret and len(self.scheduler_secret) < 32:
             raise RuntimeError(

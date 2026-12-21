@@ -1,0 +1,132 @@
+"""US-43: syllabus documents of a catalogue course, for grounded AI generation."""
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
+from fastapi.responses import Response as RawResponse
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.config import get_settings
+from app.db import get_session
+from app.dependencies import require_institution_staff
+from app.schemas import CurrentUser
+from app.services import outcome_service, syllabus_service
+from app.services.auth_service import AuthError
+
+router = APIRouter(
+    prefix="/institutions/{institution_id}/courses/{course_id}/syllabus",
+    tags=["syllabus"],
+)
+
+
+def _err(exc: AuthError) -> HTTPException:
+    return HTTPException(status_code=exc.status_code, detail=exc.message)
+
+
+async def _doc_of_course(session, institution_id: int, course_id: int, document_id: int):
+    doc = await syllabus_service.get_syllabus(session, institution_id, document_id)
+    if doc.course_id != course_id:
+        raise AuthError(syllabus_service.NOT_FOUND_MSG, 404)
+    return doc
+
+
+@router.get("")
+async def list_syllabi(
+    institution_id: int,
+    course_id: int,
+    current: CurrentUser = Depends(require_institution_staff()),
+    session: AsyncSession = Depends(get_session),
+):
+    try:
+        course = await outcome_service.course_of(session, institution_id, course_id)
+        docs = await syllabus_service.list_syllabi(session, institution_id, course_id)
+    except AuthError as exc:
+        raise _err(exc)
+    return {
+        "course_id": course.id,
+        "course_code": course.code,
+        "course_name": course.name,
+        "can_manage": await outcome_service.can_manage(session, current, institution_id, course),
+        "max_chars": get_settings().ai_source_max_chars,
+        "max_bytes": get_settings().upload_max_bytes,
+        "documents": docs,
+    }
+
+
+@router.post("", status_code=201)
+async def upload_syllabus(
+    institution_id: int,
+    course_id: int,
+    file: UploadFile = File(...),
+    title: str | None = Form(default=None),
+    current: CurrentUser = Depends(require_institution_staff()),
+    session: AsyncSession = Depends(get_session),
+):
+    limit = get_settings().upload_max_bytes
+    content = await file.read(limit + 1)
+    try:
+        doc, sections = await syllabus_service.upload_syllabus(
+            session, current, institution_id, course_id,
+            filename=file.filename or "syllabus", content=content, title=title,
+        )
+    except AuthError as exc:
+        await session.rollback()
+        raise _err(exc)
+    await session.commit()
+    return syllabus_service.document_out(doc, sections)
+
+
+@router.get("/{document_id}/sections/{section_id}")
+async def get_section(
+    institution_id: int,
+    course_id: int,
+    document_id: int,
+    section_id: int,
+    _: CurrentUser = Depends(require_institution_staff()),
+    session: AsyncSession = Depends(get_session),
+):
+    try:
+        await _doc_of_course(session, institution_id, course_id, document_id)
+        sec = await syllabus_service.get_section(session, institution_id, document_id, section_id)
+    except AuthError as exc:
+        raise _err(exc)
+    return {"id": sec.id, "label": sec.label, "page_from": sec.page_from, "page_to": sec.page_to,
+            "char_count": sec.char_count, "text": sec.text}
+
+
+@router.get("/{document_id}/download")
+async def download_syllabus(
+    institution_id: int,
+    course_id: int,
+    document_id: int,
+    _: CurrentUser = Depends(require_institution_staff()),
+    session: AsyncSession = Depends(get_session),
+):
+    try:
+        doc = await _doc_of_course(session, institution_id, course_id, document_id)
+        data = await syllabus_service.read_file(doc)
+    except AuthError as exc:
+        raise _err(exc)
+    safe = doc.filename.encode("ascii", "replace").decode().replace('"', "_")
+    return RawResponse(
+        content=data,
+        media_type=doc.content_type,
+        headers={"Content-Disposition": f'attachment; filename="{safe}"', "Cache-Control": "private, no-store"},
+    )
+
+
+@router.delete("/{document_id}", status_code=204)
+async def delete_syllabus(
+    institution_id: int,
+    course_id: int,
+    document_id: int,
+    current: CurrentUser = Depends(require_institution_staff()),
+    session: AsyncSession = Depends(get_session),
+):
+    try:
+        await _doc_of_course(session, institution_id, course_id, document_id)
+        key = await syllabus_service.delete_syllabus(session, current, institution_id, document_id)
+    except AuthError as exc:
+        raise _err(exc)
+    await session.commit()
+    await syllabus_service.remove_file(key)
+    return Response(status_code=204)

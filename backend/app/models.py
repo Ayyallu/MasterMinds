@@ -17,6 +17,7 @@ from sqlalchemy import (
     LargeBinary,
     Numeric,
     String,
+    Text,
     UniqueConstraint,
     func,
 )
@@ -237,6 +238,30 @@ class RateLimitHit(Base):
     )
     key_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     hit_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ApiMinuteStat(Base):
+    """Requests and server errors per UTC minute, summed over all API
+    instances (US-56). Feeds the exam-time error-rate alert; kept 2 days."""
+
+    __tablename__ = "api_minute_stats"
+
+    minute: Mapped[datetime] = mapped_column(DateTime(timezone=True), primary_key=True)
+    requests: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    errors: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
+class OpsAlert(Base):
+    """An operational alert that was sent (US-56); also the cooldown record."""
+
+    __tablename__ = "ops_alerts"
+    __table_args__ = (Index("ix_ops_alerts_kind_fired", "kind", "fired_at"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(40), nullable=False)
+    fired_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    detail: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    delivered: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
 
 class MfaRecoveryCode(Base):
@@ -892,10 +917,40 @@ class Document(Base):
     filename: Mapped[str] = mapped_column(String(255), nullable=False)
     content_type: Mapped[str] = mapped_column(String(128), nullable=False)
     size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
-    storage_path: Mapped[str] = mapped_column(String(512), nullable=False)
+    # Old uploads: a path on the server's disk. New uploads (US-43): a key in
+    # the configured storage backend (object storage when deployed).
+    storage_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    storage_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # US-43: a course syllabus or unit notes, with extracted text sections.
+    course_id: Mapped[int | None] = mapped_column(
+        ForeignKey("courses.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    title: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # none (not a syllabus) | ready | no_text (e.g. a scanned PDF)
+    text_status: Mapped[str] = mapped_column(String(16), default="none", nullable=False)
+    page_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, nullable=False
     )
+
+
+class DocumentSection(Base):
+    """US-43: one page or heading-delimited section of a syllabus's text."""
+
+    __tablename__ = "document_sections"
+    __table_args__ = (UniqueConstraint("document_id", "position", name="uq_document_section_position"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    document_id: Mapped[int] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+    label: Mapped[str] = mapped_column(String(120), nullable=False)
+    page_from: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    page_to: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    char_count: Mapped[int] = mapped_column(Integer, nullable=False)
 
 
 class Question(Base):
@@ -986,6 +1041,11 @@ class QuestionVersion(Base):
     numerical_tolerance: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     source: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # US-43: the syllabus and section an AI question was generated from.
+    source_document_id: Mapped[int | None] = mapped_column(
+        ForeignKey("documents.id", ondelete="SET NULL"), nullable=True
+    )
+    source_section: Mapped[str | None] = mapped_column(String(120), nullable=True)
     status: Mapped[str] = mapped_column(
         String(16), default=QuestionStatus.draft.value, nullable=False, index=True
     )

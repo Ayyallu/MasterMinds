@@ -10,6 +10,7 @@ import { useMe } from "@/components/SessionProvider";
 import { Icon } from "@/components/icons";
 import { InternalMarks } from "@/components/InternalMarks";
 import { CourseOutcomes } from "@/components/CourseOutcomes";
+import { CourseSyllabus } from "@/components/CourseSyllabus";
 import type { BatchRow } from "@/components/Cohorts";
 import {
   Alert,
@@ -107,7 +108,13 @@ function OfferingOutcomes({ institutionId, offeringId }: { institutionId: number
   const path = `/institutions/${institutionId}/offerings/${offeringId}`;
   const off = useAsync<Offering>(() => api(path), [path]);
   if (!off.data?.course_id) return null;
-  return <CourseOutcomes institutionId={institutionId} courseId={off.data.course_id} />;
+  return (
+    <>
+      <CourseOutcomes institutionId={institutionId} courseId={off.data.course_id} />
+      {/* US-43 */}
+      <CourseSyllabus institutionId={institutionId} courseId={off.data.course_id} />
+    </>
+  );
 }
 
 function useStaffOptions(institutionId: number) {
