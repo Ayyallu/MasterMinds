@@ -530,7 +530,11 @@ async def charge_job(session: AsyncSession, job: GenerationJob, usage: dict | No
     price = await price_for(session, job.provider, job.model)
     job.cost_inr = cost_of(price, job.input_tokens, job.output_tokens) if price else None
     if job.institution_id is None or job.is_global:
-        return False  # global library jobs use the platform budget (later story)
+        # Global library jobs are reported against the platform budget (US-39)
+        # by UTC month; they are not limited yet.
+        if job.spend_month is None:
+            job.spend_month = month_start("UTC")
+        return False
     inst = await session.get(Institution, job.institution_id)
     if inst is None:
         return False

@@ -1298,7 +1298,11 @@ class GenerationStatus(str, enum.Enum):
 
 class GenerationJob(Base):
     __tablename__ = "generation_jobs"
-    __table_args__ = (Index("ix_generation_jobs_status_created", "status", "created_at"),)
+    __table_args__ = (
+        Index("ix_generation_jobs_status_created", "status", "created_at"),
+        # US-39: usage reports group a college's jobs by month.
+        Index("ix_generation_jobs_inst_month", "institution_id", "spend_month"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     # Null institution_id = a platform-global generation job.
@@ -1333,6 +1337,10 @@ class GenerationJob(Base):
     # US-37: estimate held against the budget while the job runs. It stays on
     # the job afterwards as a record; the job status says whether it is live.
     reserved_inr: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True)
+    # US-39: the catalogue course the questions are for (optional), for usage by course.
+    course_id: Mapped[int | None] = mapped_column(
+        ForeignKey("courses.id", ondelete="SET NULL"), nullable=True
+    )
     error: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, nullable=False
@@ -1349,6 +1357,9 @@ class AiPlatformSettings(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     default_college_budget_inr: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    # US-39: monthly platform budget for global-library generation (NULL = not set).
+    # Shown against global spend; not enforced yet.
+    global_monthly_budget_inr: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     updated_by_user_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True

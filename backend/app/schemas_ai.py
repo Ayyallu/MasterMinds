@@ -16,6 +16,8 @@ class GenerationRequest(BaseModel):
     topics: list[str] = Field(default_factory=list)
     grade: str | None = None
     idempotency_key: str | None = Field(default=None, max_length=64)
+    # US-39: optional catalogue course, so spend can be reported per course.
+    course_id: int | None = None
 
 
 class GenerationJobOut(BaseModel):
@@ -121,3 +123,19 @@ class TopupIn(BaseModel):
         if len(text) < 3 or len(text) > 500:
             raise ValueError(REASON_MSG)
         return text
+
+
+# --- US-39: platform budget for global-library generation ---
+
+GLOBAL_BUDGET_MSG = "Enter a budget between 0 and 10000000 rupees, or leave it empty"
+
+
+class GlobalBudgetIn(BaseModel):
+    global_monthly_budget_inr: Decimal | None = None
+
+    @field_validator("global_monthly_budget_inr", mode="before")
+    @classmethod
+    def _check(cls, v):
+        if v is None or (isinstance(v, str) and not v.strip()):
+            return None
+        return _amount(v, "0.01", MAX_BUDGET_INR, GLOBAL_BUDGET_MSG)

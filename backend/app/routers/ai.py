@@ -12,16 +12,17 @@ from app.ai.factory import get_provider
 from app.config import get_settings
 from app.db import get_session
 from app.dependencies import (
+    require_institution_admin,
     require_central_reviewer,
     require_institution_staff,
     require_roles,
 )
 from app.email import send_email, templates as email_templates
-from app.models import GenerationJob, Institution, RoleName
+from app.models import Course, GenerationJob, Institution, RoleName
 from app.schemas import CurrentUser
 from app.schemas_ai import GenerationJobOut, GenerationRequest
 from app.schemas_questions import QuestionSearch
-from app.services import ai_budget_service, generation_service, question_service
+from app.services import ai_budget_service, ai_usage_service, generation_service, question_service
 from app.services.auth_service import AuthError
 
 settings = get_settings()
@@ -97,6 +98,8 @@ async def ai_status(
 
 
 # --- Institution-private generation ---
+COURSE_MSG = "Choose a course of this college"
+
 inst_router = APIRouter(prefix="/institutions/{institution_id}", tags=["ai"])
 
 
@@ -108,6 +111,10 @@ async def generate_private(
     current: CurrentUser = Depends(require_institution_staff()),
     session: AsyncSession = Depends(get_session),
 ) -> GenerationJobOut:
+    if payload.course_id is not None:
+        course = await session.get(Course, payload.course_id)
+        if course is None or course.institution_id != institution_id:
+            raise HTTPException(status_code=422, detail=COURSE_MSG)
     await _rate_check(current.id)
     try:
         provider = get_provider()
@@ -122,6 +129,7 @@ async def generate_private(
             actor_id=current.id,
             spec=_spec(payload),
             idempotency_key=payload.idempotency_key,
+            course_id=payload.course_id,
         )
     except AuthError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message)
@@ -157,6 +165,24 @@ async def college_ai_budget(
     if inst is None:
         raise HTTPException(status_code=404, detail="College not found")
     return await ai_budget_service.college_status(session, inst)
+
+
+@inst_router.get("/ai/usage")
+async def college_ai_usage(
+    institution_id: int,
+    month: str | None = None,
+    _: CurrentUser = Depends(require_institution_admin()),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """US-39: this month against the budget, 6-month history, and spend per
+    faculty member and per course for `month` (YYYY-MM, default this month)."""
+    inst = await session.get(Institution, institution_id)
+    if inst is None:
+        raise HTTPException(status_code=404, detail="College not found")
+    try:
+        return await ai_usage_service.college_usage(session, inst, month)
+    except AuthError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message)
 
 
 @inst_router.get("/ai/jobs/{job_id}", response_model=GenerationJobOut)

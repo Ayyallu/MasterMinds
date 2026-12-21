@@ -55,12 +55,15 @@ export function GenerateForm({
   onJob,
   libraryBase,
   onReused,
+  offeringsPath,
 }: {
   endpoint: string;
   global?: boolean;
   onJob: (job: Job) => void;
   libraryBase?: string;
   onReused?: (count: number) => void;
+  /** US-39: offerings endpoint for the optional course picker (college generation only). */
+  offeringsPath?: string;
 }) {
   const toast = useToast();
   const [questionType, setQuestionType] = useState("single_mcq");
@@ -73,6 +76,25 @@ export function GenerateForm({
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<AiStatus | null>(null);
   const [offer, setOffer] = useState<LibraryOffer | null>(null);
+  const [courseId, setCourseId] = useState("");
+  const [courseOptions, setCourseOptions] = useState<{ id: number; label: string }[]>([]);
+
+  useEffect(() => {
+    if (!offeringsPath) return;
+    api<{ course_id: number; course_code: string | null; course_name: string | null }[]>(offeringsPath)
+      .then((rows) => {
+        const seen = new Map<number, string>();
+        for (const o of rows) {
+          if (!seen.has(o.course_id)) {
+            seen.set(o.course_id, [o.course_code, o.course_name].filter(Boolean).join(" - "));
+          }
+        }
+        setCourseOptions(
+          [...seen].map(([id, label]) => ({ id, label })).sort((a, b) => a.label.localeCompare(b.label)),
+        );
+      })
+      .catch(() => setCourseOptions([]));
+  }, [offeringsPath]);
 
   useEffect(() => {
     api<AiStatus>("/ai/status").then(setStatus).catch(() => setStatus(null));
@@ -90,6 +112,7 @@ export function GenerateForm({
       subject: subject.trim() || null,
       grade: grade.trim() || null,
       topics: topicList(),
+      ...(courseId ? { course_id: Number(courseId) } : {}),
       idempotency_key: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     };
     const job = await api<Job>(endpoint, { method: "POST", body });
@@ -195,6 +218,18 @@ export function GenerateForm({
             <Input value={grade} onChange={(e) => setGrade(e.target.value)} placeholder="e.g. 2nd year UG" aria-label="Level" />
           </Field>
         </div>
+        {courseOptions.length > 0 && (
+          <Field label="Course (optional)" hint="Used for AI spend per course.">
+            <Select value={courseId} onChange={(e) => setCourseId(e.target.value)} aria-label="Course">
+              <option value="">No course</option>
+              {courseOptions.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
         <Field label="Topics (optional)" hint="Comma-separated.">
           <Input value={topics} onChange={(e) => setTopics(e.target.value)} placeholder="Kinematics, Newton's laws" aria-label="Topics" />
         </Field>

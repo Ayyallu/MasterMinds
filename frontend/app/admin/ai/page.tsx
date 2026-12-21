@@ -93,6 +93,7 @@ export default function AiGenerationPage() {
         <GenerateForm
           endpoint={`/institutions/${institutionId}/ai/generate`}
           libraryBase={`/institutions/${institutionId}/library`}
+          offeringsPath={`/institutions/${institutionId}/offerings`}
           onJob={(j) => {
             setJob(j);
             loadStats();

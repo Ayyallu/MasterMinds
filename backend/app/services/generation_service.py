@@ -102,6 +102,7 @@ async def run_generation(
     actor_id: int,
     spec: GenerationSpec,
     idempotency_key: str | None = None,
+    course_id: int | None = None,
 ) -> GenerationJob:
     if spec.count < 1 or spec.count > _settings.ai_max_pool_size:
         raise AuthError(
@@ -144,6 +145,7 @@ async def run_generation(
         idempotency_key=idempotency_key,
         requested_count=spec.count,
         model=provider.model,
+        course_id=None if is_global else course_id,
     )
     if reservation is not None:
         job.spend_month, job.reserved_inr = reservation

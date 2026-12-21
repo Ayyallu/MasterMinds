@@ -25,7 +25,7 @@ Multi-tenant online examination platform for schools and colleges.
 
 - **Phase 11 (cross-institution question reuse):** implemented — reduces AI usage by reusing approved questions across institutions. Question versions carry an institution-independent classification (`subject`, `grade_label`, `topics_key`, normalized lower-case). Institution Admin may **opt in per question** to share an **approved, AI-generated** private question: an **anonymous, detached copy** goes to the global library as `in_review` and needs **Central Academic Reviewer** approval (blocked while the question is in an approved/scheduled/live exam; identical text not duplicated). Before generating, staff get a **library-first** check (`/library/matches`) and can **adopt** matching approved global questions so only the shortfall is generated. **Only adopted global questions are eligible for an institution's exam pools** (previously any approved global question could fill a pool regardless of subject); adoptions may map onto the adopter's own topic. Migration `0010_library_reuse`.
 
-- **Latest migration:** `0021_ai_budget_topups` (US-38).
+- **Latest migration:** `0022_ai_usage_reports` (US-39).
 
 **All phases (1 → 11) are implemented and verified.**
 
@@ -98,6 +98,14 @@ Multi-tenant online examination platform for schools and colleges.
 - Top-up: `POST /admin/ai/budgets/{institution_id}/topups` (Super Admin; `TopupIn` amount 0.01 to 10,000,000 with 2 decimals → 422 "Enter a top-up between 0.01 and 10000000 rupees"; reason trimmed 3 to 500 chars → 422 "A reason is required"). Adds to the current month (college time zone) only; audit `ai.budget_topup` with amount, reason, month and totals. A top-up that brings spend back under 80% clears `warned_at`, so the warning can fire again.
 - `GET /institutions/{id}/ai/budget` (staff): month, budget, top-up, effective budget, spent, reserved, `percent_used`, `warning`, `used_up`. `/admin/ai/budgets` rows add `topup_inr` and `effective_budget_inr`.
 - UI: warning/used-up banner on `/admin/ai`; "Add top-up" per college on `/admin/ai-budgets`. Tests: `tests/test_ai_budget_topups.py`, `frontend/e2e/test_ai_budgets.py`.
+
+## AI usage reports (US-39)
+- `app/services/ai_usage_service.py`. Spend comes from completed jobs (`cost_inr` by `spend_month`); jobs on an unpriced model are counted as `unpriced_jobs`, not as free.
+- College: `GET /institutions/{id}/ai/usage?month=YYYY-MM` (College Admin or Super Admin): `current` (= `college_status`), `history` (last 6 months from `ai_monthly_spend`: spent, top-ups, jobs), and `by_faculty` / `by_course` for the chosen month (default this month; outside the last 6 months → 422 "Choose one of the last 6 months").
+- Platform: `GET /admin/ai/usage` (Super Admin): spend per college this month sorted by percent used, `above_80` ids, and the global library's spend this month (UTC) against `ai_platform_settings.global_monthly_budget_inr`, set with `PUT /admin/ai/global-budget` (null clears; audit `ai.global_budget_changed`). The platform budget is shown, not enforced. Global jobs now get a UTC `spend_month`.
+- Generation takes optional `course_id` (must be a course of this college → 422 "Choose a course of this college"), stored on `generation_jobs.course_id`. The AI page offers courses from the user's offerings.
+- Migration `0022_ai_usage_reports`: `generation_jobs.course_id` (FK SET NULL), index `(institution_id, spend_month)`, `ai_platform_settings.global_monthly_budget_inr`.
+- UI: `/admin/ai-usage` (nav Institution → AI usage for College Admins; Platform → AI usage for the Super Admin, with "View usage" per college). Tests: `tests/test_ai_usage.py`, `frontend/e2e/test_ai_usage.py`.
 
 ## Internal assessment marks (US-35)
 - `app/services/internal_marks_service.py`; `GET /institutions/{id}/offerings/{oid}/internal-marks` and `…/internal-marks.csv` (College Admin, faculty of the offering, or the HoD of the course's department; anyone else gets 404). No migration.
