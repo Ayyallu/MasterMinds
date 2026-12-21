@@ -42,6 +42,16 @@ def _mock_ai_provider(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _private_storage(tmp_path):
+    """Uploads go to a per-test folder, never backend/var/uploads (US-43)."""
+    from app.storage import LocalStorage, set_storage
+
+    set_storage(LocalStorage(str(tmp_path / "storage")))
+    yield
+    set_storage(None)
+
+
+@pytest.fixture(autouse=True)
 def _no_real_email():
     """Tests never send real email, whatever backend/.env says.
     test_account_emails.py swaps in a capturing provider."""

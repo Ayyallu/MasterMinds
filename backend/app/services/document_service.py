@@ -2,13 +2,13 @@
 from __future__ import annotations
 
 import os
-import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.models import Document
 from app.services.auth_service import AuthError, record_audit
+from app.storage import StorageError, StorageNotConfigured, get_storage, new_key
 
 _settings = get_settings()
 
@@ -36,12 +36,16 @@ async def store_document(
         raise AuthError("File exceeds maximum allowed size", 400)
 
     safe = _safe_name(filename)
-    inst_dir = os.path.join(_settings.uploads_dir, str(institution_id))
-    os.makedirs(inst_dir, exist_ok=True)
-    stored_name = f"{uuid.uuid4().hex}_{safe}"
-    path = os.path.join(inst_dir, stored_name)
-    with open(path, "wb") as fh:
-        fh.write(content)
+    # US-43: the configured storage backend (object storage when deployed),
+    # so the file survives restarts and redeploys.
+    try:
+        storage = get_storage()
+        key = new_key(institution_id)
+        await storage.put(key, content, content_type)
+    except StorageNotConfigured as exc:
+        raise AuthError(str(exc), 503) from exc
+    except StorageError as exc:
+        raise AuthError(f"The file could not be stored: {exc}", 503) from exc
 
     doc = Document(
         institution_id=institution_id,
@@ -49,7 +53,7 @@ async def store_document(
         filename=safe,
         content_type=content_type,
         size_bytes=len(content),
-        storage_path=path,
+        storage_key=key,
     )
     session.add(doc)
     await record_audit(

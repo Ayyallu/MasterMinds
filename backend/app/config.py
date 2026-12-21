@@ -136,6 +136,22 @@ class Settings(BaseSettings):
     alert_cooldown_minutes: int = 30
     ops_interval_seconds: float = 30.0
 
+    # --- File storage (US-43) ---
+    # "local" keeps files in uploads_dir (development; refused elsewhere unless
+    # storage_allow_local=true for a persistent volume). "s3" = any
+    # S3-compatible store (AWS S3, Cloudflare R2: set s3_endpoint_url).
+    storage_backend: str = "local"
+    storage_allow_local: bool = False
+    s3_bucket: str = ""
+    s3_prefix: str = "masterminds"
+    s3_endpoint_url: str = ""
+    s3_region: str = "auto"
+    s3_access_key_id: str = ""
+    s3_secret_access_key: str = ""
+    # Syllabus text sent to the AI in one request (US-43); longer documents
+    # need pages or sections picked first.
+    ai_source_max_chars: int = 12000
+
     _DEV_SECRET_DEFAULTS = frozenset({"dev-insecure-change-me", "", "changeme"})
 
     @property

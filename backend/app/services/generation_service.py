@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import math
 import re
 from datetime import datetime, timezone
 
@@ -103,6 +104,42 @@ async def _existing_texts(
     return texts
 
 
+def source_tokens(parts: list[GenerationSpec]) -> int:
+    """US-43: syllabus text is sent with every batch of every part; about four
+    characters per token, so the budget estimate covers it."""
+    from app.ai.nvidia import BATCH_SIZE
+
+    total = 0
+    for part in parts:
+        chars = sum(len(s["text"]) + len(s["label"]) + 8 for s in part.sources)
+        total += math.ceil(chars / 4) * math.ceil(part.count / BATCH_SIZE)
+    return total
+
+
+def _tag_source(raw: dict, sources: list[dict]) -> dict | None:
+    """US-43: map the AI's "source" (S2, 2, or the label) to the section it
+    came from. With one section it is implied; otherwise a candidate without a
+    valid source is rejected."""
+    if not sources:
+        return {k: v for k, v in raw.items() if k != "source"}
+    out = {k: v for k, v in raw.items() if k != "source"}
+    given = str(raw.get("source") or "").strip()
+    norm = given.upper().replace(" ", "")
+    if norm.isdigit():
+        norm = f"S{int(norm)}"
+    match = next(
+        (s for s in sources
+         if s["code"].upper() == norm or (given and s["label"].lower() == given.lower())),
+        None,
+    )
+    if match is None:
+        if len(sources) != 1:
+            return None
+        match = sources[0]
+    out["_source_label"] = match["label"]
+    return out
+
+
 def _tag_candidate(raw, outcome_ids: dict[str, int]) -> dict | None:
     """US-42: map the AI's Bloom's level and CO code onto the candidate. When
     the course has outcomes, a candidate without a valid level and one of the
@@ -137,6 +174,7 @@ async def run_generation(
     parts: list[GenerationSpec] | None = None,
     mix: dict | None = None,
     outcome_ids: dict[str, int] | None = None,
+    document_id: int | None = None,
 ) -> GenerationJob:
     """Generate one request. `spec` describes the whole request (its count is
     the total); `parts` (US-41) are the (type, difficulty, count) pieces sent
@@ -165,7 +203,8 @@ async def run_generation(
     if not is_global and institution_id is not None:
         try:
             reservation = await ai_budget_service.reserve(
-                session, institution_id=institution_id, provider=provider, count=spec.count
+                session, institution_id=institution_id, provider=provider, count=spec.count,
+                extra_input_tokens=source_tokens(parts),
             )
         except AuthError as exc:
             # US-41: the estimate covers the whole mix, and so does the refusal.
@@ -193,6 +232,10 @@ async def run_generation(
             "course": spec.course,
             "instructions": spec.instructions,
             **({"outcomes": sorted(outcome_ids)} if outcome_ids else {}),
+            # US-43: which syllabus sections were sent (labels and size, not text).
+            **({"document_id": document_id,
+                "sections": [s["label"] for s in spec.sources],
+                "source_chars": sum(len(s["text"]) for s in spec.sources)} if spec.sources else {}),
             **({"mix": mix.get("mix"), "difficulty_split": mix.get("difficulty_split")} if mix else {}),
         },
         idempotency_key=idempotency_key,
@@ -258,6 +301,7 @@ async def run_generation(
     by_difficulty: dict[str, int] = {}
     by_bloom: dict[str, int] = {}
     by_co: dict[str, int] = {}
+    by_source: dict[str, int] = {}
     split_given = bool(mix and mix.get("difficulty_split"))
     candidates = [(part, raw) for part, res in results for raw in res.candidates]
     model = results[-1][1].model
@@ -275,6 +319,11 @@ async def run_generation(
         if tagged is None:
             rejected += 1
             continue
+        tagged = _tag_source(tagged, part.sources)
+        if tagged is None:
+            rejected += 1
+            continue
+        source_label = tagged.pop("_source_label", None)
         raw = tagged
         try:
             validated = QuestionCreate(**raw)
@@ -297,8 +346,12 @@ async def run_generation(
             job_id=job.id,
             spec=spec,
             course_id=job.course_id,
+            source_document_id=document_id if source_label else None,
+            source_section=source_label,
         )
         stored += 1
+        if source_label:
+            by_source[source_label] = by_source.get(source_label, 0) + 1
         if validated.bloom_level:
             by_bloom[validated.bloom_level.value] = by_bloom.get(validated.bloom_level.value, 0) + 1
         if validated.co_id:
@@ -310,7 +363,8 @@ async def run_generation(
     job.model = model
     job.params = {**(job.params or {}), "stored_by_type": by_type, "stored_by_difficulty": by_difficulty,
                   **({"stored_by_bloom": by_bloom} if by_bloom else {}),
-                  **({"stored_by_co": by_co} if by_co else {})}
+                  **({"stored_by_co": by_co} if by_co else {}),
+                  **({"stored_by_source": by_source} if by_source else {})}
     if failed_parts:
         missing = ", ".join(f"{p.count} {p.question_type} ({p.difficulty})" for p in failed_parts)
         job.error = f"Some parts could not be generated: {missing}"[:500]
@@ -354,6 +408,8 @@ async def _store_candidate(
     job_id: int,
     spec: GenerationSpec | None = None,
     course_id: int | None = None,
+    source_document_id: int | None = None,
+    source_section: str | None = None,
 ) -> None:
     question = Question(
         institution_id=None if is_global else institution_id,
@@ -392,6 +448,8 @@ async def _store_candidate(
         status=QuestionStatus.in_review.value,
         created_by_user_id=actor_id,
         generation_job_id=job_id,
+        source_document_id=source_document_id,
+        source_section=source_section,
     )
     session.add(version)
     await session.flush()

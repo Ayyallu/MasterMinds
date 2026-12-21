@@ -1,0 +1,410 @@
+"""Course syllabus documents for grounded AI generation (US-43).
+
+A syllabus (PDF or plain text) is stored in the configured storage backend
+(object storage when deployed) and its text is extracted once into sections:
+one per PDF page, or per heading ("Unit 3", "Module II", "# Topic") in a text
+file. Generation sends only the chosen sections' text. When the chosen text is
+longer than ``AI_SOURCE_MAX_CHARS`` the request is refused before anything is
+sent, asking for specific pages or sections.
+"""
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import io
+import logging
+import re
+
+from sqlalchemy import delete, func, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.config import get_settings
+from app.models import Course, Document, DocumentSection, QuestionVersion
+from app.schemas import CurrentUser
+from app.services import outcome_service
+from app.services.auth_service import AuthError, record_audit
+from app.storage import StorageError, StorageNotConfigured, get_storage, new_key
+
+logger = logging.getLogger("masterminds.syllabus")
+
+TYPE_MSG = "Upload a PDF or a plain-text file (.pdf, .txt, .md)"
+EMPTY_MSG = "The file is empty"
+SIZE_MSG = "The file is larger than {mb} MB"
+UNREADABLE_PDF_MSG = "This PDF can't be read (it may be damaged or password-protected)"
+DUPLICATE_MSG = "This file is already uploaded for this course"
+NOT_FOUND_MSG = "Syllabus not found"
+WRONG_COURSE_MSG = "Choose a syllabus of this course"
+SECTIONS_MSG = "Choose pages or sections of this syllabus"
+NO_TEXT_MSG = "No text could be read from this syllabus (it may be a scanned image). Upload a text PDF or a text file."
+TITLE_MAX = 200
+MAX_PAGES = 1000
+#: Sections longer than this are split so a part can still be picked.
+SECTION_SPLIT_CHARS = 6000
+
+_HEADING = re.compile(
+    r"^\s*(?:#{1,3}\s+\S.*|(?:unit|module|chapter|section|part|topic|lesson|week)\s*[-:.]?\s*(?:\d+|[ivxlc]+)\b.*)$",
+    re.IGNORECASE,
+)
+
+
+def too_long_msg(chars: int, limit: int) -> str:
+    return (
+        f"This text is too long to send at once ({chars:,} characters). "
+        f"Choose pages or sections that add up to {limit:,} characters or less."
+    )
+
+
+def _clean(text: str) -> str:
+    text = "".join(ch for ch in text if ch in "\n\t" or ch.isprintable())
+    text = re.sub(r"[ \t]+", " ", text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    return text.strip()
+
+
+def _split_long(label: str, text: str, page_from, page_to) -> list[dict]:
+    if len(text) <= SECTION_SPLIT_CHARS:
+        return [{"label": label, "text": text, "page_from": page_from, "page_to": page_to}]
+    chunks: list[str] = []
+    current = ""
+    for para in re.split(r"\n\s*\n", text):
+        while len(para) > SECTION_SPLIT_CHARS:  # one huge paragraph
+            if current:
+                chunks.append(current)
+                current = ""
+            chunks.append(para[:SECTION_SPLIT_CHARS])
+            para = para[SECTION_SPLIT_CHARS:]
+        if current and len(current) + len(para) + 2 > SECTION_SPLIT_CHARS:
+            chunks.append(current)
+            current = para
+        else:
+            current = f"{current}\n\n{para}" if current else para
+    if current:
+        chunks.append(current)
+    n = len(chunks)
+    return [
+        {"label": f"{label} ({i}/{n})"[:120], "text": c, "page_from": page_from, "page_to": page_to}
+        for i, c in enumerate(chunks, 1)
+    ]
+
+
+def sections_from_pdf(data: bytes) -> tuple[list[dict], int]:
+    from pypdf import PdfReader
+    from pypdf.errors import PdfReadError
+
+    try:
+        reader = PdfReader(io.BytesIO(data))
+        if reader.is_encrypted and not reader.decrypt(""):
+            raise AuthError(UNREADABLE_PDF_MSG, 400)
+        pages = reader.pages
+        count = len(pages)
+        if count > MAX_PAGES:
+            raise AuthError(f"A syllabus can have up to {MAX_PAGES} pages", 400)
+        out: list[dict] = []
+        for i, page in enumerate(pages, 1):
+            text = _clean(page.extract_text() or "")
+            if text:
+                out.extend(_split_long(f"Page {i}", text, i, i))
+        return out, count
+    except AuthError:
+        raise
+    except (PdfReadError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise AuthError(UNREADABLE_PDF_MSG, 400) from exc
+
+
+def sections_from_text(text: str) -> list[dict]:
+    text = _clean(text)
+    if not text:
+        return []
+    blocks: list[tuple[str, list[str]]] = []
+    current_label, current_lines = None, []
+    for line in text.split("\n"):
+        if len(line) <= 120 and _HEADING.match(line):
+            if current_label is not None or any(l.strip() for l in current_lines):
+                blocks.append((current_label or "Introduction", current_lines))
+            current_label, current_lines = line.strip().lstrip("#").strip()[:100], [line]
+        else:
+            current_lines.append(line)
+    blocks.append((current_label or ("Introduction" if blocks else "Part"), current_lines))
+    out: list[dict] = []
+    if len(blocks) == 1 and blocks[0][0] == "Part":
+        # No headings: numbered parts of a readable size.
+        chunks = _split_long("Part", "\n".join(blocks[0][1]).strip(), None, None)
+        return [{**c, "label": f"Part {i}"} for i, c in enumerate(chunks, 1)]
+    for label, lines in blocks:
+        body = "\n".join(lines).strip()
+        if body:
+            out.extend(_split_long(label, body, None, None))
+    return out
+
+
+def extract(data: bytes, filename: str) -> tuple[str, list[dict], int | None]:
+    """(content type, sections, page count) decided from the bytes, not the client."""
+    name = (filename or "").lower()
+    if data.startswith(b"%PDF-"):
+        sections, pages = sections_from_pdf(data)
+        return "application/pdf", sections, pages
+    if name.endswith(".pdf"):
+        raise AuthError(UNREADABLE_PDF_MSG, 400)
+    if not name.endswith((".txt", ".md", ".text")) and "." in name:
+        raise AuthError(TYPE_MSG, 400)
+    if b"\x00" in data:
+        raise AuthError(TYPE_MSG, 400)
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise AuthError(TYPE_MSG, 400) from exc
+    ctype = "text/markdown" if name.endswith(".md") else "text/plain"
+    return ctype, sections_from_text(text), None
+
+
+def _safe_name(filename: str) -> str:
+    base = (filename or "syllabus").replace("\\", "/").rsplit("/", 1)[-1]
+    base = "".join(ch for ch in base if ch.isprintable() and ch not in '"<>|:*?')
+    return base[:200] or "syllabus"
+
+
+async def _managed(session, current, institution_id, course_id) -> Course:
+    course = await outcome_service.course_of(session, institution_id, course_id)
+    if not await outcome_service.can_manage(session, current, institution_id, course):
+        raise AuthError(
+            "Only the College Admin, the Head of Department or faculty of this course can change its syllabus",
+            403,
+        )
+    return course
+
+
+def document_out(doc: Document, sections: list[DocumentSection], used: int = 0) -> dict:
+    return {
+        "id": doc.id,
+        "course_id": doc.course_id,
+        "title": doc.title or doc.filename,
+        "filename": doc.filename,
+        "content_type": doc.content_type,
+        "size_bytes": doc.size_bytes,
+        "page_count": doc.page_count,
+        "text_status": doc.text_status,
+        "created_at": doc.created_at,
+        "questions": used,
+        "total_chars": sum(s.char_count for s in sections),
+        "sections": [
+            {
+                "id": s.id,
+                "position": s.position,
+                "label": s.label,
+                "page_from": s.page_from,
+                "page_to": s.page_to,
+                "char_count": s.char_count,
+                "preview": s.text[:240],
+            }
+            for s in sections
+        ],
+    }
+
+
+async def sections_of(session: AsyncSession, document_ids: list[int]) -> dict[int, list[DocumentSection]]:
+    out: dict[int, list[DocumentSection]] = {d: [] for d in document_ids}
+    if not document_ids:
+        return out
+    rows = (await session.execute(
+        select(DocumentSection)
+        .where(DocumentSection.document_id.in_(document_ids))
+        .order_by(DocumentSection.document_id, DocumentSection.position)
+    )).scalars()
+    for s in rows:
+        out[s.document_id].append(s)
+    return out
+
+
+async def question_counts(session: AsyncSession, document_ids: list[int]) -> dict[int, int]:
+    if not document_ids:
+        return {}
+    rows = await session.execute(
+        select(QuestionVersion.source_document_id, func.count(QuestionVersion.id))
+        .where(QuestionVersion.source_document_id.in_(document_ids))
+        .group_by(QuestionVersion.source_document_id)
+    )
+    return {d: n for d, n in rows.all()}
+
+
+async def list_syllabi(session: AsyncSession, institution_id: int, course_id: int) -> list[dict]:
+    await outcome_service.course_of(session, institution_id, course_id)
+    docs = list((await session.execute(
+        select(Document)
+        .where(Document.institution_id == institution_id, Document.course_id == course_id)
+        .order_by(Document.created_at.desc(), Document.id.desc())
+    )).scalars())
+    ids = [d.id for d in docs]
+    secs = await sections_of(session, ids)
+    used = await question_counts(session, ids)
+    return [document_out(d, secs[d.id], used.get(d.id, 0)) for d in docs]
+
+
+async def upload_syllabus(
+    session: AsyncSession,
+    current: CurrentUser,
+    institution_id: int,
+    course_id: int,
+    *,
+    filename: str,
+    content: bytes,
+    title: str | None,
+) -> tuple[Document, list[DocumentSection]]:
+    s = get_settings()
+    course = await _managed(session, current, institution_id, course_id)
+    if not content:
+        raise AuthError(EMPTY_MSG, 400)
+    if len(content) > s.upload_max_bytes:
+        raise AuthError(SIZE_MSG.format(mb=s.upload_max_bytes // (1024 * 1024)), 400)
+    try:
+        storage = get_storage()
+    except StorageNotConfigured as exc:
+        raise AuthError(str(exc), 503) from exc
+    digest = hashlib.sha256(content).hexdigest()
+    exists = await session.scalar(
+        select(Document.id).where(
+            Document.institution_id == institution_id,
+            Document.course_id == course.id,
+            Document.sha256 == digest,
+        ).limit(1)
+    )
+    if exists is not None:
+        raise AuthError(DUPLICATE_MSG, 409)
+    ctype, parts, pages = await asyncio.to_thread(extract, content, filename)
+    name = _safe_name(filename)
+    clean_title = _clean(title or "")[:TITLE_MAX] or None
+    key = new_key(institution_id)
+    try:
+        await storage.put(key, content, ctype)
+    except StorageError as exc:
+        raise AuthError(f"The file could not be stored: {exc}", 503) from exc
+    doc = Document(
+        institution_id=institution_id,
+        uploaded_by_user_id=current.id,
+        filename=name,
+        content_type=ctype,
+        size_bytes=len(content),
+        storage_key=key,
+        course_id=course.id,
+        title=clean_title,
+        sha256=digest,
+        text_status="ready" if parts else "no_text",
+        page_count=pages,
+    )
+    session.add(doc)
+    await session.flush()
+    rows = []
+    for i, part in enumerate(parts, 1):
+        row = DocumentSection(
+            document_id=doc.id, position=i, label=part["label"][:120],
+            page_from=part["page_from"], page_to=part["page_to"],
+            text=part["text"], char_count=len(part["text"]),
+        )
+        session.add(row)
+        rows.append(row)
+    await session.flush()
+    await record_audit(
+        session, "syllabus.uploaded", actor_user_id=current.id, institution_id=institution_id,
+        target=str(doc.id),
+        detail={"course_id": course.id, "pages": pages, "sections": len(rows),
+                "chars": sum(r.char_count for r in rows), "storage": storage.name},
+    )
+    return doc, rows
+
+
+async def get_syllabus(session: AsyncSession, institution_id: int, document_id: int) -> Document:
+    doc = await session.get(Document, document_id)
+    if doc is None or doc.institution_id != institution_id or doc.course_id is None:
+        raise AuthError(NOT_FOUND_MSG, 404)
+    return doc
+
+
+async def get_section(session: AsyncSession, institution_id: int, document_id: int, section_id: int) -> DocumentSection:
+    await get_syllabus(session, institution_id, document_id)
+    sec = await session.get(DocumentSection, section_id)
+    if sec is None or sec.document_id != document_id:
+        raise AuthError("Section not found", 404)
+    return sec
+
+
+async def delete_syllabus(
+    session: AsyncSession, current: CurrentUser, institution_id: int, document_id: int
+) -> str | None:
+    """Delete the record (questions keep their text; their source link is cleared).
+    Returns the storage key for the caller to remove after the commit."""
+    doc = await get_syllabus(session, institution_id, document_id)
+    await _managed(session, current, institution_id, doc.course_id)
+    key = doc.storage_key
+    # Do not rely on the database's ON DELETE rules: clear the links ourselves.
+    await session.execute(
+        update(QuestionVersion)
+        .where(QuestionVersion.source_document_id == doc.id)
+        .values(source_document_id=None)
+    )
+    await session.execute(delete(DocumentSection).where(DocumentSection.document_id == doc.id))
+    await record_audit(
+        session, "syllabus.deleted", actor_user_id=current.id, institution_id=institution_id,
+        target=str(doc.id), detail={"course_id": doc.course_id},
+    )
+    await session.delete(doc)
+    await session.flush()
+    return key
+
+
+async def remove_file(key: str | None) -> None:
+    if not key:
+        return
+    try:
+        await get_storage().delete(key)
+    except (StorageError, StorageNotConfigured):
+        logger.warning("syllabus file %s could not be removed from storage", key)
+
+
+async def read_file(doc: Document) -> bytes:
+    """Bytes of a stored document (object storage, or an old upload on disk)."""
+    if doc.storage_key:
+        try:
+            return await get_storage().get(doc.storage_key)
+        except StorageNotConfigured as exc:
+            raise AuthError(str(exc), 503) from exc
+        except StorageError as exc:
+            raise AuthError(f"The file could not be read: {exc}", 404) from exc
+    if doc.storage_path:
+        try:
+            return await asyncio.to_thread(_read_path, doc.storage_path)
+        except OSError as exc:
+            raise AuthError("The file is missing from storage", 404) from exc
+    raise AuthError("The file is missing from storage", 404)
+
+
+def _read_path(path: str) -> bytes:
+    with open(path, "rb") as fh:
+        return fh.read()
+
+
+async def resolve_sources(
+    session: AsyncSession,
+    institution_id: int,
+    document_id: int,
+    section_ids: list[int] | None,
+    course: Course | None,
+) -> tuple[Document, list[DocumentSection]]:
+    """The syllabus and sections a generation request may send, or a refusal.
+    Nothing is sent when the chosen text is over the limit."""
+    doc = await session.get(Document, document_id)
+    if doc is None or doc.institution_id != institution_id or doc.course_id is None:
+        raise AuthError(NOT_FOUND_MSG, 422)
+    if course is not None and doc.course_id != course.id:
+        raise AuthError(WRONG_COURSE_MSG, 422)
+    if doc.text_status != "ready":
+        raise AuthError(NO_TEXT_MSG, 422)
+    sections = (await sections_of(session, [doc.id]))[doc.id]
+    if section_ids:
+        wanted = set(section_ids)
+        if not wanted <= {s.id for s in sections}:
+            raise AuthError(SECTIONS_MSG, 422)
+        sections = [s for s in sections if s.id in wanted]
+    limit = get_settings().ai_source_max_chars
+    total = sum(s.char_count for s in sections)
+    if total > limit:
+        raise AuthError(too_long_msg(total, limit), 422)
+    return doc, sections

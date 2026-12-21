@@ -1,0 +1,129 @@
+"""US-43: upload a course syllabus and generate questions from chosen pages.
+The API is a test double at /api."""
+from __future__ import annotations
+
+import json
+import os
+from urllib.parse import urlparse
+
+from playwright.sync_api import Page, expect
+
+from a11y import assert_accessible
+from test_course_outcomes import COURSE, FACULTY, INST, OFFERING
+from test_platform_users import COLLEGE
+
+BASE_URL = os.getenv("PLAYWRIGHT_BASE_URL", "http://127.0.0.1:3000")
+API_ORIGIN = os.getenv("PLAYWRIGHT_API_ORIGIN", f"{BASE_URL}/api")
+
+
+def _section(sid: int, n: int, chars: int) -> dict:
+    return {"id": sid, "position": n, "label": f"Page {n}", "page_from": n, "page_to": n,
+            "char_count": chars, "preview": f"Unit {n} text"}
+
+
+LONG = {"id": 61, "course_id": COURSE, "title": "CS301 syllabus", "filename": "cs301.pdf",
+        "content_type": "application/pdf", "size_bytes": 48_000, "page_count": 3, "text_status": "ready",
+        "created_at": "2026-12-01T10:00:00Z", "questions": 0, "total_chars": 15_000,
+        "sections": [_section(1, 1, 5000), _section(2, 2, 6000), _section(3, 3, 4000)]}
+
+
+class FakeApi:
+    def __init__(self) -> None:
+        self.docs: list[dict] = []
+        self.calls: list[tuple[str, str, object]] = []
+
+    def handle(self, route) -> None:
+        req = route.request
+        path = urlparse(req.url).path.removeprefix("/api")
+        base = f"/institutions/{INST}"
+        if req.method != "GET":
+            ctype = req.headers.get("content-type", "")
+            body = json.loads(req.post_data) if req.post_data and "json" in ctype else req.post_data_buffer
+            self.calls.append((req.method, path, body))
+        if path == "/auth/me":
+            return route.fulfill(json=FACULTY)
+        if path == f"{base}/profile":
+            return route.fulfill(json=COLLEGE)
+        if path == "/ai/status":
+            return route.fulfill(json={"provider": "mock", "model": "mock-1", "configured": True})
+        if path == f"{base}/offerings":
+            return route.fulfill(json=[OFFERING])
+        if path == f"{base}/offerings/4":
+            return route.fulfill(json={**OFFERING, "students": []})
+        if path == f"{base}/offerings/4/internal-marks":
+            return route.fulfill(json={"offering_id": 4, "course_code": "CS301", "internal_max": "0",
+                                       "exams": [], "not_counted": [], "rows": []})
+        if path == f"{base}/courses/{COURSE}/outcomes":
+            return route.fulfill(json={"course_id": COURSE, "course_code": "CS301", "course_name": "Operating Systems",
+                                       "can_manage": True, "outcomes": []})
+        syl = f"{base}/courses/{COURSE}/syllabus"
+        if path == syl and req.method == "POST":
+            self.docs.append(LONG)
+            return route.fulfill(status=201, json=LONG)
+        if path == syl:
+            return route.fulfill(json={"course_id": COURSE, "course_code": "CS301", "course_name": "Operating Systems",
+                                       "can_manage": True, "max_chars": 12_000, "max_bytes": 10 * 1024 * 1024,
+                                       "documents": self.docs})
+        if path == f"{base}/library/stats":
+            return route.fulfill(json={"reused_from_library": 0, "ai_generated": 0, "shared_to_library": 0})
+        if path == f"{base}/ai/budget":
+            return route.fulfill(status=404, json={"detail": "n/a"})
+        if path == f"{base}/ai/generate":
+            return route.fulfill(status=201, json={
+                "id": 5, "status": "completed", "provider": "mock", "model": "mock-1", "is_global": False,
+                "requested_count": 4, "stored_count": 4, "rejected_count": 0, "duplicate_count": 0,
+                "error": None, "usage": None,
+                "breakdown": {"by_type": {"single_mcq": 4}, "by_difficulty": {"medium": 4},
+                              "by_bloom": {}, "by_co": {}, "by_source": {"Page 1": 2, "Page 3": 2}}})
+        if req.method == "GET" and path.startswith(f"{base}/"):
+            return route.fulfill(json=[])
+        route.fulfill(status=404, json={"detail": f"Unexpected {req.method} {path}"})
+
+
+def _open(page: Page, api: FakeApi, path: str) -> None:
+    page.add_init_script("localStorage.setItem('mm_access_token', 'automation-token');")
+    page.route(f"{API_ORIGIN}/**", api.handle)
+    page.goto(f"{BASE_URL}{path}")
+
+
+def test_faculty_upload_a_syllabus_for_their_course(page: Page) -> None:
+    api = FakeApi()
+    _open(page, api, "/admin/courses")
+    page.get_by_role("button", name="Open CS301").click()
+    expect(page.get_by_text("Syllabus: CS301")).to_be_visible()
+    expect(page.get_by_text("No syllabus yet.")).to_be_visible()
+    page.get_by_label("Syllabus title").fill("CS301 syllabus")
+    assert_accessible(page, "course syllabus card")
+    page.get_by_label("Syllabus file").set_input_files(
+        files=[{"name": "cs301.pdf", "mimeType": "application/pdf", "buffer": b"%PDF-1.4 test"}])
+    expect(page.get_by_text("CS301 syllabus uploaded: 3 sections ready for AI generation.")).to_be_visible()
+    expect(page.get_by_text("3 sections · 15,000 characters")).to_be_visible()
+    method, path, body = next(c for c in api.calls if c[1].endswith("/syllabus"))
+    assert method == "POST" and b"cs301.pdf" in body and b"CS301 syllabus" in body
+
+
+def test_long_syllabus_needs_pages_picked_before_generating(page: Page) -> None:
+    api = FakeApi()
+    api.docs.append(LONG)
+    _open(page, api, "/admin/ai")
+    page.get_by_label("Course", exact=True).select_option(label="CS301 - Operating Systems")
+    page.get_by_label("Syllabus", exact=True).select_option(label="CS301 syllabus")
+    expect(page.get_by_text("This syllabus is too long to send at once.")).to_be_visible()
+    expect(page.get_by_label("Page 1 (5,000 characters)")).not_to_be_checked()
+    page.get_by_role("button", name="Generate", exact=True).click()
+    expect(page.get_by_text("Tick the pages or sections to generate from")).to_be_visible()
+    assert not any(p.endswith("/ai/generate") for _, p, _ in api.calls)  # nothing sent
+
+    page.get_by_label("Page 1 (5,000 characters)").check()
+    page.get_by_label("Page 2 (6,000 characters)").check()
+    page.get_by_label("Page 3 (4,000 characters)").check()
+    expect(page.get_by_test_id("syllabus-chars")).to_have_text("Selected: 15,000 of 12,000 characters")
+    page.get_by_role("button", name="Generate", exact=True).click()
+    expect(page.get_by_text("Choose pages or sections that add up to 12,000 characters or less")).to_be_visible()
+    page.get_by_label("Page 2 (6,000 characters)").uncheck()
+    expect(page.get_by_test_id("syllabus-chars")).to_have_text("Selected: 9,000 of 12,000 characters")
+    assert_accessible(page, "syllabus section picker")
+    page.get_by_role("button", name="Generate", exact=True).click()
+    expect(page.get_by_test_id("job-sources")).to_have_text("By syllabus section: 2 from Page 1, 2 from Page 3")
+    post = next(b for _, p, b in api.calls if p.endswith("/ai/generate"))
+    assert post["document_id"] == 61 and sorted(post["section_ids"]) == [1, 3] and post["course_id"] == COURSE

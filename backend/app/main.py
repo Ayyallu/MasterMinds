@@ -29,6 +29,7 @@ from app.routers import platform_users as platform_users_router
 from app.routers import outcomes as outcomes_router
 from app.routers import user_admin as user_admin_router
 from app.routers import dashboard as dashboard_router
+from app.routers import syllabus as syllabus_router
 from app.routers import programmes as programmes_router
 from app.routers import cohorts as cohorts_router
 from app.routers import offerings as offerings_router
@@ -208,3 +209,4 @@ app.include_router(platform_users_router.router)
 app.include_router(outcomes_router.router)
 app.include_router(user_admin_router.router)
 app.include_router(dashboard_router.router)
+app.include_router(syllabus_router.router)

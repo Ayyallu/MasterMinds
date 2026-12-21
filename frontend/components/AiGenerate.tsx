@@ -1,5 +1,6 @@
 "use client";
 
+import type { SyllabusList } from "@/lib/syllabus";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
@@ -42,6 +43,7 @@ export type Job = {
     by_difficulty: Record<string, number>;
     by_bloom?: Record<string, number>;
     by_co?: Record<string, number>;
+    by_source?: Record<string, number>;
   } | null;
 };
 
@@ -117,6 +119,33 @@ export function GenerateForm({
       live = false;
     };
   }, [offeringsPath, courseId]);
+  // US-43: ground the questions in an uploaded syllabus of the chosen course.
+  const [syllabi, setSyllabi] = useState<SyllabusList | null>(null);
+  const [docId, setDocId] = useState("");
+  const [sectionIds, setSectionIds] = useState<number[]>([]);
+  useEffect(() => {
+    setSyllabi(null);
+    setDocId("");
+    setSectionIds([]);
+    if (!offeringsPath || !courseId) return;
+    let live = true;
+    api<SyllabusList>(offeringsPath.replace(/\/offerings$/, `/courses/${courseId}/syllabus`))
+      .then((d) => live && setSyllabi(Array.isArray(d?.documents) ? d : null))
+      .catch(() => live && setSyllabi(null));
+    return () => {
+      live = false;
+    };
+  }, [offeringsPath, courseId]);
+  const readySyllabi = syllabi?.documents.filter((d) => d.text_status === "ready") ?? [];
+  const doc = readySyllabi.find((d) => String(d.id) === docId) ?? null;
+  const maxChars = syllabi?.max_chars ?? 0;
+  const chosenChars = doc ? doc.sections.filter((s) => sectionIds.includes(s.id)).reduce((a, s) => a + s.char_count, 0) : 0;
+  function chooseDoc(id: string) {
+    setDocId(id);
+    const d = readySyllabi.find((x) => String(x.id) === id);
+    // Short documents are used whole; long ones need pages or sections picked.
+    setSectionIds(d && d.total_chars <= maxChars ? d.sections.map((s) => s.id) : []);
+  }
   // US-41: several types in one request, and an easy/medium/hard split.
   const [mixed, setMixed] = useState(false);
   const [mixCounts, setMixCounts] = useState<Record<string, string>>({
@@ -142,6 +171,9 @@ export function GenerateForm({
       if (bad || splitTotal !== 100) return "The difficulty split must add up to 100%";
     }
     if (outcomes.length > 0 && coIds.length === 0) return "Tick at least one course outcome";
+    if (doc && sectionIds.length === 0) return "Tick the pages or sections to generate from";
+    if (doc && chosenChars > maxChars)
+      return `Choose pages or sections that add up to ${maxChars.toLocaleString("en-IN")} characters or less`;
     return null;
   }
   const [courseOptions, setCourseOptions] = useState<{ id: number; label: string }[]>([]);
@@ -182,6 +214,9 @@ export function GenerateForm({
       ...(courseId ? { course_id: Number(courseId) } : {}),
       ...(courseId && outcomes.length > 0 && coIds.length < outcomes.length ? { co_ids: coIds } : {}),
       instructions: instructions.trim() || null,
+      ...(doc
+        ? { document_id: doc.id, ...(sectionIds.length < doc.sections.length ? { section_ids: sectionIds } : {}) }
+        : {}),
       idempotency_key: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     };
     const job = await api<Job>(endpoint, { method: "POST", body });
@@ -217,7 +252,7 @@ export function GenerateForm({
       return;
     }
     await run(async () => {
-      if (libraryBase && subject.trim() && !mixed) {
+      if (libraryBase && subject.trim() && !mixed && !doc) {
         // Library first: reuse approved shared questions before calling the AI.
         const found = await api<LibraryOffer>(`${libraryBase}/matches`, {
           method: "POST",
@@ -385,6 +420,45 @@ export function GenerateForm({
             ))}
           </fieldset>
         )}
+        {courseId && readySyllabi.length > 0 && (
+          <Field label="Syllabus (optional)" hint="Questions are written only from the chosen pages or sections, and each notes which one it came from.">
+            <Select value={docId} onChange={(e) => chooseDoc(e.target.value)} aria-label="Syllabus">
+              <option value="">Do not use a syllabus</option>
+              {readySyllabi.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.title}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
+        {doc && (
+          <fieldset className="stack gap-2" style={{ border: 0, padding: 0, margin: 0 }}>
+            <legend className="text-sm strong">Pages and sections</legend>
+            {doc.total_chars > maxChars && (
+              <p className="muted text-sm" style={{ margin: 0 }}>
+                This syllabus is too long to send at once. Tick pages or sections that add up to {maxChars.toLocaleString("en-IN")} characters or less.
+              </p>
+            )}
+            <div className="stack gap-1" style={{ maxHeight: 260, overflowY: "auto" }}>
+              {doc.sections.map((s) => (
+                <label key={s.id} className="row gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={sectionIds.includes(s.id)}
+                    onChange={() => setSectionIds((ids) => (ids.includes(s.id) ? ids.filter((i) => i !== s.id) : [...ids, s.id]))}
+                  />
+                  <span>
+                    {s.label} <span className="muted">({s.char_count.toLocaleString("en-IN")} characters)</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+            <p className={chosenChars > maxChars ? "text-sm" : "muted text-sm"} style={{ margin: 0, ...(chosenChars > maxChars ? { color: "var(--danger-700)" } : {}) }} data-testid="syllabus-chars" aria-live="polite">
+              Selected: {chosenChars.toLocaleString("en-IN")} of {maxChars.toLocaleString("en-IN")} characters
+            </p>
+          </fieldset>
+        )}
         <Field label="Topics (optional)" hint="Comma-separated.">
           <Input value={topics} onChange={(e) => setTopics(e.target.value)} placeholder="Kinematics, Newton's laws" aria-label="Topics" />
         </Field>
@@ -441,7 +515,7 @@ export function GenerateForm({
         {!offer && (
           <div>
             <Button type="submit" icon={<Icon.Sparkles size={16} />} loading={busy}>
-              {libraryBase && subject.trim() && !mixed ? "Check library & generate" : "Generate"}
+              {libraryBase && subject.trim() && !mixed && !doc ? "Check library & generate" : "Generate"}
             </Button>
           </div>
         )}
@@ -536,6 +610,14 @@ export function JobResult({ job, reviewHref }: { job: Job; reviewHref: string })
             By Bloom&apos;s level:{" "}
             {BLOOM_LEVELS.filter((b) => job.breakdown?.by_bloom?.[b.value])
               .map((b) => `${job.breakdown?.by_bloom?.[b.value]} ${b.label}`)
+              .join(", ")}
+          </p>
+        )}
+        {job.breakdown && Object.keys(job.breakdown.by_source ?? {}).length > 0 && (
+          <p className="text-sm" data-testid="job-sources">
+            By syllabus section:{" "}
+            {Object.entries(job.breakdown.by_source ?? {})
+              .map(([label, n]) => `${n} from ${label}`)
               .join(", ")}
           </p>
         )}

@@ -6,6 +6,9 @@ alembic==1.14.0
 pydantic[email]==2.10.4
 pydantic-settings==2.7.1
 tzdata==2025.2  # IANA zones for zoneinfo on Windows / slim images
+pypdf==7.3.0  # syllabus text extraction (US-43)
+boto3==1.44.19  # S3-compatible object storage (US-43)
+botocore==1.44.19
 sentry-sdk==3.0.2  # error tracker (US-56); only used when ERROR_TRACKER=sentry
 
 # Auth / security

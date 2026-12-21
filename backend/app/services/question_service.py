@@ -71,6 +71,7 @@ def apply_classification_filters(stmt, filters):
 _INHERITED_FIELDS = (
     "course_id", "topic_id", "objective_id", "grade_level_id", "term_id",
     "source", "subject", "grade_label", "topics_key", "bloom_level",
+    "source_document_id", "source_section",
 )
 
 
@@ -383,6 +384,9 @@ def serialize(
         "bloom_level": getattr(version, "bloom_level", None) if include_keys else None,
         "co_id": getattr(version, "co_id", None) if include_keys else None,
         "course_id": getattr(version, "course_id", None) if include_keys else None,
+        # US-43: the syllabus section an AI question came from (staff only).
+        "source_document_id": getattr(version, "source_document_id", None) if include_keys else None,
+        "source_section": getattr(version, "source_section", None) if include_keys else None,
         "options": [
             {
                 "id": o.id,

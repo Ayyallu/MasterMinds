@@ -26,6 +26,10 @@ class GenerationSpec:
     # US-42: the course's outcomes as "CO1: description"; each candidate is
     # tagged with one of these codes and a Bloom's level.
     outcomes: list[str] = field(default_factory=list)
+    # US-43: syllabus text to ground the questions in, as
+    # {"code": "S1", "label": "Page 3", "text": "..."}. Only text extracted
+    # from the chosen document sections; never student data.
+    sources: list[dict] = field(default_factory=list)
     # A seed makes mock/testable generation deterministic.
     seed: int | None = None
 

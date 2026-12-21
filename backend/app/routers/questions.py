@@ -8,7 +8,7 @@ from fastapi import (
     HTTPException,
     UploadFile,
 )
-from fastapi.responses import FileResponse
+from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_session
@@ -22,7 +22,7 @@ from app.schemas_questions import (
     TagsUpdate,
     TopicCreate,
 )
-from app.services import document_service, outcome_service, question_service
+from app.services import document_service, outcome_service, question_service, syllabus_service
 from app.services.auth_service import AuthError
 
 router = APIRouter(prefix="/institutions/{institution_id}", tags=["questions"])
@@ -234,8 +234,12 @@ async def download_document(
 ):
     try:
         doc = await document_service.get_document(session, institution_id, document_id)
+        data = await syllabus_service.read_file(doc)
     except AuthError as exc:
         raise _err(exc)
-    return FileResponse(
-        doc.storage_path, media_type=doc.content_type, filename=doc.filename
+    safe = doc.filename.encode("ascii", "replace").decode().replace('"', "_")
+    return Response(
+        content=data,
+        media_type=doc.content_type,
+        headers={"Content-Disposition": f'attachment; filename="{safe}"', "Cache-Control": "private, no-store"},
     )
