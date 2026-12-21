@@ -8,6 +8,10 @@ from pydantic import BaseModel, Field, field_validator
 from app.models import Difficulty, QuestionType
 
 
+INSTRUCTIONS_MAX = 500
+INSTRUCTIONS_MSG = "Instructions can be up to 500 characters"
+
+
 class GenerationRequest(BaseModel):
     question_type: QuestionType
     count: int = Field(ge=1, le=200)
@@ -18,6 +22,19 @@ class GenerationRequest(BaseModel):
     idempotency_key: str | None = Field(default=None, max_length=64)
     # US-39: optional catalogue course, so spend can be reported per course.
     course_id: int | None = None
+    # US-40: free-text instructions for the AI (style, focus), max 500 characters.
+    instructions: str | None = None
+
+    @field_validator("instructions", mode="before")
+    @classmethod
+    def _check_instructions(cls, v):
+        if v is None:
+            return None
+        # Drop control characters (keep newlines and tabs), collapse to a trimmed string.
+        text = "".join(ch for ch in str(v) if ch in "\n\t" or ch.isprintable()).strip()
+        if len(text) > INSTRUCTIONS_MAX:
+            raise ValueError(INSTRUCTIONS_MSG)
+        return text or None
 
 
 class GenerationJobOut(BaseModel):

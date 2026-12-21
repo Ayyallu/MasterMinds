@@ -15,6 +15,7 @@ import {
   Select,
   Stat,
   StatusBadge,
+  Textarea,
   useToast,
 } from "./ui";
 
@@ -49,6 +50,8 @@ type LibraryOffer = {
  * With `libraryBase` set (institution generation), the shared global library is
  * checked first: approved questions for the same subject can be adopted instead
  * of generated, so only the shortfall is sent to the AI provider. */
+const MAX_INSTRUCTIONS = 500;
+
 export function GenerateForm({
   endpoint,
   global,
@@ -77,6 +80,7 @@ export function GenerateForm({
   const [status, setStatus] = useState<AiStatus | null>(null);
   const [offer, setOffer] = useState<LibraryOffer | null>(null);
   const [courseId, setCourseId] = useState("");
+  const [instructions, setInstructions] = useState("");
   const [courseOptions, setCourseOptions] = useState<{ id: number; label: string }[]>([]);
 
   useEffect(() => {
@@ -113,6 +117,7 @@ export function GenerateForm({
       grade: grade.trim() || null,
       topics: topicList(),
       ...(courseId ? { course_id: Number(courseId) } : {}),
+      instructions: instructions.trim() || null,
       idempotency_key: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     };
     const job = await api<Job>(endpoint, { method: "POST", body });
@@ -219,7 +224,7 @@ export function GenerateForm({
           </Field>
         </div>
         {courseOptions.length > 0 && (
-          <Field label="Course (optional)" hint="Used for AI spend per course.">
+          <Field label="Course (optional)" hint="Questions are tagged with this course. Leave the subject empty to use the course name.">
             <Select value={courseId} onChange={(e) => setCourseId(e.target.value)} aria-label="Course">
               <option value="">No course</option>
               {courseOptions.map((c) => (
@@ -232,6 +237,20 @@ export function GenerateForm({
         )}
         <Field label="Topics (optional)" hint="Comma-separated.">
           <Input value={topics} onChange={(e) => setTopics(e.target.value)} placeholder="Kinematics, Newton's laws" aria-label="Topics" />
+        </Field>
+        <Field
+          label="Instructions (optional)"
+          htmlFor="ai-instructions"
+          hint={`${instructions.length}/${MAX_INSTRUCTIONS} characters. Style and focus only; never include student names or roll numbers.`}
+        >
+          <Textarea
+            id="ai-instructions"
+            rows={3}
+            maxLength={MAX_INSTRUCTIONS}
+            value={instructions}
+            onChange={(e) => setInstructions(e.target.value)}
+            placeholder="e.g. application-based, with short scenarios"
+          />
         </Field>
         {status && status.provider === "mock" && (
           <Alert tone="warning">

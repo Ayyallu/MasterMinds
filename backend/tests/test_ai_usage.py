@@ -5,7 +5,9 @@ from decimal import Decimal
 
 from sqlalchemy import select
 
-from app.models import AiMonthlySpend, AuditEvent, Course, GenerationJob, RoleName
+from app.models import (
+    AiMonthlySpend, AuditEvent, Course, CourseOffering, GenerationJob, OfferingFaculty, RoleName,
+)
 from app.routers import ai as ai_router
 from app.services import ai_budget_service
 from app.services.ai_usage_service import history_months, months_back
@@ -43,6 +45,12 @@ async def test_college_view_by_faculty_course_and_month(client, factory, session
     other, _ = await _college(factory, sessionmaker, "OTU", "1000")
     dsp = await _course(sessionmaker, inst.id, "EC301", "Digital Signal Processing")
     foreign = await _course(sessionmaker, other.id, "XX1", "Other college course")
+    async with sessionmaker() as s:  # both faculty teach DSP (US-40 rule)
+        off = CourseOffering(institution_id=inst.id, course_id=dsp, name="EC301 2026")
+        s.add(off)
+        await s.flush()
+        s.add_all([OfferingFaculty(institution_id=inst.id, offering_id=off.id, user_id=u.id) for u in (fac, fac2)])
+        await s.commit()
     monkeypatch.setattr(ai_router, "get_provider", lambda: MeteredProvider())
 
     async def gen(h, count, course_id=None):

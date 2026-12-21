@@ -4,6 +4,7 @@ from __future__ import annotations
 from datetime import date
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import rate_limit
@@ -18,7 +19,7 @@ from app.dependencies import (
     require_roles,
 )
 from app.email import send_email, templates as email_templates
-from app.models import Course, GenerationJob, Institution, RoleName
+from app.models import Course, CourseOffering, GenerationJob, Institution, OfferingFaculty, RoleName
 from app.schemas import CurrentUser
 from app.schemas_ai import GenerationJobOut, GenerationRequest
 from app.schemas_questions import QuestionSearch
@@ -60,15 +61,46 @@ async def _rate_check(user_id: int) -> None:
         )
 
 
-def _spec(payload: GenerationRequest) -> GenerationSpec:
+def _spec(payload: GenerationRequest, course: Course | None = None) -> GenerationSpec:
+    subject = (payload.subject or "").strip() or None
     return GenerationSpec(
         question_type=payload.question_type.value,
         count=payload.count,
         difficulty=payload.difficulty.value,
-        subject=payload.subject,
+        # US-40: a catalogue course without a typed subject uses the course name.
+        subject=subject or (course.name if course else None),
         topics=payload.topics,
         grade=payload.grade,
+        course=f"{course.code} {course.name}" if course else None,
+        instructions=payload.instructions,
     )
+
+
+async def _generation_course(
+    session: AsyncSession, institution_id: int, course_id: int | None, current: CurrentUser
+) -> Course | None:
+    """The course must belong to this college; faculty who are not College
+    Admins may only pick a course they teach (US-40)."""
+    if course_id is None:
+        return None
+    course = await session.get(Course, course_id)
+    if course is None or course.institution_id != institution_id:
+        raise HTTPException(status_code=422, detail=COURSE_MSG)
+    if current.is_super_admin or RoleName.institution_admin.value in current.roles:
+        return course
+    teaches = await session.scalar(
+        select(OfferingFaculty.id)
+        .join(CourseOffering, CourseOffering.id == OfferingFaculty.offering_id)
+        .where(
+            OfferingFaculty.user_id == current.id,
+            CourseOffering.institution_id == institution_id,
+            CourseOffering.course_id == course_id,
+        )
+        .limit(1)
+    )
+    if teaches is None:
+        raise HTTPException(status_code=422, detail=NOT_TAUGHT_MSG)
+    return course
 
 
 # --- Provider status (lets the UI show which generator is active) ---
@@ -99,6 +131,7 @@ async def ai_status(
 
 # --- Institution-private generation ---
 COURSE_MSG = "Choose a course of this college"
+NOT_TAUGHT_MSG = "Choose a course you teach"
 
 inst_router = APIRouter(prefix="/institutions/{institution_id}", tags=["ai"])
 
@@ -111,10 +144,7 @@ async def generate_private(
     current: CurrentUser = Depends(require_institution_staff()),
     session: AsyncSession = Depends(get_session),
 ) -> GenerationJobOut:
-    if payload.course_id is not None:
-        course = await session.get(Course, payload.course_id)
-        if course is None or course.institution_id != institution_id:
-            raise HTTPException(status_code=422, detail=COURSE_MSG)
+    course = await _generation_course(session, institution_id, payload.course_id, current)
     await _rate_check(current.id)
     try:
         provider = get_provider()
@@ -127,7 +157,7 @@ async def generate_private(
             institution_id=institution_id,
             is_global=False,
             actor_id=current.id,
-            spec=_spec(payload),
+            spec=_spec(payload, course),
             idempotency_key=payload.idempotency_key,
             course_id=payload.course_id,
         )

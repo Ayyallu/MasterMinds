@@ -18,6 +18,11 @@ class GenerationSpec:
     subject: str | None = None
     topics: list[str] = field(default_factory=list)
     grade: str | None = None
+    # US-40: catalogue course label ("CS301 Operating Systems") and the faculty
+    # member's free-text style instructions (<= 500 chars). Built only from the
+    # request and the course catalogue: never from student records.
+    course: str | None = None
+    instructions: str | None = None
     # A seed makes mock/testable generation deterministic.
     seed: int | None = None
 

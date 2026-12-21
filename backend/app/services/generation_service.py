@@ -141,6 +141,8 @@ async def run_generation(
             "subject": spec.subject,
             "topics": spec.topics,
             "grade": spec.grade,
+            "course": spec.course,
+            "instructions": spec.instructions,
         },
         idempotency_key=idempotency_key,
         requested_count=spec.count,
@@ -213,6 +215,7 @@ async def run_generation(
             model=result.model,
             job_id=job.id,
             spec=spec,
+            course_id=job.course_id,
         )
         stored += 1
 
@@ -256,6 +259,7 @@ async def _store_candidate(
     model: str,
     job_id: int,
     spec: GenerationSpec | None = None,
+    course_id: int | None = None,
 ) -> None:
     question = Question(
         institution_id=None if is_global else institution_id,
@@ -273,7 +277,8 @@ async def _store_candidate(
         explanation=data.explanation,
         difficulty=data.difficulty.value,
         marks=data.marks,
-        course_id=data.course_id,
+        # US-40: candidates are tagged with the course the job was for.
+        course_id=data.course_id or course_id,
         topic_id=data.topic_id,
         objective_id=data.objective_id,
         grade_level_id=data.grade_level_id,

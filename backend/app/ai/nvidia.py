@@ -91,6 +91,14 @@ class NvidiaNimProvider(QuestionProvider):
             parts.append(f"Topics: {', '.join(spec.topics)}.")
         if spec.grade:
             parts.append(f"Level / grade: {spec.grade}.")
+        if spec.course:
+            parts.append(f"Course: {spec.course}.")
+        if spec.instructions:
+            # Faculty text is style guidance only; the JSON shape above still applies.
+            parts.append(
+                "Faculty instructions (style and focus only; keep the required JSON format): "
+                f"<<<{spec.instructions}>>>"
+            )
         if batches > 1:
             # Parallel batches can't see each other, so ask each for a different
             # slice of the topic (exact repeats are still de-duplicated server-side).
