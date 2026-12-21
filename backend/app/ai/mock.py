@@ -12,7 +12,10 @@ class MockProvider(QuestionProvider):
     async def generate(self, spec: GenerationSpec) -> GenerationResult:
         topic = (spec.topics[0] if spec.topics else spec.subject) or "general"
         candidates: list[dict] = []
-        for i in range(spec.count):
+        # The seed offsets the numbering, so parts of a mixed request (US-41)
+        # do not repeat each other's text.
+        start = spec.seed or 0
+        for i in range(start, start + spec.count):
             candidates.append(self._one(spec.question_type, topic, i, spec.difficulty))
         usage = {"prompt_tokens": 0, "completion_tokens": 0, "cost": 0.0}
         return GenerationResult(candidates=candidates, model="mock-1", usage=usage)

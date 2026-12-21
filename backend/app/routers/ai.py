@@ -1,6 +1,7 @@
 """Phase 5 endpoints: AI question generation and the global shared library."""
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
@@ -23,7 +24,7 @@ from app.models import Course, CourseOffering, GenerationJob, Institution, Offer
 from app.schemas import CurrentUser
 from app.schemas_ai import GenerationJobOut, GenerationRequest
 from app.schemas_questions import QuestionSearch
-from app.services import ai_budget_service, ai_usage_service, generation_service, question_service
+from app.services import ai_budget_service, ai_usage_service, generation_mix, generation_service, question_service
 from app.services.auth_service import AuthError
 
 settings = get_settings()
@@ -45,6 +46,11 @@ def _job_out(job: GenerationJob) -> GenerationJobOut:
         input_tokens=job.input_tokens,
         output_tokens=job.output_tokens,
         cost_inr=None if job.cost_inr is None else str(job.cost_inr),
+        breakdown=(
+            {"by_type": job.params["stored_by_type"], "by_difficulty": job.params.get("stored_by_difficulty", {})}
+            if job.params and "stored_by_type" in job.params
+            else None
+        ),
     )
 
 
@@ -62,10 +68,12 @@ async def _rate_check(user_id: int) -> None:
 
 
 def _spec(payload: GenerationRequest, course: Course | None = None) -> GenerationSpec:
+    """The whole request: its count is the total over every part (US-41)."""
     subject = (payload.subject or "").strip() or None
+    parts = payload.parts()
     return GenerationSpec(
-        question_type=payload.question_type.value,
-        count=payload.count,
+        question_type=parts[0][0],
+        count=sum(n for _, n in parts),
         difficulty=payload.difficulty.value,
         # US-40: a catalogue course without a typed subject uses the course name.
         subject=subject or (course.name if course else None),
@@ -74,6 +82,27 @@ def _spec(payload: GenerationRequest, course: Course | None = None) -> Generatio
         course=f"{course.code} {course.name}" if course else None,
         instructions=payload.instructions,
     )
+
+
+def _parts(payload: GenerationRequest, whole: GenerationSpec) -> tuple[list[GenerationSpec] | None, dict | None]:
+    """US-41: the (type, difficulty, count) pieces of a mixed or split request,
+    plus what the job records. A plain single-type request returns (None, None)."""
+    split = payload.difficulty_split.model_dump() if payload.difficulty_split else None
+    if not payload.mix and split is None:
+        return None, None
+    requested = payload.parts()
+    offsets: dict[str, int] = {}
+    pieces = []
+    for qtype, difficulty, count in generation_mix.allocate(requested, split, whole.difficulty):
+        pieces.append(replace(whole, question_type=qtype, difficulty=difficulty, count=count,
+                              seed=offsets.get(qtype, 0)))
+        offsets[qtype] = offsets.get(qtype, 0) + count
+    mix = {
+        "mix": [{"question_type": t, "count": n} for t, n in requested],
+        "difficulty_split": split,
+        "label": generation_mix.describe(requested),
+    }
+    return pieces, mix
 
 
 async def _generation_course(
@@ -145,6 +174,8 @@ async def generate_private(
     session: AsyncSession = Depends(get_session),
 ) -> GenerationJobOut:
     course = await _generation_course(session, institution_id, payload.course_id, current)
+    whole = _spec(payload, course)
+    parts, mix = _parts(payload, whole)
     await _rate_check(current.id)
     try:
         provider = get_provider()
@@ -157,9 +188,11 @@ async def generate_private(
             institution_id=institution_id,
             is_global=False,
             actor_id=current.id,
-            spec=_spec(payload, course),
+            spec=whole,
             idempotency_key=payload.idempotency_key,
             course_id=payload.course_id,
+            parts=parts,
+            mix=mix,
         )
     except AuthError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message)
@@ -243,14 +276,18 @@ async def generate_global(
         provider = get_provider()
     except ProviderNotConfigured as exc:
         raise HTTPException(status_code=503, detail=str(exc))
+    whole = _spec(payload)
+    parts, mix = _parts(payload, whole)
     job = await generation_service.run_generation(
         session,
         provider=provider,
         institution_id=None,
         is_global=True,
         actor_id=current.id,
-        spec=_spec(payload),
+        spec=whole,
         idempotency_key=payload.idempotency_key,
+        parts=parts,
+        mix=mix,
     )
     await session.commit()
     return _job_out(job)
