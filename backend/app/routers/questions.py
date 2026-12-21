@@ -19,9 +19,10 @@ from app.schemas_questions import (
     ObjectiveCreate,
     QuestionCreate,
     QuestionSearch,
+    TagsUpdate,
     TopicCreate,
 )
-from app.services import document_service, question_service
+from app.services import document_service, outcome_service, question_service
 from app.services.auth_service import AuthError
 
 router = APIRouter(prefix="/institutions/{institution_id}", tags=["questions"])
@@ -81,9 +82,12 @@ async def create_question(
     current: CurrentUser = Depends(require_institution_staff()),
     session: AsyncSession = Depends(get_session),
 ):
-    v = await question_service.create_question(
-        session, institution_id, current.id, payload
-    )
+    try:
+        v = await question_service.create_question(
+            session, institution_id, current.id, payload
+        )
+    except AuthError as exc:
+        raise _err(exc)
     await session.commit()
     return {"question_id": v.question_id, "version_id": v.id, "status": v.status}
 
@@ -158,7 +162,7 @@ async def list_versions(
     for v in versions:
         opts = await question_service.load_options(session, v.id)
         out.append(question_service.serialize(v, opts, include_keys=True))
-    return out
+    return await outcome_service.attach_codes(session, out)
 
 
 @router.post("/questions/search")
@@ -173,7 +177,28 @@ async def search_questions(
     for v in versions:
         opts = await question_service.load_options(session, v.id)
         out.append(question_service.serialize(v, opts, include_keys=True))
-    return out
+    return await outcome_service.attach_codes(session, out)
+
+
+@router.put("/versions/{version_id}/tags")
+async def set_tags(
+    institution_id: int,
+    version_id: int,
+    payload: TagsUpdate,
+    current: CurrentUser = Depends(require_institution_staff()),
+    session: AsyncSession = Depends(get_session),
+):
+    """US-42: change a version's Bloom's level and Course Outcome."""
+    try:
+        v = await question_service.set_tags(
+            session, institution_id, version_id, current, payload
+        )
+    except AuthError as exc:
+        raise _err(exc)
+    await session.commit()
+    opts = await question_service.load_options(session, v.id)
+    out = question_service.serialize(v, opts, include_keys=True)
+    return (await outcome_service.attach_codes(session, [out]))[0]
 
 
 # --- Private documents ---

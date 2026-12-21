@@ -55,7 +55,7 @@ async def test_mixed_request_matches_counts_and_split(client, factory, sessionma
     assert r.status_code == 201, r.text
     job = r.json()
     assert job["requested_count"] == 15 and job["stored_count"] == 15 and job["duplicate_count"] == 0
-    assert job["breakdown"] == {"by_type": {"single_mcq": 10, "numerical": 5},
+    assert {k: job["breakdown"][k] for k in ("by_type", "by_difficulty")} == {"by_type": {"single_mcq": 10, "numerical": 5},
                                 "by_difficulty": {"easy": 6, "medium": 6, "hard": 3}}
     versions = await _versions(sessionmaker, job["id"])
     assert sorted(v.type for v in versions).count("single_mcq") == 10
@@ -75,7 +75,8 @@ async def test_split_on_a_single_type_and_plain_requests_are_unchanged(client, f
                                                 "difficulty_split": {"easy": 0, "medium": 60, "hard": 40}})
     assert r.json()["breakdown"]["by_difficulty"] == {"medium": 3, "hard": 2}
     r = await client.post(url, headers=h, json={"question_type": "single_mcq", "count": 3, "difficulty": "hard"})
-    assert r.status_code == 201 and r.json()["breakdown"] == {"by_type": {"single_mcq": 3}, "by_difficulty": {"hard": 3}}
+    assert r.status_code == 201 and {k: r.json()["breakdown"][k] for k in ("by_type", "by_difficulty")} == {
+        "by_type": {"single_mcq": 3}, "by_difficulty": {"hard": 3}}
 
 
 async def test_request_validation(client, factory, sessionmaker):

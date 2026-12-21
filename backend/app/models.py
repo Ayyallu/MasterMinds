@@ -421,6 +421,27 @@ class Course(Base):
     regulation: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
 
+class CourseOutcome(Base):
+    """US-42: a Course Outcome (CO1, CO2, ...) of a catalogue course."""
+
+    __tablename__ = "course_outcomes"
+    __table_args__ = (UniqueConstraint("course_id", "code", name="uq_course_outcome_code"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    institution_id: Mapped[int] = mapped_column(
+        ForeignKey("institutions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    course_id: Mapped[int] = mapped_column(
+        ForeignKey("courses.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    # Stored upper-case without spaces ("CO1"), so codes match ignoring case.
+    code: Mapped[str] = mapped_column(String(16), nullable=False)
+    description: Mapped[str] = mapped_column(String(1000), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
+    )
+
+
 # US-29: a course code is unique per regulation within a college (a course with
 # no regulation counts as its own regulation). Migration 0015.
 Index(
@@ -800,6 +821,17 @@ class Difficulty(str, enum.Enum):
     hard = "hard"
 
 
+class BloomLevel(str, enum.Enum):
+    """US-42: revised Bloom's taxonomy, lowest to highest."""
+
+    remember = "remember"
+    understand = "understand"
+    apply = "apply"
+    analyze = "analyze"
+    evaluate = "evaluate"
+    create = "create"
+
+
 class SyllabusTopic(Base):
     """A unit/topic in an institution's syllabus (optionally hierarchical)."""
 
@@ -938,6 +970,11 @@ class QuestionVersion(Base):
     topics_key: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     difficulty: Mapped[str] = mapped_column(
         String(16), default=Difficulty.medium.value, nullable=False
+    )
+    # US-42: Bloom's level and Course Outcome (of course_id).
+    bloom_level: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    co_id: Mapped[int | None] = mapped_column(
+        ForeignKey("course_outcomes.id", ondelete="SET NULL"), nullable=True, index=True
     )
     marks: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     # Numerical answer key (type == numerical). Stored as text to avoid float drift.

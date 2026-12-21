@@ -9,6 +9,7 @@ import { hasRole } from "@/lib/session";
 import { useMe } from "@/components/SessionProvider";
 import { Icon } from "@/components/icons";
 import { InternalMarks } from "@/components/InternalMarks";
+import { CourseOutcomes } from "@/components/CourseOutcomes";
 import type { BatchRow } from "@/components/Cohorts";
 import {
   Alert,
@@ -94,10 +95,19 @@ export default function CoursesPage() {
             onDeleted={() => { setSelected(null); refresh(); }}
           />
         )}
+        {selected !== null && <OfferingOutcomes key={`co-${selected}`} institutionId={institutionId} offeringId={selected} />}
         {selected !== null && <InternalMarks key={`marks-${selected}-${version}`} institutionId={institutionId} offeringId={selected} />}
       </div>
     </>
   );
+}
+
+/** US-42: the course outcomes of the selected offering's course. */
+function OfferingOutcomes({ institutionId, offeringId }: { institutionId: number; offeringId: number }) {
+  const path = `/institutions/${institutionId}/offerings/${offeringId}`;
+  const off = useAsync<Offering>(() => api(path), [path]);
+  if (!off.data?.course_id) return null;
+  return <CourseOutcomes institutionId={institutionId} courseId={off.data.course_id} />;
 }
 
 function useStaffOptions(institutionId: number) {
@@ -130,7 +140,7 @@ function CheckList({
     <fieldset className="stack gap-1" style={{ border: 0, padding: 0, margin: 0 }}>
       <legend className="label">{label}</legend>
       <div className="row gap-3" style={{ flexWrap: "wrap" }}>
-        {items.length === 0 && <span className="faint text-sm">None available</span>}
+        {items.length === 0 && <span className="muted text-sm">None available</span>}
         {items.map((it) => (
           <label key={it.id} className="row gap-1 text-sm">
             <input
@@ -371,7 +381,7 @@ function OfferingPanel({
                 {o.sections.map((s) => s.label).join(", ") || "no sections"} · Faculty: {o.faculty.map((f) => f.full_name).join(", ") || "none"}
               </p>
               {canEdit && o.registration_mode === "selected" && (
-                <AsyncView state={eligible} isEmpty={(d) => d.length === 0} empty={<p className="faint text-sm">Every eligible student is registered.</p>}>
+                <AsyncView state={eligible} isEmpty={(d) => d.length === 0} empty={<p className="muted text-sm">Every eligible student is registered.</p>}>
                   {(rows) => (
                     <div className="stack gap-2">
                       <div className="row gap-2" style={{ justifyContent: "space-between" }}>
@@ -424,7 +434,7 @@ function OfferingPanel({
               )}
               <strong>Registered students ({o.students.length})</strong>
               {o.students.length === 0 ? (
-                <p className="faint text-sm">No students registered yet.</p>
+                <p className="muted text-sm">No students registered yet.</p>
               ) : (
                 <Table columns={canEdit ? ["Roll no.", "Name", "Section", ""] : ["Roll no.", "Name", "Section"]}>
                   {o.students.map((s) => (

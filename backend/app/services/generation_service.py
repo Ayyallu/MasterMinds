@@ -26,7 +26,7 @@ from app.models import (
     QuestionVersion,
 )
 from app.schemas_questions import QuestionCreate
-from app.services import ai_budget_service
+from app.services import ai_budget_service, outcome_service
 from app.services.auth_service import AuthError, record_audit
 from app.services.question_service import normalize_label, topics_key
 
@@ -103,6 +103,27 @@ async def _existing_texts(
     return texts
 
 
+def _tag_candidate(raw, outcome_ids: dict[str, int]) -> dict | None:
+    """US-42: map the AI's Bloom's level and CO code onto the candidate. When
+    the course has outcomes, a candidate without a valid level and one of the
+    listed codes is rejected; otherwise the level is kept when valid. Course
+    and CO ids never come from the AI itself."""
+    if not isinstance(raw, dict):
+        return raw
+    out = {k: v for k, v in raw.items() if k not in ("co", "co_id", "bloom", "course_id")}
+    bloom = outcome_service.normalize_bloom(raw.get("bloom_level", raw.get("bloom")))
+    out["bloom_level"] = bloom
+    out["co_id"] = None
+    if outcome_ids:
+        code = outcome_service.normalize_code(raw.get("co"))
+        if code is not None and code.isdigit():
+            code = f"CO{int(code)}"  # a bare "2" means CO2
+        if bloom is None or code not in outcome_ids:
+            return None
+        out["co_id"] = outcome_ids[code]
+    return out
+
+
 async def run_generation(
     session: AsyncSession,
     *,
@@ -115,6 +136,7 @@ async def run_generation(
     course_id: int | None = None,
     parts: list[GenerationSpec] | None = None,
     mix: dict | None = None,
+    outcome_ids: dict[str, int] | None = None,
 ) -> GenerationJob:
     """Generate one request. `spec` describes the whole request (its count is
     the total); `parts` (US-41) are the (type, difficulty, count) pieces sent
@@ -170,6 +192,7 @@ async def run_generation(
             "grade": spec.grade,
             "course": spec.course,
             "instructions": spec.instructions,
+            **({"outcomes": sorted(outcome_ids)} if outcome_ids else {}),
             **({"mix": mix.get("mix"), "difficulty_split": mix.get("difficulty_split")} if mix else {}),
         },
         idempotency_key=idempotency_key,
@@ -233,6 +256,8 @@ async def run_generation(
     stored = rejected = duplicate = 0
     by_type: dict[str, int] = {}
     by_difficulty: dict[str, int] = {}
+    by_bloom: dict[str, int] = {}
+    by_co: dict[str, int] = {}
     split_given = bool(mix and mix.get("difficulty_split"))
     candidates = [(part, raw) for part, res in results for raw in res.candidates]
     model = results[-1][1].model
@@ -246,6 +271,11 @@ async def run_generation(
                 continue
             if split_given:
                 raw = {**raw, "difficulty": part.difficulty}
+        tagged = _tag_candidate(raw, outcome_ids or {})
+        if tagged is None:
+            rejected += 1
+            continue
+        raw = tagged
         try:
             validated = QuestionCreate(**raw)
         except (ValidationError, TypeError):
@@ -269,11 +299,18 @@ async def run_generation(
             course_id=job.course_id,
         )
         stored += 1
+        if validated.bloom_level:
+            by_bloom[validated.bloom_level.value] = by_bloom.get(validated.bloom_level.value, 0) + 1
+        if validated.co_id:
+            code = next(c for c, i in (outcome_ids or {}).items() if i == validated.co_id)
+            by_co[code] = by_co.get(code, 0) + 1
         by_type[validated.type.value] = by_type.get(validated.type.value, 0) + 1
         by_difficulty[validated.difficulty.value] = by_difficulty.get(validated.difficulty.value, 0) + 1
 
     job.model = model
-    job.params = {**(job.params or {}), "stored_by_type": by_type, "stored_by_difficulty": by_difficulty}
+    job.params = {**(job.params or {}), "stored_by_type": by_type, "stored_by_difficulty": by_difficulty,
+                  **({"stored_by_bloom": by_bloom} if by_bloom else {}),
+                  **({"stored_by_co": by_co} if by_co else {})}
     if failed_parts:
         missing = ", ".join(f"{p.count} {p.question_type} ({p.difficulty})" for p in failed_parts)
         job.error = f"Some parts could not be generated: {missing}"[:500]
@@ -334,6 +371,8 @@ async def _store_candidate(
         explanation=data.explanation,
         difficulty=data.difficulty.value,
         marks=data.marks,
+        bloom_level=data.bloom_level.value if data.bloom_level else None,
+        co_id=data.co_id,
         # US-40: candidates are tagged with the course the job was for.
         course_id=data.course_id or course_id,
         topic_id=data.topic_id,

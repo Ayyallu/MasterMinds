@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from app.models import QuestionType, ResultReleaseRule, Difficulty
+from app.models import BloomLevel, Difficulty, QuestionType, ResultReleaseRule
 
 
 def _check_zone(value: str | None) -> str | None:
@@ -31,6 +31,9 @@ class DistributionRule(BaseModel):
     type: QuestionType | None = None
     difficulty: Difficulty | None = None
     topic_id: int | None = None
+    # US-42: build papers by Bloom's level and Course Outcome.
+    bloom_level: BloomLevel | None = None
+    co_id: int | None = None
 
 
 class ExamCreate(BaseModel):

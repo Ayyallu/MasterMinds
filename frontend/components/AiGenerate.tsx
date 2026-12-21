@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
+import { BLOOM_LEVELS, type Outcome, type OutcomeList } from "@/lib/outcomes";
 import { Icon } from "./icons";
 import { MathText } from "./MathText";
 import {
@@ -36,7 +37,12 @@ export type Job = {
   duplicate_count: number;
   error: string | null;
   usage: Record<string, unknown> | null;
-  breakdown?: { by_type: Record<string, number>; by_difficulty: Record<string, number> } | null;
+  breakdown?: {
+    by_type: Record<string, number>;
+    by_difficulty: Record<string, number>;
+    by_bloom?: Record<string, number>;
+    by_co?: Record<string, number>;
+  } | null;
 };
 
 const TYPE_OPTIONS: { value: string; label: string }[] = [
@@ -92,6 +98,25 @@ export function GenerateForm({
   const [offer, setOffer] = useState<LibraryOffer | null>(null);
   const [courseId, setCourseId] = useState("");
   const [instructions, setInstructions] = useState("");
+  // US-42: the chosen course's outcomes; questions are tagged with one of the ticked ones.
+  const [outcomes, setOutcomes] = useState<Outcome[]>([]);
+  const [coIds, setCoIds] = useState<number[]>([]);
+  useEffect(() => {
+    setOutcomes([]);
+    setCoIds([]);
+    if (!offeringsPath || !courseId) return;
+    let live = true;
+    api<OutcomeList>(offeringsPath.replace(/\/offerings$/, `/courses/${courseId}/outcomes`))
+      .then((d) => {
+        if (!live) return;
+        setOutcomes(d.outcomes);
+        setCoIds(d.outcomes.map((o) => o.id));
+      })
+      .catch(() => live && setOutcomes([]));
+    return () => {
+      live = false;
+    };
+  }, [offeringsPath, courseId]);
   // US-41: several types in one request, and an easy/medium/hard split.
   const [mixed, setMixed] = useState(false);
   const [mixCounts, setMixCounts] = useState<Record<string, string>>({
@@ -116,6 +141,7 @@ export function GenerateForm({
       const bad = DIFFICULTIES.some((d) => !/^\d{1,3}$/.test(split[d].trim()) || Number(split[d]) > 100);
       if (bad || splitTotal !== 100) return "The difficulty split must add up to 100%";
     }
+    if (outcomes.length > 0 && coIds.length === 0) return "Tick at least one course outcome";
     return null;
   }
   const [courseOptions, setCourseOptions] = useState<{ id: number; label: string }[]>([]);
@@ -154,6 +180,7 @@ export function GenerateForm({
       grade: grade.trim() || null,
       topics: topicList(),
       ...(courseId ? { course_id: Number(courseId) } : {}),
+      ...(courseId && outcomes.length > 0 && coIds.length < outcomes.length ? { co_ids: coIds } : {}),
       instructions: instructions.trim() || null,
       idempotency_key: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     };
@@ -340,6 +367,24 @@ export function GenerateForm({
             </Select>
           </Field>
         )}
+        {outcomes.length > 0 && (
+          <fieldset className="stack gap-2" style={{ border: 0, padding: 0, margin: 0 }}>
+            <legend className="text-sm strong">Course outcomes</legend>
+            <p className="muted text-sm" style={{ margin: 0 }}>
+              Each question gets one of the ticked outcomes and a Bloom&apos;s level. Reviewers can change either.
+            </p>
+            {outcomes.map((o) => (
+              <label key={o.id} className="row gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={coIds.includes(o.id)}
+                  onChange={() => setCoIds((ids) => (ids.includes(o.id) ? ids.filter((i) => i !== o.id) : [...ids, o.id]))}
+                />
+                {o.code}: {o.description}
+              </label>
+            ))}
+          </fieldset>
+        )}
         <Field label="Topics (optional)" hint="Comma-separated.">
           <Input value={topics} onChange={(e) => setTopics(e.target.value)} placeholder="Kinematics, Newton's laws" aria-label="Topics" />
         </Field>
@@ -473,6 +518,24 @@ export function JobResult({ job, reviewHref }: { job: Job; reviewHref: string })
             {" · "}By difficulty:{" "}
             {DIFFICULTIES.filter((d) => job.breakdown?.by_difficulty[d])
               .map((d) => `${job.breakdown?.by_difficulty[d]} ${d}`)
+              .join(", ")}
+          </p>
+        )}
+        {job.breakdown && (Object.keys(job.breakdown.by_co ?? {}).length > 0 || Object.keys(job.breakdown.by_bloom ?? {}).length > 0) && (
+          <p className="text-sm" data-testid="job-tags">
+            {Object.keys(job.breakdown.by_co ?? {}).length > 0 && (
+              <>
+                By outcome:{" "}
+                {Object.entries(job.breakdown.by_co ?? {})
+                  .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
+                  .map(([code, n]) => `${n} ${code}`)
+                  .join(", ")}
+                {" · "}
+              </>
+            )}
+            By Bloom&apos;s level:{" "}
+            {BLOOM_LEVELS.filter((b) => job.breakdown?.by_bloom?.[b.value])
+              .map((b) => `${job.breakdown?.by_bloom?.[b.value]} ${b.label}`)
               .join(", ")}
           </p>
         )}

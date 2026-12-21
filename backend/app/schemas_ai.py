@@ -53,6 +53,8 @@ class GenerationRequest(BaseModel):
     idempotency_key: str | None = Field(default=None, max_length=64)
     # US-39: optional catalogue course, so spend can be reported per course.
     course_id: int | None = None
+    # US-42: limit the request to some of the course's outcomes (default: all).
+    co_ids: list[int] | None = Field(default=None, max_length=20)
     # US-40: free-text instructions for the AI (style, focus), max 500 characters.
     instructions: str | None = None
 

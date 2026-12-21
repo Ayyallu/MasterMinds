@@ -138,6 +138,8 @@ async def share_to_global(
         text=v.text,
         explanation=v.explanation,
         difficulty=v.difficulty,
+        # US-42: the Bloom's level travels; the CO belongs to the source course.
+        bloom_level=v.bloom_level,
         marks=v.marks,
         numerical_answer=v.numerical_answer,
         numerical_tolerance=v.numerical_tolerance,

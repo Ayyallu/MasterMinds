@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { Icon } from "./icons";
 import { Alert, Button, Dialog, Field, Input, Select, Textarea } from "./ui";
 import type { QuestionVersion } from "./QuestionView";
+import { BLOOM_LEVELS, useCourseOptions, useOutcomes } from "@/lib/outcomes";
 
 type Opt = { text: string; is_correct: boolean };
 type QType = "single_mcq" | "multi_mcq" | "true_false" | "numerical";
@@ -43,6 +44,13 @@ export function QuestionForm({
   );
   const [numAnswer, setNumAnswer] = useState(initial?.numerical_answer ?? "");
   const [numTolerance, setNumTolerance] = useState(initial?.numerical_tolerance ?? "");
+  // US-42: course, topic, Course Outcome and Bloom's level.
+  const courses = useCourseOptions(institutionId);
+  const [courseId, setCourseId] = useState<string>(initial?.course_id ? String(initial.course_id) : "");
+  const [topic, setTopic] = useState(initial?.topics?.join(", ") ?? "");
+  const [coId, setCoId] = useState<string>(initial?.co_id ? String(initial.co_id) : "");
+  const [bloom, setBloom] = useState(initial?.bloom_level ?? "");
+  const outcomes = useOutcomes(institutionId, courseId ? Number(courseId) : null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -79,7 +87,13 @@ export function QuestionForm({
       // Keep the library classification of the version being edited.
       ...(initial?.subject ? { subject: initial.subject } : {}),
       ...(initial?.grade ? { grade: initial.grade } : {}),
-      ...(initial?.topics?.length ? { topics: initial.topics } : {}),
+      course_id: courseId ? Number(courseId) : null,
+      co_id: coId ? Number(coId) : null,
+      bloom_level: bloom || null,
+      topics: topic
+        .split(",")
+        .map((t) => t.trim())
+        .filter(Boolean),
     };
 
     if (type === "numerical") {
@@ -156,6 +170,52 @@ export function QuestionForm({
             />
           </Field>
         </div>
+
+        <div className="row gap-3 wrap">
+          <Field label="Course">
+            <Select
+              value={courseId}
+              onChange={(e) => {
+                setCourseId(e.target.value);
+                setCoId("");
+              }}
+              aria-label="Course"
+            >
+              <option value="">No course</option>
+              {courseId && !courses.some((c) => String(c.id) === courseId) && (
+                <option value={courseId}>Current course</option>
+              )}
+              {courses.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Course outcome" hint={courseId && outcomes.data?.outcomes.length === 0 ? "This course has no outcomes yet." : undefined}>
+            <Select value={coId} onChange={(e) => setCoId(e.target.value)} aria-label="Course outcome" disabled={!courseId}>
+              <option value="">{courseId ? "Not tagged" : "Choose a course first"}</option>
+              {(outcomes.data?.outcomes ?? []).map((o) => (
+                <option key={o.id} value={o.id} title={o.description}>
+                  {o.code}: {o.description.length > 60 ? `${o.description.slice(0, 60)}...` : o.description}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Bloom's level">
+            <Select value={bloom} onChange={(e) => setBloom(e.target.value)} aria-label="Bloom's level">
+              <option value="">Not tagged</option>
+              {BLOOM_LEVELS.map((b) => (
+                <option key={b.value} value={b.value}>
+                  {b.label}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </div>
+        <Field label="Topic (optional)" hint="Separate several topics with commas.">
+          <Input value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="e.g. CPU scheduling" aria-label="Topic" />
+        </Field>
 
         <Field label="Question text">
           <Textarea required value={text} onChange={(e) => setText(e.target.value)} placeholder="Enter the question prompt…" aria-label="Question text" />

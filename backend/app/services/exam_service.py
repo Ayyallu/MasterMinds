@@ -184,7 +184,38 @@ def _describe_rule(rule: dict) -> str:
     text = " ".join(words) + " questions"
     if rule.get("topic_id"):
         text += " on the chosen topic"
-    return text.capitalize()
+    text = text.capitalize()
+    if rule.get("bloom_level"):
+        text += f" at Bloom's level {str(rule['bloom_level']).capitalize()}"
+    if rule.get("co_code"):
+        text += f" for {rule['co_code']}"
+    elif rule.get("co_id"):
+        text += " for the chosen course outcome"
+    return text
+
+
+RULE_CO_MSG = "Choose a course outcome of this exam's course"
+
+
+async def _check_rule_outcomes(
+    session: AsyncSession, institution_id: int, exam: Exam
+) -> None:
+    """US-42: a blueprint rule's CO must belong to the exam's course. The code
+    is stored on the rule so messages can name it."""
+    from app.models import CourseOutcome
+
+    for rule in exam.distribution or []:
+        co_id = rule.get("co_id")
+        if not co_id:
+            rule.pop("co_code", None)
+            continue
+        o = await session.get(CourseOutcome, co_id)
+        if (
+            o is None or o.institution_id != institution_id
+            or exam.course_id is None or o.course_id != exam.course_id
+        ):
+            raise AuthError(RULE_CO_MSG, 422)
+        rule["co_code"] = o.code
 
 
 async def _institution_zone(session: AsyncSession, institution_id: int) -> str:
@@ -395,6 +426,7 @@ async def create_exam(
     )
     zone = data.timezone or await _institution_zone(session, institution_id)
     _apply(exam, data, offering, class_group_id)
+    await _check_rule_outcomes(session, institution_id, exam)
     exam.timezone = zone
     session.add(exam)
     await record_audit(
@@ -427,6 +459,7 @@ async def update_exam(
     )
     zone = data.timezone or exam.timezone or await _institution_zone(session, institution_id)
     _apply(exam, data, offering, class_group_id)
+    await _check_rule_outcomes(session, institution_id, exam)
     exam.timezone = zone
     await record_audit(
         session, "exam.updated", actor_user_id=current.id,
@@ -479,6 +512,10 @@ async def _eligible_versions(
         stmt = stmt.where(QuestionVersion.type == rule["type"])
     if rule.get("difficulty"):
         stmt = stmt.where(QuestionVersion.difficulty == rule["difficulty"])
+    if rule.get("bloom_level"):
+        stmt = stmt.where(QuestionVersion.bloom_level == rule["bloom_level"])
+    if rule.get("co_id"):
+        stmt = stmt.where(QuestionVersion.co_id == rule["co_id"])
     if rule.get("topic_id"):
         # Global questions carry no institution topic; use the adopter's mapping.
         stmt = stmt.where(
@@ -632,5 +669,11 @@ async def preview_questions(
     for eq in res.scalars().all():
         v = await session.get(QuestionVersion, eq.question_version_id)
         opts = await question_service.load_options(session, v.id)
-        out.append(question_service.serialize(v, opts, include_keys=False))
-    return out
+        item = question_service.serialize(v, opts, include_keys=False)
+        # US-42: staff see the tags (never the answer key).
+        item["bloom_level"] = v.bloom_level
+        item["co_id"] = v.co_id
+        out.append(item)
+    from app.services import outcome_service
+
+    return await outcome_service.attach_codes(session, out)

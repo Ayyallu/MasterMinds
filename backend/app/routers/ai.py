@@ -24,7 +24,7 @@ from app.models import Course, CourseOffering, GenerationJob, Institution, Offer
 from app.schemas import CurrentUser
 from app.schemas_ai import GenerationJobOut, GenerationRequest
 from app.schemas_questions import QuestionSearch
-from app.services import ai_budget_service, ai_usage_service, generation_mix, generation_service, question_service
+from app.services import ai_budget_service, ai_usage_service, generation_mix, generation_service, outcome_service, question_service
 from app.services.auth_service import AuthError
 
 settings = get_settings()
@@ -47,7 +47,13 @@ def _job_out(job: GenerationJob) -> GenerationJobOut:
         output_tokens=job.output_tokens,
         cost_inr=None if job.cost_inr is None else str(job.cost_inr),
         breakdown=(
-            {"by_type": job.params["stored_by_type"], "by_difficulty": job.params.get("stored_by_difficulty", {})}
+            {
+                "by_type": job.params["stored_by_type"],
+                "by_difficulty": job.params.get("stored_by_difficulty", {}),
+                # US-42
+                "by_bloom": job.params.get("stored_by_bloom", {}),
+                "by_co": job.params.get("stored_by_co", {}),
+            }
             if job.params and "stored_by_type" in job.params
             else None
         ),
@@ -103,6 +109,27 @@ def _parts(payload: GenerationRequest, whole: GenerationSpec) -> tuple[list[Gene
         "label": generation_mix.describe(requested),
     }
     return pieces, mix
+
+
+OUTCOMES_MSG = "Choose course outcomes of this course"
+
+
+async def _outcomes(
+    session: AsyncSession, institution_id: int, course: Course | None, co_ids: list[int] | None
+) -> dict[tuple[int, str], str]:
+    """US-42: {(id, code): "CO1: description"} for the request. Only the
+    catalogue's outcome text is sent to the AI, never student records."""
+    if course is None:
+        if co_ids:
+            raise HTTPException(status_code=422, detail=OUTCOMES_MSG)
+        return {}
+    rows = await outcome_service.list_outcomes(session, institution_id, course.id)
+    if co_ids:
+        wanted = set(co_ids)
+        if not wanted <= {o.id for o in rows}:
+            raise HTTPException(status_code=422, detail=OUTCOMES_MSG)
+        rows = [o for o in rows if o.id in wanted]
+    return {(o.id, o.code): f"{o.code}: {o.description[:200]}" for o in rows}
 
 
 async def _generation_course(
@@ -175,6 +202,8 @@ async def generate_private(
 ) -> GenerationJobOut:
     course = await _generation_course(session, institution_id, payload.course_id, current)
     whole = _spec(payload, course)
+    outcome_map = await _outcomes(session, institution_id, course, payload.co_ids)
+    whole.outcomes = list(outcome_map.values())
     parts, mix = _parts(payload, whole)
     await _rate_check(current.id)
     try:
@@ -193,6 +222,7 @@ async def generate_private(
             course_id=payload.course_id,
             parts=parts,
             mix=mix,
+            outcome_ids={code: oid for oid, code in outcome_map.keys()},
         )
     except AuthError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message)
