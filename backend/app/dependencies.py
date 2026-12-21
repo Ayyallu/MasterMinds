@@ -61,6 +61,7 @@ async def get_current_user_allow_mfa_setup(
         )
     roles = await auth_service.get_user_roles(session, user_id)
     institution_ids = await auth_service.get_user_institution_ids(session, user_id)
+    hod_department_ids = await auth_service.get_hod_department_ids(session, user_id, institution_ids)
     return CurrentUser(
         id=user.id,
         email=user.email,
@@ -68,6 +69,7 @@ async def get_current_user_allow_mfa_setup(
         is_super_admin=user.is_super_admin,
         roles=roles,
         institution_ids=institution_ids,
+        hod_department_ids=hod_department_ids,
         mfa_enabled=user.mfa_enabled,
         mfa_setup_required=(
             user.is_super_admin
@@ -144,6 +146,27 @@ def require_institution_admin():
             )
         enforce_tenant_scope(current, institution_id)
         return current
+
+    return _dep
+
+
+def require_exam_approver():
+    """Super Admin, the college's Institution Admin, or a Head of Department
+    (an active teacher of this college who heads a department). The HoD's
+    department is checked against the exam in the service (US-33)."""
+
+    async def _dep(
+        institution_id: int, current: CurrentUser = Depends(get_current_user)
+    ) -> CurrentUser:
+        if current.is_super_admin:
+            return current
+        enforce_tenant_scope(current, institution_id)
+        if RoleName.institution_admin.value in current.roles or current.hod_department_ids:
+            return current
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Institution Admin or Head of Department required",
+        )
 
     return _dep
 

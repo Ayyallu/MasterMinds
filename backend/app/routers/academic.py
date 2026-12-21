@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
@@ -36,7 +37,7 @@ from app.schemas_academic import (
 )
 from app.email import send_email, templates as email_templates
 from app.models import Institution
-from app.services import academic_service, roster_service
+from app.services import academic_service, hod_service, roster_service
 from app.services.auth_service import AuthError
 
 settings = get_settings()
@@ -253,6 +254,30 @@ async def roster_import(
         errors=[RosterError(**e) for e in (record.errors or [])],
         committed=record.status == "committed",
     )
+
+
+class HodIn(BaseModel):
+    user_id: int | None = None
+
+
+@router.put("/departments/{department_id}/hod")
+async def set_department_hod(
+    institution_id: int,
+    department_id: int,
+    payload: HodIn,
+    current: CurrentUser = Depends(require_institution_admin()),
+    session: AsyncSession = Depends(get_session),
+):
+    """US-33: make a faculty member Head of this department (null removes)."""
+    try:
+        dept = await hod_service.set_hod(
+            session, institution_id=institution_id, department_id=department_id,
+            user_id=payload.user_id, actor_id=current.id,
+        )
+    except AuthError as exc:
+        raise _err(exc)
+    await session.commit()
+    return academic_service.row_dict(dept)
 
 
 # --- Generic list / edit / delete for the academic structure ---

@@ -1,4 +1,4 @@
-"""US-36: Super Admin AI budgets per college and model prices (INR)."""
+"""US-36/US-38: Super Admin AI budgets per college, top-ups and model prices (INR)."""
 from __future__ import annotations
 
 from typing import Annotated
@@ -10,8 +10,8 @@ from app.config import get_settings
 from app.db import get_session
 from app.dependencies import require_super_admin
 from app.schemas import CurrentUser
-from app.schemas_ai import BudgetIn, DefaultBudgetIn, ModelPriceIn
-from app.services import ai_budget_service
+from app.schemas_ai import BudgetIn, DefaultBudgetIn, GlobalBudgetIn, ModelPriceIn, TopupIn
+from app.services import ai_budget_service, ai_usage_service
 from app.services.auth_service import AuthError
 
 router = APIRouter(prefix="/admin/ai", tags=["ai-budget"])
@@ -69,6 +69,41 @@ async def put_college_budget(
         raise _http(exc)
     await session.commit()
     return {"institution_id": inst.id, "monthly_budget_inr": str(inst.ai_monthly_budget_inr)}
+
+
+@router.post("/budgets/{institution_id}/topups")
+async def post_topup(
+    institution_id: int, payload: TopupIn, current: SuperAdmin, session: DbDep
+) -> dict:
+    """US-38: add a one-off top-up to the college's budget for this month."""
+    try:
+        status = await ai_budget_service.add_topup(
+            session,
+            actor_id=current.id,
+            institution_id=institution_id,
+            amount=payload.amount_inr,
+            reason=payload.reason,
+        )
+    except AuthError as exc:
+        raise _http(exc)
+    await session.commit()
+    return status
+
+
+@router.get("/usage")
+async def get_usage(_: SuperAdmin, session: DbDep) -> dict:
+    """US-39: spend per college this month, colleges at or above 80%, and
+    global-library spend against the platform budget."""
+    return await ai_usage_service.platform_usage(session)
+
+
+@router.put("/global-budget")
+async def put_global_budget(payload: GlobalBudgetIn, current: SuperAdmin, session: DbDep) -> dict:
+    amount = await ai_usage_service.set_global_budget(
+        session, actor_id=current.id, amount=payload.global_monthly_budget_inr
+    )
+    await session.commit()
+    return {"global_monthly_budget_inr": None if amount is None else str(amount)}
 
 
 @router.get("/prices")

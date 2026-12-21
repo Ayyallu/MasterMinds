@@ -68,6 +68,8 @@ class CurrentUser(BaseModel):
     is_super_admin: bool
     roles: list[str]
     institution_ids: list[int]
+    # US-33: departments this user heads (in colleges where they are active).
+    hod_department_ids: list[int] = []
     mfa_enabled: bool = False
     # A Super Admin without MFA can reach only MFA setup until it is enabled.
     mfa_setup_required: bool = False

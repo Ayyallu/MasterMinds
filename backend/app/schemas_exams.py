@@ -116,6 +116,8 @@ class ScheduleIn(BaseModel):
 
 class ExamOut(BaseModel):
     id: int
+    # US-33: the department of the exam's course (decides which HoD may approve).
+    department_id: int | None = None
     title: str
     status: str
     num_questions: int

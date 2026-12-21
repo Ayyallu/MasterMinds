@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_session
-from app.dependencies import require_institution_admin, require_institution_staff
+from app.dependencies import require_exam_approver, require_institution_admin, require_institution_staff
 from app.models import Exam
 from app.schemas import CurrentUser
 from app.schemas_exams import CancelIn, ExamCreate, ExamOut, ScheduleIn
@@ -16,9 +16,11 @@ router = APIRouter(prefix="/institutions/{institution_id}/exams", tags=["exams"]
 
 
 def _out(
-    exam: Exam, class_group_name: str | None = None, offering_name: str | None = None
+    exam: Exam, class_group_name: str | None = None, offering_name: str | None = None,
+    department_id: int | None = None,
 ) -> ExamOut:
     return ExamOut(
+        department_id=department_id,
         class_group_id=exam.class_group_id,
         class_group_name=class_group_name,
         course_offering_id=exam.course_offering_id,
@@ -45,11 +47,27 @@ def _out(
 
 async def _one(session: AsyncSession, exam: Exam) -> ExamOut:
     cg_name, off_name = await exam_service.target_names(session, exam)
-    return _out(exam, cg_name, off_name)
+    return _out(exam, cg_name, off_name, await exam_service.exam_department_id(session, exam))
 
 
 def _err(exc: AuthError) -> HTTPException:
     return HTTPException(status_code=exc.status_code, detail=exc.message)
+
+
+async def _check_hod(
+    session: AsyncSession, institution_id: int, exam_id: int, current: CurrentUser, action: str
+) -> None:
+    """College Admins pass; an HoD only for their department. A refusal is
+    committed (so the audit entry survives) before the 403."""
+    if exam_service._is_admin(current):
+        return
+    try:
+        allowed = await exam_service.hod_may_decide(session, institution_id, exam_id, current, action)
+    except AuthError as exc:
+        raise _err(exc)
+    if not allowed:
+        await session.commit()
+        raise HTTPException(status_code=403, detail=exam_service.HOD_OUTSIDE_DEPARTMENT)
 
 
 @router.get("", response_model=list[ExamOut])
@@ -60,7 +78,8 @@ async def list_exams(
 ) -> list[ExamOut]:
     rows = await exam_service.list_exams(session, institution_id, current)
     await session.commit()  # persist any clock-driven status changes
-    return [_out(exam, cg, off) for exam, cg, off in rows]
+    return [_out(exam, cg, off, await exam_service.exam_department_id(session, exam))
+            for exam, cg, off in rows]
 
 
 @router.post("/{exam_id}/close", response_model=ExamOut)
@@ -165,9 +184,10 @@ async def submit(
 async def approve(
     institution_id: int,
     exam_id: int,
-    current: CurrentUser = Depends(require_institution_admin()),
+    current: CurrentUser = Depends(require_exam_approver()),
     session: AsyncSession = Depends(get_session),
 ) -> ExamOut:
+    await _check_hod(session, institution_id, exam_id, current, "approve")
     try:
         exam = await exam_service.approve(session, institution_id, exam_id, current)
     except AuthError as exc:
@@ -180,9 +200,10 @@ async def approve(
 async def reject(
     institution_id: int,
     exam_id: int,
-    current: CurrentUser = Depends(require_institution_admin()),
+    current: CurrentUser = Depends(require_exam_approver()),
     session: AsyncSession = Depends(get_session),
 ) -> ExamOut:
+    await _check_hod(session, institution_id, exam_id, current, "reject")
     try:
         exam = await exam_service.reject(session, institution_id, exam_id, current)
     except AuthError as exc:

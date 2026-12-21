@@ -102,6 +102,7 @@ async def run_generation(
     actor_id: int,
     spec: GenerationSpec,
     idempotency_key: str | None = None,
+    course_id: int | None = None,
 ) -> GenerationJob:
     if spec.count < 1 or spec.count > _settings.ai_max_pool_size:
         raise AuthError(
@@ -144,6 +145,7 @@ async def run_generation(
         idempotency_key=idempotency_key,
         requested_count=spec.count,
         model=provider.model,
+        course_id=None if is_global else course_id,
     )
     if reservation is not None:
         job.spend_month, job.reserved_inr = reservation
@@ -223,7 +225,8 @@ async def run_generation(
     job.usage = result.usage or None
     job.finished_at = _utcnow()
     # US-36: tokens and INR cost on the job; add the cost to the college's month.
-    await ai_budget_service.charge_job(session, job, result.usage)
+    # US-38: the router sends the 80% warning after the commit when this is set.
+    job.budget_warning_due = await ai_budget_service.charge_job(session, job, result.usage)
     await record_audit(
         session,
         "ai.generation_completed",

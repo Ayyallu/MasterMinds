@@ -82,3 +82,30 @@ def first_admin_welcome(to: str, token: str, institution_name: str) -> EmailMess
         "Choose my password",
         [_IGNORE],
     )
+
+
+def account_created(to: str, token: str, institution_name: str) -> EmailMessage:
+    return _render(
+        to,
+        f"Your {PRODUCT} account at {institution_name}",
+        [f"An account was created for you at {institution_name} on {PRODUCT}.",
+         "Open the link to choose your password. It works once and expires in 7 days."],
+        app_link("/reset-password", token),
+        "Choose my password",
+        [_IGNORE],
+    )
+
+
+def ai_budget_warning(to: str, institution_name: str, spent: str, budget: str, month: str) -> EmailMessage:
+    """US-38: sent once per month when a college reaches 80% of its AI budget."""
+    link = get_settings().app_public_url.rstrip("/") + "/admin/ai"
+    return _render(
+        to,
+        f"{institution_name} has used 80% of this month's AI budget",
+        [f"{institution_name} has spent ₹{spent} of its ₹{budget} AI budget for {month}.",
+         "When the budget is used up, AI question generation stops until next month or until "
+         "the Super Admin adds a top-up. Ask the Super Admin now if more is needed."],
+        link,
+        "Open AI questions",
+        ["You get this email once a month per college."],
+    )
