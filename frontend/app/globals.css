@@ -1462,3 +1462,47 @@ input[type="radio"] {
 /* KaTeX math inside question text */
 .math-block { display: block; overflow-x: auto; overflow-y: hidden; margin: var(--s-2) 0; }
 .math-inline .katex { font-size: 1.05em; }
+
+/* US-52: dashboards. */
+.dash-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: var(--s-6);
+  align-items: start;
+}
+@media (max-width: 960px) {
+  .dash-grid { grid-template-columns: minmax(0, 1fr); }
+}
+.dash-h { font-size: var(--text-lg); margin: 0; }
+.dash-list { list-style: none; margin: 0; padding: 0; }
+.dash-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-5);
+  border-top: 1px solid var(--border);
+}
+.dash-list > .dash-row:first-child { border-top: 0; }
+.dash-row .strong { overflow-wrap: anywhere; }
+.profile-dl { margin: 0; display: grid; gap: var(--s-2); }
+.profile-row { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: var(--s-2); }
+.profile-row dd { margin: 0; overflow-wrap: anywhere; }
+.dash-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--s-3); }
+.dash-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--s-4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--bg-surface);
+  color: inherit;
+  text-decoration: none;
+}
+a.dash-tile:hover { border-color: var(--brand-500); }
+.dash-tile-value { font-size: var(--text-xl); font-weight: 750; font-family: var(--font-display); color: var(--text-strong); }
+.meter { height: 8px; border-radius: var(--r-full); background: var(--bg-subtle, var(--border)); overflow: hidden; }
+.meter > span { display: block; height: 100%; background: var(--grad-brand); }
+.meter.warn > span { background: var(--warning-500); }
+.meter.danger > span { background: var(--danger-500); }

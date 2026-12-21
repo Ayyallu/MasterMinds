@@ -83,10 +83,10 @@ def test_student_signs_in_answers_and_submits_exam(page: Page) -> None:
     page.get_by_label("Password").fill("Automation-Only-Password")
     page.get_by_role("button", name="Sign in").click()
 
-    expect(page.get_by_role("heading", name="Your exams")).to_be_visible()
+    expect(page.get_by_role("heading", name="Live and upcoming exams")).to_be_visible()
     expect(page.get_by_text("Automation Student")).to_be_visible()
-    expect(page.get_by_role("heading", name="Playwright Mathematics Test")).to_be_visible()
-    page.get_by_role("button", name="Start exam").click()
+    expect(page.get_by_text("Playwright Mathematics Test")).to_be_visible()
+    page.get_by_role("button", name="Start Playwright Mathematics Test").click()
 
     expect(page.get_by_text("What is 2 + 2?")).to_be_visible()
     page.get_by_label("4", exact=True).check()

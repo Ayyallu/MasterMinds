@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db import get_session
 from app.dependencies import get_current_user
 from app.models import (
-    Exam, ExamAttempt, ExamStatus,
+    AttemptScore, Course, CourseOffering, Exam, ExamAttempt, ExamStatus,
     Institution, InstitutionMembership, Role, RoleName, UserRole, UserStatus,
 )
 from app.schemas import CurrentUser
@@ -164,12 +164,27 @@ async def list_student_exams(
             .order_by(ExamAttempt.attempt_no)
         )
         attempts = list(attempts_result.scalars().all())
+        scores: dict[int, AttemptScore] = {}
+        if exam.results_published and attempts:
+            # Released results only (US-52 dashboard); per-question detail stays on the result page.
+            score_rows = await session.execute(
+                select(AttemptScore).where(AttemptScore.attempt_id.in_([a.id for a in attempts]))
+            )
+            scores = {sc.attempt_id: sc for sc in score_rows.scalars().all()}
         institution = await session.get(Institution, exam.institution_id)
+        # US-52: the dashboard groups exams by course.
+        offering = await session.get(CourseOffering, exam.course_offering_id) if exam.course_offering_id else None
+        course_id = (offering.course_id if offering else None) or exam.course_id
+        course = await session.get(Course, course_id) if course_id else None
         output.append({
             "id": exam.id,
             "institution_id": exam.institution_id,
             "institution_name": institution.name if institution else "Institution",
             "title": exam.title,
+            "course_code": course.code if course else None,
+            "course_name": course.name if course else None,
+            "offering_name": offering.name if offering else None,
+            "exam_type": exam.exam_type,
             "status": exam.status,
             "start_at": exam.start_at,
             "end_at": exam.end_at,
@@ -188,6 +203,8 @@ async def list_student_exams(
                 "status": attempt.status,
                 "started_at": attempt.started_at,
                 "submitted_at": attempt.submitted_at,
+                "awarded_marks": scores[attempt.id].awarded_marks if attempt.id in scores else None,
+                "total_marks": scores[attempt.id].total_marks if attempt.id in scores else None,
             } for attempt in attempts],
         })
     await session.commit()  # persist clock-driven status and any auto-release
