@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { API_BASE_URL } from "@/lib/api";
+import { tr } from "@/lib/i18n";
 
 const BASE_INTERVAL_MS = 10_000;
 const MAX_INTERVAL_MS = 60_000;
@@ -98,10 +99,10 @@ export default function HealthStatus() {
 
   const label =
     status === "ok"
-      ? "Backend: online"
+      ? tr("healthStatus.backendOnline")
       : status === "unavailable"
-        ? "Backend: unavailable"
-        : "Backend: checking…";
+        ? tr("healthStatus.backendUnavailable")
+        : tr("healthStatus.backendChecking");
 
   const color =
     status === "ok" ? "var(--success-500)" : status === "unavailable" ? "var(--danger-500)" : "var(--grey-400)";

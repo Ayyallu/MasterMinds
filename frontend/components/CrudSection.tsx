@@ -21,6 +21,7 @@ import {
   useAsync,
   useToast,
 } from "@/components/ui";
+import { tr } from "@/lib/i18n";
 
 export type CrudField = {
   key: string;
@@ -100,7 +101,7 @@ function FormFields({
           <Field key={f.key} label={f.label}>
             {f.type === "select" ? (
               <Select required={f.required} value={String(values[f.key])} onChange={(e) => set(f.key, e.target.value)} aria-label={f.label}>
-                <option value="">{f.required ? "Select…" : "None"}</option>
+                <option value="">{f.required ? tr("crudSection.select") : tr("crudSection.none")}</option>
                 {f.options?.map((o) => (
                   <option key={o.value} value={o.value}>
                     {o.label}
@@ -177,11 +178,11 @@ export function CrudSection({
     try {
       await api(basePath, { method: "POST", body: buildBody(fields, values) });
       setValues(initialValues(fields));
-      toast.push(`${title} created.`, "success");
+      toast.push(tr("crudSection.created", { title }), "success");
       await list.reload();
       onChanged?.();
     } catch (err) {
-      fail(err, `Could not create ${noun}.`);
+      fail(err, tr("crudSection.couldNotCreate", { noun }));
     } finally {
       setCreating(false);
     }
@@ -198,12 +199,12 @@ export function CrudSection({
     setSaving(true);
     try {
       await api(`${basePath}/${editing.id}`, { method: "PUT", body: buildBody(fields, editValues, editing) });
-      toast.push(`${title} updated.`, "success");
+      toast.push(tr("crudSection.updated", { title }), "success");
       setEditing(null);
       await list.reload();
       onChanged?.();
     } catch (err) {
-      fail(err, `Could not update ${noun}.`);
+      fail(err, tr("crudSection.couldNotUpdate", { noun }));
     } finally {
       setSaving(false);
     }
@@ -214,11 +215,11 @@ export function CrudSection({
     setDeleteBusy(true);
     try {
       await api(`${basePath}/${deleting.id}`, { method: "DELETE" });
-      toast.push(`${title} deleted.`, "success");
+      toast.push(tr("crudSection.deleted", { title }), "success");
       await list.reload();
       onChanged?.();
     } catch (err) {
-      fail(err, `Could not delete ${noun}.`);
+      fail(err, tr("crudSection.couldNotDelete", { noun }));
     } finally {
       setDeleteBusy(false);
       setDeleting(null);
@@ -228,18 +229,18 @@ export function CrudSection({
   return (
     <>
       <Card pad={false}>
-        <CardHeader title={`${title} list`} />
+        <CardHeader title={tr("crudSection.list", { title })} />
         <AsyncView
           state={list}
           isEmpty={(d) => d.length === 0}
           empty={
-            <EmptyState icon={emptyIcon} title={`No ${nounPlural ?? `${noun}s`} yet`}>
+            <EmptyState icon={emptyIcon} title={tr("crudSection.noYet", { v: nounPlural ?? `${noun}s` })}>
               {emptyHint}
             </EmptyState>
           }
         >
           {(rows) => (
-            <Table columns={[...columns.map((c) => c.label), "Actions"]}>
+            <Table columns={[...columns.map((c) => c.label), tr("crudSection.actions")]}>
               {rows.map((r) => (
                 <tr key={r.id}>
                   {columns.map((c, i) => (
@@ -249,14 +250,14 @@ export function CrudSection({
                   ))}
                   <td>
                     {isReadOnly?.(r) ? (
-                      <span className="faint text-sm">{readOnlyNote ?? "Read-only"}</span>
+                      <span className="faint text-sm">{readOnlyNote ?? tr("crudSection.readOnly")}</span>
                     ) : (
                     <div className="row gap-2">
-                      <Button size="sm" variant="secondary" icon={<Icon.Pencil size={14} />} onClick={() => startEdit(r)} aria-label={`Edit ${noun} ${String(r.name ?? r.id)}`}>
-                        Edit
+                      <Button size="sm" variant="secondary" icon={<Icon.Pencil size={14} />} onClick={() => startEdit(r)} aria-label={tr("crudSection.edit2", { noun, String: String(r.name ?? r.id) })}>
+                        {tr("crudSection.edit")}
                       </Button>
-                      <Button size="sm" variant="danger" icon={<Icon.Trash size={14} />} onClick={() => setDeleting(r)} aria-label={`Delete ${noun} ${String(r.name ?? r.id)}`}>
-                        Delete
+                      <Button size="sm" variant="danger" icon={<Icon.Trash size={14} />} onClick={() => setDeleting(r)} aria-label={tr("crudSection.delete2", { noun, String: String(r.name ?? r.id) })}>
+                        {tr("crudSection.delete")}
                       </Button>
                     </div>
                     )}
@@ -269,26 +270,26 @@ export function CrudSection({
       </Card>
 
       <Card pad={false}>
-        <CardHeader title={`New ${noun}`} />
+        <CardHeader title={tr("crudSection.new", { noun })} />
         <form className="card-pad stack gap-4" onSubmit={create}>
           <FormFields fields={fields} values={values} setValues={setValues} />
           <div>
             <Button type="submit" loading={creating} icon={<Icon.Plus size={16} />}>
-              Create
+              {tr("crudSection.create")}
             </Button>
           </div>
         </form>
       </Card>
 
-      <Dialog open={editing !== null} onClose={() => setEditing(null)} title={`Edit ${noun}`}>
+      <Dialog open={editing !== null} onClose={() => setEditing(null)} title={tr("crudSection.edit3", { noun })}>
         <form className="stack gap-4" onSubmit={saveEdit}>
           <FormFields fields={fields} values={editValues} setValues={setEditValues} />
           <div className="row gap-2" style={{ justifyContent: "flex-end" }}>
             <Button type="button" variant="secondary" onClick={() => setEditing(null)} disabled={saving}>
-              Cancel
+              {tr("crudSection.cancel")}
             </Button>
             <Button type="submit" loading={saving}>
-              Save changes
+              {tr("crudSection.saveChanges")}
             </Button>
           </div>
         </form>
@@ -298,9 +299,9 @@ export function CrudSection({
         open={deleting !== null}
         onClose={() => setDeleting(null)}
         onConfirm={confirmDelete}
-        title={`Delete ${noun}?`}
-        message={`This permanently removes the ${noun}. It cannot be deleted if other records still use it.`}
-        confirmLabel="Delete"
+        title={tr("crudSection.delete3", { noun })}
+        message={tr("crudSection.thisPermanentlyRemovesTheIt", { noun })}
+        confirmLabel={tr("crudSection.delete")}
         tone="danger"
         loading={deleteBusy}
       />

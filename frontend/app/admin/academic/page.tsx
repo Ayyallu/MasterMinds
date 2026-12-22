@@ -23,6 +23,7 @@ import {
   useAsync,
   useToast,
 } from "@/components/ui";
+import { tr } from "@/lib/i18n";
 
 type Tab = "years" | "structure" | "programmes" | "batches" | "groups";
 
@@ -34,9 +35,9 @@ export default function AcademicPage() {
   if (!institutionId) {
     return (
       <>
-        <PageHeader title="Academic structure" />
+        <PageHeader title={tr("adminAcademic.academicStructure")} />
         <Card>
-          <p className="muted">No institution is linked to your account.</p>
+          <p className="muted">{tr("adminAcademic.noInstitutionIsLinkedTo")}</p>
         </Card>
       </>
     );
@@ -45,16 +46,16 @@ export default function AcademicPage() {
   return (
     <>
       <PageHeader
-        title="Academic structure"
-        subtitle="Define the academic framework: academic years, terms, years of study, departments, programmes, courses and sections. Each list supports edit and delete."
+        title={tr("adminAcademic.academicStructure")}
+        subtitle={tr("adminAcademic.defineTheAcademicFrameworkAcademic")}
       />
       <Tabs
         tabs={[
-          { id: "years", label: "Years & terms" },
-          { id: "structure", label: "Study years, departments & courses" },
-          { id: "programmes", label: "Programmes" },
-          { id: "batches", label: "Batches & sections" },
-          { id: "groups", label: "Sections (old)" },
+          { id: "years", label: tr("adminAcademic.yearsTerms") },
+          { id: "structure", label: tr("adminAcademic.studyYearsDepartmentsCourses") },
+          { id: "programmes", label: tr("adminAcademic.programmes") },
+          { id: "batches", label: tr("adminAcademic.batchesSections") },
+          { id: "groups", label: tr("adminAcademic.sectionsOld") },
         ]}
         value={tab}
         onChange={setTab}
@@ -88,38 +89,38 @@ function YearsTab({ institutionId }: { institutionId: number }) {
     <div className="stack gap-4">
       <div className="grid crud-grid">
         <CrudSection
-          title="Academic year"
-          noun="academic year"
+          title={tr("adminAcademic.academicYear")}
+          noun={tr("adminAcademic.academicYear2")}
           basePath={`${base}/academic-years`}
           emptyIcon={<Icon.Calendar size={24} />}
-          emptyHint="Create your first academic year to begin."
+          emptyHint={tr("adminAcademic.createYourFirstAcademicYear")}
           fields={[
-            { key: "name", label: "Name", required: true, placeholder: "e.g. 2025–2026" },
-            { key: "is_current", label: "Mark as current year", type: "checkbox" },
+            { key: "name", label: tr("adminAcademic.name"), required: true, placeholder: "e.g. 2025–2026" },
+            { key: "is_current", label: tr("adminAcademic.markAsCurrentYear"), type: "checkbox" },
           ]}
           columns={[
-            { label: "Name", render: (r) => String(r.name) },
-            { label: "Current", render: (r) => (r.is_current ? <Badge tone="success" dot>Current</Badge> : none) },
+            { label: tr("adminAcademic.name"), render: (r) => String(r.name) },
+            { label: tr("adminAcademic.current"), render: (r) => (r.is_current ? <Badge tone="success" dot>{tr("adminAcademic.current")}</Badge> : none) },
           ]}
           onChanged={years.reload}
         />
       </div>
       <div className="grid crud-grid">
         <CrudSection
-          title="Term"
-          noun="term"
+          title={tr("adminAcademic.term")}
+          noun={tr("adminAcademic.term2")}
           basePath={`${base}/terms`}
           emptyIcon={<Icon.Clock size={24} />}
-          emptyHint="Add terms or semesters within an academic year."
+          emptyHint={tr("adminAcademic.addTermsOrSemestersWithin")}
           fields={[
-            { key: "academic_year_id", label: "Academic year", type: "select", required: true, options: years.options },
-            { key: "name", label: "Term name", required: true, placeholder: "e.g. Semester 1" },
-            { key: "sequence", label: "Sequence", type: "number", default: 1 },
+            { key: "academic_year_id", label: tr("adminAcademic.academicYear"), type: "select", required: true, options: years.options },
+            { key: "name", label: tr("adminAcademic.termName"), required: true, placeholder: tr("adminAcademic.eGSemester1") },
+            { key: "sequence", label: tr("adminAcademic.sequence"), type: "number", default: 1 },
           ]}
           columns={[
-            { label: "Name", render: (r) => String(r.name) },
-            { label: "Academic year", render: (r) => yearName(r.academic_year_id) },
-            { label: "Sequence", render: (r) => String(r.sequence) },
+            { label: tr("adminAcademic.name"), render: (r) => String(r.name) },
+            { label: tr("adminAcademic.academicYear"), render: (r) => yearName(r.academic_year_id) },
+            { label: tr("adminAcademic.sequence"), render: (r) => String(r.sequence) },
           ]}
         />
       </div>
@@ -136,30 +137,30 @@ function StructureTab({ institutionId }: { institutionId: number }) {
     <div className="stack gap-4">
       <div className="grid crud-grid">
         <CrudSection
-          title="Year of study"
-          noun="year of study"
-          nounPlural="years of study"
+          title={tr("adminAcademic.yearOfStudy")}
+          noun={tr("adminAcademic.yearOfStudy2")}
+          nounPlural={tr("adminAcademic.yearsOfStudy")}
           basePath={`${base}/grade-levels`}
           emptyIcon={<Icon.GraduationCap size={24} />}
-          emptyHint="Add years of study such as Year 1 or Year 2."
-          fields={[{ key: "name", label: "Name", required: true, placeholder: "e.g. Year 1" }]}
-          columns={[{ label: "Name", render: (r) => String(r.name) }]}
+          emptyHint={tr("adminAcademic.addYearsOfStudySuch")}
+          fields={[{ key: "name", label: tr("adminAcademic.name"), required: true, placeholder: tr("adminAcademic.eGYear1") }]}
+          columns={[{ label: tr("adminAcademic.name"), render: (r) => String(r.name) }]}
         />
       </div>
       <div className="grid crud-grid">
         <CrudSection
-          title="Department"
-          noun="department"
+          title={tr("adminAcademic.department")}
+          noun={tr("adminAcademic.department2")}
           basePath={`${base}/departments`}
           emptyIcon={<Icon.Building size={24} />}
-          emptyHint="Add departments to group your courses."
+          emptyHint={tr("adminAcademic.addDepartmentsToGroupYour")}
           fields={[
-            { key: "name", label: "Name", required: true, placeholder: "e.g. Computer Science" },
-            { key: "code", label: "Code (optional)", placeholder: "e.g. CSE" },
+            { key: "name", label: tr("adminAcademic.name"), required: true, placeholder: tr("adminAcademic.eGComputerScience") },
+            { key: "code", label: tr("adminAcademic.codeOptional"), placeholder: tr("adminAcademic.eGCse") },
           ]}
           columns={[
-            { label: "Name", render: (r) => String(r.name) },
-            { label: "Code", render: (r) => (r.code ? String(r.code) : none) },
+            { label: tr("adminAcademic.name"), render: (r) => String(r.name) },
+            { label: tr("adminAcademic.code"), render: (r) => (r.code ? String(r.code) : none) },
           ]}
           onChanged={depts.reload}
         />
@@ -167,26 +168,26 @@ function StructureTab({ institutionId }: { institutionId: number }) {
       <HodPanel institutionId={institutionId} />
       <div className="grid crud-grid">
         <CrudSection
-          title="Course"
-          noun="course"
+          title={tr("adminAcademic.course")}
+          noun={tr("adminAcademic.course2")}
           basePath={`${base}/courses`}
           emptyIcon={<Icon.Book size={24} />}
-          emptyHint="Add the courses your departments teach."
+          emptyHint={tr("adminAcademic.addTheCoursesYourDepartments")}
           fields={[
-            { key: "name", label: "Name", required: true, placeholder: "e.g. Data Structures" },
-            { key: "code", label: "Code", required: true, placeholder: "e.g. CS201" },
-            { key: "department_id", label: "Department (optional)", type: "select", options: depts.options },
-            { key: "credits", label: "Credits (optional)", type: "number", nullable: true, step: "0.5" },
-            { key: "course_type", label: "Type (optional)", type: "select", numeric: false, options: COURSE_TYPES },
-            { key: "regulation", label: "Regulation (optional)", placeholder: "e.g. R2023" },
+            { key: "name", label: tr("adminAcademic.name"), required: true, placeholder: tr("adminAcademic.eGDataStructures") },
+            { key: "code", label: tr("adminAcademic.code"), required: true, placeholder: tr("adminAcademic.eGCs201") },
+            { key: "department_id", label: tr("adminAcademic.departmentOptional"), type: "select", options: depts.options },
+            { key: "credits", label: tr("adminAcademic.creditsOptional"), type: "number", nullable: true, step: "0.5" },
+            { key: "course_type", label: tr("adminAcademic.typeOptional"), type: "select", numeric: false, options: COURSE_TYPES },
+            { key: "regulation", label: tr("adminAcademic.regulationOptional"), placeholder: "e.g. R2023" },
           ]}
           columns={[
-            { label: "Name", render: (r) => String(r.name) },
-            { label: "Code", render: (r) => String(r.code) },
-            { label: "Credits", render: (r) => (r.credits === null || r.credits === undefined ? none : String(r.credits)) },
-            { label: "Type", render: (r) => (r.course_type ? courseTypeLabel(r.course_type) : none) },
-            { label: "Regulation", render: (r) => (r.regulation ? String(r.regulation) : none) },
-            { label: "Department", render: (r) => (r.department_id ? deptName(r.department_id) : none) },
+            { label: tr("adminAcademic.name"), render: (r) => String(r.name) },
+            { label: tr("adminAcademic.code"), render: (r) => String(r.code) },
+            { label: tr("adminAcademic.credits"), render: (r) => (r.credits === null || r.credits === undefined ? none : String(r.credits)) },
+            { label: tr("adminAcademic.type"), render: (r) => (r.course_type ? courseTypeLabel(r.course_type) : none) },
+            { label: tr("adminAcademic.regulation"), render: (r) => (r.regulation ? String(r.regulation) : none) },
+            { label: tr("adminAcademic.department"), render: (r) => (r.department_id ? deptName(r.department_id) : none) },
           ]}
         />
       </div>
@@ -205,36 +206,36 @@ function GroupsTab({ institutionId }: { institutionId: number }) {
   return (
     <div className="grid crud-grid">
       <CrudSection
-        title="Section"
-        noun="section"
+        title={tr("adminAcademic.section")}
+        noun={tr("adminAcademic.section2")}
         basePath={`${base}/class-groups`}
         emptyIcon={<Icon.Users size={24} />}
-        emptyHint="Create classes, sections or batches here."
+        emptyHint={tr("adminAcademic.createClassesSectionsOrBatches")}
         fields={[
-          { key: "name", label: "Name", required: true, placeholder: "e.g. B.Tech CSE Year 1 - Section A" },
+          { key: "name", label: tr("adminAcademic.name"), required: true, placeholder: tr("adminAcademic.eGBTechCse") },
           {
             key: "kind",
-            label: "Kind",
+            label: tr("adminAcademic.kind"),
             type: "select",
             required: true,
             numeric: false,
             default: "class",
             options: [
-              { value: "class", label: "Class" },
-              { value: "section", label: "Section" },
-              { value: "batch", label: "Batch" },
+              { value: "class", label: tr("adminAcademic.class") },
+              { value: "section", label: tr("adminAcademic.section") },
+              { value: "batch", label: tr("adminAcademic.batch") },
             ],
           },
-          { key: "grade_level_id", label: "Year of study (optional)", type: "select", options: grades.options },
-          { key: "term_id", label: "Term (optional)", type: "select", options: terms.options },
-          { key: "course_id", label: "Course (optional)", type: "select", options: courses.options },
+          { key: "grade_level_id", label: tr("adminAcademic.yearOfStudyOptional"), type: "select", options: grades.options },
+          { key: "term_id", label: tr("adminAcademic.termOptional"), type: "select", options: terms.options },
+          { key: "course_id", label: tr("adminAcademic.courseOptional"), type: "select", options: courses.options },
         ]}
         columns={[
-          { label: "Name", render: (r) => String(r.name) },
-          { label: "Kind", render: (r) => <Badge tone="neutral">{String(r.kind)}</Badge> },
-          { label: "Year of study", render: (r) => label(grades.options, r.grade_level_id) },
-          { label: "Term", render: (r) => label(terms.options, r.term_id) },
-          { label: "Course", render: (r) => label(courses.options, r.course_id) },
+          { label: tr("adminAcademic.name"), render: (r) => String(r.name) },
+          { label: tr("adminAcademic.kind"), render: (r) => <Badge tone="neutral">{String(r.kind)}</Badge> },
+          { label: tr("adminAcademic.yearOfStudy"), render: (r) => label(grades.options, r.grade_level_id) },
+          { label: tr("adminAcademic.term"), render: (r) => label(terms.options, r.term_id) },
+          { label: tr("adminAcademic.course"), render: (r) => label(courses.options, r.course_id) },
         ]}
       />
     </div>
@@ -242,10 +243,18 @@ function GroupsTab({ institutionId }: { institutionId: number }) {
 }
 
 const LEVELS = [
-  { value: "ug", label: "UG" },
-  { value: "pg", label: "PG" },
-  { value: "diploma", label: "Diploma" },
-  { value: "phd", label: "PhD" },
+  { value: "ug", get label() {
+    return tr("adminAcademic.ug");
+  } },
+  { value: "pg", get label() {
+    return tr("adminAcademic.pg");
+  } },
+  { value: "diploma", get label() {
+    return tr("adminAcademic.diploma");
+  } },
+  { value: "phd", get label() {
+    return tr("adminAcademic.phd");
+  } },
 ];
 
 function ProgrammesTab({ institutionId }: { institutionId: number }) {
@@ -257,43 +266,43 @@ function ProgrammesTab({ institutionId }: { institutionId: number }) {
     <div className="stack gap-4">
       {depts.options.length === 0 && (
         <Card>
-          <p className="muted">Add a department first (Study years, departments &amp; courses); every programme belongs to one.</p>
+          <p className="muted">{tr("adminAcademic.addADepartmentFirstStudy")}</p>
         </Card>
       )}
       <div className="grid crud-grid">
         <CrudSection
-          title="Programme"
-          noun="programme"
+          title={tr("adminAcademic.programme")}
+          noun={tr("adminAcademic.programme2")}
           basePath={`${base}/programmes`}
           emptyIcon={<Icon.GraduationCap size={24} />}
-          emptyHint="Add programmes such as B.Tech Computer Science (UG, 8 semesters)."
+          emptyHint={tr("adminAcademic.addProgrammesSuchAsB")}
           fields={[
-            { key: "department_id", label: "Department", type: "select", required: true, options: depts.options },
-            { key: "name", label: "Name", required: true, placeholder: "e.g. B.Tech Computer Science" },
-            { key: "code", label: "Code", required: true, placeholder: "e.g. BTCSE" },
-            { key: "level", label: "Level", type: "select", required: true, numeric: false, default: "ug", options: LEVELS },
-            { key: "semesters", label: "Semesters (1-12)", type: "number", required: true, default: 8 },
-            { key: "regulation", label: "Regulation (optional)", placeholder: "e.g. R2023" },
+            { key: "department_id", label: tr("adminAcademic.department"), type: "select", required: true, options: depts.options },
+            { key: "name", label: tr("adminAcademic.name"), required: true, placeholder: tr("adminAcademic.eGBTechComputer") },
+            { key: "code", label: tr("adminAcademic.code"), required: true, placeholder: tr("adminAcademic.eGBtcse") },
+            { key: "level", label: tr("adminAcademic.level"), type: "select", required: true, numeric: false, default: "ug", options: LEVELS },
+            { key: "semesters", label: tr("adminAcademic.semesters112"), type: "number", required: true, default: 8 },
+            { key: "regulation", label: tr("adminAcademic.regulationOptional"), placeholder: "e.g. R2023" },
           ]}
           columns={[
-            { label: "Name", render: (r) => String(r.name) },
-            { label: "Code", render: (r) => (r.is_legacy ? none : String(r.code)) },
-            { label: "Department", render: (r) => (r.department_name ? String(r.department_name) : none) },
+            { label: tr("adminAcademic.name"), render: (r) => String(r.name) },
+            { label: tr("adminAcademic.code"), render: (r) => (r.is_legacy ? none : String(r.code)) },
+            { label: tr("adminAcademic.department"), render: (r) => (r.department_name ? String(r.department_name) : none) },
             {
-              label: "Level",
+              label: tr("adminAcademic.level"),
               render: (r) =>
                 r.is_legacy ? (
-                  <Badge tone="neutral">Migrated</Badge>
+                  <Badge tone="neutral">{tr("adminAcademic.migrated")}</Badge>
                 ) : (
                   <Badge tone="neutral">{LEVELS.find((l) => l.value === r.level)?.label ?? String(r.level)}</Badge>
                 ),
             },
-            { label: "Semesters", render: (r) => `1–${String(r.semesters)}` },
-            { label: "Regulation", render: (r) => (r.regulation ? String(r.regulation) : none) },
-            { label: "Batches", render: (r) => String(r.batch_count ?? 0) },
+            { label: tr("adminAcademic.semesters"), render: (r) => `1–${String(r.semesters)}` },
+            { label: tr("adminAcademic.regulation"), render: (r) => (r.regulation ? String(r.regulation) : none) },
+            { label: tr("adminAcademic.batches"), render: (r) => String(r.batch_count ?? 0) },
           ]}
           isReadOnly={(r) => Boolean(r.is_legacy)}
-          readOnlyNote="Holds migrated data"
+          readOnlyNote={tr("adminAcademic.holdsMigratedData")}
           onChanged={() => setVersion((v) => v + 1)}
         />
       </div>
@@ -303,10 +312,18 @@ function ProgrammesTab({ institutionId }: { institutionId: number }) {
 }
 
 const COURSE_TYPES = [
-  { value: "theory", label: "Theory" },
-  { value: "lab", label: "Lab" },
-  { value: "project", label: "Project" },
-  { value: "elective", label: "Elective" },
+  { value: "theory", get label() {
+    return tr("adminAcademic.theory");
+  } },
+  { value: "lab", get label() {
+    return tr("adminAcademic.lab");
+  } },
+  { value: "project", get label() {
+    return tr("adminAcademic.project");
+  } },
+  { value: "elective", get label() {
+    return tr("adminAcademic.elective");
+  } },
 ];
 
 const courseTypeLabel = (t: unknown) => COURSE_TYPES.find((c) => c.value === t)?.label ?? String(t);
@@ -353,8 +370,8 @@ function ProgrammeCourses({ institutionId, version }: { institutionId: number; v
   if (choices.length === 0) {
     return (
       <Card>
-        <CardHeader title="Courses by semester" />
-        <p className="muted">Create a programme above to place courses in its semesters.</p>
+        <CardHeader title={tr("adminAcademic.coursesBySemester")} />
+        <p className="muted">{tr("adminAcademic.createAProgrammeAboveTo")}</p>
       </Card>
     );
   }
@@ -381,12 +398,12 @@ function ProgrammeCourses({ institutionId, version }: { institutionId: number; v
               },
             };
       await api(`${base}/programmes/${pid}/courses`, { method: "POST", body });
-      toast.push(`Course added to semester ${semester}.`, "success");
+      toast.push(tr("adminAcademic.courseAddedToSemester", { semester }), "success");
       setCourseId("");
       setNewCourse(emptyNew);
       await Promise.all([placements.reload(), catalogue.reload()]);
     } catch (err) {
-      fail(err, "Could not add the course.");
+      fail(err, tr("adminAcademic.couldNotAddTheCourse"));
     } finally {
       setBusy(false);
     }
@@ -395,10 +412,10 @@ function ProgrammeCourses({ institutionId, version }: { institutionId: number; v
   async function move(p: Placement, to: string) {
     try {
       await api(`${base}/programmes/${pid}/courses/${p.id}`, { method: "PUT", body: { semester: Number(to) } });
-      toast.push(`${p.code} moved to semester ${to}.`, "success");
+      toast.push(tr("adminAcademic.movedToSemester", { code: p.code, to }), "success");
       await placements.reload();
     } catch (err) {
-      fail(err, "Could not move the course.");
+      fail(err, tr("adminAcademic.couldNotMoveTheCourse"));
     }
   }
 
@@ -406,10 +423,10 @@ function ProgrammeCourses({ institutionId, version }: { institutionId: number; v
     if (!removing) return;
     try {
       await api(`${base}/programmes/${pid}/courses/${removing.id}`, { method: "DELETE" });
-      toast.push(`${removing.code} removed from the programme.`, "success");
+      toast.push(tr("adminAcademic.removedFromTheProgramme", { code: removing.code }), "success");
       await placements.reload();
     } catch (err) {
-      fail(err, "Could not remove the course.");
+      fail(err, tr("adminAcademic.couldNotRemoveTheCourse"));
     } finally {
       setRemoving(null);
     }
@@ -421,7 +438,7 @@ function ProgrammeCourses({ institutionId, version }: { institutionId: number; v
   return (
     <Card pad={false}>
       <CardHeader
-        title="Courses by semester"
+        title={tr("adminAcademic.coursesBySemester")}
         action={
           <div className="row gap-2">
             <Select
@@ -430,7 +447,7 @@ function ProgrammeCourses({ institutionId, version }: { institutionId: number; v
                 setProgrammeId(Number(e.target.value));
                 setSemesterFilter("");
               }}
-              aria-label="Programme"
+              aria-label={tr("adminAcademic.programme")}
             >
               {choices.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -438,11 +455,11 @@ function ProgrammeCourses({ institutionId, version }: { institutionId: number; v
                 </option>
               ))}
             </Select>
-            <Select value={semesterFilter} onChange={(e) => setSemesterFilter(e.target.value)} aria-label="Show semester">
-              <option value="">All semesters</option>
+            <Select value={semesterFilter} onChange={(e) => setSemesterFilter(e.target.value)} aria-label={tr("adminAcademic.showSemester")}>
+              <option value="">{tr("adminAcademic.allSemesters")}</option>
               {semesters.map((n) => (
                 <option key={n} value={n}>
-                  Semester {n}
+                  {tr("adminAcademic.semester", { n })}
                 </option>
               ))}
             </Select>
@@ -453,13 +470,13 @@ function ProgrammeCourses({ institutionId, version }: { institutionId: number; v
         state={placements}
         isEmpty={(d) => d.filter((p) => !semesterFilter || p.semester === Number(semesterFilter)).length === 0}
         empty={
-          <EmptyState icon={<Icon.Book size={24} />} title="No courses in this semester yet">
-            Add a course below, or link one that another programme already uses.
+          <EmptyState icon={<Icon.Book size={24} />} title={tr("adminAcademic.noCoursesInThisSemester")}>
+            {tr("adminAcademic.addACourseBelowOr")}
           </EmptyState>
         }
       >
         {(rows) => (
-          <Table columns={["Semester", "Code", "Title", "Credits", "Type", "Regulation", "Actions"]}>
+          <Table columns={[tr("adminAcademic.semester2"), tr("adminAcademic.code"), tr("adminAcademic.title"), tr("adminAcademic.credits"), tr("adminAcademic.type"), tr("adminAcademic.regulation"), tr("adminAcademic.actions")]}>
             {rows
               .filter((p) => !semesterFilter || p.semester === Number(semesterFilter))
               .map((p) => (
@@ -472,15 +489,15 @@ function ProgrammeCourses({ institutionId, version }: { institutionId: number; v
                   <td>{p.regulation ?? none}</td>
                   <td>
                     <div className="row gap-2">
-                      <Select value={String(p.semester)} onChange={(e) => void move(p, e.target.value)} aria-label={`Move ${p.code} to semester`}>
+                      <Select value={String(p.semester)} onChange={(e) => void move(p, e.target.value)} aria-label={tr("adminAcademic.moveToSemester", { code: p.code })}>
                         {semesters.map((n) => (
                           <option key={n} value={n}>
-                            Sem {n}
+                            {tr("adminAcademic.sem", { n })}
                           </option>
                         ))}
                       </Select>
-                      <Button size="sm" variant="danger" icon={<Icon.Trash size={14} />} onClick={() => setRemoving(p)} aria-label={`Remove ${p.code} from programme`}>
-                        Remove
+                      <Button size="sm" variant="danger" icon={<Icon.Trash size={14} />} onClick={() => setRemoving(p)} aria-label={tr("adminAcademic.removeFromProgramme", { code: p.code })}>
+                        {tr("adminAcademic.remove")}
                       </Button>
                     </div>
                   </td>
@@ -490,28 +507,28 @@ function ProgrammeCourses({ institutionId, version }: { institutionId: number; v
         )}
       </AsyncView>
       <form onSubmit={add} className="stack gap-3" style={{ padding: "var(--s-4)" }}>
-        <div className="row gap-3" role="radiogroup" aria-label="Course source">
+        <div className="row gap-3" role="radiogroup" aria-label={tr("adminAcademic.courseSource")}>
           <label className="row gap-2 text-sm">
-            <input type="radio" checked={mode === "existing"} onChange={() => setMode("existing")} /> Link an existing course
+            <input type="radio" checked={mode === "existing"} onChange={() => setMode("existing")} />{" "}{tr("adminAcademic.linkAnExistingCourse")}
           </label>
           <label className="row gap-2 text-sm">
-            <input type="radio" checked={mode === "new"} onChange={() => setMode("new")} /> Create a new course
+            <input type="radio" checked={mode === "new"} onChange={() => setMode("new")} />{" "}{tr("adminAcademic.createANewCourse")}
           </label>
         </div>
         <div className="row gap-3" style={{ flexWrap: "wrap", alignItems: "flex-end" }}>
-          <Field label="Semester">
-            <Select value={semester} onChange={(e) => setSemester(e.target.value)} aria-label="Semester">
+          <Field label={tr("adminAcademic.semester2")}>
+            <Select value={semester} onChange={(e) => setSemester(e.target.value)} aria-label={tr("adminAcademic.semester2")}>
               {semesters.map((n) => (
                 <option key={n} value={n}>
-                  Semester {n}
+                  {tr("adminAcademic.semester", { n })}
                 </option>
               ))}
             </Select>
           </Field>
           {mode === "existing" ? (
-            <Field label="Course">
-              <Select required value={courseId} onChange={(e) => setCourseId(e.target.value)} aria-label="Course" style={{ minWidth: 260 }}>
-                <option value="">Select a course…</option>
+            <Field label={tr("adminAcademic.course")}>
+              <Select required value={courseId} onChange={(e) => setCourseId(e.target.value)} aria-label={tr("adminAcademic.course")} style={{ minWidth: 260 }}>
+                <option value="">{tr("adminAcademic.selectACourse")}</option>
                 {(catalogue.data ?? [])
                   .filter((c) => !placedIds.has(c.id))
                   .map((c) => (
@@ -524,18 +541,18 @@ function ProgrammeCourses({ institutionId, version }: { institutionId: number; v
             </Field>
           ) : (
             <>
-              <Field label="Course code">
-                <Input required maxLength={64} value={newCourse.code} onChange={setNew("code")} placeholder="e.g. CS301" aria-label="Course code" />
+              <Field label={tr("adminAcademic.courseCode")}>
+                <Input required maxLength={64} value={newCourse.code} onChange={setNew("code")} placeholder={tr("adminAcademic.eGCs301")} aria-label={tr("adminAcademic.courseCode")} />
               </Field>
-              <Field label="Course title">
-                <Input required maxLength={255} value={newCourse.name} onChange={setNew("name")} placeholder="e.g. Operating Systems" aria-label="Course title" />
+              <Field label={tr("adminAcademic.courseTitle")}>
+                <Input required maxLength={255} value={newCourse.name} onChange={setNew("name")} placeholder={tr("adminAcademic.eGOperatingSystems")} aria-label={tr("adminAcademic.courseTitle")} />
               </Field>
-              <Field label="Credits">
-                <Input type="number" min={0} max={40} step="0.5" value={newCourse.credits} onChange={setNew("credits")} aria-label="Credits" style={{ maxWidth: 100 }} />
+              <Field label={tr("adminAcademic.credits")}>
+                <Input type="number" min={0} max={40} step="0.5" value={newCourse.credits} onChange={setNew("credits")} aria-label={tr("adminAcademic.credits")} style={{ maxWidth: 100 }} />
               </Field>
-              <Field label="Type">
-                <Select value={newCourse.course_type} onChange={setNew("course_type")} aria-label="Type">
-                  <option value="">None</option>
+              <Field label={tr("adminAcademic.type")}>
+                <Select value={newCourse.course_type} onChange={setNew("course_type")} aria-label={tr("adminAcademic.type")}>
+                  <option value="">{tr("adminAcademic.none")}</option>
                   {COURSE_TYPES.map((t) => (
                     <option key={t.value} value={t.value}>
                       {t.label}
@@ -543,13 +560,13 @@ function ProgrammeCourses({ institutionId, version }: { institutionId: number; v
                   ))}
                 </Select>
               </Field>
-              <Field label="Regulation">
-                <Input maxLength={32} value={newCourse.regulation} onChange={setNew("regulation")} placeholder="e.g. R2023" aria-label="Regulation" style={{ maxWidth: 140 }} />
+              <Field label={tr("adminAcademic.regulation")}>
+                <Input maxLength={32} value={newCourse.regulation} onChange={setNew("regulation")} placeholder="e.g. R2023" aria-label={tr("adminAcademic.regulation")} style={{ maxWidth: 140 }} />
               </Field>
             </>
           )}
           <Button type="submit" loading={busy} icon={<Icon.Plus size={14} />}>
-            Add to semester
+            {tr("adminAcademic.addToSemester")}
           </Button>
         </div>
       </form>
@@ -557,9 +574,9 @@ function ProgrammeCourses({ institutionId, version }: { institutionId: number; v
         open={removing !== null}
         onClose={() => setRemoving(null)}
         onConfirm={() => void remove()}
-        title="Remove course from programme"
-        message={removing ? `Remove ${removing.code} from semester ${removing.semester}? The course stays in the catalogue.` : ""}
-        confirmLabel="Remove"
+        title={tr("adminAcademic.removeCourseFromProgramme")}
+        message={removing ? tr("adminAcademic.removeFromSemesterTheCourse", { code: removing.code, semester: removing.semester }) : ""}
+        confirmLabel={tr("adminAcademic.remove")}
         tone="danger"
       />
     </Card>
@@ -581,10 +598,10 @@ function HodPanel({ institutionId }: { institutionId: number }) {
     setSaving(Number(dept.id));
     try {
       await api(`${base}/departments/${dept.id}/hod`, { method: "PUT", body: { user_id: value ? Number(value) : null } });
-      toast.push(value ? `Head of ${String(dept.name)} updated.` : `${String(dept.name)} has no head now.`, "success");
+      toast.push(value ? tr("adminAcademic.headOfUpdated", { String: String(dept.name) }) : tr("adminAcademic.hasNoHeadNow", { String: String(dept.name) }), "success");
       await depts.reload();
     } catch (err) {
-      toast.push(err instanceof Error ? err.message : "Could not save the head of department.", "error");
+      toast.push(err instanceof Error ? err.message : tr("adminAcademic.couldNotSaveTheHead"), "error");
     } finally {
       setSaving(null);
     }
@@ -593,26 +610,26 @@ function HodPanel({ institutionId }: { institutionId: number }) {
   const people = faculty.data ?? [];
   return (
     <Card pad={false}>
-      <CardHeader title="Heads of department" />
+      <CardHeader title={tr("adminAcademic.headsOfDepartment")} />
       <div className="card-pad stack gap-3">
         <p className="muted text-sm" style={{ margin: 0 }}>
-          A Head of Department approves or rejects exams of their department&apos;s courses. College settings, the audit log and scheduling stay with College Admins.
+          {tr("adminAcademic.aHeadOfDepartmentApproves")}
         </p>
-        <AsyncView state={depts} isEmpty={(d) => d.length === 0} empty={<p className="muted text-sm">Add a department first.</p>}>
+        <AsyncView state={depts} isEmpty={(d) => d.length === 0} empty={<p className="muted text-sm">{tr("adminAcademic.addADepartmentFirst")}</p>}>
           {(rows) => (
-            <Table columns={["Department", "Head of department"]}>
+            <Table columns={[tr("adminAcademic.department"), tr("adminAcademic.headOfDepartment")]}>
               {rows.map((d) => (
                 <tr key={String(d.id)}>
                   <td>{String(d.name)}</td>
                   <td>
                     <Select
-                      aria-label={`Head of ${String(d.name)}`}
+                      aria-label={tr("adminAcademic.headOf", { String: String(d.name) })}
                       value={d.hod_user_id ? String(d.hod_user_id) : ""}
                       disabled={saving === Number(d.id) || faculty.loading}
                       onChange={(e) => void save(d, e.target.value)}
                       style={{ maxWidth: 320 }}
                     >
-                      <option value="">No head</option>
+                      <option value="">{tr("adminAcademic.noHead")}</option>
                       {people.map((p) => (
                         <option key={p.user_id} value={p.user_id}>
                           {p.full_name}

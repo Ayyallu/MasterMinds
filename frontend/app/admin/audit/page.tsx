@@ -20,6 +20,7 @@ import {
   useAsync,
   useToast,
 } from "@/components/ui";
+import { tr } from "@/lib/i18n";
 
 type AuditEvent = {
   id: number;
@@ -133,9 +134,9 @@ export default function AuditLogPage() {
       a.download = platform ? "audit-log-platform.csv" : "audit-log.csv";
       a.click();
       URL.revokeObjectURL(url);
-      toast.push("Audit log exported.", "success");
+      toast.push(tr("adminAudit.auditLogExported"), "success");
     } catch (err) {
-      toast.push(err instanceof Error ? err.message : "Export failed.", "error");
+      toast.push(err instanceof Error ? err.message : tr("adminAudit.exportFailed"), "error");
     } finally {
       setExporting(false);
     }
@@ -144,8 +145,8 @@ export default function AuditLogPage() {
   if (!allowed) {
     return (
       <>
-        <PageHeader title="Audit log" />
-        <Card><p className="muted">Only Institution Admins and Super Admins can view the audit log.</p></Card>
+        <PageHeader title={tr("adminAudit.auditLog")} />
+        <Card><p className="muted">{tr("adminAudit.onlyInstitutionAdminsAndSuper")}</p></Card>
       </>
     );
   }
@@ -156,60 +157,60 @@ export default function AuditLogPage() {
   return (
     <>
       <PageHeader
-        title="Audit log"
+        title={tr("adminAudit.auditLog")}
         subtitle={
           platform
-            ? "Every recorded action across the platform. Your own viewing and exports are recorded too. Events are kept for 6 months; export anything you need to keep longer."
-            : "Who did what in your institution, and when. Times are in your institution's time zone. Events are kept for 6 months; export anything you need to keep longer."
+            ? tr("adminAudit.everyRecordedActionAcrossThe")
+            : tr("adminAudit.whoDidWhatInYour")
         }
         actions={
           <Button variant="secondary" icon={<Icon.FileText size={16} />} onClick={exportCsv} loading={exporting}>
-            Export CSV
+            {tr("adminAudit.exportCsv")}
           </Button>
         }
       />
 
       <Card pad={false}>
         <CardHeader
-          title={data ? `${data.total.toLocaleString()} event${data.total === 1 ? "" : "s"}` : "Events"}
+          title={data ? tr("adminAudit.event", { total: data.total.toLocaleString(), v: data.total === 1 ? "" : "s" }) : tr("adminAudit.events")}
           action={
             <div className="row gap-2 wrap">
               {platform && (
-                <Select value={institution} onChange={(e) => change(setInstitution)(e.target.value)} aria-label="Institution filter" style={{ width: 190 }}>
-                  <option value="">All institutions</option>
+                <Select value={institution} onChange={(e) => change(setInstitution)(e.target.value)} aria-label={tr("adminAudit.institutionFilter")} style={{ width: 190 }}>
+                  <option value="">{tr("adminAudit.allInstitutions")}</option>
                   {(institutions.data ?? []).map((i) => (
                     <option key={i.id} value={String(i.id)}>{i.name}</option>
                   ))}
                 </Select>
               )}
-              <Select value={action} onChange={(e) => change(setAction)(e.target.value)} aria-label="Action filter" style={{ width: 200 }}>
-                <option value="">All actions</option>
+              <Select value={action} onChange={(e) => change(setAction)(e.target.value)} aria-label={tr("adminAudit.actionFilter")} style={{ width: 200 }}>
+                <option value="">{tr("adminAudit.allActions")}</option>
                 {categories.length > 0 && (
-                  <optgroup label="Groups">
-                    {categories.map((c) => <option key={c} value={c}>All {actionLabel(c).toLowerCase()} events</option>)}
+                  <optgroup label={tr("adminAudit.groups")}>
+                    {categories.map((c) => <option key={c} value={c}>{tr("adminAudit.allEvents", { v: actionLabel(c).toLowerCase() })}</option>)}
                   </optgroup>
                 )}
-                <optgroup label="Actions">
+                <optgroup label={tr("adminAudit.actions")}>
                   {(filters.data?.actions ?? []).map((a) => <option key={a} value={a}>{actionLabel(a)}</option>)}
                 </optgroup>
               </Select>
-              <Select value={actor} onChange={(e) => change(setActor)(e.target.value)} aria-label="Person filter" style={{ width: 180 }}>
-                <option value="">Anyone</option>
+              <Select value={actor} onChange={(e) => change(setActor)(e.target.value)} aria-label={tr("adminAudit.personFilter")} style={{ width: 180 }}>
+                <option value="">{tr("adminAudit.anyone")}</option>
                 {(filters.data?.actors ?? []).map((u) => (
                   <option key={u.id} value={String(u.id)}>{u.full_name}</option>
                 ))}
               </Select>
-              <Select value={period} onChange={(e) => change(setPeriod)(e.target.value as Period)} aria-label="Date filter" style={{ width: 150 }}>
-                <option value="">Any time</option>
-                <option value="today">Today</option>
-                <option value="7">Last 7 days</option>
-                <option value="30">Last 30 days</option>
-                <option value="custom">Custom range</option>
+              <Select value={period} onChange={(e) => change(setPeriod)(e.target.value as Period)} aria-label={tr("adminAudit.dateFilter")} style={{ width: 150 }}>
+                <option value="">{tr("adminAudit.anyTime")}</option>
+                <option value="today">{tr("adminAudit.today")}</option>
+                <option value="7">{tr("adminAudit.last7Days")}</option>
+                <option value="30">{tr("adminAudit.last30Days")}</option>
+                <option value="custom">{tr("adminAudit.customRange")}</option>
               </Select>
               {period === "custom" && (
                 <>
-                  <Input type="date" value={from} onChange={(e) => change(setFrom)(e.target.value)} aria-label="From date" style={{ width: 150 }} />
-                  <Input type="date" value={to} onChange={(e) => change(setTo)(e.target.value)} aria-label="To date" style={{ width: 150 }} />
+                  <Input type="date" value={from} onChange={(e) => change(setFrom)(e.target.value)} aria-label={tr("adminAudit.fromDate")} style={{ width: 150 }} />
+                  <Input type="date" value={to} onChange={(e) => change(setTo)(e.target.value)} aria-label={tr("adminAudit.toDate")} style={{ width: 150 }} />
                 </>
               )}
             </div>
@@ -219,14 +220,14 @@ export default function AuditLogPage() {
           state={events}
           isEmpty={(d) => d.items.length === 0}
           empty={
-            <EmptyState icon={<Icon.Shield size={24} />} title="No events match">
-              Try a wider date range or a different action.
+            <EmptyState icon={<Icon.Shield size={24} />} title={tr("adminAudit.noEventsMatch")}>
+              {tr("adminAudit.tryAWiderDateRange")}
             </EmptyState>
           }
         >
           {(d) => (
             <>
-              <Table columns={["Time", "Action", "By", ...(platform ? ["Institution"] : []), "Target", "Reason / details"]}>
+              <Table columns={[tr("adminAudit.time"), tr("adminAudit.action"), tr("adminAudit.by"), ...(platform ? [tr("adminAudit.institution")] : []), tr("adminAudit.target"), tr("adminAudit.reasonDetails")]}>
                 {d.items.map((ev) => (
                   <tr key={ev.id}>
                     <td className="text-sm" style={{ whiteSpace: "nowrap" }}>
@@ -236,15 +237,15 @@ export default function AuditLogPage() {
                     <td><Badge>{actionLabel(ev.event_type)}</Badge></td>
                     <td className="text-sm">
                       {ev.actor_user_id === null ? (
-                        <span className="muted">System</span>
+                        <span className="muted">{tr("adminAudit.system")}</span>
                       ) : (
                         <>
-                          <div className="strong">{ev.actor_name ?? `User ${ev.actor_user_id}`}</div>
+                          <div className="strong">{ev.actor_name ?? tr("adminAudit.user", { actor_user_id: ev.actor_user_id })}</div>
                           {ev.actor_email && <div className="muted text-xs">{ev.actor_email}</div>}
                         </>
                       )}
                     </td>
-                    {platform && <td className="text-sm">{ev.institution_name ?? <span className="muted">Platform</span>}</td>}
+                    {platform && <td className="text-sm">{ev.institution_name ?? <span className="muted">{tr("adminAudit.platform")}</span>}</td>}
                     <td className="mono text-xs">{ev.target ?? "—"}</td>
                     <td className="text-sm">
                       {ev.reason && <div>{ev.reason}</div>}
@@ -256,14 +257,14 @@ export default function AuditLogPage() {
               </Table>
               <div className="row gap-3 card-pad" style={{ justifyContent: "space-between", alignItems: "center" }}>
                 <span className="muted text-sm">
-                  Page {d.page} of {pages} · newest first · 50 per page
+                  {tr("adminAudit.pageOfNewestFirst50", { page: d.page, pages })}
                 </span>
                 <div className="row gap-2">
                   <Button variant="secondary" size="sm" disabled={d.page <= 1} onClick={() => setPage(d.page - 1)} icon={<Icon.ChevronLeft size={14} />}>
-                    Newer
+                    {tr("adminAudit.newer")}
                   </Button>
                   <Button variant="secondary" size="sm" disabled={d.page >= pages} onClick={() => setPage(d.page + 1)}>
-                    Older <Icon.ChevronRight size={14} />
+                    {tr("adminAudit.older")}{" "}<Icon.ChevronRight size={14} />
                   </Button>
                 </div>
               </div>

@@ -21,6 +21,7 @@ import {
 } from "@/components/ui";
 import { QuestionForm } from "@/components/QuestionForm";
 import { BLOOM_LEVELS, useCourseOptions, useOutcomes } from "@/lib/outcomes";
+import { tr } from "@/lib/i18n";
 
 export default function QuestionBankPage() {
   const me = useMe();
@@ -67,7 +68,7 @@ export default function QuestionBankPage() {
         };
         setResults(await api<QuestionVersion[]>(`/institutions/${institutionId}/questions/search`, { method: "POST", body }));
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Search failed.");
+        setError(err instanceof Error ? err.message : tr("adminQuestions.searchFailed"));
       } finally {
         setLoading(false);
       }
@@ -79,10 +80,10 @@ export default function QuestionBankPage() {
     setActionId(versionId);
     try {
       await api(`/institutions/${institutionId}/versions/${versionId}/submit`, { method: "POST" });
-      toast.push("Submitted for review.", "success");
+      toast.push(tr("adminQuestions.submittedForReview"), "success");
       await search();
     } catch (err) {
-      toast.push(err instanceof Error ? err.message : "Could not submit.", "error");
+      toast.push(err instanceof Error ? err.message : tr("adminQuestions.couldNotSubmit"), "error");
     } finally {
       setActionId(null);
     }
@@ -92,10 +93,10 @@ export default function QuestionBankPage() {
     setActionId(versionId);
     try {
       await api(`/institutions/${institutionId}/versions/${versionId}/review?approve=${approve}`, { method: "POST" });
-      toast.push(approve ? "Version approved." : "Version rejected.", approve ? "success" : "info");
+      toast.push(approve ? tr("adminQuestions.versionApproved") : tr("adminQuestions.versionRejected"), approve ? "success" : "info");
       await search();
     } catch (err) {
-      toast.push(err instanceof Error ? err.message : "Review failed.", "error");
+      toast.push(err instanceof Error ? err.message : tr("adminQuestions.reviewFailed"), "error");
     } finally {
       setActionId(null);
     }
@@ -118,10 +119,10 @@ export default function QuestionBankPage() {
           topics: shareForm.topics.split(",").map((t) => t.trim()).filter(Boolean),
         },
       });
-      toast.push("Shared. It becomes visible to other institutions after central review.", "success");
+      toast.push(tr("adminQuestions.sharedItBecomesVisibleTo"), "success");
       setSharing(null);
     } catch (err) {
-      toast.push(err instanceof Error ? err.message : "Could not share.", "error");
+      toast.push(err instanceof Error ? err.message : tr("adminQuestions.couldNotShare"), "error");
     } finally {
       setShareBusy(false);
     }
@@ -130,9 +131,9 @@ export default function QuestionBankPage() {
   if (!institutionId) {
     return (
       <>
-        <PageHeader title="Question bank" />
+        <PageHeader title={tr("adminQuestions.questionBank")} />
         <Card>
-          <p className="muted">No institution is linked to your account.</p>
+          <p className="muted">{tr("adminQuestions.noInstitutionIsLinkedTo")}</p>
         </Card>
       </>
     );
@@ -141,56 +142,56 @@ export default function QuestionBankPage() {
   return (
     <>
       <PageHeader
-        title="Question bank"
-        subtitle="Institution-private questions. Editing creates a new immutable version; only approved versions are exam-selectable."
+        title={tr("adminQuestions.questionBank")}
+        subtitle={tr("adminQuestions.institutionPrivateQuestionsEditingCreate")}
         actions={
           <Button icon={<Icon.Plus size={16} />} onClick={() => setCreating(true)}>
-            New question
+            {tr("adminQuestions.newQuestion")}
           </Button>
         }
       />
 
       <Card style={{ marginBottom: "var(--s-6)" }}>
         <form className="filters" style={{ margin: 0 }} onSubmit={search}>
-          <Field label="Type">
-            <Select value={type} onChange={(e) => setType(e.target.value)} aria-label="Type">
-              <option value="">All types</option>
-              <option value="single_mcq">Single choice</option>
-              <option value="multi_mcq">Multi select</option>
-              <option value="true_false">True / False</option>
-              <option value="numerical">Numerical</option>
+          <Field label={tr("adminQuestions.type")}>
+            <Select value={type} onChange={(e) => setType(e.target.value)} aria-label={tr("adminQuestions.type")}>
+              <option value="">{tr("adminQuestions.allTypes")}</option>
+              <option value="single_mcq">{tr("adminQuestions.singleChoice")}</option>
+              <option value="multi_mcq">{tr("adminQuestions.multiSelect")}</option>
+              <option value="true_false">{tr("adminQuestions.trueFalse")}</option>
+              <option value="numerical">{tr("adminQuestions.numerical")}</option>
             </Select>
           </Field>
-          <Field label="Difficulty">
-            <Select value={difficulty} onChange={(e) => setDifficulty(e.target.value)} aria-label="Difficulty">
-              <option value="">Any</option>
-              <option value="easy">Easy</option>
-              <option value="medium">Medium</option>
-              <option value="hard">Hard</option>
+          <Field label={tr("adminQuestions.difficulty")}>
+            <Select value={difficulty} onChange={(e) => setDifficulty(e.target.value)} aria-label={tr("adminQuestions.difficulty")}>
+              <option value="">{tr("adminQuestions.any")}</option>
+              <option value="easy">{tr("adminQuestions.easy")}</option>
+              <option value="medium">{tr("adminQuestions.medium")}</option>
+              <option value="hard">{tr("adminQuestions.hard")}</option>
             </Select>
           </Field>
-          <Field label="Status">
-            <Select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
-              <option value="">Any status</option>
-              <option value="draft">Draft</option>
-              <option value="in_review">In review</option>
-              <option value="approved">Approved</option>
-              <option value="rejected">Rejected</option>
+          <Field label={tr("adminQuestions.status")}>
+            <Select value={status} onChange={(e) => setStatus(e.target.value)} aria-label={tr("adminQuestions.status")}>
+              <option value="">{tr("adminQuestions.anyStatus")}</option>
+              <option value="draft">{tr("adminQuestions.draft")}</option>
+              <option value="in_review">{tr("adminQuestions.inReview")}</option>
+              <option value="approved">{tr("adminQuestions.approved")}</option>
+              <option value="rejected">{tr("adminQuestions.rejected")}</option>
             </Select>
           </Field>
-          <Field label="Subject">
-            <Input value={subjectFilter} onChange={(e) => setSubjectFilter(e.target.value)} placeholder="e.g. Physics" aria-label="Subject" />
+          <Field label={tr("adminQuestions.subject")}>
+            <Input value={subjectFilter} onChange={(e) => setSubjectFilter(e.target.value)} placeholder={tr("adminQuestions.eGPhysics")} aria-label={tr("adminQuestions.subject")} />
           </Field>
-          <Field label="Course">
+          <Field label={tr("adminQuestions.course")}>
             <Select
               value={courseFilter}
               onChange={(e) => {
                 setCourseFilter(e.target.value);
                 setCoFilter("");
               }}
-              aria-label="Course filter"
+              aria-label={tr("adminQuestions.courseFilter")}
             >
-              <option value="">Any course</option>
+              <option value="">{tr("adminQuestions.anyCourse")}</option>
               {courses.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.label}
@@ -198,9 +199,9 @@ export default function QuestionBankPage() {
               ))}
             </Select>
           </Field>
-          <Field label="Course outcome">
-            <Select value={coFilter} onChange={(e) => setCoFilter(e.target.value)} aria-label="Course outcome filter" disabled={!courseFilter}>
-              <option value="">Any outcome</option>
+          <Field label={tr("adminQuestions.courseOutcome")}>
+            <Select value={coFilter} onChange={(e) => setCoFilter(e.target.value)} aria-label={tr("adminQuestions.courseOutcomeFilter")} disabled={!courseFilter}>
+              <option value="">{tr("adminQuestions.anyOutcome")}</option>
               {(filterOutcomes.data?.outcomes ?? []).map((o) => (
                 <option key={o.id} value={o.id}>
                   {o.code}
@@ -208,9 +209,9 @@ export default function QuestionBankPage() {
               ))}
             </Select>
           </Field>
-          <Field label="Bloom's level">
-            <Select value={bloomFilter} onChange={(e) => setBloomFilter(e.target.value)} aria-label="Bloom's level filter">
-              <option value="">Any level</option>
+          <Field label={tr("adminQuestions.bloomsLevel")}>
+            <Select value={bloomFilter} onChange={(e) => setBloomFilter(e.target.value)} aria-label={tr("adminQuestions.bloomsLevelFilter")}>
+              <option value="">{tr("adminQuestions.anyLevel")}</option>
               {BLOOM_LEVELS.map((b) => (
                 <option key={b.value} value={b.value}>
                   {b.label}
@@ -219,7 +220,7 @@ export default function QuestionBankPage() {
             </Select>
           </Field>
           <Button type="submit" icon={<Icon.Search size={16} />} loading={loading}>
-            Search
+            {tr("adminQuestions.search")}
           </Button>
         </form>
       </Card>
@@ -227,17 +228,17 @@ export default function QuestionBankPage() {
       {error && <Alert tone="error">{error}</Alert>}
 
       {loading && results === null ? (
-        <LoadingState label="Searching questions…" />
+        <LoadingState label={tr("adminQuestions.searchingQuestions")} />
       ) : results === null ? (
         <Card>
-          <EmptyState icon={<Icon.FileText size={24} />} title="Search the question bank">
-            Use the filters above to find questions, or create your first question.
+          <EmptyState icon={<Icon.FileText size={24} />} title={tr("adminQuestions.searchTheQuestionBank")}>
+            {tr("adminQuestions.useTheFiltersAboveTo")}
           </EmptyState>
         </Card>
       ) : results.length === 0 ? (
         <Card>
-          <EmptyState icon={<Icon.Search size={24} />} title="No questions match">
-            Try widening your filters, or create a new question.
+          <EmptyState icon={<Icon.Search size={24} />} title={tr("adminQuestions.noQuestionsMatch")}>
+            {tr("adminQuestions.tryWideningYourFiltersOr")}
           </EmptyState>
         </Card>
       ) : (
@@ -248,31 +249,31 @@ export default function QuestionBankPage() {
               <div className="row gap-2 wrap" style={{ justifyContent: "flex-end" }}>
                 {actionId === q.version_id && <Spinner />}
                 <Button size="sm" variant="ghost" icon={<Icon.Pencil size={16} />} disabled={actionId != null} onClick={() => setEditingQ(q)}>
-                  Edit
+                  {tr("adminQuestions.edit")}
                 </Button>
                 {(isAdmin || q.status === "draft" || q.status === "rejected") && (
                   <Button size="sm" variant="ghost" icon={<Icon.Layers size={16} />} disabled={actionId != null} onClick={() => setTagging(q)}>
-                    Tags
+                    {tr("adminQuestions.tags")}
                   </Button>
                 )}
                 {q.status === "draft" && (
                   <Button size="sm" variant="secondary" disabled={actionId != null} onClick={() => submitForReview(q.version_id)}>
-                    Submit for review
+                    {tr("adminQuestions.submitForReview")}
                   </Button>
                 )}
                 {q.status === "in_review" && (q.can_review ?? isAdmin) && (
                   <>
                     <Button size="sm" variant="success" icon={<Icon.Check size={16} />} disabled={actionId != null} onClick={() => review(q.version_id, true)}>
-                      Approve
+                      {tr("adminQuestions.approve")}
                     </Button>
                     <Button size="sm" variant="secondary" disabled={actionId != null} onClick={() => review(q.version_id, false)}>
-                      Reject
+                      {tr("adminQuestions.reject")}
                     </Button>
                   </>
                 )}
                 {q.status === "approved" && q.ai_generated && isAdmin && (
                   <Button size="sm" variant="secondary" icon={<Icon.Globe size={16} />} disabled={actionId != null} onClick={() => openShare(q)}>
-                    Share to global library
+                    {tr("adminQuestions.shareToGlobalLibrary")}
                   </Button>
                 )}
               </div>
@@ -284,31 +285,30 @@ export default function QuestionBankPage() {
       <Dialog
         open={sharing != null}
         onClose={() => setSharing(null)}
-        title="Share to global library"
+        title={tr("adminQuestions.shareToGlobalLibrary")}
         actions={
           <>
             <Button variant="secondary" onClick={() => setSharing(null)} disabled={shareBusy}>
-              Cancel
+              {tr("adminQuestions.cancel")}
             </Button>
             <Button icon={<Icon.Globe size={16} />} onClick={share} loading={shareBusy} disabled={!shareForm.subject.trim()}>
-              Share
+              {tr("adminQuestions.share")}
             </Button>
           </>
         }
       >
         <div className="stack gap-3">
           <p className="muted text-sm" style={{ margin: 0 }}>
-            An anonymous copy goes to the shared library. Your institution&apos;s name is not shown, and other
-            institutions can use it only after a Central Academic Reviewer approves it. Your own copy is unchanged.
+            {tr("adminQuestions.anAnonymousCopyGoesTo")}
           </p>
-          <Field label="Subject" hint="Required — used to match the same subject in other institutions.">
-            <Input value={shareForm.subject} onChange={(e) => setShareForm({ ...shareForm, subject: e.target.value })} aria-label="Share subject" />
+          <Field label={tr("adminQuestions.subject")} hint={tr("adminQuestions.requiredUsedToMatchThe")}>
+            <Input value={shareForm.subject} onChange={(e) => setShareForm({ ...shareForm, subject: e.target.value })} aria-label={tr("adminQuestions.shareSubject")} />
           </Field>
-          <Field label="Level (optional)">
-            <Input value={shareForm.grade} onChange={(e) => setShareForm({ ...shareForm, grade: e.target.value })} aria-label="Share level" />
+          <Field label={tr("adminQuestions.levelOptional")}>
+            <Input value={shareForm.grade} onChange={(e) => setShareForm({ ...shareForm, grade: e.target.value })} aria-label={tr("adminQuestions.shareLevel")} />
           </Field>
-          <Field label="Topics (optional)" hint="Comma-separated.">
-            <Input value={shareForm.topics} onChange={(e) => setShareForm({ ...shareForm, topics: e.target.value })} aria-label="Share topics" />
+          <Field label={tr("adminQuestions.topicsOptional")} hint={tr("adminQuestions.commaSeparated")}>
+            <Input value={shareForm.topics} onChange={(e) => setShareForm({ ...shareForm, topics: e.target.value })} aria-label={tr("adminQuestions.shareTopics")} />
           </Field>
         </div>
       </Dialog>
@@ -320,7 +320,7 @@ export default function QuestionBankPage() {
           onClose={() => setTagging(null)}
           onSaved={(updated) => {
             setTagging(null);
-            toast.push("Tags saved.", "success");
+            toast.push(tr("adminQuestions.tagsSaved"), "success");
             setResults((rows) => rows && rows.map((r) => (r.version_id === updated.version_id ? updated : r)));
           }}
         />
@@ -333,7 +333,7 @@ export default function QuestionBankPage() {
           onClose={() => setEditingQ(null)}
           oncreated={() => {
             setEditingQ(null);
-            toast.push("Saved as a new draft version. Submit it for review to use it in exams.", "success");
+            toast.push(tr("adminQuestions.savedAsANewDraft"), "success");
             void search();
           }}
         />
@@ -345,7 +345,7 @@ export default function QuestionBankPage() {
           onClose={() => setCreating(false)}
           oncreated={() => {
             setCreating(false);
-            toast.push("Question created as draft.", "success");
+            toast.push(tr("adminQuestions.questionCreatedAsDraft"), "success");
             void search();
           }}
         />
@@ -383,7 +383,7 @@ function TagsDialog({
       });
       onSaved(updated);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save tags.");
+      setError(err instanceof Error ? err.message : tr("adminQuestions.couldNotSaveTags"));
     } finally {
       setBusy(false);
     }
@@ -393,22 +393,22 @@ function TagsDialog({
     <Dialog
       open
       onClose={onClose}
-      title="Bloom's level and course outcome"
+      title={tr("adminQuestions.bloomsLevelAndCourseOutcome")}
       actions={
         <>
           <Button variant="secondary" onClick={onClose} disabled={busy}>
-            Cancel
+            {tr("adminQuestions.cancel")}
           </Button>
           <Button onClick={() => void save()} loading={busy}>
-            Save tags
+            {tr("adminQuestions.saveTags")}
           </Button>
         </>
       }
     >
       <div className="stack gap-3">
-        <Field label="Bloom's level">
-          <Select value={bloom} onChange={(e) => setBloom(e.target.value)} aria-label="Tag Bloom's level">
-            <option value="">Not tagged</option>
+        <Field label={tr("adminQuestions.bloomsLevel")}>
+          <Select value={bloom} onChange={(e) => setBloom(e.target.value)} aria-label={tr("adminQuestions.tagBloomsLevel")}>
+            <option value="">{tr("adminQuestions.notTagged")}</option>
             {BLOOM_LEVELS.map((b) => (
               <option key={b.value} value={b.value}>
                 {b.label}
@@ -417,11 +417,11 @@ function TagsDialog({
           </Select>
         </Field>
         <Field
-          label="Course outcome"
-          hint={q.course_id ? undefined : "This question has no course. Edit it to choose one, then pick an outcome."}
+          label={tr("adminQuestions.courseOutcome")}
+          hint={q.course_id ? undefined : tr("adminQuestions.thisQuestionHasNoCourse")}
         >
-          <Select value={coId} onChange={(e) => setCoId(e.target.value)} aria-label="Tag course outcome" disabled={!q.course_id}>
-            <option value="">Not tagged</option>
+          <Select value={coId} onChange={(e) => setCoId(e.target.value)} aria-label={tr("adminQuestions.tagCourseOutcome")} disabled={!q.course_id}>
+            <option value="">{tr("adminQuestions.notTagged")}</option>
             {(outcomes.data?.outcomes ?? []).map((o) => (
               <option key={o.id} value={o.id}>
                 {o.code}: {o.description.length > 60 ? `${o.description.slice(0, 60)}...` : o.description}

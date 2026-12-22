@@ -20,6 +20,7 @@ import {
   useAsync,
   useToast,
 } from "@/components/ui";
+import { tr } from "@/lib/i18n";
 
 export default function InstitutionsPage() {
   const toast = useToast();
@@ -38,7 +39,7 @@ export default function InstitutionsPage() {
       toast.push(`${toggling.name} ${action}d.`, "success");
       await state.reload();
     } catch (err) {
-      toast.push(err instanceof Error ? err.message : `Could not ${action} institution.`, "error");
+      toast.push(err instanceof Error ? err.message : tr("adminInstitutions.couldNotInstitution", { action }), "error");
     } finally {
       setBusy(false);
       setToggling(null);
@@ -54,25 +55,25 @@ export default function InstitutionsPage() {
   return (
     <>
       <PageHeader
-        title="Institutions"
-        subtitle="Every college and university on the platform — create new institutions, edit their profiles and control access."
+        title={tr("adminInstitutions.institutions")}
+        subtitle={tr("adminInstitutions.everyCollegeAndUniversityOn")}
         actions={
           <Link href="/admin/institutions/new" className="btn btn-primary">
-            <Icon.Plus size={16} /> New institution
+            <Icon.Plus size={16} />{" "}{tr("adminInstitutions.newInstitution")}
           </Link>
         }
       />
 
       <Card pad={false}>
         <div className="card-header">
-          <span className="card-title">All institutions</span>
+          <span className="card-title">{tr("adminInstitutions.allInstitutions")}</span>
           <div style={{ width: 280, maxWidth: "100%" }}>
             <Input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search name, code or city…"
-              aria-label="Search institutions"
+              placeholder={tr("adminInstitutions.searchNameCodeOrCity")}
+              aria-label={tr("adminInstitutions.searchInstitutions")}
               style={{ height: 38 }}
             />
           </div>
@@ -83,24 +84,24 @@ export default function InstitutionsPage() {
           empty={
             <EmptyState
               icon={<Icon.Building size={24} />}
-              title="No institutions yet"
+              title={tr("adminInstitutions.noInstitutionsYet")}
               action={
                 <Link href="/admin/institutions/new" className="btn btn-primary btn-sm">
-                  <Icon.Plus size={14} /> Create the first institution
+                  <Icon.Plus size={14} />{" "}{tr("adminInstitutions.createTheFirstInstitution")}
                 </Link>
               }
             >
-              Create an institution directly, or approve a registration request.
+              {tr("adminInstitutions.createAnInstitutionDirectlyOr")}
             </EmptyState>
           }
         >
           {(rows) => {
             const shown = filter(rows);
             if (shown.length === 0) {
-              return <EmptyState icon={<Icon.Search size={24} />} title="No matches">Try a different search.</EmptyState>;
+              return <EmptyState icon={<Icon.Search size={24} />} title={tr("adminInstitutions.noMatches")}>{tr("adminInstitutions.tryADifferentSearch")}</EmptyState>;
             }
             return (
-              <Table columns={["Institution", "Type", "Location", "Contact", "Status", "Actions"]}>
+              <Table columns={[tr("adminInstitutions.institution"), tr("adminInstitutions.type"), tr("adminInstitutions.location"), tr("adminInstitutions.contact"), tr("adminInstitutions.status"), tr("adminInstitutions.actions")]}>
                 {shown.map((r) => (
                   <tr key={r.id}>
                     <td>
@@ -116,7 +117,7 @@ export default function InstitutionsPage() {
                     </td>
                     <td>{r.institution_type ? <Badge tone="accent">{typeLabel(r.institution_type)}</Badge> : <span className="faint">—</span>}</td>
                     <td className="text-sm">
-                      {r.city ? `${r.city}${r.state ? `, ${r.state}` : ""}` : <span className="faint">Profile incomplete</span>}
+                      {r.city ? `${r.city}${r.state ? `, ${r.state}` : ""}` : <span className="faint">{tr("adminInstitutions.profileIncomplete")}</span>}
                     </td>
                     <td className="text-sm muted break-any">{r.email ?? <span className="faint">—</span>}</td>
                     <td>
@@ -125,21 +126,21 @@ export default function InstitutionsPage() {
                     <td>
                       <div className="row gap-2">
                         <Link href={`/admin/institutions/${r.id}`} className="btn btn-secondary btn-sm">
-                          <Icon.Pencil size={14} /> Edit
+                          <Icon.Pencil size={14} />{" "}{tr("adminInstitutions.edit")}
                         </Link>
-                        <Button size="sm" variant="secondary" onClick={() => setAddingTo(r)} aria-label={`Add user to ${r.name}`}>
-                          <Icon.Plus size={14} /> Add user
+                        <Button size="sm" variant="secondary" onClick={() => setAddingTo(r)} aria-label={tr("adminInstitutions.addUserTo", { name: r.name })}>
+                          <Icon.Plus size={14} />{" "}{tr("adminInstitutions.addUser")}
                         </Button>
-                        <Link href={`/admin/institutions/${r.id}/import`} className="btn btn-ghost btn-sm" aria-label={`Import users into ${r.name}`}>
-                          <Icon.Upload size={14} /> Import users
+                        <Link href={`/admin/institutions/${r.id}/import`} className="btn btn-ghost btn-sm" aria-label={tr("adminInstitutions.importUsersInto", { name: r.name })}>
+                          <Icon.Upload size={14} />{" "}{tr("adminInstitutions.importUsers")}
                         </Link>
                         <Button
                           size="sm"
                           variant={r.status === "active" ? "ghost" : "success"}
                           onClick={() => setToggling(r)}
-                          aria-label={`${r.status === "active" ? "Disable" : "Enable"} ${r.name}`}
+                          aria-label={tr("adminInstitutions.text", { v: r.status === "active" ? "Disable" : "Enable", name: r.name })}
                         >
-                          {r.status === "active" ? "Disable" : "Enable"}
+                          {r.status === "active" ? tr("adminInstitutions.disable") : tr("adminInstitutions.enable")}
                         </Button>
                       </div>
                     </td>
@@ -157,13 +158,13 @@ export default function InstitutionsPage() {
         open={toggling !== null}
         onClose={() => setToggling(null)}
         onConfirm={toggleStatus}
-        title={toggling?.status === "active" ? "Disable institution?" : "Enable institution?"}
+        title={toggling?.status === "active" ? tr("adminInstitutions.disableInstitution") : tr("adminInstitutions.enableInstitution")}
         message={
           toggling?.status === "active"
-            ? `${toggling?.name} will be suspended. You can enable it again at any time.`
-            : `${toggling?.name} will be reactivated.`
+            ? tr("adminInstitutions.willBeSuspendedYouCan", { name: toggling?.name })
+            : tr("adminInstitutions.willBeReactivated", { name: toggling?.name })
         }
-        confirmLabel={toggling?.status === "active" ? "Disable" : "Enable"}
+        confirmLabel={toggling?.status === "active" ? tr("adminInstitutions.disable") : tr("adminInstitutions.enable")}
         tone={toggling?.status === "active" ? "danger" : "success"}
         loading={busy}
       />

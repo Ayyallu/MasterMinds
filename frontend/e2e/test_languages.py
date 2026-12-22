@@ -94,3 +94,17 @@ def test_language_not_turned_on_falls_back_to_college_default(page: Page) -> Non
     expect(page.get_by_role("heading", name="Live and upcoming exams")).to_be_visible()
     expect(page.locator("html")).to_have_attribute("lang", "hi")
     expect(page.get_by_label("Language")).to_have_value("hi")
+
+
+def test_staff_screens_follow_the_language(page: Page) -> None:
+    api = FakeApi({**_me(["institution_admin"]), "language": "ur"}, ["en", "ur"], "en")
+    _open(page, api, "/admin/languages")
+    html = page.locator("html")
+    expect(html).to_have_attribute("dir", "rtl")
+    # No Urdu text yet, so the staff screens fall back to English.
+    expect(page.get_by_role("link", name="Languages")).to_be_visible()
+    expect(page.get_by_role("heading", name="Languages")).to_be_visible()
+    page.get_by_label("Language", exact=True).select_option("en")
+    expect(html).to_have_attribute("dir", "ltr")
+    expect(page.get_by_role("button", name="Save languages")).to_be_visible()
+    assert_accessible(page, "staff screen after a language switch")

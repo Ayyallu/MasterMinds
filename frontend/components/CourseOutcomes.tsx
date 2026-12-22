@@ -8,6 +8,7 @@ import { api } from "@/lib/api";
 import { useOutcomes, type Outcome } from "@/lib/outcomes";
 import { Icon } from "@/components/icons";
 import { Alert, Button, Card, CardHeader, Dialog, Field, Input, Spinner, Table, Textarea, useToast } from "@/components/ui";
+import { tr } from "@/lib/i18n";
 
 const msg = (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback);
 
@@ -23,11 +24,11 @@ export function CourseOutcomes({ institutionId, courseId }: { institutionId: num
     setBusy(true);
     try {
       await api(`${base}/${o.id}`, { method: "DELETE" });
-      toast.push(`${o.code} deleted.`, "success");
+      toast.push(tr("courseOutcomes.deleted", { code: o.code }), "success");
       setDeleting(null);
       reload();
     } catch (err) {
-      toast.push(msg(err, "Could not delete the outcome."), "error");
+      toast.push(msg(err, tr("courseOutcomes.couldNotDeleteTheOutcome")), "error");
     } finally {
       setBusy(false);
     }
@@ -37,11 +38,11 @@ export function CourseOutcomes({ institutionId, courseId }: { institutionId: num
   return (
     <Card pad={false}>
       <CardHeader
-        title={data ? `Course outcomes: ${data.course_code}` : "Course outcomes"}
+        title={data ? tr("courseOutcomes.courseOutcomes", { course_code: data.course_code }) : tr("courseOutcomes.courseOutcomes2")}
         action={
           canManage ? (
             <Button size="sm" icon={<Icon.Plus size={14} />} onClick={() => setEditing("new")}>
-              Add outcome
+              {tr("courseOutcomes.addOutcome")}
             </Button>
           ) : undefined
         }
@@ -51,11 +52,11 @@ export function CourseOutcomes({ institutionId, courseId }: { institutionId: num
         {!data && !error && <Spinner />}
         {data && data.outcomes.length === 0 && (
           <p className="muted" style={{ margin: 0 }}>
-            No course outcomes yet.{canManage ? " Add CO1, CO2 and so on to tag questions and see CO coverage on exams." : ""}
+            {tr("courseOutcomes.noCourseOutcomesYet")}{canManage ? tr("courseOutcomes.addCo1Co2AndSo") : ""}
           </p>
         )}
         {data && data.outcomes.length > 0 && (
-          <Table columns={["Code", "Description", "Questions", ...(canManage ? [""] : [])]}>
+          <Table columns={[tr("courseOutcomes.code"), tr("courseOutcomes.description"), tr("courseOutcomes.questions"), ...(canManage ? [""] : [])]}>
             {data.outcomes.map((o) => (
               <tr key={o.id}>
                 <td className="strong">{o.code}</td>
@@ -64,11 +65,11 @@ export function CourseOutcomes({ institutionId, courseId }: { institutionId: num
                 {canManage && (
                   <td>
                     <div className="row gap-2">
-                      <Button size="sm" variant="ghost" onClick={() => setEditing(o)} aria-label={`Edit ${o.code}`}>
-                        Edit
+                      <Button size="sm" variant="ghost" onClick={() => setEditing(o)} aria-label={tr("courseOutcomes.edit2", { code: o.code })}>
+                        {tr("courseOutcomes.edit")}
                       </Button>
-                      <Button size="sm" variant="ghost" onClick={() => setDeleting(o)} aria-label={`Delete ${o.code}`}>
-                        Delete
+                      <Button size="sm" variant="ghost" onClick={() => setDeleting(o)} aria-label={tr("courseOutcomes.delete2", { code: o.code })}>
+                        {tr("courseOutcomes.delete")}
                       </Button>
                     </div>
                   </td>
@@ -84,7 +85,7 @@ export function CourseOutcomes({ institutionId, courseId }: { institutionId: num
           outcome={editing === "new" ? null : editing}
           onClose={() => setEditing(null)}
           onSaved={(code) => {
-            toast.push(`${code} saved.`, "success");
+            toast.push(tr("courseOutcomes.saved", { code }), "success");
             setEditing(null);
             reload();
           }}
@@ -94,19 +95,19 @@ export function CourseOutcomes({ institutionId, courseId }: { institutionId: num
         <Dialog
           open
           onClose={() => setDeleting(null)}
-          title={`Delete ${deleting.code}?`}
+          title={tr("courseOutcomes.delete3", { code: deleting.code })}
           actions={
             <>
               <Button variant="secondary" onClick={() => setDeleting(null)} disabled={busy}>
-                Cancel
+                {tr("courseOutcomes.cancel")}
               </Button>
               <Button variant="danger" loading={busy} onClick={() => void remove(deleting)}>
-                Delete
+                {tr("courseOutcomes.delete")}
               </Button>
             </>
           }
         >
-          <p style={{ margin: 0 }}>Outcomes still used by questions or exam blueprints cannot be deleted.</p>
+          <p style={{ margin: 0 }}>{tr("courseOutcomes.outcomesStillUsedByQuestions")}</p>
         </Dialog>
       )}
     </Card>
@@ -140,7 +141,7 @@ function OutcomeDialog({
       });
       onSaved(saved.code);
     } catch (err) {
-      setError(msg(err, "Could not save the outcome."));
+      setError(msg(err, tr("courseOutcomes.couldNotSaveTheOutcome")));
     } finally {
       setBusy(false);
     }
@@ -150,30 +151,30 @@ function OutcomeDialog({
     <Dialog
       open
       onClose={onClose}
-      title={outcome ? `Edit ${outcome.code}` : "Add course outcome"}
+      title={outcome ? tr("courseOutcomes.edit2", { code: outcome.code }) : tr("courseOutcomes.addCourseOutcome")}
       actions={
         <>
           <Button variant="secondary" onClick={onClose} disabled={busy}>
-            Cancel
+            {tr("courseOutcomes.cancel")}
           </Button>
           <Button type="submit" form="outcome-form" loading={busy}>
-            Save
+            {tr("courseOutcomes.save")}
           </Button>
         </>
       }
     >
       <form id="outcome-form" className="stack gap-4" onSubmit={submit}>
-        <Field label="Code" hint="For example CO1.">
-          <Input value={code} onChange={(e) => setCode(e.target.value)} required maxLength={16} aria-label="Code" />
+        <Field label={tr("courseOutcomes.code")} hint={tr("courseOutcomes.forExampleCo1")}>
+          <Input value={code} onChange={(e) => setCode(e.target.value)} required maxLength={16} aria-label={tr("courseOutcomes.code")} />
         </Field>
-        <Field label="Description">
+        <Field label={tr("courseOutcomes.description")}>
           <Textarea
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             required
             maxLength={1000}
-            aria-label="Description"
-            placeholder="Students will be able to..."
+            aria-label={tr("courseOutcomes.description")}
+            placeholder={tr("courseOutcomes.studentsWillBeAbleTo")}
           />
         </Field>
         {error && <Alert tone="error">{error}</Alert>}

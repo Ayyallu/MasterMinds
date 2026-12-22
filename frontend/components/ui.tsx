@@ -19,6 +19,7 @@ import {
   type TextareaHTMLAttributes,
 } from "react";
 import { Icon } from "./icons";
+import { tr } from "@/lib/i18n";
 
 /* ----------------------------------------------------------------- utils */
 export function cx(...parts: Array<string | false | null | undefined>): string {
@@ -292,7 +293,7 @@ export function Spinner({ large }: { large?: boolean }) {
   return <span className={cx("spinner", large && "spinner-lg")} aria-hidden="true" />;
 }
 
-export function LoadingState({ label = "Loading…" }: { label?: string }) {
+export function LoadingState({ label = tr("ui.loading") }: { label?: string }) {
   return (
     <div className="state" role="status">
       <Spinner large />
@@ -322,7 +323,7 @@ export function EmptyState({
   );
 }
 
-export function ErrorState({ title = "Something went wrong", children, action }: {
+export function ErrorState({ title = tr("ui.somethingWentWrong"), children, action }: {
   title?: ReactNode;
   children?: ReactNode;
   action?: ReactNode;
@@ -377,7 +378,7 @@ export function Dialog({
             <h3 className="dialog-title" style={{ margin: 0 }}>
               {title}
             </h3>
-            <button className="btn btn-ghost btn-icon btn-sm" onClick={onClose} aria-label="Close dialog">
+            <button className="btn btn-ghost btn-icon btn-sm" onClick={onClose} aria-label={tr("ui.closeDialog")}>
               <Icon.Close size={18} />
             </button>
           </div>
@@ -396,7 +397,7 @@ export function ConfirmDialog({
   onConfirm,
   title,
   message,
-  confirmLabel = "Confirm",
+  confirmLabel = tr("ui.confirm"),
   tone = "primary",
   loading,
 }: {
@@ -417,7 +418,7 @@ export function ConfirmDialog({
       actions={
         <>
           <Button variant="secondary" onClick={onClose} disabled={loading}>
-            Cancel
+            {tr("ui.cancel")}
           </Button>
           <Button variant={tone} onClick={onConfirm} loading={loading}>
             {confirmLabel}
@@ -466,7 +467,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               <Icon.Info size={18} />
             )}
             <span className="grow">{t.message}</span>
-            <button onClick={() => remove(t.id)} aria-label="Dismiss notification">
+            <button onClick={() => remove(t.id)} aria-label={tr("ui.dismissNotification")}>
               <Icon.Close size={16} />
             </button>
           </div>
@@ -523,7 +524,7 @@ export function useAsync<T>(loader: () => Promise<T>, deps: unknown[]): AsyncSta
       setData(await loader());
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load data.");
+      setError(err instanceof Error ? err.message : tr("ui.couldNotLoadData"));
     } finally {
       setLoading(false);
     }
@@ -558,7 +559,7 @@ export function AsyncView<T>({
         {state.error}
         <div style={{ marginTop: "var(--s-3)" }}>
           <Button variant="secondary" size="sm" onClick={() => void state.reload()}>
-            Try again
+            {tr("ui.tryAgain")}
           </Button>
         </div>
       </ErrorState>

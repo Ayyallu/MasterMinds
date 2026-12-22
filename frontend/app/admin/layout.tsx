@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { AppShell, type NavGroup } from "@/components/AppShell";
 import { redirectToLogin } from "@/lib/loginRedirect";
 import { SessionProvider } from "@/components/SessionProvider";
@@ -8,35 +8,36 @@ import { Icon } from "@/components/icons";
 import { Alert, LoadingState, PageHeader } from "@/components/ui";
 import { MfaCard } from "@/components/MfaSetup";
 import { hasRole, useSession, type Me } from "@/lib/session";
+import { tr, useT } from "@/lib/i18n";
 
 function buildNav(me: Me): NavGroup[] {
   if (me.is_super_admin) {
     return [
-      { items: [{ href: "/admin", label: "Overview", icon: <Icon.Dashboard size={18} /> }] },
+      { items: [{ href: "/admin", label: tr("adminLayout.overview"), icon: <Icon.Dashboard size={18} /> }] },
       {
-        label: "Platform",
+        label: tr("adminLayout.platform"),
         items: [
-          { href: "/admin/registrations", label: "Registrations", icon: <Icon.Inbox size={18} /> },
-          { href: "/admin/institutions", label: "Institutions", icon: <Icon.Building size={18} /> },
-          { href: "/admin/users", label: "Users", icon: <Icon.Users size={18} /> },
-          { href: "/admin/ai-budgets", label: "AI budgets", icon: <Icon.Sparkles size={18} /> },
-          { href: "/admin/ai-usage", label: "AI usage", icon: <Icon.Chart size={18} /> },
-          { href: "/admin/reports", label: "Reports", icon: <Icon.Chart size={18} /> },
-          { href: "/admin/audit", label: "Audit log", icon: <Icon.Shield size={18} /> },
+          { href: "/admin/registrations", label: tr("adminLayout.registrations"), icon: <Icon.Inbox size={18} /> },
+          { href: "/admin/institutions", label: tr("adminLayout.institutions"), icon: <Icon.Building size={18} /> },
+          { href: "/admin/users", label: tr("adminLayout.users"), icon: <Icon.Users size={18} /> },
+          { href: "/admin/ai-budgets", label: tr("adminLayout.aiBudgets"), icon: <Icon.Sparkles size={18} /> },
+          { href: "/admin/ai-usage", label: tr("adminLayout.aiUsage"), icon: <Icon.Chart size={18} /> },
+          { href: "/admin/reports", label: tr("adminLayout.reports"), icon: <Icon.Chart size={18} /> },
+          { href: "/admin/audit", label: tr("adminLayout.auditLog"), icon: <Icon.Shield size={18} /> },
         ],
       },
       {
-        label: "Global library",
+        label: tr("adminLayout.globalLibrary"),
         items: [
-          { href: "/admin/global", label: "Review & generate", icon: <Icon.Globe size={18} /> },
+          { href: "/admin/global", label: tr("adminLayout.reviewGenerate"), icon: <Icon.Globe size={18} /> },
         ],
       },
-      { label: "Account", items: [{ href: "/admin/settings", label: "Security", icon: <Icon.Settings size={18} /> }] },
+      { label: tr("adminLayout.account"), items: [{ href: "/admin/settings", label: tr("adminLayout.security"), icon: <Icon.Settings size={18} /> }] },
     ];
   }
 
   const groups: NavGroup[] = [
-    { items: [{ href: "/admin", label: "Overview", icon: <Icon.Dashboard size={18} /> }] },
+    { items: [{ href: "/admin", label: tr("adminLayout.overview"), icon: <Icon.Dashboard size={18} /> }] },
   ];
 
   const isAdmin = hasRole(me, "institution_admin");
@@ -44,40 +45,40 @@ function buildNav(me: Me): NavGroup[] {
 
   if (isAdmin) {
     groups.push({
-      label: "Institution",
+      label: tr("adminLayout.institution"),
       items: [
-        { href: "/admin/academic", label: "Academic structure", icon: <Icon.Layers size={18} /> },
-        { href: "/admin/people", label: "People", icon: <Icon.Users size={18} /> },
-        { href: "/admin/ai-usage", label: "AI usage", icon: <Icon.Chart size={18} /> },
-        { href: "/admin/languages", label: "Languages", icon: <Icon.Globe size={18} /> },
-        { href: "/admin/audit", label: "Audit log", icon: <Icon.Shield size={18} /> },
+        { href: "/admin/academic", label: tr("adminLayout.academicStructure"), icon: <Icon.Layers size={18} /> },
+        { href: "/admin/people", label: tr("adminLayout.people"), icon: <Icon.Users size={18} /> },
+        { href: "/admin/ai-usage", label: tr("adminLayout.aiUsage"), icon: <Icon.Chart size={18} /> },
+        { href: "/admin/languages", label: tr("adminLayout.languages"), icon: <Icon.Globe size={18} /> },
+        { href: "/admin/audit", label: tr("adminLayout.auditLog"), icon: <Icon.Shield size={18} /> },
       ],
     });
   }
 
   if (isStaff) {
     groups.push({
-      label: "Assessment",
+      label: tr("adminLayout.assessment"),
       items: [
-        { href: "/admin/courses", label: "Courses", icon: <Icon.Book size={18} /> },
-        { href: "/admin/questions", label: "Question bank", icon: <Icon.FileText size={18} /> },
-        { href: "/admin/ai", label: "AI generation", icon: <Icon.Sparkles size={18} /> },
-        { href: "/admin/exams", label: "Exams", icon: <Icon.ClipboardCheck size={18} /> },
-        { href: "/admin/results", label: "Results & reports", icon: <Icon.Chart size={18} /> },
+        { href: "/admin/courses", label: tr("adminLayout.courses"), icon: <Icon.Book size={18} /> },
+        { href: "/admin/questions", label: tr("adminLayout.questionBank"), icon: <Icon.FileText size={18} /> },
+        { href: "/admin/ai", label: tr("adminLayout.aiGeneration"), icon: <Icon.Sparkles size={18} /> },
+        { href: "/admin/exams", label: tr("adminLayout.exams"), icon: <Icon.ClipboardCheck size={18} /> },
+        { href: "/admin/results", label: tr("adminLayout.resultsReports"), icon: <Icon.Chart size={18} /> },
       ],
     });
   }
 
   if (hasRole(me, "central_academic_reviewer")) {
     groups.push({
-      label: "Global library",
-      items: [{ href: "/admin/global", label: "Review & generate", icon: <Icon.Globe size={18} /> }],
+      label: tr("adminLayout.globalLibrary"),
+      items: [{ href: "/admin/global", label: tr("adminLayout.reviewGenerate"), icon: <Icon.Globe size={18} /> }],
     });
   }
 
   groups.push({
-    label: "Account",
-    items: [{ href: "/admin/settings", label: "Security", icon: <Icon.Settings size={18} /> }],
+    label: tr("adminLayout.account"),
+    items: [{ href: "/admin/settings", label: tr("adminLayout.security"), icon: <Icon.Settings size={18} /> }],
   });
   return groups;
 }
@@ -85,11 +86,13 @@ function buildNav(me: Me): NavGroup[] {
 export default function AdminLayout({ children }: { children: ReactNode }) {
   const session = useSession();
   const { me, loading, reload, signOut } = session;
+  // Pages read text with tr(); remounting them on a language change redraws it.
+  const { lang } = useT();
 
   if (loading) {
     return (
       <div style={{ display: "grid", placeItems: "center", minHeight: "100vh" }}>
-        <LoadingState label="Loading your workspace…" />
+        <LoadingState label={tr("adminLayout.loadingYourWorkspace")} />
       </div>
     );
   }
@@ -99,7 +102,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
     redirectToLogin();
     return (
       <div style={{ display: "grid", placeItems: "center", minHeight: "100vh" }}>
-        <LoadingState label="Redirecting to sign in…" />
+        <LoadingState label={tr("adminLayout.redirectingToSignIn")} />
       </div>
     );
   }
@@ -116,10 +119,10 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
     return (
       <SessionProvider value={session}>
         <AppShell me={me} nav={[]} onSignOut={signOut}>
-          <PageHeader title="Set up multi-factor authentication" subtitle="Required for Super Admins before you can continue." />
+          <PageHeader title={tr("adminLayout.setUpMultiFactorAuthentication")} subtitle={tr("adminLayout.requiredForSuperAdminsBefore")} />
           <div className="stack gap-4" style={{ maxWidth: 640 }}>
             <Alert tone="info">
-              Your account can manage every institution, so it must be protected by an authenticator app as well as your password.
+              {tr("adminLayout.yourAccountCanManageEvery")}
             </Alert>
             <MfaCard enabled={false} onEnabled={() => void reload()} />
           </div>
@@ -131,7 +134,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   return (
     <SessionProvider value={session}>
       <AppShell me={me} nav={buildNav(me)} onSignOut={signOut}>
-        {children}
+        <Fragment key={lang}>{children}</Fragment>
       </AppShell>
     </SessionProvider>
   );

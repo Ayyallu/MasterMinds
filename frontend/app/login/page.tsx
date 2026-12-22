@@ -5,6 +5,7 @@ import { LoginForm } from "@/components/LoginForm";
 import { LoadingState } from "@/components/ui";
 import { api, clearTokens, getToken, isAuthFailure } from "@/lib/api";
 import { homeFor, safeNext } from "@/lib/loginRedirect";
+import { tr } from "@/lib/i18n";
 
 type Me = { roles: string[]; is_super_admin: boolean };
 
@@ -36,7 +37,7 @@ export default function LoginPage() {
   if (!ready) {
     return (
       <div style={{ display: "grid", placeItems: "center", minHeight: "100vh" }}>
-        <LoadingState label="Loading…" />
+        <LoadingState label={tr("login.loading")} />
       </div>
     );
   }

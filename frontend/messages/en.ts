@@ -3,7 +3,10 @@
  * Other languages live beside this file and fall back to these strings.
  * Placeholders look like {name}. Server error messages are shown as sent.
  */
+import screens from "./en.screens";
+
 const en = {
+  ...screens,
   // Shared
   "common.loading": "Loading…",
   "common.signOut": "Sign out",

@@ -6,14 +6,17 @@
  */
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import en, { type MessageKey } from "@/messages/en";
 import es from "@/messages/es";
 import hi from "@/messages/hi";
 import ur from "@/messages/ur";
+import { LANG_KEY } from "./langBoot";
 
 export type { MessageKey };
 export type LangCode = "en" | "hi" | "ur" | "es";
+/** Placeholder values; null, undefined and booleans show nothing, as in JSX. */
+export type MessageVars = Record<string, string | number | boolean | null | undefined>;
 
 /** Native names, so a reader finds their language whatever is on screen. */
 export const LANGUAGES: { code: LangCode; label: string }[] = [
@@ -23,12 +26,10 @@ export const LANGUAGES: { code: LangCode; label: string }[] = [
   { code: "es", label: "Español" },
 ];
 export const RTL_LANGS = new Set<string>(["ur"]);
-export const LANG_KEY = "mm_lang";
+export { LANG_KEY };
 
 const CATALOGUES: Record<LangCode, Partial<Record<MessageKey, string>>> = { en, hi, ur, es };
 
-/** Inline in <head>: sets lang/dir before first paint from the last language used here. */
-export const LANG_BOOT_SCRIPT = `(function(){try{var l=localStorage.getItem("${LANG_KEY}");if(l&&/^(en|hi|ur|es)$/.test(l)){document.documentElement.lang=l;document.documentElement.dir=l==="ur"?"rtl":"ltr";}}catch(e){}})();`;
 
 function isLang(v: unknown): v is LangCode {
   return v === "en" || v === "hi" || v === "ur" || v === "es";
@@ -37,6 +38,9 @@ function isLang(v: unknown): v is LangCode {
 let current: LangCode = "en";
 const listeners = new Set<() => void>();
 let booted = false;
+// The server renders English, so the first client render must too; the
+// saved language applies once the page has hydrated (see LanguageHydration).
+let hydrated = false;
 
 function boot(): void {
   if (booted || typeof window === "undefined") return;
@@ -51,7 +55,17 @@ function boot(): void {
 
 export function getLanguage(): LangCode {
   boot();
-  return current;
+  return hydrated ? current : "en";
+}
+
+/** Mounted once in the root layout: switches to the saved language after hydration. */
+export function LanguageHydration(): null {
+  useEffect(() => {
+    if (hydrated) return;
+    hydrated = true;
+    listeners.forEach((l) => l());
+  }, []);
+  return null;
 }
 
 /** Switch the screen language for this page and remember it on this device. */
@@ -65,9 +79,9 @@ export function setLanguage(code: string | null | undefined): void {
   }
   document.documentElement.lang = next;
   document.documentElement.dir = RTL_LANGS.has(next) ? "rtl" : "ltr";
-  if (next === current) return;
+  const changed = next !== current;
   current = next;
-  listeners.forEach((l) => l());
+  if (changed && hydrated) listeners.forEach((l) => l());
 }
 
 /** The language a user sees: their own choice when the college has it on, else the college default. */
@@ -83,9 +97,11 @@ export function effectiveLanguage(
 }
 
 /** Look up a message and fill {placeholders}. */
-export function translate(lang: LangCode, key: MessageKey, vars?: Record<string, string | number>): string {
+export function translate(lang: LangCode, key: MessageKey, vars?: MessageVars): string {
   let text = CATALOGUES[lang][key] ?? en[key];
-  if (vars) for (const [k, v] of Object.entries(vars)) text = text.split(`{${k}}`).join(String(v));
+  if (vars)
+    for (const [k, v] of Object.entries(vars))
+      text = text.split(`{${k}}`).join(v === null || v === undefined || typeof v === "boolean" ? "" : String(v));
   return text;
 }
 
@@ -95,12 +111,16 @@ function subscribe(cb: () => void): () => void {
 }
 
 /** `t("key")` in the current language; re-renders when the language changes. */
-export function useT(): { t: (key: MessageKey, vars?: Record<string, string | number>) => string; lang: LangCode } {
+export function useT(): { t: (key: MessageKey, vars?: MessageVars) => string; lang: LangCode } {
   const lang = useSyncExternalStore(subscribe, getLanguage, () => "en" as LangCode);
   return { t: (key, vars) => translate(lang, key, vars), lang };
 }
 
-/** For callbacks and effects: translate in the language shown right now. */
-export function tr(key: MessageKey, vars?: Record<string, string | number>): string {
+/**
+ * Translate in the language shown right now. Fine in render under a subtree
+ * that remounts on a language change (the shells key their content by
+ * language), and in callbacks and effects anywhere.
+ */
+export function tr(key: MessageKey, vars?: MessageVars): string {
   return translate(getLanguage(), key, vars);
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { Icon } from "./icons";
 import { Button } from "./ui";
 import { initials } from "@/lib/session";
@@ -32,7 +32,7 @@ export function StudentShell({
   children: ReactNode;
   maxWidth?: number;
 }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   return (
     <div style={{ minHeight: "100vh" }}>
       <header className="topbar" style={{ position: "sticky", top: 0 }}>
@@ -69,7 +69,9 @@ export function StudentShell({
           )}
         </div>
       </header>
-      <main className="content" style={{ maxWidth }}>{children}</main>
+      <main className="content" style={{ maxWidth }}>
+        <Fragment key={lang}>{children}</Fragment>
+      </main>
     </div>
   );
 }

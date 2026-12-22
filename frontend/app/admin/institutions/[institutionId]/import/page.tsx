@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import { Icon } from "@/components/icons";
 import type { InstitutionProfile } from "@/components/Institution";
 import { Alert, Button, Card, CardHeader, Field, PageHeader, Stat, Table, Textarea, useAsync, useToast } from "@/components/ui";
+import { tr } from "@/lib/i18n";
 
 type Kind = "students" | "staff";
 type Report = {
@@ -24,11 +25,15 @@ type Report = {
 
 const COLUMNS: Record<Kind, { hint: string; sample: string }> = {
   students: {
-    hint: "Columns: roll_number, full_name, email (optional), programme_code, batch, section, current_semester (optional). Programmes, batches and sections must already exist. Existing roll numbers are updated.",
+    get hint() {
+    return tr("adminInstitutionsInstitutionIdImport.columnsRollNumberFullName");
+  },
     sample: "roll_number,full_name,email,programme_code,batch,section,current_semester\n23CS001,Asha Rao,,BTCSE,2023-27,A,3",
   },
   staff: {
-    hint: "Columns: full_name, email, role (Faculty, College Admin, or both separated by ;), department (name or code, optional). Existing staff of this college are updated. New staff get a set-password email.",
+    get hint() {
+    return tr("adminInstitutionsInstitutionIdImport.columnsFullNameEmailRole");
+  },
     sample: "full_name,email,role,department\nDr. Rao,rao@abc.example.com,Faculty,CSE",
   },
 };
@@ -56,7 +61,7 @@ export default function CollegeImportPage() {
   async function readFile(file: File | undefined) {
     if (!file) return;
     if (file.size > MAX_FILE_BYTES) {
-      setError("The file is larger than 2 MB. Split it into smaller files.");
+      setError(tr("adminInstitutionsInstitutionIdImport.theFileIsLargerThan"));
       return;
     }
     reset(await file.text());
@@ -69,10 +74,10 @@ export default function CollegeImportPage() {
       const res = await api<Report>(`/admin/institutions/${id}/import`, { method: "POST", body: { kind, csv_text: csv, commit } });
       setReport(res);
       if (commit) {
-        toast.push(`Imported: ${res.created} new, ${res.updated} updated, ${res.error_rows} with errors.`, res.error_rows ? "info" : "success");
+        toast.push(tr("adminInstitutionsInstitutionIdImport.importedNewUpdatedWithErrors", { created: res.created, updated: res.updated, error_rows: res.error_rows }), res.error_rows ? "info" : "success");
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Import failed.");
+      setError(err instanceof Error ? err.message : tr("adminInstitutionsInstitutionIdImport.importFailed"));
     } finally {
       setBusy(false);
     }
@@ -82,19 +87,19 @@ export default function CollegeImportPage() {
   return (
     <>
       <PageHeader
-        title={college.data ? `Import users into ${college.data.name}` : "Import users"}
-        subtitle="Check the file first: nothing is saved until you import. Running the same file again updates rows instead of duplicating them."
+        title={college.data ? tr("adminInstitutionsInstitutionIdImport.importUsersInto", { name: college.data.name }) : tr("adminInstitutionsInstitutionIdImport.importUsers")}
+        subtitle={tr("adminInstitutionsInstitutionIdImport.checkTheFileFirstNothing")}
         actions={
           <Link href="/admin/institutions" className="btn btn-secondary">
-            Back to institutions
+            {tr("adminInstitutionsInstitutionIdImport.backToInstitutions")}
           </Link>
         }
       />
       {college.error && <Alert tone="error">{college.error}</Alert>}
       <Card pad={false}>
-        <CardHeader title="CSV file" />
+        <CardHeader title={tr("adminInstitutionsInstitutionIdImport.csvFile")} />
         <div className="card-pad stack gap-4">
-          <div className="row gap-4 wrap" role="radiogroup" aria-label="Who is in the file">
+          <div className="row gap-4 wrap" role="radiogroup" aria-label={tr("adminInstitutionsInstitutionIdImport.whoIsInTheFile")}>
             {(["students", "staff"] as Kind[]).map((k) => (
               <label key={k} className="row gap-2 text-sm">
                 <input
@@ -106,14 +111,14 @@ export default function CollegeImportPage() {
                     setReport(null);
                   }}
                 />{" "}
-                {k === "students" ? "Students" : "Staff (faculty and college admins)"}
+                {k === "students" ? tr("adminInstitutionsInstitutionIdImport.students") : tr("adminInstitutionsInstitutionIdImport.staffFacultyAndCollegeAdmins")}
               </label>
             ))}
           </div>
-          <Field label="Upload a CSV file" htmlFor="import-file">
+          <Field label={tr("adminInstitutionsInstitutionIdImport.uploadACsvFile")} htmlFor="import-file">
             <input id="import-file" type="file" accept=".csv,text/csv" onChange={(e) => void readFile(e.target.files?.[0])} />
           </Field>
-          <Field label="CSV content" htmlFor="import-csv" hint={COLUMNS[kind].hint}>
+          <Field label={tr("adminInstitutionsInstitutionIdImport.csvContent")} htmlFor="import-csv" hint={COLUMNS[kind].hint}>
             <Textarea
               id="import-csv"
               value={csv}
@@ -125,7 +130,7 @@ export default function CollegeImportPage() {
           {error && <Alert tone="error">{error}</Alert>}
           <div className="row gap-3 wrap">
             <Button variant="secondary" onClick={() => void run(false)} loading={busy} disabled={!csv.trim()} icon={<Icon.Search size={16} />}>
-              Check file
+              {tr("adminInstitutionsInstitutionIdImport.checkFile")}
             </Button>
             <Button
               onClick={() => void run(true)}
@@ -133,7 +138,7 @@ export default function CollegeImportPage() {
               disabled={!report || report.committed || report.valid_rows === 0}
               icon={<Icon.Upload size={16} />}
             >
-              {report && report.error_rows > 0 ? `Import ${report.valid_rows} valid row(s)` : "Import"}
+              {report && report.error_rows > 0 ? tr("adminInstitutionsInstitutionIdImport.importValidRowS", { valid_rows: report.valid_rows }) : tr("adminInstitutionsInstitutionIdImport.import")}
             </Button>
           </div>
         </div>
@@ -141,26 +146,26 @@ export default function CollegeImportPage() {
 
       {report && (
         <Card pad={false}>
-          <CardHeader title={report.committed ? "Import saved" : "Preview (nothing saved yet)"} />
+          <CardHeader title={report.committed ? tr("adminInstitutionsInstitutionIdImport.importSaved") : tr("adminInstitutionsInstitutionIdImport.previewNothingSavedYet")} />
           <div className="card-pad stack gap-4">
             <div className="grid grid-stats">
-              <Stat label={`New ${noun}`} value={report.created} icon={<Icon.User size={18} />} />
-              <Stat label="Updated" value={report.updated} icon={<Icon.CheckCircle size={18} />} />
-              <Stat label="Rejected rows" value={report.error_rows} icon={<Icon.AlertCircle size={18} />} />
+              <Stat label={tr("adminInstitutionsInstitutionIdImport.new", { noun })} value={report.created} icon={<Icon.User size={18} />} />
+              <Stat label={tr("adminInstitutionsInstitutionIdImport.updated")} value={report.updated} icon={<Icon.CheckCircle size={18} />} />
+              <Stat label={tr("adminInstitutionsInstitutionIdImport.rejectedRows")} value={report.error_rows} icon={<Icon.AlertCircle size={18} />} />
             </div>
             {report.committed && report.kind === "staff" && report.emails_not_sent > 0 && (
               <Alert tone="warning">
-                {report.emails_not_sent} new staff member(s) did not get a set-password email. They can use Forgot password once email works, or their College Admin can send an access link from People.
+                {tr("adminInstitutionsInstitutionIdImport.newStaffMemberSDid", { emails_not_sent: report.emails_not_sent })}
               </Alert>
             )}
             {report.committed && report.kind === "students" && report.created > 0 && (
-              <Alert tone="info">New students set their password with an access link from the college&apos;s People page.</Alert>
+              <Alert tone="info">{tr("adminInstitutionsInstitutionIdImport.newStudentsSetTheirPassword")}</Alert>
             )}
             {!report.committed && report.error_rows > 0 && (
-              <Alert tone="warning">Rejected rows are skipped. Fix them and import the file again later; that is safe.</Alert>
+              <Alert tone="warning">{tr("adminInstitutionsInstitutionIdImport.rejectedRowsAreSkippedFix")}</Alert>
             )}
             {report.errors.length > 0 && (
-              <Table columns={["Row", "Reason"]}>
+              <Table columns={[tr("adminInstitutionsInstitutionIdImport.row"), tr("adminInstitutionsInstitutionIdImport.reason")]}>
                 {report.errors.map((er, i) => (
                   <tr key={i}>
                     <td className="mono">#{er.row}</td>

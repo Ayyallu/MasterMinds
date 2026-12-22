@@ -3,7 +3,8 @@ import type { ReactNode } from "react";
 import { Inter, Plus_Jakarta_Sans } from "next/font/google";
 import { ToastProvider } from "@/components/ui";
 import { THEME_BOOT_SCRIPT } from "@/lib/theme";
-import { LANG_BOOT_SCRIPT } from "@/lib/i18n";
+import { LANG_BOOT_SCRIPT } from "@/lib/langBoot";
+import { LanguageHydration } from "@/lib/i18n";
 import "katex/dist/katex.min.css";
 import "./globals.css";
 
@@ -36,6 +37,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <script dangerouslySetInnerHTML={{ __html: LANG_BOOT_SCRIPT }} />
       </head>
       <body>
+        <LanguageHydration />
         <ToastProvider>{children}</ToastProvider>
       </body>
     </html>

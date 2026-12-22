@@ -4,6 +4,7 @@ import { Badge, StatusBadge } from "./ui";
 import { Icon } from "./icons";
 import { MathText } from "./MathText";
 import { bloomLabel } from "@/lib/outcomes";
+import { tr } from "@/lib/i18n";
 
 export type QuestionOption = { id: number; text: string; order_index?: number; is_correct: boolean | null };
 export type QuestionVersion = {
@@ -34,10 +35,18 @@ export type QuestionVersion = {
 };
 
 const TYPE_LABEL: Record<string, string> = {
-  single_mcq: "Single choice",
-  multi_mcq: "Multi select",
-  true_false: "True / False",
-  numerical: "Numerical",
+  get single_mcq() {
+    return tr("questionView.singleChoice");
+  },
+  get multi_mcq() {
+    return tr("questionView.multiSelect");
+  },
+  get true_false() {
+    return tr("questionView.trueFalse");
+  },
+  get numerical() {
+    return tr("questionView.numerical");
+  },
 };
 
 const DIFF_TONE: Record<string, "success" | "warning" | "danger"> = {
@@ -73,7 +82,7 @@ export function QuestionCard({
           {index != null && <Badge tone="neutral">Q{index + 1}</Badge>}
           <Badge tone="accent">{TYPE_LABEL[q.type] ?? q.type}</Badge>
           <Badge tone={DIFF_TONE[q.difficulty] ?? "neutral"}>{q.difficulty}</Badge>
-          <Badge tone="neutral">{q.marks} mark{q.marks === 1 ? "" : "s"}</Badge>
+          <Badge tone="neutral">{tr("questionView.mark", { marks: q.marks, v: q.marks === 1 ? "" : "s" })}</Badge>
           <Badge tone="neutral">v{q.version_no}</Badge>
           <StatusBadge status={q.status} />
           {q.subject && <Badge tone="neutral">{q.subject}</Badge>}
@@ -82,13 +91,13 @@ export function QuestionCard({
             <Badge key={t} tone="neutral">#{t}</Badge>
           ))}
           {q.co_code && <Badge tone="accent">{q.co_code}</Badge>}
-          {q.bloom_level && <Badge tone="accent">Bloom: {bloomLabel(q.bloom_level)}</Badge>}
-          {q.ai_generated && <Badge tone="accent">AI</Badge>}
+          {q.bloom_level && <Badge tone="accent">{tr("questionView.bloom", { bloomLabel: bloomLabel(q.bloom_level) })}</Badge>}
+          {q.ai_generated && <Badge tone="accent">{tr("questionView.ai")}</Badge>}
         </div>
         {selectable && (
           <label className="row gap-2 text-sm" style={{ cursor: "pointer" }}>
-            <input type="checkbox" checked={!!selected} onChange={onToggle} aria-label="Select question" />
-            Select
+            <input type="checkbox" checked={!!selected} onChange={onToggle} aria-label={tr("questionView.selectQuestion")} />
+            {tr("questionView.select")}
           </label>
         )}
       </div>
@@ -99,11 +108,11 @@ export function QuestionCard({
         <div className="muted text-sm">
           {showsKeys && q.numerical_answer != null ? (
             <span>
-              <Icon.CheckCircle size={14} /> Answer: <strong className="strong">{q.numerical_answer}</strong>
+              <Icon.CheckCircle size={14} />{" "}{tr("questionView.answer")}{" "}<strong className="strong">{q.numerical_answer}</strong>
               {q.numerical_tolerance ? ` (±${q.numerical_tolerance})` : ""}
             </span>
           ) : (
-            <span className="faint">Numerical answer hidden</span>
+            <span className="faint">{tr("questionView.numericalAnswerHidden")}</span>
           )}
         </div>
       ) : (
@@ -136,7 +145,7 @@ export function QuestionCard({
 
       {showsKeys && q.explanation && (
         <p className="muted text-sm" style={{ margin: 0 }}>
-          <strong className="strong">Explanation:</strong> <MathText text={q.explanation} />
+          <strong className="strong">{tr("questionView.explanation")}</strong> <MathText text={q.explanation} />
         </p>
       )}
     </div>
