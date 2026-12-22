@@ -11,6 +11,8 @@ export type QuestionOption = { id: number; text: string; order_index?: number; i
 export type QuestionVersion = {
   /** From question search: whether this user may approve/reject it (admin, or HoD of its course's department). */
   can_review?: boolean;
+  /** US-13: the question is retired (left out of search and new exam pools). */
+  retired?: boolean;
   question_id: number;
   version_id: number;
   version_no: number;

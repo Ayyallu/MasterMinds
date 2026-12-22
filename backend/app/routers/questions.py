@@ -223,7 +223,41 @@ async def search_questions(
         ))).all())
     for row in out:
         row["can_review"] = is_admin or row.get("course_id") in hod_courses
+        row["retired"] = filters.retired
     return await outcome_service.attach_codes(session, out)
+
+
+async def _set_retired(session, institution_id: int, question_id: int, current: CurrentUser, retired: bool):
+    try:
+        q, changed = await question_service.set_retired(
+            session, institution_id, question_id, current.id, retired
+        )
+    except AuthError as exc:
+        raise _err(exc)
+    await session.commit()
+    return {"question_id": q.id, "retired": q.withdrawn, "changed": changed}
+
+
+@router.post("/questions/{question_id}/retire")
+async def retire_question(
+    institution_id: int,
+    question_id: int,
+    current: CurrentUser = Depends(require_institution_admin()),
+    session: AsyncSession = Depends(get_session),
+):
+    """US-13: hide a question from search and future exam pools (College Admin)."""
+    return await _set_retired(session, institution_id, question_id, current, True)
+
+
+@router.post("/questions/{question_id}/restore")
+async def restore_question(
+    institution_id: int,
+    question_id: int,
+    current: CurrentUser = Depends(require_institution_admin()),
+    session: AsyncSession = Depends(get_session),
+):
+    """US-13: make a retired question searchable and selectable again."""
+    return await _set_retired(session, institution_id, question_id, current, False)
 
 
 @router.put("/versions/{version_id}/tags")

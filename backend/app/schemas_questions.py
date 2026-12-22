@@ -140,6 +140,8 @@ class QuestionSearch(BaseModel):
     # US-42
     co_id: int | None = None
     bloom_level: BloomLevel | None = None
+    # US-13: true lists only retired questions; default lists only active ones.
+    retired: bool = False
 
 
 class TagsUpdate(BaseModel):

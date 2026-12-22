@@ -1814,6 +1814,17 @@ const screens = {
   "itemAnalysis.flag.low_discrimination": "Weak discrimination",
   "itemAnalysis.flag.negative_discrimination": "Check the key",
   "itemAnalysis.flag.unused_distractor": "Unused option",
+  "retireQuestion.show": "Show",
+  "retireQuestion.activeQuestions": "Active questions",
+  "retireQuestion.retiredQuestions": "Retired questions",
+  "retireQuestion.retire": "Retire",
+  "retireQuestion.restore": "Restore",
+  "retireQuestion.retiredBadge": "Retired",
+  "retireQuestion.retired": "Question retired",
+  "retireQuestion.restored": "Question restored",
+  "retireQuestion.failed": "Could not change the question",
+  "retireQuestion.confirmTitle": "Retire this question?",
+  "retireQuestion.confirmMessage": "New exams will no longer pick it and it disappears from the default search. Exams that already use it and their results are not changed. You can restore it from Retired questions.",
 } as const;
 
 export default screens;

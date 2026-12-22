@@ -8,7 +8,9 @@ import { QuestionCard, SendBackDialog, type QuestionVersion } from "@/components
 import {
   Alert,
   Button,
+  Badge,
   Card,
+  ConfirmDialog,
   Dialog,
   EmptyState,
   Field,
@@ -47,6 +49,9 @@ export default function QuestionBankPage() {
   const [courseFilter, setCourseFilter] = useState("");
   const [coFilter, setCoFilter] = useState("");
   const [bloomFilter, setBloomFilter] = useState("");
+  // US-13: "active" (default) or "retired" questions.
+  const [show, setShow] = useState<"active" | "retired">("active");
+  const [retiring, setRetiring] = useState<QuestionVersion | null>(null);
   const filterOutcomes = useOutcomes(institutionId, courseFilter ? Number(courseFilter) : null);
   const [tagging, setTagging] = useState<QuestionVersion | null>(null);
 
@@ -65,6 +70,7 @@ export default function QuestionBankPage() {
           ...(courseFilter ? { course_id: Number(courseFilter) } : {}),
           ...(coFilter ? { co_id: Number(coFilter) } : {}),
           ...(bloomFilter ? { bloom_level: bloomFilter } : {}),
+          ...(show === "retired" ? { retired: true } : {}),
         };
         setResults(await api<QuestionVersion[]>(`/institutions/${institutionId}/questions/search`, { method: "POST", body }));
       } catch (err) {
@@ -73,8 +79,22 @@ export default function QuestionBankPage() {
         setLoading(false);
       }
     },
-    [institutionId, type, difficulty, status, subjectFilter, courseFilter, coFilter, bloomFilter],
+    [institutionId, type, difficulty, status, subjectFilter, courseFilter, coFilter, bloomFilter, show],
   );
+
+  async function setRetired(q: QuestionVersion, retire: boolean) {
+    setActionId(q.version_id);
+    try {
+      await api(`/institutions/${institutionId}/questions/${q.question_id}/${retire ? "retire" : "restore"}`, { method: "POST" });
+      setRetiring(null);
+      toast.push(retire ? tr("retireQuestion.retired") : tr("retireQuestion.restored"), "success");
+      await search();
+    } catch (err) {
+      toast.push(err instanceof Error ? err.message : tr("retireQuestion.failed"), "error");
+    } finally {
+      setActionId(null);
+    }
+  }
 
   async function submitForReview(versionId: number) {
     setActionId(versionId);
@@ -222,6 +242,12 @@ export default function QuestionBankPage() {
               ))}
             </Select>
           </Field>
+          <Field label={tr("retireQuestion.show")}>
+            <Select value={show} onChange={(e) => setShow(e.target.value as "active" | "retired")} aria-label={tr("retireQuestion.show")}>
+              <option value="active">{tr("retireQuestion.activeQuestions")}</option>
+              <option value="retired">{tr("retireQuestion.retiredQuestions")}</option>
+            </Select>
+          </Field>
           <Button type="submit" icon={<Icon.Search size={16} />} loading={loading}>
             {tr("adminQuestions.search")}
           </Button>
@@ -251,6 +277,16 @@ export default function QuestionBankPage() {
               <QuestionCard q={q} />
               <div className="row gap-2 wrap" style={{ justifyContent: "flex-end" }}>
                 {actionId === q.version_id && <Spinner />}
+                {q.retired ? (
+                  <>
+                    <Badge tone="warning">{tr("retireQuestion.retiredBadge")}</Badge>
+                    {isAdmin && (
+                      <Button size="sm" variant="secondary" disabled={actionId != null} onClick={() => setRetired(q, false)}>
+                        {tr("retireQuestion.restore")}
+                      </Button>
+                    )}
+                  </>
+                ) : (<>
                 <Button size="sm" variant="ghost" icon={<Icon.Pencil size={16} />} disabled={actionId != null} onClick={() => setEditingQ(q)}>
                   {tr("adminQuestions.edit")}
                 </Button>
@@ -279,6 +315,12 @@ export default function QuestionBankPage() {
                     {tr("adminQuestions.shareToGlobalLibrary")}
                   </Button>
                 )}
+                {isAdmin && (
+                  <Button size="sm" variant="ghost" disabled={actionId != null} onClick={() => setRetiring(q)}>
+                    {tr("retireQuestion.retire")}
+                  </Button>
+                )}
+                </>)}
               </div>
             </div>
           ))}
@@ -353,6 +395,16 @@ export default function QuestionBankPage() {
           }}
         />
       )}
+      <ConfirmDialog
+        open={retiring != null}
+        onClose={() => setRetiring(null)}
+        onConfirm={() => retiring && void setRetired(retiring, true)}
+        title={tr("retireQuestion.confirmTitle")}
+        message={tr("retireQuestion.confirmMessage")}
+        confirmLabel={tr("retireQuestion.retire")}
+        tone="danger"
+        loading={actionId != null}
+      />
       <SendBackDialog
         open={sendingBack != null}
         busy={actionId != null}
