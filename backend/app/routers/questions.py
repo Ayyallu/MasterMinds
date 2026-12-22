@@ -9,12 +9,17 @@ from fastapi import (
     UploadFile,
 )
 from fastapi.responses import Response
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.db import get_session
-from app.dependencies import require_institution_admin, require_institution_staff
-from app.models import Course, GradeLevel, LearningObjective, SyllabusTopic, Term
+from app.dependencies import (
+    require_exam_approver,
+    require_institution_admin,
+    require_institution_staff,
+)
+from app.models import Course, GradeLevel, LearningObjective, RoleName, SyllabusTopic, Term
 from app.schemas import CurrentUser
 from app.schemas_questions import (
     ObjectiveCreate,
@@ -142,9 +147,24 @@ async def review_version(
     institution_id: int,
     version_id: int,
     approve: bool,
-    current: CurrentUser = Depends(require_institution_admin()),
+    current: CurrentUser = Depends(require_exam_approver()),
     session: AsyncSession = Depends(get_session),
 ):
+    # College Admins review any question; an HoD only questions of courses in
+    # a department they head (owner decision 2026-12-22).
+    if not current.is_super_admin and RoleName.institution_admin.value not in current.roles:
+        try:
+            allowed = await question_service.hod_may_review(
+                session, institution_id, version_id, current
+            )
+        except AuthError as exc:
+            raise _err(exc)
+        if not allowed:
+            await session.commit()
+            raise HTTPException(
+                status_code=403,
+                detail="You can only review questions of courses in the department you head",
+            )
     try:
         v = await question_service.review_version(
             session, institution_id, version_id, current.id, approve
@@ -179,7 +199,7 @@ async def list_versions(
 async def search_questions(
     institution_id: int,
     filters: QuestionSearch,
-    _: CurrentUser = Depends(require_institution_staff()),
+    current: CurrentUser = Depends(require_institution_staff()),
     session: AsyncSession = Depends(get_session),
 ):
     versions = await question_service.search(session, institution_id, filters)
@@ -187,6 +207,17 @@ async def search_questions(
     for v in versions:
         opts = await question_service.load_options(session, v.id)
         out.append(question_service.serialize(v, opts, include_keys=True))
+    # Whether this user may approve/reject each version: College Admins any,
+    # an HoD those of courses in a department they head.
+    is_admin = current.is_super_admin or RoleName.institution_admin.value in current.roles
+    hod_courses: set[int] = set()
+    if not is_admin and current.hod_department_ids:
+        hod_courses = set((await session.scalars(select(Course.id).where(
+            Course.institution_id == institution_id,
+            Course.department_id.in_(current.hod_department_ids),
+        ))).all())
+    for row in out:
+        row["can_review"] = is_admin or row.get("course_id") in hod_courses
     return await outcome_service.attach_codes(session, out)
 
 

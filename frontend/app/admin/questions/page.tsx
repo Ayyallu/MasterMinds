@@ -260,7 +260,7 @@ export default function QuestionBankPage() {
                     Submit for review
                   </Button>
                 )}
-                {q.status === "in_review" && isAdmin && (
+                {q.status === "in_review" && (q.can_review ?? isAdmin) && (
                   <>
                     <Button size="sm" variant="success" icon={<Icon.Check size={16} />} disabled={actionId != null} onClick={() => review(q.version_id, true)}>
                       Approve

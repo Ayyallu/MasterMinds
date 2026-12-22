@@ -133,3 +133,59 @@ async def test_hod_rights_need_active_faculty_membership(client, factory, sessio
     h = await _headers(client, "iyer@COL1.edu")
     assert (await client.get("/auth/me", headers=h)).json()["hod_department_ids"] == []
     assert (await client.post(f"{base}/exams/{c['exams']['CSE']}/approve", headers=h)).status_code == 403
+
+
+# --- Owner decision 2026-12-22: HoD reviews questions and sees reports --------
+
+def _mcq(course_id):
+    return {"type": "single_mcq", "text": f"Question for course {course_id}", "course_id": course_id,
+            "options": [{"text": "A", "is_correct": True}, {"text": "B", "is_correct": False}]}
+
+
+async def test_hod_reviews_questions_only_in_own_department(client, factory, sessionmaker):
+    c = await _setup(client, factory, sessionmaker)
+    base, h = c["base"], c["h"]
+    await client.put(f"{base}/departments/{c['cse']}/hod", json={"user_id": c["iyer"].id}, headers=h)
+    courses = {x["code"]: x["id"] for x in (await client.get(f"{base}/courses", headers=h)).json()}
+    vids = {}
+    for code in ("CSE401", "ECE401"):
+        r = await client.post(f"{base}/questions", json=_mcq(courses[code]), headers=h)
+        assert r.status_code == 201, r.text
+        vid = r.json()["version_id"]
+        assert (await client.post(f"{base}/versions/{vid}/submit", headers=h)).status_code == 200
+        vids[code] = vid
+
+    ih = await _headers(client, "iyer@COL1.edu")
+    found = (await client.post(f"{base}/questions/search", json={"status": "in_review"}, headers=ih)).json()
+    assert {r["version_id"]: r["can_review"] for r in found} == {vids["CSE401"]: True, vids["ECE401"]: False}
+    r = await client.post(f"{base}/versions/{vids['CSE401']}/review?approve=true", headers=ih)
+    assert r.status_code == 200 and r.json()["status"] == "approved"
+
+    r = await client.post(f"{base}/versions/{vids['ECE401']}/review?approve=true", headers=ih)
+    assert r.status_code == 403
+    assert r.json()["detail"] == "You can only review questions of courses in the department you head"
+    async with sessionmaker() as s:
+        ev = await s.scalar(select(AuditEvent).where(AuditEvent.event_type == "question.review_denied"))
+        assert ev.actor_user_id == c["iyer"].id
+        assert ev.detail["course_department_id"] == c["ece"]
+
+    rh = await _headers(client, "rao@COL1.edu")
+    r = await client.post(f"{base}/versions/{vids['ECE401']}/review?approve=false", headers=rh)
+    assert r.status_code == 403
+    # The College Admin still reviews anything.
+    r = await client.post(f"{base}/versions/{vids['ECE401']}/review?approve=false", headers=h)
+    assert r.status_code == 200 and r.json()["status"] == "rejected"
+
+
+async def test_hod_sees_reports_of_own_department(client, factory, sessionmaker):
+    c = await _setup(client, factory, sessionmaker)
+    base = c["base"]
+    # Faculty "iyer" teaches none of these offerings; only HoD access applies.
+    ih = await _headers(client, "iyer@COL1.edu")
+    assert (await client.get(f"{base}/exams/{c['exams']['CSE']}/report", headers=ih)).status_code == 403
+    await client.put(f"{base}/departments/{c['cse']}/hod", json={"user_id": c["iyer"].id}, headers=c["h"])
+    ih = await _headers(client, "iyer@COL1.edu")
+    r = await client.get(f"{base}/exams/{c['exams']['CSE']}/report", headers=ih)
+    assert r.status_code == 200, r.text
+    assert (await client.get(f"{base}/exams/{c['exams']['CSE']}/report.csv", headers=ih)).status_code == 200
+    assert (await client.get(f"{base}/exams/{c['exams']['ECE']}/report", headers=ih)).status_code == 403

@@ -247,6 +247,37 @@ async def review_version(
     return v
 
 
+async def hod_may_review(
+    session: AsyncSession, institution_id: int, version_id: int, current
+) -> bool:
+    """Owner decision 2026-12-22: an HoD reviews questions of courses in a
+    department they head in this college. A refusal is audited; the caller
+    commits it and returns 403."""
+    from app.models import Course, Department
+
+    v = await _get_version(session, institution_id, version_id)
+    dept_id = None
+    if v.course_id is not None:
+        course = await session.get(Course, v.course_id)
+        if course is not None and course.institution_id == institution_id:
+            dept_id = course.department_id
+    own = set()
+    if current.hod_department_ids:
+        own = set((await session.scalars(select(Department.id).where(
+            Department.id.in_(current.hod_department_ids),
+            Department.institution_id == institution_id,
+        ))).all())
+    if dept_id is not None and dept_id in own:
+        return True
+    await record_audit(
+        session, "question.review_denied", actor_user_id=current.id,
+        institution_id=institution_id, target=str(v.question_id),
+        detail={"version_id": version_id, "course_department_id": dept_id,
+                "reason": "outside_hod_department"},
+    )
+    return False
+
+
 async def review_global_version(
     session: AsyncSession, version_id: int, reviewer_id: int, approve: bool
 ) -> QuestionVersion:
