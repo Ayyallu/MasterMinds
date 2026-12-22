@@ -368,8 +368,12 @@ async def _revoke_family(session: AsyncSession, family_id: str) -> None:
 async def rotate_refresh(
     session: AsyncSession, raw_refresh: str
 ) -> tuple[str, str]:
+    # Lock the row: two concurrent refreshes with the same token must not both
+    # see used_at as NULL. The second waits, then trips replay detection.
     res = await session.execute(
-        select(RefreshToken).where(RefreshToken.token_hash == hash_token(raw_refresh))
+        select(RefreshToken)
+        .where(RefreshToken.token_hash == hash_token(raw_refresh))
+        .with_for_update()
     )
     token = res.scalar_one_or_none()
     if token is None:

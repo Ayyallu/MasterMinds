@@ -39,8 +39,9 @@ async def test_keys_are_stored_hashed(client, factory, sessionmaker):
     assert r.status_code == 401
     async with sessionmaker() as s:
         rows = (await s.execute(select(RateLimitHit.key_hash))).scalars().all()
-    assert len(rows) == 1 and len(rows[0]) == 64
-    assert "private" not in rows[0] and "example" not in rows[0]
+    # One per-account counter and one per-IP ceiling counter, both hashed.
+    assert len(rows) == 2 and all(len(r) == 64 for r in rows)
+    assert not any("private" in r or "example" in r for r in rows)
 
 
 async def test_successful_login_clears_failures(client, factory, sessionmaker):
@@ -49,8 +50,10 @@ async def test_successful_login_clears_failures(client, factory, sessionmaker):
         await client.post("/auth/login", json={"email": "mostly.right@example.com", "password": "nope-nope"})
     ok = await client.post("/auth/login", json={"email": "mostly.right@example.com", "password": "Password123!"})
     assert ok.status_code == 200
+    # The account's failures are cleared; only the per-IP ceiling keeps counting.
     async with sessionmaker() as s:
-        assert (await s.execute(select(RateLimitHit))).first() is None
+        left = (await s.execute(select(RateLimitHit.key_hash))).scalars().all()
+    assert len(set(left)) == 1 and len(left) == get_settings().login_max_attempts
 
 
 # --- Real PostgreSQL: two instances and concurrent requests -----------------

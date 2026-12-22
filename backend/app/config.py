@@ -67,6 +67,13 @@ class Settings(BaseSettings):
     # Login rate limiting (per identifier+IP, in-process window).
     login_max_attempts: int = 5
     login_window_seconds: int = 300
+    # Per client IP, across all accounts (password spraying). Generous because
+    # a college lab can sign in many students from one address.
+    login_ip_max_per_minute: int = 300
+    # Per client IP: self-registration, invitation accept, college registration
+    # and password-reset requests. Reset requests are also limited per email.
+    public_write_max_per_hour: int = 60
+    reset_email_max_per_hour: int = 5
 
     # TOTP issuer label shown in authenticator apps.
     totp_issuer: str = "MasterMinds"
@@ -155,7 +162,10 @@ class Settings(BaseSettings):
     # need pages or sections picked first.
     ai_source_max_chars: int = 12000
 
-    _DEV_SECRET_DEFAULTS = frozenset({"dev-insecure-change-me", "", "changeme"})
+    _DEV_SECRET_DEFAULTS = frozenset({
+        "dev-insecure-change-me", "", "changeme", "REPLACE_WITH_STRONG_RANDOM_SECRET",
+    })
+    _MIN_JWT_SECRET_LEN = 32
 
     @property
     def is_production(self) -> bool:
@@ -184,6 +194,11 @@ class Settings(BaseSettings):
             raise RuntimeError(
                 "jwt_secret must be set to a strong value outside local "
                 "development; the development default is not allowed."
+            )
+        if not self.is_development and len(self.jwt_secret) < self._MIN_JWT_SECRET_LEN:
+            raise RuntimeError(
+                f"jwt_secret must be at least {self._MIN_JWT_SECRET_LEN} characters "
+                "outside local development."
             )
 
         if not self.is_development and not self.super_admin_mfa_required:

@@ -215,6 +215,15 @@ Multi-tenant online examination platform for schools and colleges.
 - `services/tenant_refs.check_same_college`: exam course/year/term, question course/topic/objective/year/term and topic course/year/term/parent must belong to the route's college (422 "Choose a course of this college", etc.).
 - Tests: `tests/test_review_fixes.py`.
 
+## FastAPI review fixes (medium)
+- Exam get, preview and coverage use `exam_service.ensure_can_view`: faculty only for exams they could list (author, teaches the offering/class group, HoD of the department), else 404.
+- Exam report CSV cells (name, roll number, status) pass through `audit_service._cell`.
+- `rotate_refresh` locks the token row (`FOR UPDATE`), so two concurrent refreshes give one success and one replay refusal (checked on Postgres).
+- Self-registration and invitation accept refuse an email that already has an account with 409 instead of a 500.
+- Rate limits (`rate_limit.enforce`, 429): login per client IP across accounts (`LOGIN_IP_MAX_PER_MINUTE`, 300, generous for college labs behind one address), self-registration, invitation accept, college registration and reset requests per IP (`PUBLIC_WRITE_MAX_PER_HOUR`, 60), reset requests per email (`RESET_EMAIL_MAX_PER_HOUR`, 5).
+- The backend image sets `ENVIRONMENT=production` (fails closed when a deployment omits it). Outside development `JWT_SECRET` must be 32+ characters and not the `.env.example` placeholder.
+- Login timing (unknown user vs wrong password) was fixed with the high findings.
+
 ## Audit log viewer (US-08)
 - `app/services/audit_service.py` + `app/routers/audit.py`. Institution scope (`require_institution_admin`): `GET /institutions/{id}/audit-events` (filters `action` exact or `prefix.`, `actor_user_id`, `date_from`/`date_to` as dates in the institution's time zone, `page`; 50 per page, newest first), `…/audit-events.csv` (max 10,000 rows), `…/audit-events/filters`. Platform (`require_super_admin`): same under `/admin/audit-events` with optional `institution_id` (dates in UTC unless an institution is chosen).
 - `detail` passes through `redact()` (keys like password/token/secret/hash/otp/recovery/answer → `[redacted]`); CSV cells starting with `= + - @` are prefixed with `'`. Super Admin views (`audit.viewed`) and all exports (`audit.exported`) are themselves audited. Migration `0013_audit_log_indexes` adds `(institution_id, created_at)` and `(created_at)` indexes.

@@ -195,3 +195,74 @@ async def test_other_colleges_ids_are_refused(client, factory, sessionmaker):
 
     r = await client.post(f"{base}/topics", json={"name": "T", "course_id": course_b}, headers=h)
     assert r.status_code == 422, r.text
+
+
+# === Medium findings =========================================================
+
+# Faculty may open only exams they could list.
+async def test_faculty_cannot_open_an_exam_they_do_not_teach(client, factory):
+    from tests.test_offerings import _college, _headers
+
+    c = await _college(client, factory, "RVE")
+    off = (await client.post(f"{c['base']}/offerings", json={
+        "course_id": c["cs301"], "term_id": c["term"], "section_ids": [c["sec"]["A"]],
+        "faculty_user_ids": [c["rao"].id]}, headers=c["h"])).json()
+    exam = await client.post(f"{c['base']}/exams", headers=c["h"], json={
+        "title": "CIA-1", "course_offering_id": off["id"], "exam_type": "CIA-1", "weightage": 20,
+        "duration_minutes": 30, "distribution": [{"type": "single_mcq", "count": 1}]})
+    eid = exam.json()["id"]
+    rao, iyer = await _headers(client, "rao@RVE.edu"), await _headers(client, "iyer@RVE.edu")
+    for path in ("", "/preview", "/coverage"):
+        assert (await client.get(f"{c['base']}/exams/{eid}{path}", headers=iyer)).status_code == 404
+        assert (await client.get(f"{c['base']}/exams/{eid}{path}", headers=rao)).status_code == 200
+        assert (await client.get(f"{c['base']}/exams/{eid}{path}", headers=c["h"])).status_code == 200
+
+
+def test_exam_report_csv_guards_formulas():
+    from app.services.scoring_service import report_to_csv
+
+    out = report_to_csv({"rows": [{
+        "student_name": "=HYPERLINK(\"http://x\")", "register_number": "+1", "attempt_no": 1,
+        "status": "submitted", "awarded_marks": 5, "total_marks": 10, "student_user_id": 7}]})
+    line = out.splitlines()[1]
+    assert line.startswith("\"'=HYPERLINK") and ",'+1," in line
+
+
+async def test_duplicate_email_self_registration_is_409(client, factory):
+    inst = await factory.institution("RVM")
+    await factory.user(email="exists@example.com", role=RoleName.teacher, institution=inst)
+    r = await client.post("/students/self-register", json={
+        "institution_code": "RVM", "register_number": "S-9", "full_name": "New",
+        "email": "EXISTS@example.com", "password": "Password123!"})
+    assert r.status_code == 409, r.text
+
+
+async def test_public_writes_and_logins_are_rate_limited(client, factory, monkeypatch):
+    from app.config import get_settings
+
+    s = get_settings()
+    monkeypatch.setattr(s, "public_write_max_per_hour", 2)
+    monkeypatch.setattr(s, "reset_email_max_per_hour", 1)
+    monkeypatch.setattr(s, "login_ip_max_per_minute", 3)
+    await factory.institution("RVP")
+    body = {"institution_code": "RVP", "full_name": "X", "password": "Password123!"}
+    codes = [(await client.post("/students/self-register", json={**body, "register_number": f"P{i}"})).status_code
+             for i in range(3)]
+    assert codes == [201, 201, 429]
+
+    r1 = await client.post("/auth/password/reset-request", json={"email": "a@example.com"})
+    r2 = await client.post("/auth/password/reset-request", json={"email": "a@example.com"})
+    assert (r1.status_code, r2.status_code) == (202, 429)
+
+    codes = [(await client.post("/auth/login", json={"email": f"u{i}@example.com", "password": "x"})).status_code
+             for i in range(4)]
+    assert codes == [401, 401, 401, 429]
+
+
+def test_jwt_secret_rules_outside_development():
+    from app.config import Settings
+
+    for bad in ("REPLACE_WITH_STRONG_RANDOM_SECRET", "short-but-not-default"):
+        with pytest.raises(RuntimeError):
+            Settings(environment="staging", jwt_secret=bad).validate_production_secrets()
+    Settings(environment="staging", jwt_secret="y" * 32).validate_production_secrets()

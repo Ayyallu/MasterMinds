@@ -1,7 +1,7 @@
 """Super-Admin platform endpoints: institution onboarding."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
@@ -36,9 +36,16 @@ _settings = get_settings()
 
 @router.post("/registrations", response_model=RegistrationOut, status_code=201)
 async def submit_registration(
-    payload: RegistrationCreate, session: AsyncSession = Depends(get_session)
+    payload: RegistrationCreate, request: Request, session: AsyncSession = Depends(get_session)
 ) -> RegistrationOut:
     """Public: an institution requests to join. Super Admin approval required."""
+    from app import rate_limit
+    from app.net import client_ip
+
+    await rate_limit.enforce(
+        f"public-write|{client_ip(request)}", _settings.public_write_max_per_hour, 3600,
+        "Too many requests from this network; try again later.",
+    )
     req = await admin_service.create_registration(
         session,
         institution_name=payload.institution_name,

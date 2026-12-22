@@ -5,6 +5,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request,
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import rate_limit
+from app.config import get_settings
 from app.db import get_session
 from sqlalchemy import select
 
@@ -109,6 +110,10 @@ async def login(
     # Reserve this attempt before checking the password (atomic across
     # instances), so a burst of parallel guesses cannot all slip past the
     # limit. A successful sign-in clears the counter.
+    await rate_limit.enforce(
+        f"login-ip|{ip}", get_settings().login_ip_max_per_minute, 60,
+        "Too many login attempts; try again later.",
+    )
     if await rate_limit.reserve_login_attempt(rl_key):
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
@@ -228,8 +233,16 @@ async def set_active_college(
 async def reset_request(
     payload: PasswordResetRequest,
     background: BackgroundTasks,
+    request: Request,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    busy = "Too many reset requests; try again later."
+    await rate_limit.enforce(
+        f"reset-ip|{_client_ip(request)}", get_settings().public_write_max_per_hour, 3600, busy
+    )
+    await rate_limit.enforce(
+        f"reset-email|{payload.email.lower()}", get_settings().reset_email_max_per_hour, 3600, busy
+    )
     raw = await auth_service.create_password_reset(session, payload.email)
     await auth_service.record_audit(
         session, "auth.password_reset_requested", target=payload.email

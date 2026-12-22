@@ -491,6 +491,10 @@ async def exam_report(
 
 
 def report_to_csv(report: dict) -> str:
+    # Names and roll numbers are chosen by students at self-registration, so
+    # guard them against spreadsheet formula injection like the audit export.
+    from app.services.audit_service import _cell
+
     buf = io.StringIO()
     writer = csv.writer(buf)
     writer.writerow(
@@ -499,7 +503,7 @@ def report_to_csv(report: dict) -> str:
     )
     for r in report["rows"]:
         writer.writerow(
-            [r["student_name"], r["register_number"], r["attempt_no"], r["status"],
+            [_cell(r["student_name"]), _cell(r["register_number"]), r["attempt_no"], _cell(r["status"]),
              r["awarded_marks"], r["total_marks"], r["student_user_id"]]
         )
     return buf.getvalue()

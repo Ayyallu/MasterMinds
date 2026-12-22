@@ -249,10 +249,11 @@ async def reopen(
 async def get_exam(
     institution_id: int,
     exam_id: int,
-    _: CurrentUser = Depends(require_institution_staff()),
+    current: CurrentUser = Depends(require_institution_staff()),
     session: AsyncSession = Depends(get_session),
 ) -> ExamOut:
     try:
+        await exam_service.ensure_can_view(session, institution_id, exam_id, current)
         exam = await exam_service.get_exam(session, institution_id, exam_id)
     except AuthError as exc:
         raise _err(exc)
@@ -264,10 +265,11 @@ async def get_exam(
 async def preview(
     institution_id: int,
     exam_id: int,
-    _: CurrentUser = Depends(require_institution_staff()),
+    current: CurrentUser = Depends(require_institution_staff()),
     session: AsyncSession = Depends(get_session),
 ):
     try:
+        await exam_service.ensure_can_view(session, institution_id, exam_id, current)
         return await exam_service.preview_questions(session, institution_id, exam_id)
     except AuthError as exc:
         raise _err(exc)
@@ -277,7 +279,7 @@ async def preview(
 async def coverage(
     institution_id: int,
     exam_id: int,
-    _: CurrentUser = Depends(require_institution_staff()),
+    current: CurrentUser = Depends(require_institution_staff()),
     session: AsyncSession = Depends(get_session),
 ):
     """US-42: marks per Course Outcome and per Bloom's level of the pinned
@@ -285,6 +287,7 @@ async def coverage(
     from app.services import outcome_service
 
     try:
+        await exam_service.ensure_can_view(session, institution_id, exam_id, current)
         exam = await exam_service.get_exam(session, institution_id, exam_id)
     except AuthError as exc:
         raise _err(exc)
