@@ -139,9 +139,12 @@ class Settings(BaseSettings):
     # --- File storage (US-43) ---
     # "local" keeps files in uploads_dir (development; refused elsewhere unless
     # storage_allow_local=true for a persistent volume). "s3" = any
-    # S3-compatible store (AWS S3, Cloudflare R2: set s3_endpoint_url).
+    # S3-compatible store (AWS S3, Cloudflare R2: set s3_endpoint_url). "db" =
+    # file bytes in PostgreSQL (small deployments without object storage).
     storage_backend: str = "local"
     storage_allow_local: bool = False
+    # STORAGE_BACKEND=db keeps file bytes in PostgreSQL; total capped (0 = no cap).
+    db_storage_max_mb: int = 300
     s3_bucket: str = ""
     s3_prefix: str = "masterminds"
     s3_endpoint_url: str = ""
