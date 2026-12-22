@@ -13,7 +13,7 @@ from app.models import (
     QuestionType,
     QuestionVersion,
 )
-from app.services import outcome_service, tenant_refs
+from app.services import notification_service, outcome_service, tenant_refs
 from app.services.auth_service import AuthError, record_audit
 
 # Upper bound on rows returned by a single search call (hardening).
@@ -243,6 +243,10 @@ async def review_version(
         institution_id=institution_id,
         target=str(v.question_id),
         detail={"version_id": version_id, "approved": approve},
+    )
+    await notification_service.question_reviewed(
+        session, institution_id=institution_id, version_id=version_id,
+        author_id=v.created_by_user_id, approved=approve, reviewer_id=reviewer_id,
     )
     return v
 

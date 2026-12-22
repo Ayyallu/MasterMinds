@@ -1,0 +1,404 @@
+"""Exam, result, review and registration emails (gap #1, 2026-12-22).
+
+Events write one ``Notification`` row per person in the same transaction as the
+change, so a rolled-back change sends nothing and the scheduler's automatic
+result release is covered too. ``deliver_pending`` (run by the scheduler tick)
+claims due rows, builds each email from the current data and sends it outside
+any transaction. Rows hold ids only; names and addresses are read at send time
+and never logged.
+
+Question reviews wait a few minutes and are combined into one email per author,
+so reviewing a batch of questions does not send a batch of emails.
+"""
+from __future__ import annotations
+
+import logging
+from collections import defaultdict
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import delete, or_, select, update
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.email import send_email, templates as email_templates
+from app.email.providers import EmailMessage
+from app.email.service import email_enabled
+from app.models import (
+    Course,
+    CourseOffering,
+    CourseRegistration,
+    Enrollment,
+    EnrollmentStatus,
+    Exam,
+    ExamAttempt,
+    ExamStatus,
+    Institution,
+    InstitutionMembership,
+    InstitutionStatus,
+    Notification,
+    Role,
+    RoleName,
+    User,
+    UserRole,
+    UserStatus,
+)
+
+log = logging.getLogger("masterminds.notifications")
+
+EXAM_SCHEDULED = "exam_scheduled"
+RESULTS_PUBLISHED = "results_published"
+EXAM_DECISION = "exam_decision"
+QUESTION_REVIEWED = "question_reviewed"
+REGISTRATION_DECISION = "registration_decision"
+
+CLAIM_LIMIT = 200          # rows per tick; the next tick takes the rest
+MAX_ATTEMPTS = 5           # then the row is marked failed
+STALE_CLAIM = timedelta(minutes=15)
+QUESTION_DELAY = timedelta(minutes=5)
+KEEP_FOR = timedelta(days=30)
+
+_last_purge: datetime | None = None
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _aware(dt: datetime | None) -> datetime | None:
+    if dt is not None and dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt
+
+
+# --- Queueing -----------------------------------------------------------------
+
+async def _queue(
+    session: AsyncSession,
+    *,
+    kind: str,
+    user_ids: list[int] | set[int],
+    institution_id: int | None,
+    payload: dict,
+    dedupe: str,
+    delay: timedelta | None = None,
+) -> int:
+    """Insert one row per person; a row whose dedupe key exists is left alone."""
+    ids = sorted(set(user_ids))
+    if not ids:
+        return 0
+    when = _utcnow() + (delay or timedelta(0))
+    rows = [
+        {
+            "institution_id": institution_id, "user_id": uid, "kind": kind, "payload": payload,
+            "dedupe_key": f"{dedupe}:{uid}"[:200], "status": "pending", "attempts": 0,
+            "not_before": when, "created_at": _utcnow(),
+        }
+        for uid in ids
+    ]
+    if session.get_bind().dialect.name == "postgresql":
+        from sqlalchemy.dialects.postgresql import insert
+    else:
+        from sqlalchemy.dialects.sqlite import insert
+    await session.execute(
+        insert(Notification).values(rows).on_conflict_do_nothing(index_elements=["dedupe_key"])
+    )
+    return len(rows)
+
+
+async def _college_students(session: AsyncSession, institution_id: int) -> set[int]:
+    """Active members of the college holding the student role there."""
+    res = await session.execute(
+        select(User.id)
+        .join(InstitutionMembership, InstitutionMembership.user_id == User.id)
+        .join(UserRole, UserRole.user_id == User.id)
+        .join(Role, Role.id == UserRole.role_id)
+        .where(
+            InstitutionMembership.institution_id == institution_id,
+            InstitutionMembership.status == UserStatus.active.value,
+            User.status == UserStatus.active.value,
+            Role.name == RoleName.student.value,
+            or_(UserRole.institution_id == institution_id, UserRole.institution_id.is_(None)),
+        )
+    )
+    return set(res.scalars().all())
+
+
+async def exam_student_ids(session: AsyncSession, exam: Exam) -> set[int]:
+    """The students an exam is aimed at (same rule as exam_audience.student_can_take)."""
+    college = await _college_students(session, exam.institution_id)
+    if exam.course_offering_id is None and exam.class_group_id is None:
+        return college
+    aimed: set[int] = set()
+    if exam.course_offering_id is not None:
+        res = await session.execute(
+            select(CourseRegistration.student_user_id).where(
+                CourseRegistration.offering_id == exam.course_offering_id,
+                CourseRegistration.status == "active",
+            )
+        )
+        aimed |= set(res.scalars().all())
+    if exam.class_group_id is not None:
+        res = await session.execute(
+            select(Enrollment.student_user_id).where(
+                Enrollment.institution_id == exam.institution_id,
+                Enrollment.class_group_id == exam.class_group_id,
+                Enrollment.status == EnrollmentStatus.active.value,
+            )
+        )
+        aimed |= set(res.scalars().all())
+    return aimed & college
+
+
+async def exam_scheduled(session: AsyncSession, exam: Exam) -> int:
+    """Tell the exam's students when it opens. Rescheduling (after reopen) tells them again."""
+    start = _aware(exam.start_at)
+    stamp = start.isoformat() if start else "unscheduled"
+    return await _queue(
+        session, kind=EXAM_SCHEDULED, user_ids=await exam_student_ids(session, exam),
+        institution_id=exam.institution_id,
+        payload={"exam_id": exam.id, "start_at": stamp},
+        dedupe=f"{EXAM_SCHEDULED}:{exam.id}:{stamp}",
+    )
+
+
+async def results_published(session: AsyncSession, exam: Exam) -> int:
+    """Tell every student who sat the exam that the result is out (once per exam)."""
+    res = await session.execute(
+        select(ExamAttempt.student_user_id).where(ExamAttempt.exam_id == exam.id).distinct()
+    )
+    return await _queue(
+        session, kind=RESULTS_PUBLISHED, user_ids=set(res.scalars().all()),
+        institution_id=exam.institution_id, payload={"exam_id": exam.id},
+        dedupe=f"{RESULTS_PUBLISHED}:{exam.id}",
+    )
+
+
+async def exam_decided(session: AsyncSession, exam: Exam, *, approved: bool, actor_id: int) -> int:
+    """Tell the author an exam was approved or sent back (not when they decided it themselves)."""
+    author = exam.created_by_user_id
+    if author is None or author == actor_id:
+        return 0
+    return await _queue(
+        session, kind=EXAM_DECISION, user_ids=[author], institution_id=exam.institution_id,
+        payload={"exam_id": exam.id, "approved": approved},
+        dedupe=f"{EXAM_DECISION}:{exam.id}:{_utcnow().isoformat()}",
+    )
+
+
+async def question_reviewed(
+    session: AsyncSession, *, institution_id: int, version_id: int, author_id: int | None,
+    approved: bool, reviewer_id: int,
+) -> int:
+    """Queue a review outcome for the author; sent combined after QUESTION_DELAY."""
+    if author_id is None or author_id == reviewer_id:
+        return 0
+    return await _queue(
+        session, kind=QUESTION_REVIEWED, user_ids=[author_id], institution_id=institution_id,
+        payload={"version_id": version_id, "approved": approved},
+        dedupe=f"{QUESTION_REVIEWED}:{version_id}", delay=QUESTION_DELAY,
+    )
+
+
+async def registration_decided(
+    session: AsyncSession, *, institution_id: int, user_id: int, approved: bool,
+) -> int:
+    return await _queue(
+        session, kind=REGISTRATION_DECISION, user_ids=[user_id], institution_id=institution_id,
+        payload={"approved": approved},
+        dedupe=f"{REGISTRATION_DECISION}:{institution_id}:{_utcnow().isoformat()}",
+    )
+
+
+# --- Delivery -----------------------------------------------------------------
+
+def _when(dt: datetime | None, zone: str | None) -> str:
+    dt = _aware(dt)
+    if dt is None:
+        return "when it is scheduled"
+    try:
+        tz = ZoneInfo(zone or "UTC")
+    except Exception:  # noqa: BLE001 - an unknown zone falls back to UTC
+        tz, zone = ZoneInfo("UTC"), "UTC"
+    return dt.astimezone(tz).strftime("%a %d %b %Y, %H:%M") + f" ({zone or 'UTC'})"
+
+
+async def _course_label(session: AsyncSession, exam: Exam) -> str | None:
+    course_id = exam.course_id
+    if exam.course_offering_id is not None:
+        offering = await session.get(CourseOffering, exam.course_offering_id)
+        if offering is not None and offering.course_id is not None:
+            course_id = offering.course_id
+        elif offering is not None:
+            return offering.name
+    if course_id is not None:
+        course = await session.get(Course, course_id)
+        if course is not None:
+            return f"{course.code} {course.name}"
+    return None
+
+
+async def _build(session: AsyncSession, rows: list[Notification]) -> list[tuple[list[int], EmailMessage | None, str]]:
+    """Group rows into emails. A None message means the row is skipped (with the reason)."""
+    out: list[tuple[list[int], EmailMessage | None, str]] = []
+    users: dict[int, User | None] = {}
+    colleges: dict[int, Institution | None] = {}
+
+    async def user_of(uid: int) -> User | None:
+        if uid not in users:
+            users[uid] = await session.get(User, uid)
+        return users[uid]
+
+    async def college_of(iid: int | None) -> Institution | None:
+        if iid is None:
+            return None
+        if iid not in colleges:
+            colleges[iid] = await session.get(Institution, iid)
+        return colleges[iid]
+
+    reviews: dict[tuple[int, int | None], list[Notification]] = defaultdict(list)
+    for row in rows:
+        user = await user_of(row.user_id)
+        college = await college_of(row.institution_id)
+        if user is None or not user.email:
+            out.append(([row.id], None, "no email address"))
+            continue
+        if college is None or college.status != InstitutionStatus.active.value:
+            out.append(([row.id], None, "college not active"))
+            continue
+        if row.kind == REGISTRATION_DECISION:
+            approved = bool(row.payload.get("approved"))
+            out.append(([row.id], email_templates.registration_decision(
+                user.email, institution_name=college.name, college_code=college.code, approved=approved), ""))
+            continue
+        if user.status != UserStatus.active.value:
+            out.append(([row.id], None, "account not active"))
+            continue
+        if row.kind == QUESTION_REVIEWED:
+            reviews[(row.user_id, row.institution_id)].append(row)
+            continue
+        exam = await session.get(Exam, row.payload.get("exam_id"))
+        if exam is None or exam.status == ExamStatus.cancelled.value:
+            out.append(([row.id], None, "exam no longer applies"))
+            continue
+        course = await _course_label(session, exam)
+        if row.kind == EXAM_SCHEDULED:
+            start = _aware(exam.start_at)
+            if exam.status not in (ExamStatus.scheduled.value, ExamStatus.live.value) or (
+                (start.isoformat() if start else "unscheduled") != row.payload.get("start_at")
+            ):
+                out.append(([row.id], None, "exam was rescheduled or reopened"))
+                continue
+            msg = email_templates.exam_scheduled(
+                user.email, institution_name=college.name, college_code=college.code,
+                exam_title=exam.title, course=course,
+                opens=_when(exam.start_at, exam.timezone), closes=_when(exam.end_at, exam.timezone),
+                duration_minutes=exam.duration_minutes, late_entry_minutes=exam.late_entry_minutes or 0,
+            )
+        elif row.kind == RESULTS_PUBLISHED:
+            if not exam.results_published:
+                out.append(([row.id], None, "results not published"))
+                continue
+            msg = email_templates.results_published(
+                user.email, institution_name=college.name, college_code=college.code,
+                exam_title=exam.title, course=course,
+            )
+        elif row.kind == EXAM_DECISION:
+            msg = email_templates.exam_decision(
+                user.email, institution_name=college.name, exam_title=exam.title,
+                exam_id=exam.id, approved=bool(row.payload.get("approved")),
+            )
+        else:
+            out.append(([row.id], None, f"unknown kind {row.kind}"))
+            continue
+        out.append(([row.id], msg, ""))
+
+    for (uid, iid), group in reviews.items():
+        user, college = await user_of(uid), await college_of(iid)
+        approved = sum(1 for r in group if r.payload.get("approved"))
+        msg = email_templates.questions_reviewed(
+            user.email, institution_name=college.name, approved=approved, rejected=len(group) - approved,
+        )
+        out.append(([r.id for r in group], msg, ""))
+    return out
+
+
+async def deliver_pending(maker: async_sessionmaker[AsyncSession], now: datetime | None = None) -> int:
+    """Send due notifications. Safe to run on several instances at once. Returns emails sent."""
+    now = now or _utcnow()
+    async with maker() as s:
+        await s.execute(
+            update(Notification)
+            .where(Notification.status == "sending", Notification.claimed_at < now - STALE_CLAIM)
+            .values(status="pending")
+        )
+        res = await s.execute(
+            select(Notification)
+            .where(Notification.status == "pending", Notification.not_before <= now)
+            .order_by(Notification.id)
+            .limit(CLAIM_LIMIT)
+            .with_for_update(skip_locked=True)
+        )
+        claimed = list(res.scalars().all())
+        for row in claimed:
+            row.status = "sending"
+            row.claimed_at = now
+        await s.commit()
+        ids = [r.id for r in claimed]
+    sent = 0
+    if ids:
+        outcome: dict[int, tuple[str, str | None]] = {}
+        if not email_enabled():
+            outcome = {i: ("skipped", "Email is not set up on this server") for i in ids}
+        else:
+            async with maker() as s:
+                rows = list((await s.execute(select(Notification).where(Notification.id.in_(ids)))).scalars())
+                groups = await _build(s, rows)
+            for row_ids, msg, reason in groups:
+                if msg is None:
+                    outcome.update({i: ("skipped", reason) for i in row_ids})
+                    continue
+                kind = next((r.kind for r in rows if r.id == row_ids[0]), "notice")
+                if await send_email(msg, kind=kind):
+                    sent += 1
+                    outcome.update({i: ("sent", None) for i in row_ids})
+                else:
+                    outcome.update({i: ("retry", "Email could not be delivered") for i in row_ids})
+        async with maker() as s:
+            rows = list((await s.execute(select(Notification).where(Notification.id.in_(ids)))).scalars())
+            for row in rows:
+                status, err = outcome.get(row.id, ("retry", "Not processed"))
+                row.last_error = err
+                if status == "retry":
+                    row.attempts += 1
+                    if row.attempts >= MAX_ATTEMPTS:
+                        row.status = "failed"
+                    else:
+                        row.status = "pending"
+                        row.not_before = now + timedelta(minutes=2 ** row.attempts)
+                else:
+                    row.status = status
+                    if status == "sent":
+                        row.sent_at = now
+            await s.commit()
+        counts = defaultdict(int)
+        for status, _ in outcome.values():
+            counts[status] += 1
+        log.info("notifications: %d email(s) sent; rows %s", sent, dict(counts))
+    await _purge(maker, now)
+    return sent
+
+
+async def _purge(maker: async_sessionmaker[AsyncSession], now: datetime) -> None:
+    """Once a day per instance: drop finished rows older than KEEP_FOR."""
+    global _last_purge
+    if _last_purge is not None and now - _last_purge < timedelta(days=1):
+        return
+    _last_purge = now
+    async with maker() as s:
+        await s.execute(
+            delete(Notification).where(
+                Notification.status.in_(["sent", "skipped", "failed"]),
+                Notification.created_at < now - KEEP_FOR,
+            )
+        )
+        await s.commit()

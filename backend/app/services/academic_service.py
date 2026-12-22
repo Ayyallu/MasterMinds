@@ -28,7 +28,7 @@ from app.models import (
     UserStatus,
 )
 from app.security import generate_opaque_token, hash_token
-from app.services import provisioning
+from app.services import notification_service, provisioning
 from app.services.auth_service import AuthError, record_audit
 
 VALID_INVITE_ROLES = {RoleName.teacher.value, RoleName.student.value}
@@ -408,6 +408,7 @@ async def approve_membership(
     membership = res.scalar_one_or_none()
     if membership is None:
         raise AuthError("Membership not found", 404)
+    was_pending = membership.status == UserStatus.pending.value
     membership.status = UserStatus.active.value
     # Activate the account too, so an approved student can authenticate.
     student = await session.get(User, user_id)
@@ -420,6 +421,10 @@ async def approve_membership(
         institution_id=institution_id,
         target=str(user_id),
     )
+    if was_pending:
+        await notification_service.registration_decided(
+            session, institution_id=institution_id, user_id=user_id, approved=True
+        )
     return membership
 
 

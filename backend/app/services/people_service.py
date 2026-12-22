@@ -25,6 +25,7 @@ from app.models import (
     UserStatus,
 )
 from app.security import generate_opaque_token, hash_token
+from app.services import notification_service
 from app.services.auth_service import AuthError, record_audit
 
 # Activation / reset links issued by an admin stay valid for a week so they can
@@ -140,6 +141,9 @@ async def reject_membership(
         actor_user_id=actor_id,
         institution_id=institution_id,
         target=str(user_id),
+    )
+    await notification_service.registration_decided(
+        session, institution_id=institution_id, user_id=user_id, approved=False
     )
     return m
 

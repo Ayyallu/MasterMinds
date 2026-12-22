@@ -25,6 +25,7 @@ from app.models import (
     ScoreHistory,
     User,
 )
+from app.services import notification_service
 from app.services.auth_service import AuthError, record_audit
 
 
@@ -237,6 +238,7 @@ async def release_if_due(
         institution_id=exam.institution_id, target=str(exam.id),
         detail={"automatic": True, "rule": "after_close", "scored_attempts": scored},
     )
+    await notification_service.results_published(session, exam)
     return True
 
 
@@ -303,6 +305,7 @@ async def publish_results(
         session, "results.published", actor_user_id=actor_id,
         institution_id=institution_id, target=str(exam_id),
     )
+    await notification_service.results_published(session, exam)
     return exam
 
 
