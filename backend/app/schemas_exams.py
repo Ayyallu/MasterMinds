@@ -101,6 +101,21 @@ class RejectIn(BaseModel):
         return value
 
 
+class AccommodationIn(BaseModel):
+    """US-17: extra time for one student, for one exam or (exam_id null) all exams."""
+
+    student_user_id: int
+    exam_id: int | None = None
+    extra_percent: int
+
+    @field_validator("extra_percent")
+    @classmethod
+    def _range(cls, value: int) -> int:
+        if not 1 <= value <= 200:
+            raise ValueError("Enter extra time between 1 and 200 percent")
+        return value
+
+
 class ReviewIn(BaseModel):
     """Optional body of a question review; a reason is required to reject."""
 

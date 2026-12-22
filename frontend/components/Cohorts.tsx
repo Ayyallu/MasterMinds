@@ -27,6 +27,7 @@ import {
   useToast,
 } from "@/components/ui";
 import { tr } from "@/lib/i18n";
+import { ExtraTimeDialog } from "@/components/ExtraTimeDialog";
 
 type Programme = { id: number; name: string; code: string; semesters: number; is_legacy: boolean };
 type SectionRow = { id: number; name: string; student_count: number };
@@ -582,6 +583,7 @@ export function StudentRecords({ institutionId }: { institutionId: number }) {
   const students = useAsync<StudentPage>(() => api(`${base}/students?${params.toString()}`), [base, params.toString()]);
   const batch = (batches.data ?? []).find((b) => String(b.id) === filters.batch_id);
   const [editing, setEditing] = useState<Student | "new" | null>(null);
+  const [extraFor, setExtraFor] = useState<Student | null>(null);
 
   const [csv, setCsv] = useState("");
   const [result, setResult] = useState<ImportResult | null>(null);
@@ -619,6 +621,9 @@ export function StudentRecords({ institutionId }: { institutionId: number }) {
             </Button>
           }
         />
+        {extraFor && (
+          <ExtraTimeDialog institutionId={institutionId} student={extraFor} onClose={() => setExtraFor(null)} />
+        )}
         {editing && (
           <StudentDialog
             institutionId={institutionId}
@@ -700,6 +705,9 @@ export function StudentRecords({ institutionId }: { institutionId: number }) {
                     <td>
                       <Button size="sm" variant="ghost" onClick={() => setEditing(s)} aria-label={tr("studentForm.editStudentNamed", { name: s.full_name })}>
                         {tr("studentForm.edit")}
+                      </Button>
+                      <Button size="sm" variant="ghost" onClick={() => setExtraFor(s)} aria-label={tr("extraTime.openFor", { name: s.full_name })}>
+                        {tr("extraTime.button")}
                       </Button>
                     </td>
                   </tr>

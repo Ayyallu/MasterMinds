@@ -193,6 +193,10 @@ async def release_if_due(
         for attempt in res.scalars().all():
             _finalize_if_expired(attempt, now)
             if attempt.status == AttemptStatus.in_progress.value:
+                if _aware(attempt.deadline_at) > now:
+                    # US-17: a student with extra time keeps writing until their
+                    # own deadline; the scheduler submits it then.
+                    continue
                 attempt.status = AttemptStatus.submitted.value
                 attempt.auto_submitted = True
                 attempt.submitted_at = now
@@ -212,6 +216,10 @@ async def release_if_due(
         select(ExamAttempt).where(ExamAttempt.exam_id == exam.id).with_for_update()
     )
     attempts = list(res.scalars().all())
+    for attempt in attempts:
+        _finalize_if_expired(attempt, now)
+    if any(a.status == AttemptStatus.in_progress.value and _aware(a.deadline_at) > now for a in attempts):
+        return False  # US-17: wait for students still writing with extra time
     corrected = await corrected_attempt_ids(session, [a.id for a in attempts])
     scored = 0
     for attempt in attempts:
@@ -280,6 +288,25 @@ async def score_exam(
     return {"scored_attempts": len(attempts) - len(corrected), "kept_corrections": len(corrected)}
 
 
+STILL_WRITING = (
+    "Some students are still writing with extra time. "
+    "Publish the results once their attempts end."
+)
+
+
+async def extended_attempts_open(session: AsyncSession, exam: Exam) -> int:
+    """US-17: in-progress attempts still inside their own (extended) deadline."""
+    from app.services.attempt_service import _finalize_if_expired
+
+    now = _utcnow()
+    rows = (await session.scalars(select(ExamAttempt).where(
+        ExamAttempt.exam_id == exam.id, ExamAttempt.status == AttemptStatus.in_progress.value,
+    ))).all()
+    for a in rows:
+        _finalize_if_expired(a, now)
+    return sum(1 for a in rows if a.status == AttemptStatus.in_progress.value)
+
+
 async def publish_results(
     session: AsyncSession, institution_id: int, exam_id: int, actor_id: int
 ) -> Exam:
@@ -297,6 +324,8 @@ async def publish_results(
             "Wait for the end time or close the exam first.",
             409,
         )
+    if await extended_attempts_open(session, exam):
+        raise AuthError(STILL_WRITING, 409)
     exam.status = ExamStatus.published.value
     exam.results_published = True
     exam.results_published_by_user_id = actor_id

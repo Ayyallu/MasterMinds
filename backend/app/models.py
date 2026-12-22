@@ -1609,3 +1609,42 @@ class Notification(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, nullable=False
     )
+
+
+class StudentAccommodation(Base):
+    """Extra time for one student (US-17, gap #7): for one exam, or for every
+    exam of the college when exam_id is NULL (an exam-specific row wins).
+    Applied when an attempt starts. College Admins only; faculty never see it."""
+
+    __tablename__ = "student_accommodations"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    institution_id: Mapped[int] = mapped_column(
+        ForeignKey("institutions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    student_user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    exam_id: Mapped[int | None] = mapped_column(
+        ForeignKey("exams.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    extra_percent: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_by_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False
+    )
+
+
+# One row per student per exam, and one "all exams" row (exam_id NULL). Migration 0032.
+Index(
+    "uq_student_accommodation",
+    StudentAccommodation.institution_id,
+    StudentAccommodation.student_user_id,
+    func.coalesce(StudentAccommodation.exam_id, 0),
+    unique=True,
+)

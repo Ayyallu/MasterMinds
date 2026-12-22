@@ -153,9 +153,16 @@ async def start_or_resume(
         raise AuthError("Attempt limit reached", 403)
 
     snapshot = await _build_snapshot(session, exam)
-    deadline = now + timedelta(minutes=exam.duration_minutes)
-    if exam.end_at and _aware(exam.end_at) < deadline:
-        deadline = _aware(exam.end_at)
+    # US-17: extra time lengthens this student's attempt and lets it run past
+    # the exam's end time by the same number of minutes.
+    from app.services.accommodation_service import effective_percent, extra_minutes
+
+    extra = extra_minutes(exam.duration_minutes, await effective_percent(session, exam, current.id))
+    if extra:
+        snapshot["extra_minutes"] = extra
+    deadline = now + timedelta(minutes=exam.duration_minutes + extra)
+    if exam.end_at and _aware(exam.end_at) + timedelta(minutes=extra) < deadline:
+        deadline = _aware(exam.end_at) + timedelta(minutes=extra)
 
     attempt = ExamAttempt(
         exam_id=exam_id,
