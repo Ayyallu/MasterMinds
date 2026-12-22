@@ -23,6 +23,7 @@ import {
   useAsync,
   useToast,
 } from "@/components/ui";
+import { tr } from "@/lib/i18n";
 
 
 type ExamRow = { id: number; title: string; status: string; class_group_name: string | null; results_published: boolean };
@@ -65,7 +66,7 @@ export default function ResultsPage() {
     try {
       setReport(await api<ExamReport>(`${base}/report`));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load report.");
+      setError(err instanceof Error ? err.message : tr("adminResults.couldNotLoadReport"));
       setReport(null);
     } finally {
       setLoading(false);
@@ -84,12 +85,12 @@ export default function ResultsPage() {
       const res = await api<{ kept_corrections?: number } | null>(`${base}${path}`, { method: "POST" });
       const kept = res?.kept_corrections ?? 0;
       toast.push(
-        kept > 0 ? `${label} ${kept} manually corrected score${kept === 1 ? " was" : "s were"} kept.` : label,
+        kept > 0 ? tr("adminResults.manuallyCorrectedScoreKept", { label, kept, v: kept === 1 ? " was" : "s were" }) : label,
         "success",
       );
       await Promise.all([loadReport(), exams.reload()]);
     } catch (err) {
-      toast.push(err instanceof Error ? err.message : "Action failed.", "error");
+      toast.push(err instanceof Error ? err.message : tr("adminResults.actionFailed"), "error");
     } finally {
       setActing(false);
       setConfirm(null);
@@ -101,7 +102,7 @@ export default function ResultsPage() {
       const resp = await fetch(`${API_BASE_URL}${base}/report.csv`, {
         headers: { Authorization: `Bearer ${getToken() ?? ""}` },
       });
-      if (!resp.ok) throw new Error(`Export failed (${resp.status})`);
+      if (!resp.ok) throw new Error(tr("adminResults.exportFailed", { status: resp.status }));
       const blob = await resp.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -111,16 +112,16 @@ export default function ResultsPage() {
       a.click();
       URL.revokeObjectURL(url);
     } catch (err) {
-      toast.push(err instanceof Error ? err.message : "Export failed.", "error");
+      toast.push(err instanceof Error ? err.message : tr("adminResults.exportFailed2"), "error");
     }
   }
 
   if (!institutionId) {
     return (
       <>
-        <PageHeader title="Results & reports" />
+        <PageHeader title={tr("adminResults.resultsReports")} />
         <Card>
-          <p className="muted">No institution is linked to your account.</p>
+          <p className="muted">{tr("adminResults.noInstitutionIsLinkedTo")}</p>
         </Card>
       </>
     );
@@ -131,15 +132,15 @@ export default function ResultsPage() {
 
   return (
     <>
-      <PageHeader title="Results & reports" subtitle="Score attempts, release results, export reports and apply audited corrections." />
+      <PageHeader title={tr("adminResults.resultsReports")} subtitle={tr("adminResults.scoreAttemptsReleaseResultsExport")} />
 
       <Card style={{ maxWidth: 640, marginBottom: "var(--s-6)" }}>
         <div className="card-pad row gap-3 items-start wrap">
-          <Field label="Exam">
+          <Field label={tr("adminResults.exam")}>
             <AsyncView state={exams}>
               {(rows) => (
-                <Select value={examId} onChange={(e) => setExamId(e.target.value)} aria-label="Exam" style={{ minWidth: 320 }}>
-                  <option value="">{rows.length ? "Select an exam…" : "No exams yet"}</option>
+                <Select value={examId} onChange={(e) => setExamId(e.target.value)} aria-label={tr("adminResults.exam")} style={{ minWidth: 320 }}>
+                  <option value="">{rows.length ? tr("adminResults.selectAnExam") : tr("adminResults.noExamsYet")}</option>
                   {rows.map((e) => (
                     <option key={e.id} value={e.id}>
                       {e.title}{e.class_group_name ? ` — ${e.class_group_name}` : ""}
@@ -152,7 +153,7 @@ export default function ResultsPage() {
           {report && (
             <div style={{ alignSelf: "flex-end" }}>
               <Button type="button" variant="secondary" icon={<Icon.Upload size={16} />} onClick={downloadCsv}>
-                Export CSV
+                {tr("adminResults.exportCsv")}
               </Button>
             </div>
           )}
@@ -169,19 +170,19 @@ export default function ResultsPage() {
           <CardHeader
             title={
               <span className="row gap-2">
-                Admin actions {status && <StatusBadge status={status} />}
+                {tr("adminResults.adminActions")}{" "}{status && <StatusBadge status={status} />}
               </span>
             }
             action={acting ? <Spinner /> : undefined}
           />
           <div className="card-pad stack gap-3">
             <div className="row gap-3 wrap">
-              <Button variant="secondary" disabled={acting || published} onClick={() => act("/score", "Attempts scored.")}>
-                Score attempts
+              <Button variant="secondary" disabled={acting || published} onClick={() => act(tr("adminResults.score"), tr("adminResults.attemptsScored"))}>
+                {tr("adminResults.scoreAttempts")}
               </Button>
               {CLOSABLE.includes(status) && (
                 <Button variant="danger" disabled={acting} onClick={() => setConfirm("close")}>
-                  Close exam now
+                  {tr("adminResults.closeExamNow")}
                 </Button>
               )}
               <Button
@@ -189,12 +190,12 @@ export default function ResultsPage() {
                 icon={<Icon.CheckCircle size={16} />}
                 onClick={() => setConfirm("publish")}
               >
-                {published ? "Results published" : "Publish results"}
+                {published ? tr("adminResults.resultsPublished") : tr("adminResults.publishResults")}
               </Button>
             </div>
             {!published && CLOSABLE.includes(status) && (
               <p className="muted text-sm" style={{ margin: 0 }}>
-                Results can be published after the exam closes — at its end time, or when you close it.
+                {tr("adminResults.resultsCanBePublishedAfter")}
               </p>
             )}
           </div>
@@ -203,7 +204,7 @@ export default function ResultsPage() {
 
       {loading && report === null ? (
         <div className="row gap-3 muted">
-          <Spinner /> Loading report…
+          <Spinner />{" "}{tr("adminResults.loadingReport")}
         </div>
       ) : report ? (
         <ReportView
@@ -237,19 +238,19 @@ export default function ResultsPage() {
       <ConfirmDialog
         open={confirm === "publish"}
         onClose={() => setConfirm(null)}
-        onConfirm={() => act("/publish-results", "Results published.")}
-        title="Publish results?"
-        message={`Students in ${selected?.title ?? "this exam"} will see their scores straight away. After publishing, scores can only be changed through an audited correction.`}
-        confirmLabel="Publish results"
+        onConfirm={() => act(tr("adminResults.publishResults2"), tr("adminResults.resultsPublished2"))}
+        title={tr("adminResults.publishResults3")}
+        message={tr("adminResults.studentsInWillSeeTheir", { v: selected?.title ?? "this exam" })}
+        confirmLabel={tr("adminResults.publishResults")}
         loading={acting}
       />
       <ConfirmDialog
         open={confirm === "close"}
         onClose={() => setConfirm(null)}
-        onConfirm={() => act("/close", "Exam closed.")}
-        title="Close this exam now?"
-        message="Students can no longer start or continue it. Attempts in progress are submitted with the answers already saved."
-        confirmLabel="Close exam"
+        onConfirm={() => act(tr("adminResults.close"), tr("adminResults.examClosed"))}
+        title={tr("adminResults.closeThisExamNow")}
+        message={tr("adminResults.studentsCanNoLongerStart")}
+        confirmLabel={tr("adminResults.closeExam")}
         tone="danger"
         loading={acting}
       />
@@ -273,7 +274,7 @@ function CensusCard({ institutionId }: { institutionId: number }) {
       );
       setResult(res.active_enrollments);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load enrollment report.");
+      setError(err instanceof Error ? err.message : tr("adminResults.couldNotLoadEnrollmentReport"));
     } finally {
       setBusy(false);
     }
@@ -281,25 +282,24 @@ function CensusCard({ institutionId }: { institutionId: number }) {
 
   return (
     <Card style={{ maxWidth: 560, marginTop: "var(--s-6)" }}>
-      <CardHeader title="Enrollment census" />
+      <CardHeader title={tr("adminResults.enrollmentCensus")} />
       <form className="card-pad stack gap-4" onSubmit={run}>
         <p className="muted text-sm">
-          Active enrollments as of a census date (counts enrollments that began on/before the date
-          and had not ended before it).
+          {tr("adminResults.activeEnrollmentsAsOfA")}
         </p>
         <div className="row gap-3 items-start wrap">
-          <Field label="Census date">
-            <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Census date" required />
+          <Field label={tr("adminResults.censusDate")}>
+            <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label={tr("adminResults.censusDate")} required />
           </Field>
           <div style={{ alignSelf: "flex-end" }}>
             <Button type="submit" variant="secondary" loading={busy} disabled={!date}>
-              Run
+              {tr("adminResults.run")}
             </Button>
           </div>
         </div>
         {error && <Alert tone="error">{error}</Alert>}
         {result != null && (
-          <Stat label={`Active enrollments on ${date}`} value={result} icon={<Icon.Users size={18} />} />
+          <Stat label={tr("adminResults.activeEnrollmentsOn", { date })} value={result} icon={<Icon.Users size={18} />} />
         )}
       </form>
     </Card>

@@ -6,6 +6,7 @@ import { useMe } from "@/components/SessionProvider";
 import { GenerateForm, JobResult, type Job } from "@/components/AiGenerate";
 import { Icon } from "@/components/icons";
 import { Alert, Card, CardHeader, PageHeader, Stat } from "@/components/ui";
+import { tr } from "@/lib/i18n";
 
 type BudgetStatus = {
   month: string;
@@ -54,9 +55,9 @@ export default function AiGenerationPage() {
   if (!institutionId) {
     return (
       <>
-        <PageHeader title="AI generation" />
+        <PageHeader title={tr("adminAi.aiGeneration")} />
         <Card>
-          <p className="muted">No institution is linked to your account.</p>
+          <p className="muted">{tr("adminAi.noInstitutionIsLinkedTo")}</p>
         </Card>
       </>
     );
@@ -65,27 +66,26 @@ export default function AiGenerationPage() {
   return (
     <>
       <PageHeader
-        title="AI generation"
-        subtitle="Generate reviewed question candidates before an exam. The shared library is checked first so approved questions are reused instead of regenerated."
+        title={tr("adminAi.aiGeneration")}
+        subtitle={tr("adminAi.generateReviewedQuestionCandidatesBefore")}
       />
       {budget?.warning && (
         <div style={{ marginBottom: "var(--s-6)" }}>
           <Alert tone={budget.used_up ? "error" : "warning"}>
-            <strong>{budget.used_up ? "This month's AI budget is used up." : "80% of this month's AI budget is used."}</strong>{" "}
-            {rupees(budget.spent_inr)} of {rupees(budget.effective_budget_inr)} spent ({budget.percent_used}% including requests in progress).
+            <strong>{budget.used_up ? tr("adminAi.thisMonthsAiBudgetIs") : tr("adminAi.n80OfThisMonthsAi")}</strong>{" "}{tr("adminAi.ofSpentIncludingRequestsIn", { rupees: rupees(budget.spent_inr), rupees2: rupees(budget.effective_budget_inr), percent_used: budget.percent_used })}
             {budget.used_up
-              ? " New AI generation is paused until next month or until the Super Admin adds a top-up."
-              : " Reuse questions from the library where you can, or ask the Super Admin for a top-up."}
+              ? tr("adminAi.newAiGenerationIsPaused")
+              : tr("adminAi.reuseQuestionsFromTheLibrary")}
           </Alert>
         </div>
       )}
       {stats && (
         <Card pad={false} style={{ marginBottom: "var(--s-6)" }}>
-          <CardHeader title="Library reuse" action={<Icon.Layers size={18} />} />
+          <CardHeader title={tr("adminAi.libraryReuse")} action={<Icon.Layers size={18} />} />
           <div className="card-pad grid grid-stats">
-            <Stat label="Reused from library (no AI)" value={stats.reused_from_library} icon={<Icon.Globe size={18} />} />
-            <Stat label="Generated with AI" value={stats.ai_generated} icon={<Icon.Sparkles size={18} />} />
-            <Stat label="Shared to library" value={stats.shared_to_library} icon={<Icon.CheckCircle size={18} />} />
+            <Stat label={tr("adminAi.reusedFromLibraryNoAi")} value={stats.reused_from_library} icon={<Icon.Globe size={18} />} />
+            <Stat label={tr("adminAi.generatedWithAi")} value={stats.ai_generated} icon={<Icon.Sparkles size={18} />} />
+            <Stat label={tr("adminAi.sharedToLibrary")} value={stats.shared_to_library} icon={<Icon.CheckCircle size={18} />} />
           </div>
         </Card>
       )}

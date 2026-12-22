@@ -78,6 +78,8 @@ class CurrentUser(BaseModel):
     hod_by_institution: dict[int, list[int]] = {}
     platform_roles: list[str] = []
     last_institution_id: int | None = None
+    # The user's own screen language (None follows the college default).
+    language: str | None = None
     mfa_enabled: bool = False
     # A Super Admin without MFA can reach only MFA setup until it is enabled.
     mfa_setup_required: bool = False
@@ -96,6 +98,11 @@ class MeOut(CurrentUser):
 
 class ActiveCollegeIn(BaseModel):
     institution_id: int
+
+
+class LanguageIn(BaseModel):
+    """null follows the college default."""
+    language: str | None = None
 
 
 class MFASetupResponse(BaseModel):

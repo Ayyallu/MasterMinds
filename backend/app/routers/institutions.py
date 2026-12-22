@@ -1,7 +1,7 @@
 """Super-Admin platform endpoints: institution onboarding."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
@@ -22,6 +22,7 @@ from app.schemas_academic import (
     RegistrationReject,
 )
 from app.schemas_institution import (
+    CollegeLanguagesIn,
     InstitutionCreate,
     InstitutionProfileIn,
     InstitutionProfileOut,
@@ -36,9 +37,16 @@ _settings = get_settings()
 
 @router.post("/registrations", response_model=RegistrationOut, status_code=201)
 async def submit_registration(
-    payload: RegistrationCreate, session: AsyncSession = Depends(get_session)
+    payload: RegistrationCreate, request: Request, session: AsyncSession = Depends(get_session)
 ) -> RegistrationOut:
     """Public: an institution requests to join. Super Admin approval required."""
+    from app import rate_limit
+    from app.net import client_ip
+
+    await rate_limit.enforce(
+        f"public-write|{client_ip(request)}", _settings.public_write_max_per_hour, 3600,
+        "Too many requests from this network; try again later.",
+    )
     req = await admin_service.create_registration(
         session,
         institution_name=payload.institution_name,
@@ -278,6 +286,45 @@ async def get_institution_logo(
             "Content-Disposition": "inline",
         },
     )
+
+
+@router.put("/institutions/{institution_id}/languages", response_model=InstitutionProfileOut)
+async def set_college_languages(
+    institution_id: int,
+    payload: CollegeLanguagesIn,
+    current: CurrentUser = Depends(require_institution_admin()),
+    session: AsyncSession = Depends(get_session),
+) -> InstitutionProfileOut:
+    """Owner decision 2026-12-22: the College Admin turns languages on and picks
+    the college default; each user then chooses among the enabled ones."""
+    from app.languages import clean_list
+    from app.services.auth_service import record_audit
+
+    try:
+        enabled = clean_list(payload.enabled_languages)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    default = (payload.default_language or "").strip().lower()
+    if not enabled:
+        raise HTTPException(status_code=422, detail="Turn on at least one language")
+    if default not in enabled:
+        raise HTTPException(status_code=422, detail="The default language must be one of the languages turned on")
+    try:
+        inst = await admin_service.get_institution(session, institution_id)
+    except AuthError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message)
+    previous = {"enabled": list(inst.enabled_languages or ["en"]), "default": inst.default_language}
+    if previous != {"enabled": enabled, "default": default}:
+        inst.enabled_languages = enabled
+        inst.default_language = default
+        await record_audit(
+            session, "college.languages_changed", actor_user_id=current.id,
+            institution_id=institution_id, target=str(institution_id),
+            detail={"previous": previous, "new": {"enabled": enabled, "default": default}},
+        )
+        await session.commit()
+        await session.refresh(inst)
+    return InstitutionProfileOut.of(inst)
 
 
 @router.put("/institutions/{institution_id}/logo", response_model=InstitutionProfileOut)

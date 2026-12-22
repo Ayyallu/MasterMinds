@@ -90,6 +90,8 @@ def test_switching_college_reopens_the_app_there(page: Page) -> None:
     _open(page, api, "/admin/exams")
     switcher = page.get_by_role("combobox", name="Switch college")
     expect(switcher).to_have_value(str(XYZ))
+    # Let the first college's page finish loading before recording requests.
+    page.wait_for_load_state("networkidle")
     api.gets.clear()
     switcher.select_option(str(ABC))
     page.wait_for_url(f"{BASE_URL}/admin")

@@ -8,9 +8,13 @@ import { api, apiBlob, apiUpload } from "@/lib/api";
 import { Icon } from "@/components/icons";
 import { Alert, Badge, Button, Card, Field, Input, Select, StatusBadge, useAsync, useToast } from "@/components/ui";
 import { initials } from "@/lib/session";
+import { tr } from "@/lib/i18n";
 
 export type InstitutionProfile = {
   id: number;
+  /** Screen languages the college has turned on, and its default. */
+  enabled_languages?: string[];
+  default_language?: string;
   name: string;
   code: string;
   status: string;
@@ -36,30 +40,38 @@ export type InstitutionProfile = {
 // "school" is kept only so records created before the college model still display;
 // it is not offered for new or other institutions.
 export const INSTITUTION_TYPES = [
-  { value: "school", label: "School" },
-  { value: "college", label: "College" },
-  { value: "university", label: "University" },
-  { value: "other", label: "Other" },
+  { value: "school", get label() {
+    return tr("institution.school");
+  } },
+  { value: "college", get label() {
+    return tr("institution.college");
+  } },
+  { value: "university", get label() {
+    return tr("institution.university");
+  } },
+  { value: "other", get label() {
+    return tr("institution.other");
+  } },
 ];
 
 export function typeLabel(t: string | null): string {
-  return INSTITUTION_TYPES.find((x) => x.value === t)?.label ?? "Institution";
+  return INSTITUTION_TYPES.find((x) => x.value === t)?.label ?? tr("institution.institution");
 }
 
 /** Head-of-institution title that reads naturally for each type. */
 function headTitle(t: string | null): string {
-  if (t === "school") return "Principal";
-  if (t === "university") return "Vice-Chancellor";
-  if (t === "college") return "Principal / Dean";
-  return "Head of institution";
+  if (t === "school") return tr("institution.principal");
+  if (t === "university") return tr("institution.viceChancellor");
+  if (t === "college") return tr("institution.principalDean");
+  return tr("institution.headOfInstitution");
 }
 
 export const LOGO_MAX_BYTES = 1024 * 1024;
 const LOGO_TYPES = ["image/png", "image/jpeg", "image/webp"];
 
 export function validateLogo(file: File): string | null {
-  if (!LOGO_TYPES.includes(file.type)) return "Logo must be a PNG, JPEG or WebP image.";
-  if (file.size > LOGO_MAX_BYTES) return "Logo must be 1 MB or smaller.";
+  if (!LOGO_TYPES.includes(file.type)) return tr("institution.logoMustBeAPng");
+  if (file.size > LOGO_MAX_BYTES) return tr("institution.logoMustBe1Mb");
   return null;
 }
 
@@ -119,7 +131,7 @@ export function InstitutionLogo({
   const style = { width: size, height: size, borderRadius: Math.round(size * 0.28) };
   if (url) {
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={url} alt={`${profile.name} logo`} className="inst-logo" style={style} />;
+    return <img src={url} alt={tr("institution.logo", { name: profile.name })} className="inst-logo" style={style} />;
   }
   return (
     <span className="inst-logo inst-logo-fallback" style={{ ...style, fontSize: Math.max(12, Math.round(size * 0.36)) }} aria-hidden="true">
@@ -184,10 +196,10 @@ export function InstitutionProfileCard({
       const form = new FormData();
       form.append("file", file);
       await apiUpload(`/institutions/${profile.id}/logo`, form);
-      toast.push("Logo updated.", "success");
+      toast.push(tr("institution.logoUpdated"), "success");
       onChanged?.();
     } catch (err) {
-      toast.push(err instanceof Error ? err.message : "Could not upload logo.", "error");
+      toast.push(err instanceof Error ? err.message : tr("institution.couldNotUploadLogo"), "error");
     } finally {
       setBusy(false);
     }
@@ -206,7 +218,7 @@ export function InstitutionProfileCard({
           <h2 className="inst-name">{profile.name}</h2>
           {(profile.affiliation || profile.established_year) && (
             <span className="muted text-sm">
-              {[profile.affiliation, profile.established_year ? `Est. ${profile.established_year}` : null].filter(Boolean).join(" · ")}
+              {[profile.affiliation, profile.established_year ? tr("institution.est", { established_year: profile.established_year }) : null].filter(Boolean).join(" · ")}
             </span>
           )}
         </div>
@@ -224,14 +236,14 @@ export function InstitutionProfileCard({
               }}
             />
             <Button size="sm" variant="secondary" loading={busy} icon={<Icon.Upload size={14} />} onClick={() => fileRef.current?.click()}>
-              {profile.has_logo ? "Change logo" : "Add logo"}
+              {profile.has_logo ? tr("institution.changeLogo") : tr("institution.addLogo")}
             </Button>
           </div>
         )}
       </div>
       {missing ? (
         <div className="card-pad">
-          <Alert tone="info">The institution profile hasn&apos;t been completed yet. Your Super Admin can add the address and contact details.</Alert>
+          <Alert tone="info">{tr("institution.theInstitutionProfileHasntBeen")}</Alert>
         </div>
       ) : (
         <div className="inst-info-grid card-pad">
@@ -241,28 +253,28 @@ export function InstitutionProfileCard({
             </InfoRow>
           )}
           {address && (
-            <InfoRow icon={<Icon.Building size={16} />} label="Address">
+            <InfoRow icon={<Icon.Building size={16} />} label={tr("institution.address")}>
               {address}
             </InfoRow>
           )}
           {profile.email && (
-            <InfoRow icon={<Icon.Inbox size={16} />} label="Email">
+            <InfoRow icon={<Icon.Inbox size={16} />} label={tr("institution.email")}>
               <a href={`mailto:${profile.email}`}>{profile.email}</a>
             </InfoRow>
           )}
           {profile.phone && (
-            <InfoRow icon={<Icon.Info size={16} />} label="Phone">
+            <InfoRow icon={<Icon.Info size={16} />} label={tr("institution.phone")}>
               <a href={`tel:${profile.phone.replace(/[^0-9+]/g, "")}`}>{profile.phone}</a>
             </InfoRow>
           )}
           {profile.website && (
-            <InfoRow icon={<Icon.Globe size={16} />} label="Website">
+            <InfoRow icon={<Icon.Globe size={16} />} label={tr("institution.website")}>
               <a href={profile.website} target="_blank" rel="noopener noreferrer">
                 {profile.website.replace(/^https?:\/\//, "")}
               </a>
             </InfoRow>
           )}
-          <InfoRow icon={<Icon.Clock size={16} />} label="Time zone">
+          <InfoRow icon={<Icon.Clock size={16} />} label={tr("institution.timeZone")}>
             {profile.time_zone}
           </InfoRow>
         </div>
@@ -382,28 +394,28 @@ export function InstitutionForm({
   const zones = useMemo(() => timeZones(values.time_zone), [values.time_zone]);
   const fileRef = useRef<HTMLInputElement>(null);
   const year = new Date().getFullYear();
-  const previewProfile = { id: existing?.id ?? 0, name: values.name || "New institution", has_logo: existing?.has_logo ?? false, updated_at: existing?.updated_at ?? null };
+  const previewProfile = { id: existing?.id ?? 0, name: values.name || tr("institution.newInstitution"), has_logo: existing?.has_logo ?? false, updated_at: existing?.updated_at ?? null };
 
   return (
     <div className="stack gap-6">
       <section className="form-section">
         <div className="form-section-head">
-          <h3>Basic details</h3>
-          <p className="muted text-sm">How the college or university appears to its staff and students.</p>
+          <h3>{tr("institution.basicDetails")}</h3>
+          <p className="muted text-sm">{tr("institution.howTheCollegeOrUniversity")}</p>
         </div>
         <div className="form-grid">
           <div className="span-2 logo-picker">
             <InstitutionLogo profile={previewProfile} size={72} src={logoPreview} />
             <div className="stack gap-2">
-              <span className="label">Logo</span>
-              <span className="hint">PNG, JPEG or WebP, up to 1 MB. A square image works best.</span>
+              <span className="label">{tr("institution.logo2")}</span>
+              <span className="hint">{tr("institution.pngJpegOrWebpUp")}</span>
               <div className="row gap-2">
                 <input
                   ref={fileRef}
                   type="file"
                   accept="image/png,image/jpeg,image/webp"
                   hidden
-                  aria-label="Logo file"
+                  aria-label={tr("institution.logoFile")}
                   onChange={(e) => {
                     const f = e.target.files?.[0];
                     e.target.value = "";
@@ -411,23 +423,23 @@ export function InstitutionForm({
                   }}
                 />
                 <Button type="button" size="sm" variant="secondary" icon={<Icon.Upload size={14} />} onClick={() => fileRef.current?.click()}>
-                  {logoPreview || existing?.has_logo ? "Replace logo" : "Upload logo"}
+                  {logoPreview || existing?.has_logo ? tr("institution.replaceLogo") : tr("institution.uploadLogo")}
                 </Button>
                 {onLogoClear && (logoPreview || existing?.has_logo) && (
                   <Button type="button" size="sm" variant="ghost" onClick={onLogoClear}>
-                    Remove
+                    {tr("institution.remove")}
                   </Button>
                 )}
               </div>
             </div>
           </div>
           <div className="span-2">
-            <Field label="Institution name *">
-              <Input required minLength={2} maxLength={255} value={values.name} onChange={set("name")} placeholder="e.g. Sunrise Engineering College" aria-label="Institution name" />
+            <Field label={tr("institution.institutionName")}>
+              <Input required minLength={2} maxLength={255} value={values.name} onChange={set("name")} placeholder={tr("institution.eGSunriseEngineeringCollege")} aria-label={tr("institution.institutionName2")} />
             </Field>
           </div>
           {mode === "create" ? (
-            <Field label="Institution code *" hint="Students use this code to sign in. Letters, digits, - or _.">
+            <Field label={tr("institution.institutionCode")} hint={tr("institution.studentsUseThisCodeTo")}>
               <Input
                 required
                 minLength={2}
@@ -435,18 +447,18 @@ export function InstitutionForm({
                 pattern="[A-Za-z0-9][A-Za-z0-9_\-]{1,63}"
                 value={values.code}
                 onChange={(e) => onChange({ ...values, code: e.target.value.toUpperCase() })}
-                placeholder="e.g. SUNRISE"
-                aria-label="Institution code"
+                placeholder={tr("institution.eGSunrise")}
+                aria-label={tr("institution.institutionCode2")}
               />
             </Field>
           ) : (
-            <Field label="Institution code" hint="The sign-in code can't be changed.">
-              <Input value={values.code} disabled aria-label="Institution code" />
+            <Field label={tr("institution.institutionCode2")} hint={tr("institution.theSignInCodeCant")}>
+              <Input value={values.code} disabled aria-label={tr("institution.institutionCode2")} />
             </Field>
           )}
-          <Field label="Type *">
-            <Select required value={values.institution_type} onChange={set("institution_type")} aria-label="Institution type">
-              <option value="">Select…</option>
+          <Field label={tr("institution.type")}>
+            <Select required value={values.institution_type} onChange={set("institution_type")} aria-label={tr("institution.institutionType")}>
+              <option value="">{tr("institution.select")}</option>
               {INSTITUTION_TYPES.filter((t) => t.value !== "school" || values.institution_type === "school").map((t) => (
                 <option key={t.value} value={t.value}>
                   {t.label}
@@ -454,15 +466,15 @@ export function InstitutionForm({
               ))}
             </Select>
           </Field>
-          <Field label="Board / affiliation" hint="e.g. Anna University, AICTE, UGC autonomous">
-            <Input maxLength={255} value={values.affiliation} onChange={set("affiliation")} aria-label="Affiliation" />
+          <Field label={tr("institution.boardAffiliation")} hint={tr("institution.eGAnnaUniversityAicte")}>
+            <Input maxLength={255} value={values.affiliation} onChange={set("affiliation")} aria-label={tr("institution.affiliation")} />
           </Field>
-          <Field label="Established year">
-            <Input type="number" min={1000} max={year} value={values.established_year} onChange={set("established_year")} placeholder={`e.g. ${year - 25}`} aria-label="Established year" />
+          <Field label={tr("institution.establishedYear")}>
+            <Input type="number" min={1000} max={year} value={values.established_year} onChange={set("established_year")} placeholder={`e.g. ${year - 25}`} aria-label={tr("institution.establishedYear")} />
           </Field>
           <div className="span-2">
-            <Field label={`${headTitle(values.institution_type || null)} name`}>
-              <Input maxLength={255} value={values.head_name} onChange={set("head_name")} aria-label="Head of institution" />
+            <Field label={tr("institution.name", { headTitle: headTitle(values.institution_type || null) })}>
+              <Input maxLength={255} value={values.head_name} onChange={set("head_name")} aria-label={tr("institution.headOfInstitution")} />
             </Field>
           </div>
         </div>
@@ -470,19 +482,19 @@ export function InstitutionForm({
 
       <section className="form-section">
         <div className="form-section-head">
-          <h3>Contact</h3>
-          <p className="muted text-sm">Official contact details shown to members.</p>
+          <h3>{tr("institution.contact")}</h3>
+          <p className="muted text-sm">{tr("institution.officialContactDetailsShownTo")}</p>
         </div>
         <div className="form-grid">
-          <Field label="Official email *">
-            <Input type="email" required maxLength={320} value={values.email} onChange={set("email")} placeholder="office@college.edu" aria-label="Official email" />
+          <Field label={tr("institution.officialEmail")}>
+            <Input type="email" required maxLength={320} value={values.email} onChange={set("email")} placeholder={tr("institution.officeCollegeEdu")} aria-label={tr("institution.officialEmail2")} />
           </Field>
-          <Field label="Phone *">
-            <Input type="tel" required maxLength={32} pattern="[0-9+()\-.\s]{6,32}" value={values.phone} onChange={set("phone")} placeholder="+91 44 1234 5678" aria-label="Phone" />
+          <Field label={tr("institution.phone2")}>
+            <Input type="tel" required maxLength={32} pattern="[0-9+()\-.\s]{6,32}" value={values.phone} onChange={set("phone")} placeholder="+91 44 1234 5678" aria-label={tr("institution.phone")} />
           </Field>
           <div className="span-2">
-            <Field label="Website">
-              <Input maxLength={255} value={values.website} onChange={set("website")} placeholder="www.college.edu" aria-label="Website" />
+            <Field label={tr("institution.website")}>
+              <Input maxLength={255} value={values.website} onChange={set("website")} placeholder={tr("institution.wwwCollegeEdu")} aria-label={tr("institution.website")} />
             </Field>
           </div>
         </div>
@@ -490,35 +502,35 @@ export function InstitutionForm({
 
       <section className="form-section">
         <div className="form-section-head">
-          <h3>Address</h3>
-          <p className="muted text-sm">Campus address and the time zone used for exam schedules.</p>
+          <h3>{tr("institution.address")}</h3>
+          <p className="muted text-sm">{tr("institution.campusAddressAndTheTime")}</p>
         </div>
         <div className="form-grid">
           <div className="span-2">
-            <Field label="Address line 1 *">
-              <Input required maxLength={255} value={values.address_line1} onChange={set("address_line1")} placeholder="Street and number" aria-label="Address line 1" />
+            <Field label={tr("institution.addressLine1")}>
+              <Input required maxLength={255} value={values.address_line1} onChange={set("address_line1")} placeholder={tr("institution.streetAndNumber")} aria-label={tr("institution.addressLine12")} />
             </Field>
           </div>
           <div className="span-2">
-            <Field label="Address line 2">
-              <Input maxLength={255} value={values.address_line2} onChange={set("address_line2")} placeholder="Area, landmark (optional)" aria-label="Address line 2" />
+            <Field label={tr("institution.addressLine2")}>
+              <Input maxLength={255} value={values.address_line2} onChange={set("address_line2")} placeholder={tr("institution.areaLandmarkOptional")} aria-label={tr("institution.addressLine2")} />
             </Field>
           </div>
-          <Field label="City *">
-            <Input required maxLength={128} value={values.city} onChange={set("city")} aria-label="City" />
+          <Field label={tr("institution.city")}>
+            <Input required maxLength={128} value={values.city} onChange={set("city")} aria-label={tr("institution.city2")} />
           </Field>
-          <Field label="State / province *">
-            <Input required maxLength={128} value={values.state} onChange={set("state")} aria-label="State" />
+          <Field label={tr("institution.stateProvince")}>
+            <Input required maxLength={128} value={values.state} onChange={set("state")} aria-label={tr("institution.state")} />
           </Field>
-          <Field label="Postal code *">
-            <Input required maxLength={32} value={values.postal_code} onChange={set("postal_code")} aria-label="Postal code" />
+          <Field label={tr("institution.postalCode")}>
+            <Input required maxLength={32} value={values.postal_code} onChange={set("postal_code")} aria-label={tr("institution.postalCode2")} />
           </Field>
-          <Field label="Country *">
-            <Input required maxLength={128} value={values.country} onChange={set("country")} aria-label="Country" />
+          <Field label={tr("institution.country")}>
+            <Input required maxLength={128} value={values.country} onChange={set("country")} aria-label={tr("institution.country2")} />
           </Field>
           <div className="span-2">
-            <Field label="Time zone *">
-              <Select required value={values.time_zone} onChange={set("time_zone")} aria-label="Time zone">
+            <Field label={tr("institution.timeZone2")}>
+              <Select required value={values.time_zone} onChange={set("time_zone")} aria-label={tr("institution.timeZone")}>
                 {zones.map((z) => (
                   <option key={z} value={z}>
                     {z.replaceAll("_", " ")}
@@ -533,19 +545,19 @@ export function InstitutionForm({
       {mode === "create" && (
         <section className="form-section">
           <div className="form-section-head">
-            <h3>Institution admin</h3>
-            <p className="muted text-sm">The first administrator account for this institution. They can then invite faculty and students.</p>
+            <h3>{tr("institution.institutionAdmin")}</h3>
+            <p className="muted text-sm">{tr("institution.theFirstAdministratorAccountFor")}</p>
           </div>
           <div className="form-grid">
-            <Field label="Full name *">
-              <Input required maxLength={255} value={values.admin_full_name} onChange={set("admin_full_name")} aria-label="Admin full name" />
+            <Field label={tr("institution.fullName")}>
+              <Input required maxLength={255} value={values.admin_full_name} onChange={set("admin_full_name")} aria-label={tr("institution.adminFullName")} />
             </Field>
-            <Field label="Email *">
-              <Input type="email" required maxLength={320} value={values.admin_email} onChange={set("admin_email")} aria-label="Admin email" />
+            <Field label={tr("institution.email2")}>
+              <Input type="email" required maxLength={320} value={values.admin_email} onChange={set("admin_email")} aria-label={tr("institution.adminEmail")} />
             </Field>
             <div className="span-2">
-              <Field label="Initial password" hint="Optional, at least 8 characters. Leave blank to generate a temporary password.">
-                <Input type="password" minLength={8} autoComplete="new-password" value={values.admin_password} onChange={set("admin_password")} aria-label="Admin initial password" />
+              <Field label={tr("institution.initialPassword")} hint={tr("institution.optionalAtLeast8Characters")}>
+                <Input type="password" minLength={8} autoComplete="new-password" value={values.admin_password} onChange={set("admin_password")} aria-label={tr("institution.adminInitialPassword")} />
               </Field>
             </div>
           </div>

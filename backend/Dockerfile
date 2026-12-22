@@ -2,9 +2,13 @@
 #   docker build -f backend/Dockerfile -t masterminds-backend backend
 FROM python:3.12.10-slim
 
+# ENVIRONMENT defaults to production in the image, so a deployment that
+# forgets to set it fails closed (strong JWT secret required, no API docs, no
+# debug reset token). Staging overrides it with ENVIRONMENT=staging.
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1
+    PIP_NO_CACHE_DIR=1 \
+    ENVIRONMENT=production
 
 WORKDIR /app
 

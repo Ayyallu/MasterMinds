@@ -16,6 +16,7 @@ import {
   type InstitutionProfile,
 } from "@/components/Institution";
 import { Alert, AsyncView, Button, Card, PageHeader, useAsync, useToast } from "@/components/ui";
+import { tr } from "@/lib/i18n";
 
 export default function InstitutionDetailPage() {
   const me = useMe();
@@ -25,22 +26,22 @@ export default function InstitutionDetailPage() {
   const [editing, setEditing] = useState(false);
 
   if (!me.is_super_admin) {
-    return <Alert tone="error">Only a Super Admin can manage institutions.</Alert>;
+    return <Alert tone="error">{tr("adminInstitutionsInstitutionId.onlyASuperAdminCan")}</Alert>;
   }
 
   return (
     <>
       <PageHeader
-        title={state.data?.name ?? "Institution"}
-        subtitle="Institution profile as shown to its admins, faculty and students."
+        title={state.data?.name ?? tr("adminInstitutionsInstitutionId.institution")}
+        subtitle={tr("adminInstitutionsInstitutionId.institutionProfileAsShownTo")}
         actions={
           <>
             <Link href="/admin/institutions" className="btn btn-secondary">
-              <Icon.ChevronLeft size={16} /> All institutions
+              <Icon.ChevronLeft size={16} />{" "}{tr("adminInstitutionsInstitutionId.allInstitutions")}
             </Link>
             {!editing && state.data && (
               <Button icon={<Icon.Pencil size={16} />} onClick={() => setEditing(true)}>
-                Edit profile
+                {tr("adminInstitutionsInstitutionId.editProfile")}
               </Button>
             )}
           </>
@@ -97,10 +98,10 @@ function EditForm({ profile, onDone }: { profile: InstitutionProfile; onDone: (s
       } else if (removeLogo && profile.has_logo) {
         await api(`/institutions/${profile.id}/logo`, { method: "DELETE" });
       }
-      toast.push("Institution profile saved.", "success");
+      toast.push(tr("adminInstitutionsInstitutionId.institutionProfileSaved"), "success");
       await onDone(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save the profile.");
+      setError(err instanceof Error ? err.message : tr("adminInstitutionsInstitutionId.couldNotSaveTheProfile"));
       window.scrollTo({ top: 0, behavior: "smooth" });
     } finally {
       setBusy(false);
@@ -136,10 +137,10 @@ function EditForm({ profile, onDone }: { profile: InstitutionProfile; onDone: (s
         />
         <div className="row gap-3" style={{ justifyContent: "flex-end" }}>
           <Button type="button" variant="ghost" onClick={() => void onDone(false)} disabled={busy}>
-            Cancel
+            {tr("adminInstitutionsInstitutionId.cancel")}
           </Button>
           <Button type="submit" loading={busy} icon={<Icon.Check size={16} />}>
-            Save changes
+            {tr("adminInstitutionsInstitutionId.saveChanges")}
           </Button>
         </div>
       </Card>

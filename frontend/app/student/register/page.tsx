@@ -5,6 +5,7 @@ import { useState } from "react";
 import { api } from "@/lib/api";
 import { AuthLayout } from "@/components/AuthLayout";
 import { Alert, Button, Field, Input } from "@/components/ui";
+import { tr } from "@/lib/i18n";
 
 export default function StudentRegistrationPage() {
   const [institutionCode, setInstitutionCode] = useState("");
@@ -35,7 +36,7 @@ export default function StudentRegistrationPage() {
       setSubmitted(true);
       setPassword("");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Registration failed.");
+      setError(err instanceof Error ? err.message : tr("studentRegister.registrationFailed"));
     } finally {
       setBusy(false);
     }
@@ -43,45 +44,44 @@ export default function StudentRegistrationPage() {
 
   return (
     <AuthLayout
-      eyebrow="Student registration"
-      title="Create your student account"
-      subtitle="Use the institution code and register number provided by your institution."
+      eyebrow={tr("studentRegister.studentRegistration")}
+      title={tr("studentRegister.createYourStudentAccount")}
+      subtitle={tr("studentRegister.useTheInstitutionCodeAnd")}
       footer={
         <>
-          Already registered? <Link href="/login">Sign in</Link>
+          {tr("studentRegister.alreadyRegistered")}{" "}<Link href="/login">{tr("studentRegister.signIn")}</Link>
         </>
       }
     >
       {submitted ? (
         <div className="stack gap-4">
           <Alert tone="success">
-            <strong>Registration received.</strong> Your account is pending approval by your college or
-            university administrator. You can sign in once it has been approved.
+            <strong>{tr("studentRegister.registrationReceived")}</strong>{" "}{tr("studentRegister.yourAccountIsPendingApproval")}
           </Alert>
           <Link href="/login" className="btn btn-primary btn-block">
-            Go to student sign in
+            {tr("studentRegister.goToStudentSignIn")}
           </Link>
         </div>
       ) : (
         <form className="stack gap-4" onSubmit={submit}>
-          <Field label="Institution code">
-            <Input required value={institutionCode} onChange={(e) => setInstitutionCode(e.target.value)} autoComplete="organization" aria-label="Institution code" />
+          <Field label={tr("studentRegister.institutionCode")}>
+            <Input required value={institutionCode} onChange={(e) => setInstitutionCode(e.target.value)} autoComplete="organization" aria-label={tr("studentRegister.institutionCode")} />
           </Field>
-          <Field label="Register number">
-            <Input required value={registerNumber} onChange={(e) => setRegisterNumber(e.target.value)} autoComplete="username" aria-label="Register number" />
+          <Field label={tr("studentRegister.registerNumber")}>
+            <Input required value={registerNumber} onChange={(e) => setRegisterNumber(e.target.value)} autoComplete="username" aria-label={tr("studentRegister.registerNumber")} />
           </Field>
-          <Field label="Full name">
-            <Input required maxLength={255} value={fullName} onChange={(e) => setFullName(e.target.value)} autoComplete="name" aria-label="Full name" />
+          <Field label={tr("studentRegister.fullName")}>
+            <Input required maxLength={255} value={fullName} onChange={(e) => setFullName(e.target.value)} autoComplete="name" aria-label={tr("studentRegister.fullName")} />
           </Field>
-          <Field label="Email (optional)">
-            <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" aria-label="Email" />
+          <Field label={tr("studentRegister.emailOptional")}>
+            <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" aria-label={tr("studentRegister.email")} />
           </Field>
-          <Field label="Password" hint="Use at least 8 characters.">
-            <Input type="password" minLength={8} required value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" aria-label="Password" />
+          <Field label={tr("studentRegister.password")} hint={tr("studentRegister.useAtLeast8Characters")}>
+            <Input type="password" minLength={8} required value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" aria-label={tr("studentRegister.password")} />
           </Field>
           {error && <Alert tone="error">{error}</Alert>}
           <Button type="submit" block size="lg" loading={busy}>
-            Submit for approval
+            {tr("studentRegister.submitForApproval")}
           </Button>
         </form>
       )}

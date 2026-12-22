@@ -11,6 +11,8 @@ import { StudentShell } from "@/components/StudentShell";
 import { type Me, rolesIn, scopeMe } from "@/lib/session";
 import { InstitutionProfileCard, useInstitutionProfile } from "@/components/Institution";
 import { Icon } from "@/components/icons";
+import { LanguagePicker } from "@/components/LanguagePicker";
+import { tr, useT } from "@/lib/i18n";
 import {
   Alert,
   Badge,
@@ -53,6 +55,7 @@ type StudentExam = {
 };
 
 export default function StudentHome() {
+  const { t, lang } = useT();
   const toast = useToast();
   const [me, setMe] = useState<Me | null>(null);
   const [exams, setExams] = useState<StudentExam[]>([]);
@@ -87,7 +90,7 @@ export default function StudentHome() {
       setExams(data.filter((e) => e.institution_id === user.active_institution_id));
       setError(null);
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Could not load your dashboard.";
+      const message = err instanceof Error ? err.message : tr("student.loadFailed");
       if (isAuthFailure(err)) {
         clearTokens();
         setMe(null);
@@ -114,7 +117,7 @@ export default function StudentHome() {
       const attempt = await api<{ id: number }>(`/exams/${exam.id}/attempts/start`, { method: "POST" });
       window.location.href = `/student/attempts/${attempt.id}`;
     } catch (err) {
-      toast.push(err instanceof Error ? err.message : "Could not start exam.", "error");
+      toast.push(err instanceof Error ? err.message : tr("student.startFailed"), "error");
       setStarting(null);
     }
   }
@@ -122,7 +125,7 @@ export default function StudentHome() {
   if (loading) {
     return (
       <div style={{ display: "grid", placeItems: "center", minHeight: "100vh" }}>
-        <LoadingState label="Loading your student portal…" />
+        <LoadingState label={t("student.loadingPortal")} />
       </div>
     );
   }
@@ -130,13 +133,13 @@ export default function StudentHome() {
   if (!me && staffSession) {
     return (
       <AuthLayout
-        eyebrow="Student portal"
-        title="You are signed in as staff"
-        subtitle="The student portal is only for student accounts. Your staff session is still active."
+        eyebrow={t("student.staffEyebrow")}
+        title={t("student.staffTitle")}
+        subtitle={t("student.staffSubtitle")}
       >
         <div className="stack gap-4">
           <Link className="btn btn-primary btn-lg btn-block" href="/admin">
-            Go to the admin console
+            {t("student.goAdmin")}
           </Link>
           <Button
             variant="ghost"
@@ -146,7 +149,7 @@ export default function StudentHome() {
               setStaffSession(false);
             }}
           >
-            Sign out and sign in as a student
+            {t("student.signOutAsStudent")}
           </Button>
         </div>
       </AuthLayout>
@@ -158,7 +161,7 @@ export default function StudentHome() {
     redirectToLogin();
     return (
       <div style={{ display: "grid", placeItems: "center", minHeight: "100vh" }}>
-        <LoadingState label="Redirecting to sign in…" />
+        <LoadingState label={t("student.redirecting")} />
       </div>
     );
   }
@@ -184,16 +187,17 @@ export default function StudentHome() {
       institutionId={me.active_institution_id}
       onSignOut={signOut}
       switcher={<CollegeSwitcher me={me} />}
+      language={<LanguagePicker userLanguage={me.language} institutionId={me.active_institution_id} />}
     >
       <div className="page-header">
         <div>
-          <span className="badge badge-accent">Student dashboard</span>
+          <span className="badge badge-accent">{t("student.badge")}</span>
           <h1 className="page-title" style={{ marginTop: "var(--s-3)" }}>
-            Welcome, {me.full_name.split(" ")[0]}
+            {t("student.welcome", { name: me.full_name.split(" ")[0] })}
           </h1>
-          <p className="page-subtitle">Your live and upcoming exams by course, released results and your profile.</p>
+          <p className="page-subtitle">{t("student.subtitle")}</p>
         </div>
-        {upcoming.length > 0 && <Badge tone="success" dot>{upcoming.length} available now</Badge>}
+        {upcoming.length > 0 && <Badge tone="success" dot>{t("student.availableNow", { n: upcoming.length })}</Badge>}
       </div>
 
       {error && <Alert tone="error">{error}</Alert>}
@@ -201,17 +205,17 @@ export default function StudentHome() {
       <div className="dash-grid">
         <div className="stack gap-6">
           <section className="stack gap-3" aria-labelledby="upcoming-h">
-            <h2 id="upcoming-h" className="dash-h">Live and upcoming exams</h2>
+            <h2 id="upcoming-h" className="dash-h">{t("student.upcomingTitle")}</h2>
             {byCourse.length === 0 ? (
               <Card>
-                <EmptyState icon={<Icon.Calendar size={24} />} title="No live or upcoming exams">
-                  Exams for your courses appear here once your college schedules them.
+                <EmptyState icon={<Icon.Calendar size={24} />} title={t("student.noUpcoming")}>
+                  {t("student.noUpcomingBody")}
                 </EmptyState>
               </Card>
             ) : (
               byCourse.map(([course, list]) => (
                 <Card key={course} pad={false} className="dash-course">
-                  <CardHeader title={course} />
+                  <CardHeader title={course || t("student.otherExams")} />
                   <ul className="dash-list">
                     {list.map((exam) => {
                       const active = exam.attempts.find((a) => a.status === "in_progress");
@@ -222,20 +226,20 @@ export default function StudentHome() {
                             <span className="muted text-sm row gap-2 wrap">
                               <StatusBadge status={exam.status} />
                               {exam.exam_type && <span>{exam.exam_type}</span>}
-                              <span className="row gap-1"><Icon.Clock size={14} /> {exam.duration_minutes} min</span>
-                              {exam.start_at && <span>Opens {new Date(exam.start_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</span>}
+                              <span className="row gap-1"><Icon.Clock size={14} /> {t("common.minutes", { n: exam.duration_minutes })}</span>
+                              {exam.start_at && <span>{t("student.opens", { when: new Date(exam.start_at).toLocaleString(lang, { dateStyle: "medium", timeStyle: "short" }) })}</span>}
                             </span>
                           </div>
                           {active ? (
                             <Link href={`/student/attempts/${active.id}`} className="btn btn-primary btn-sm">
-                              Resume <Icon.ArrowRight size={14} />
+                              {t("student.resume")} <Icon.ArrowRight size={14} />
                             </Link>
                           ) : exam.can_start ? (
-                            <Button size="sm" loading={starting === exam.id} onClick={() => startExam(exam)} aria-label={`Start ${exam.title}`}>
-                              Start
+                            <Button size="sm" loading={starting === exam.id} onClick={() => startExam(exam)} aria-label={t("student.startExam", { title: exam.title })}>
+                              {t("student.start")}
                             </Button>
                           ) : (
-                            <span className="muted text-sm">Not open yet</span>
+                            <span className="muted text-sm">{t("student.notOpen")}</span>
                           )}
                         </li>
                       );
@@ -247,10 +251,10 @@ export default function StudentHome() {
           </section>
 
           <section className="stack gap-3" aria-labelledby="results-h">
-            <h2 id="results-h" className="dash-h">Released results</h2>
+            <h2 id="results-h" className="dash-h">{t("student.resultsTitle")}</h2>
             {results.length === 0 ? (
               <Card>
-                <p className="muted" style={{ margin: 0 }}>No results have been released yet.</p>
+                <p className="muted" style={{ margin: 0 }}>{t("student.noResults")}</p>
               </Card>
             ) : (
               <Card pad={false}>
@@ -260,8 +264,8 @@ export default function StudentHome() {
                       <div className="stack" style={{ minWidth: 0 }}>
                         <span className="strong">{exam.title}</span>
                         <span className="muted text-sm">
-                          {courseLabel(exam)}
-                          {exam.attempt_limit > 1 ? ` · attempt ${attempt.attempt_no}` : ""}
+                          {courseLabel(exam) || t("student.otherExams")}
+                          {exam.attempt_limit > 1 ? ` · ${t("student.attemptN", { n: attempt.attempt_no })}` : ""}
                         </span>
                       </div>
                       <div className="row gap-3">
@@ -270,7 +274,7 @@ export default function StudentHome() {
                             {attempt.awarded_marks}/{attempt.total_marks}
                           </Badge>
                         )}
-                        <Link href={`/student/results/${attempt.id}`} aria-label={`View result of ${exam.title}`}>View</Link>
+                        <Link href={`/student/results/${attempt.id}`} aria-label={t("student.viewResultOf", { title: exam.title })}>{t("common.view")}</Link>
                       </div>
                     </li>
                   ))}
@@ -279,7 +283,7 @@ export default function StudentHome() {
             )}
             {waiting.length > 0 && (
               <p className="muted text-sm" style={{ margin: 0 }}>
-                Waiting for results: {waiting.map((e) => e.title).join(", ")}.
+                {t("student.waiting", { titles: waiting.map((e) => e.title).join(", ") })}
               </p>
             )}
           </section>
@@ -297,7 +301,7 @@ export default function StudentHome() {
 
 function courseLabel(e: StudentExam): string {
   if (e.course_code) return `${e.course_code} ${e.course_name ?? ""}`.trim();
-  return e.offering_name ?? "Other exams";
+  return e.offering_name ?? "";
 }
 
 type StudentProfile = {
@@ -313,6 +317,7 @@ type StudentProfile = {
 };
 
 function StudentProfileCard({ institutionId }: { institutionId: number | undefined }) {
+  const { t } = useT();
   const state = useAsync<StudentProfile | null>(
     () => (institutionId ? api<StudentProfile>(`/student/profile?institution_id=${institutionId}`) : Promise.resolve(null)),
     [institutionId],
@@ -320,19 +325,19 @@ function StudentProfileCard({ institutionId }: { institutionId: number | undefin
   const p = state.data;
   const rows: [string, string | number | null | undefined][] = p
     ? [
-        ["Roll number", p.roll_number],
-        ["Programme", p.programme_code ? `${p.programme_code} ${p.programme_name ?? ""}`.trim() : null],
-        ["Batch", p.batch],
-        ["Section", p.section],
-        ["Semester", p.current_semester],
-        ["Email", p.email],
+        [t("student.rollNumber"), p.roll_number],
+        [t("student.programme"), p.programme_code ? `${p.programme_code} ${p.programme_name ?? ""}`.trim() : null],
+        [t("student.batch"), p.batch],
+        [t("student.section"), p.section],
+        [t("student.semester"), p.current_semester],
+        [t("student.email"), p.email],
       ]
     : [];
   return (
     <Card pad={false}>
-      <CardHeader title="My profile" />
+      <CardHeader title={t("student.profile")} />
       <div className="card-pad stack gap-2">
-        {state.loading && <span className="muted text-sm">Loading…</span>}
+        {state.loading && <span className="muted text-sm">{t("common.loading")}</span>}
         {state.error && <Alert tone="error">{state.error}</Alert>}
         {p && (
           <>

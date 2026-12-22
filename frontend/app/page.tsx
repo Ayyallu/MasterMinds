@@ -1,38 +1,66 @@
+"use client";
+
 import Link from "next/link";
 import HealthStatus from "@/components/HealthStatus";
 import { Icon } from "@/components/icons";
+import { tr, useT } from "@/lib/i18n";
 
 const features = [
   {
     icon: <Icon.Shield size={20} />,
-    title: "Secure, tenant-isolated",
-    body: "Server-enforced role-based access and institution isolation keep every college's data separate and private.",
+    get title() {
+    return tr("home.secureTenantIsolated");
+  },
+    get body() {
+    return tr("home.serverEnforcedRoleBasedAccess");
+  },
   },
   {
     icon: <Icon.ClipboardCheck size={20} />,
-    title: "Reliable exam delivery",
-    body: "Server-authoritative timing, idempotent autosave and disconnect-resume keep attempts safe to the last second.",
+    get title() {
+    return tr("home.reliableExamDelivery");
+  },
+    get body() {
+    return tr("home.serverAuthoritativeTimingIdempotentAutos");
+  },
   },
   {
     icon: <Icon.Sparkles size={20} />,
-    title: "AI-assisted authoring",
-    body: "Generate reviewed question candidates pre-exam, with human approval gates before anything reaches students.",
+    get title() {
+    return tr("home.aiAssistedAuthoring");
+  },
+    get body() {
+    return tr("home.generateReviewedQuestionCandidatesPre");
+  },
   },
   {
     icon: <Icon.Chart size={20} />,
-    title: "Scoring & reporting",
-    body: "Deterministic, reproducible scoring with controlled result release and role-scoped reports.",
+    get title() {
+    return tr("home.scoringReporting");
+  },
+    get body() {
+    return tr("home.deterministicReproducibleScoringWithCont");
+  },
   },
 ];
 
 const highlights = [
-  { value: "4", label: "Question types" },
-  { value: "100%", label: "Server-timed attempts" },
-  { value: "2-step", label: "Human review gates" },
-  { value: "0", label: "Answer keys sent to students" },
+  { value: "4", get label() {
+    return tr("home.questionTypes");
+  } },
+  { value: "100%", get label() {
+    return tr("home.serverTimedAttempts");
+  } },
+  { value: "2-step", get label() {
+    return tr("home.humanReviewGates");
+  } },
+  { value: "0", get label() {
+    return tr("home.answerKeysSentToStudents");
+  } },
 ];
 
 export default function Home() {
+  useT(); // redraw in the saved language after hydration
   return (
     <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", position: "relative", overflow: "hidden", isolation: "isolate" }}>
       <span className="blob" style={{ width: 520, height: 520, background: "#818cf8", top: -200, left: "50%", marginLeft: -520 }} />
@@ -43,11 +71,11 @@ export default function Home() {
           <span className="sidebar-logo">
             <Icon.GraduationCap size={20} />
           </span>
-          MasterMinds
+          {tr("home.masterminds")}
         </span>
         <div className="row gap-3">
           <Link href="/login" className="btn btn-primary btn-sm">
-            Sign in
+            {tr("home.signIn")}
           </Link>
         </div>
       </header>
@@ -56,27 +84,26 @@ export default function Home() {
         {/* Hero */}
         <section className="hero">
           <span className="badge badge-accent">
-            <Icon.Sparkles size={14} /> Online examination platform
+            <Icon.Sparkles size={14} />{" "}{tr("home.onlineExaminationPlatform")}
           </span>
           <h1 className="hero-title">
-            Online examinations, made <span className="gradient-text">simpler and secure.</span>
+            {tr("home.onlineExaminationsMade")}{" "}<span className="gradient-text">{tr("home.simplerAndSecure")}</span>
           </h1>
           <p className="hero-sub">
-            A secure examination platform for colleges and universities — from question banks and
-            AI-assisted authoring to reliable delivery, scoring and reporting.
+            {tr("home.aSecureExaminationPlatformFor")}
           </p>
           <div className="hero-actions">
             <Link href="/student" className="btn btn-primary btn-lg">
-              Take an exam <Icon.ArrowRight size={18} />
+              {tr("home.takeAnExam")}{" "}<Icon.ArrowRight size={18} />
             </Link>
             <Link href="/student/register" className="btn btn-secondary btn-lg">
-              Register as a student
+              {tr("home.registerAsAStudent")}
             </Link>
             <Link href="/admin" className="btn btn-ghost btn-lg">
-              Manage an institution
+              {tr("home.manageAnInstitution")}
             </Link>
             <Link href="/register-institution" className="btn btn-ghost btn-lg">
-              Register your institution
+              {tr("home.registerYourInstitution")}
             </Link>
           </div>
         </section>
@@ -116,7 +143,7 @@ export default function Home() {
           className="row between wrap gap-3"
           style={{ maxWidth: "var(--maxw)", margin: "0 auto", padding: "var(--s-5) var(--s-6)" }}
         >
-          <span className="muted text-sm">© {new Date().getFullYear()} MasterMinds</span>
+          <span className="muted text-sm">{tr("home.masterminds2", { v: new Date().getFullYear() })}</span>
           <HealthStatus />
         </div>
       </footer>

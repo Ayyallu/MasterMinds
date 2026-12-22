@@ -8,6 +8,7 @@ import { api, apiBlob, apiUpload } from "@/lib/api";
 import { useSyllabi, type Syllabus } from "@/lib/syllabus";
 import { Icon } from "@/components/icons";
 import { Alert, Badge, Button, Card, CardHeader, ConfirmDialog, Field, Input, Spinner, Table, useToast } from "@/components/ui";
+import { tr } from "@/lib/i18n";
 
 const msg = (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback);
 
@@ -37,14 +38,14 @@ export function CourseSyllabus({ institutionId, courseId }: { institutionId: num
       const doc = await apiUpload<Syllabus>(base, form, "POST");
       toast.push(
         doc.text_status === "ready"
-          ? `${doc.title} uploaded: ${doc.sections.length} ${doc.sections.length === 1 ? "section" : "sections"} ready for AI generation.`
-          : `${doc.title} uploaded, but no text could be read from it.`,
+          ? tr("courseSyllabus.uploadedReadyForAiGeneration", { title: doc.title, length: doc.sections.length, v: doc.sections.length === 1 ? "section" : "sections" })
+          : tr("courseSyllabus.uploadedButNoTextCould", { title: doc.title }),
         doc.text_status === "ready" ? "success" : "info",
       );
       setTitle("");
       reload();
     } catch (err) {
-      setUploadError(msg(err, "Could not upload the file."));
+      setUploadError(msg(err, tr("courseSyllabus.couldNotUploadTheFile")));
     } finally {
       setBusy(false);
       if (fileRef.current) fileRef.current.value = "";
@@ -60,7 +61,7 @@ export function CourseSyllabus({ institutionId, courseId }: { institutionId: num
       a.click();
       URL.revokeObjectURL(url);
     } catch (err) {
-      toast.push(msg(err, "Could not download the file."), "error");
+      toast.push(msg(err, tr("courseSyllabus.couldNotDownloadTheFile")), "error");
     }
   }
 
@@ -68,11 +69,11 @@ export function CourseSyllabus({ institutionId, courseId }: { institutionId: num
     setBusy(true);
     try {
       await api(`${base}/${doc.id}`, { method: "DELETE" });
-      toast.push(`${doc.title} deleted.`, "success");
+      toast.push(tr("courseSyllabus.deleted", { title: doc.title }), "success");
       setDeleting(null);
       reload();
     } catch (err) {
-      toast.push(msg(err, "Could not delete the file."), "error");
+      toast.push(msg(err, tr("courseSyllabus.couldNotDeleteTheFile")), "error");
     } finally {
       setBusy(false);
     }
@@ -82,17 +83,17 @@ export function CourseSyllabus({ institutionId, courseId }: { institutionId: num
   const maxMb = data ? Math.floor(data.max_bytes / (1024 * 1024)) : 10;
   return (
     <Card pad={false}>
-      <CardHeader title={data ? `Syllabus: ${data.course_code}` : "Syllabus"} />
+      <CardHeader title={data ? tr("courseSyllabus.syllabus", { course_code: data.course_code }) : tr("courseSyllabus.syllabus2")} />
       <div className="card-pad stack gap-3">
         {error && <Alert tone="error">{error}</Alert>}
         {!data && !error && <Spinner />}
         {data && data.documents.length === 0 && (
           <p className="muted" style={{ margin: 0 }}>
-            No syllabus yet.{canManage ? " Upload the syllabus or unit notes to generate questions from what was taught." : ""}
+            {tr("courseSyllabus.noSyllabusYet")}{canManage ? tr("courseSyllabus.uploadTheSyllabusOrUnit") : ""}
           </p>
         )}
         {data && data.documents.length > 0 && (
-          <Table columns={["Document", "Text", "Questions", ""]}>
+          <Table columns={[tr("courseSyllabus.document"), tr("courseSyllabus.text"), tr("courseSyllabus.questions"), ""]}>
             {data.documents.map((d) => (
               <tr key={d.id}>
                 <td>
@@ -105,21 +106,21 @@ export function CourseSyllabus({ institutionId, courseId }: { institutionId: num
                 <td>
                   {d.text_status === "ready" ? (
                     <span className="text-sm">
-                      {d.sections.length} {d.sections.length === 1 ? "section" : "sections"} · {d.total_chars.toLocaleString("en-IN")} characters
+                      {d.sections.length} {d.sections.length === 1 ? tr("courseSyllabus.section") : tr("courseSyllabus.sections")}{" "}{tr("courseSyllabus.characters", { total_chars: d.total_chars.toLocaleString("en-IN") })}
                     </span>
                   ) : (
-                    <Badge tone="warning">No text found</Badge>
+                    <Badge tone="warning">{tr("courseSyllabus.noTextFound")}</Badge>
                   )}
                 </td>
                 <td>{d.questions}</td>
                 <td>
                   <div className="row gap-2">
-                    <Button size="sm" variant="ghost" onClick={() => void download(d)} aria-label={`Download ${d.title}`}>
-                      Download
+                    <Button size="sm" variant="ghost" onClick={() => void download(d)} aria-label={tr("courseSyllabus.download2", { title: d.title })}>
+                      {tr("courseSyllabus.download")}
                     </Button>
                     {canManage && (
-                      <Button size="sm" variant="ghost" onClick={() => setDeleting(d)} aria-label={`Delete ${d.title}`}>
-                        Delete
+                      <Button size="sm" variant="ghost" onClick={() => setDeleting(d)} aria-label={tr("courseSyllabus.delete2", { title: d.title })}>
+                        {tr("courseSyllabus.delete")}
                       </Button>
                     )}
                   </div>
@@ -130,15 +131,15 @@ export function CourseSyllabus({ institutionId, courseId }: { institutionId: num
         )}
         {canManage && (
           <div className="stack gap-2">
-            <Field label="Title (optional)" hint={`PDF or plain text, up to ${maxMb} MB. Scanned PDFs have no text to use. Do not upload documents with student names or marks.`}>
-              <Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} placeholder="CS301 syllabus, Unit 3 notes" aria-label="Syllabus title" />
+            <Field label={tr("courseSyllabus.titleOptional")} hint={tr("courseSyllabus.pdfOrPlainTextUp", { maxMb })}>
+              <Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} placeholder={tr("courseSyllabus.cs301SyllabusUnit3Notes")} aria-label={tr("courseSyllabus.syllabusTitle")} />
             </Field>
             <input
               ref={fileRef}
               type="file"
               accept=".pdf,.txt,.md,application/pdf,text/plain,text/markdown"
               hidden
-              aria-label="Syllabus file"
+              aria-label={tr("courseSyllabus.syllabusFile")}
               onChange={(e) => {
                 const f = e.target.files?.[0];
                 if (f) void upload(f);
@@ -146,7 +147,7 @@ export function CourseSyllabus({ institutionId, courseId }: { institutionId: num
             />
             <div>
               <Button size="sm" variant="secondary" loading={busy} icon={<Icon.Upload size={14} />} onClick={() => fileRef.current?.click()}>
-                Upload syllabus
+                {tr("courseSyllabus.uploadSyllabus")}
               </Button>
             </div>
             {uploadError && <Alert tone="error">{uploadError}</Alert>}
@@ -158,9 +159,9 @@ export function CourseSyllabus({ institutionId, courseId }: { institutionId: num
           open
           onClose={() => setDeleting(null)}
           onConfirm={() => void remove(deleting)}
-          title={`Delete ${deleting.title}?`}
-          message="The file is removed. Questions already generated from it are kept."
-          confirmLabel="Delete"
+          title={tr("courseSyllabus.delete3", { title: deleting.title })}
+          message={tr("courseSyllabus.theFileIsRemovedQuestions")}
+          confirmLabel={tr("courseSyllabus.delete")}
           tone="danger"
           loading={busy}
         />

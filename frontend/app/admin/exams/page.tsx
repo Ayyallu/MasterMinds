@@ -22,6 +22,7 @@ import {
   useAsync,
   useToast,
 } from "@/components/ui";
+import { tr } from "@/lib/i18n";
 
 type ExamListRow = {
   id: number;
@@ -64,9 +65,9 @@ export default function ExamsPage() {
   if (!institutionId) {
     return (
       <>
-        <PageHeader title="Exams" />
+        <PageHeader title={tr("adminExams.exams")} />
         <Card>
-          <p className="muted">No institution is linked to your account.</p>
+          <p className="muted">{tr("adminExams.noInstitutionIsLinkedTo")}</p>
         </Card>
       </>
     );
@@ -75,23 +76,23 @@ export default function ExamsPage() {
   return (
     <>
       <PageHeader
-        title="Exams"
-        subtitle="Draft, submit, approve, schedule and manage the full exam lifecycle."
+        title={tr("adminExams.exams")}
+        subtitle={tr("adminExams.draftSubmitApproveScheduleAnd")}
         actions={
           <Button icon={<Icon.Plus size={16} />} onClick={() => setCreating(true)}>
-            Create exam
+            {tr("adminExams.createExam")}
           </Button>
         }
       />
 
       <Card pad={false}>
         <CardHeader
-          title="All exams"
+          title={tr("adminExams.allExams")}
           action={
             <div className="row gap-2 wrap">
-              <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search title or class" aria-label="Search exams" style={{ width: 200 }} />
-              <Select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status filter" style={{ width: 170 }}>
-                <option value="">All except archived</option>
+              <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr("adminExams.searchTitleOrClass")} aria-label={tr("adminExams.searchExams")} style={{ width: 200 }} />
+              <Select value={status} onChange={(e) => setStatus(e.target.value)} aria-label={tr("adminExams.statusFilter")} style={{ width: 170 }}>
+                <option value="">{tr("adminExams.allExceptArchived")}</option>
                 {["draft", "awaiting_approval", "approved", "scheduled", "live", "closed", "published", "cancelled", "archived"].map((s) => (
                   <option key={s} value={s}>{s.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase())}</option>
                 ))}
@@ -103,27 +104,27 @@ export default function ExamsPage() {
           state={exams}
           isEmpty={() => visible.length === 0}
           empty={
-            <EmptyState icon={<Icon.ClipboardCheck size={24} />} title={exams.data?.length ? "No exams match" : "No exams yet"}>
-              {exams.data?.length ? "Try a different search or status." : "Create an exam to get started."}
+            <EmptyState icon={<Icon.ClipboardCheck size={24} />} title={exams.data?.length ? tr("adminExams.noExamsMatch") : tr("adminExams.noExamsYet")}>
+              {exams.data?.length ? tr("adminExams.tryADifferentSearchOr") : tr("adminExams.createAnExamToGet")}
             </EmptyState>
           }
         >
           {() => (
-            <Table columns={["Title", "Course offering", "Type", "Status", "Window", ""]}>
+            <Table columns={[tr("adminExams.title"), tr("adminExams.courseOffering"), tr("adminExams.type"), tr("adminExams.status"), tr("adminExams.window"), ""]}>
               {visible.map((ex) => (
                 <tr key={ex.id}>
                   <td className="strong">{ex.title}</td>
-                  <td>{ex.offering_name ?? ex.class_group_name ?? <span className="muted">None</span>}</td>
+                  <td>{ex.offering_name ?? ex.class_group_name ?? <span className="muted">{tr("adminExams.none")}</span>}</td>
                   <td className="text-sm">
-                    {ex.exam_type ? `${ex.exam_type}${ex.weightage != null ? ` · ${ex.weightage}%` : ""}` : <span className="muted">Not set</span>}
+                    {ex.exam_type ? `${ex.exam_type}${ex.weightage != null ? ` · ${ex.weightage}%` : ""}` : <span className="muted">{tr("adminExams.notSet")}</span>}
                   </td>
                   <td><StatusBadge status={ex.status} /></td>
                   <td className="text-sm">
-                    {ex.start_at ? `${formatInZone(ex.start_at, ex.timezone)} – ${formatInZone(ex.end_at, ex.timezone)}` : <span className="muted">Not scheduled</span>}
+                    {ex.start_at ? `${formatInZone(ex.start_at, ex.timezone)} – ${formatInZone(ex.end_at, ex.timezone)}` : <span className="muted">{tr("adminExams.notScheduled")}</span>}
                   </td>
                   <td style={{ textAlign: "right" }}>
                     <Link href={`/admin/exams/${ex.id}`} className="btn btn-secondary btn-sm">
-                      Open <Icon.ArrowRight size={14} />
+                      {tr("adminExams.open")}{" "}<Icon.ArrowRight size={14} />
                     </Link>
                   </td>
                 </tr>
@@ -139,8 +140,8 @@ export default function ExamsPage() {
           onClose={() => setCreating(false)}
           onCreated={(exam) => {
             setCreating(false);
-            toast.push("Exam draft created.", "success");
-            router.push(`/admin/exams/${exam.id}`);
+            toast.push(tr("adminExams.examDraftCreated"), "success");
+            router.push(tr("adminExams.adminExams", { id: exam.id }));
           }}
         />
       )}

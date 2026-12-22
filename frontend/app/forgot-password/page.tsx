@@ -5,6 +5,7 @@ import { useState } from "react";
 import { api } from "@/lib/api";
 import { AuthLayout } from "@/components/AuthLayout";
 import { Alert, Button, Field, Input } from "@/components/ui";
+import { tr } from "@/lib/i18n";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
@@ -27,7 +28,7 @@ export default function ForgotPasswordPage() {
       // Only a local development server returns this.
       setDevToken(res.debug_reset_token ?? null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not send the request.");
+      setError(err instanceof Error ? err.message : tr("forgotPassword.couldNotSendTheRequest"));
     } finally {
       setBusy(false);
     }
@@ -35,39 +36,37 @@ export default function ForgotPasswordPage() {
 
   return (
     <AuthLayout
-      eyebrow="Account help"
-      title="Forgot your password?"
-      subtitle="Enter the email address you sign in with."
+      eyebrow={tr("forgotPassword.accountHelp")}
+      title={tr("forgotPassword.forgotYourPassword")}
+      subtitle={tr("forgotPassword.enterTheEmailAddressYou")}
       footer={
         <>
-          Remembered it? <Link href="/login">Back to sign in</Link>
+          {tr("forgotPassword.rememberedIt")}{" "}<Link href="/login">{tr("forgotPassword.backToSignIn")}</Link>
         </>
       }
     >
       {sent ? (
         <div className="stack gap-4">
           <Alert tone="success">
-            If an account exists for that email, a reset link is on its way. It works once and expires in
-            30 minutes — check your spam folder too. If nothing arrives, ask your institution admin to send
-            you a password reset link.
+            {tr("forgotPassword.ifAnAccountExistsFor")}
           </Alert>
           {devToken && (
             <Link className="btn btn-secondary btn-block" href={`/reset-password?token=${encodeURIComponent(devToken)}`}>
-              Open reset link (local development)
+              {tr("forgotPassword.openResetLinkLocalDevelopment")}
             </Link>
           )}
         </div>
       ) : (
         <form className="stack gap-4" onSubmit={submit}>
-          <Field label="Email">
-            <Input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} aria-label="Email" />
+          <Field label={tr("forgotPassword.email")}>
+            <Input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} aria-label={tr("forgotPassword.email")} />
           </Field>
           <Alert tone="info">
-            Students who sign in with a register number: ask your institution admin for a password reset link.
+            {tr("forgotPassword.studentsWhoSignInWith")}
           </Alert>
           {error && <Alert tone="error">{error}</Alert>}
           <Button type="submit" block size="lg" loading={busy}>
-            Send reset link
+            {tr("forgotPassword.sendResetLink")}
           </Button>
         </form>
       )}

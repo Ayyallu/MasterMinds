@@ -1,6 +1,7 @@
 """Low-level security primitives: password hashing, JWT, token hashing, TOTP."""
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
 import secrets
@@ -29,6 +30,34 @@ def verify_password(password: str, hashed: str) -> bool:
         return False
     except Exception:  # malformed/legacy hash — treat as a failed verification
         return False
+
+
+# argon2 is deliberately slow (about 0.3 s). Run it in worker threads so the
+# event loop keeps serving other requests, and bound how many run at once so
+# a sign-in burst cannot take every thread.
+_HASH_SLOTS = asyncio.Semaphore(4)
+
+
+async def hash_password_async(password: str) -> str:
+    async with _HASH_SLOTS:
+        return await asyncio.to_thread(hash_password, password)
+
+
+async def verify_password_async(password: str, hashed: str) -> bool:
+    async with _HASH_SLOTS:
+        return await asyncio.to_thread(verify_password, password, hashed)
+
+
+_DUMMY_HASH: str | None = None
+
+
+async def verify_password_dummy(password: str) -> None:
+    """Spend the same time as a real check when there is no account, so the
+    response time does not reveal whether the email or roll number exists."""
+    global _DUMMY_HASH
+    if _DUMMY_HASH is None:
+        _DUMMY_HASH = await hash_password_async(secrets.token_urlsafe(16))
+    await verify_password_async(password, _DUMMY_HASH)
 
 
 # --- Access tokens (JWT) ---

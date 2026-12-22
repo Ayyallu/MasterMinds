@@ -126,6 +126,8 @@ class InstitutionProfileOut(BaseModel):
     postal_code: str | None
     country: str | None
     time_zone: str
+    enabled_languages: list[str] = ["en"]
+    default_language: str = "en"
     has_logo: bool
     created_at: datetime
     updated_at: datetime | None
@@ -140,3 +142,9 @@ class InstitutionProfileOut(BaseModel):
             },
             has_logo=inst.logo_data is not None,
         )
+
+
+class CollegeLanguagesIn(BaseModel):
+    """Owner decision 2026-12-22: the College Admin turns languages on."""
+    enabled_languages: list[str]
+    default_language: str

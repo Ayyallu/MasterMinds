@@ -185,7 +185,7 @@ class EnrollmentTransfer(BaseModel):
 
 # --- Roster CSV import ---
 class RosterRequest(BaseModel):
-    csv_text: str = Field(min_length=1)
+    csv_text: str = Field(min_length=1, max_length=2_000_000)
     class_group_code: str | None = None
     commit: bool = False
 
@@ -313,7 +313,7 @@ class BatchPromote(BaseModel):
 
 
 class StudentImportRequest(BaseModel):
-    csv_text: str = Field(min_length=1)
+    csv_text: str = Field(min_length=1, max_length=2_000_000)
     commit: bool = False
 
 

@@ -27,6 +27,7 @@ import {
   useAsync,
   useToast,
 } from "@/components/ui";
+import { tr } from "@/lib/i18n";
 
 type ClassGroupRow = { id: number; name: string; kind: string };
 type RosterResult = {
@@ -66,7 +67,7 @@ export default function PeoplePage() {
       <>
         <PageHeaderLocal />
         <Card>
-          <p className="muted">No institution is linked to your account.</p>
+          <p className="muted">{tr("adminPeople.noInstitutionIsLinkedTo")}</p>
         </Card>
       </>
     );
@@ -77,11 +78,11 @@ export default function PeoplePage() {
       <PageHeaderLocal />
       <Tabs
         tabs={[
-          { id: "students", label: "Students" },
-          { id: "records", label: "Student records" },
-          { id: "staff", label: "Faculty & assignments" },
-          { id: "invite", label: "Invitations" },
-          { id: "roster", label: "Roster import" },
+          { id: "students", label: tr("adminPeople.students") },
+          { id: "records", label: tr("adminPeople.studentRecords") },
+          { id: "staff", label: tr("adminPeople.facultyAssignments") },
+          { id: "invite", label: tr("adminPeople.invitations") },
+          { id: "roster", label: tr("adminPeople.rosterImport") },
         ]}
         value={tab}
         onChange={setTab}
@@ -99,8 +100,8 @@ function PageHeaderLocal() {
   return (
     <div className="page-header">
       <div>
-        <h1 className="page-title">People</h1>
-        <p className="page-subtitle">Approve and enroll students, assign faculty, send invitations and import rosters.</p>
+        <h1 className="page-title">{tr("adminPeople.people")}</h1>
+        <p className="page-subtitle">{tr("adminPeople.approveAndEnrollStudentsAssign")}</p>
       </div>
     </div>
   );
@@ -125,19 +126,19 @@ function LinkDialog({ title, link, note, onClose }: { title: string; link: strin
             icon={<Icon.FileText size={16} />}
             onClick={() => {
               void navigator.clipboard?.writeText(link).then(
-                () => toast.push("Link copied.", "success"),
-                () => toast.push("Copy failed — select the link and copy it manually.", "error"),
+                () => toast.push(tr("adminPeople.linkCopied"), "success"),
+                () => toast.push(tr("adminPeople.copyFailedSelectTheLink"), "error"),
               );
             }}
           >
-            Copy link
+            {tr("adminPeople.copyLink")}
           </Button>
-          <Button onClick={onClose}>Done</Button>
+          <Button onClick={onClose}>{tr("adminPeople.done")}</Button>
         </>
       }
     >
       <div className="stack gap-3">
-        <Input readOnly value={link} className="mono text-xs" onFocus={(e) => e.currentTarget.select()} aria-label="One-time link" />
+        <Input readOnly value={link} className="mono text-xs" onFocus={(e) => e.currentTarget.select()} aria-label={tr("adminPeople.oneTimeLink")} />
         <p className="muted text-sm" style={{ margin: 0 }}>{note}</p>
       </div>
     </Dialog>
@@ -156,21 +157,21 @@ function useAccessLink(institutionId: number) {
         { method: "POST" },
       );
       if (res.email_sent || !res.token) {
-        toast.push(`Password link emailed to ${res.sent_to ?? m.full_name}. It expires in 7 days.`, "success");
+        toast.push(tr("adminPeople.passwordLinkEmailedToIt", { v: res.sent_to ?? m.full_name }), "success");
       } else {
         setLink({ name: m.full_name, url: tokenLink("/reset-password", res.token) });
       }
     } catch (err) {
-      toast.push(errorText(err, "Could not create the link."), "error");
+      toast.push(errorText(err, tr("adminPeople.couldNotCreateTheLink")), "error");
     } finally {
       setBusyId(null);
     }
   }
   const dialog = link && (
     <LinkDialog
-      title={`Password link for ${link.name}`}
+      title={tr("adminPeople.passwordLinkFor", { name: link.name })}
       link={link.url}
-      note="Share this with the member privately. It lets them set their own password, works once and expires in 7 days. Students added by a roster import use it to activate their account."
+      note={tr("adminPeople.shareThisWithTheMember")}
       onClose={() => setLink(null)}
     />
   );
@@ -212,10 +213,10 @@ function StudentsTab({ institutionId, myId }: { institutionId: number; myId: num
     setBusy(m.user_id);
     try {
       await api(`/institutions/${institutionId}/memberships/approve`, { method: "POST", body: { user_id: m.user_id } });
-      toast.push(`${m.full_name} approved.`, "success");
+      toast.push(tr("adminPeople.approved", { full_name: m.full_name }), "success");
       await refresh();
     } catch (err) {
-      toast.push(errorText(err, "Could not approve."), "error");
+      toast.push(errorText(err, tr("adminPeople.couldNotApprove")), "error");
     } finally {
       setBusy(null);
     }
@@ -226,11 +227,11 @@ function StudentsTab({ institutionId, myId }: { institutionId: number; myId: num
     setBusy(rejecting.user_id);
     try {
       await api(`/institutions/${institutionId}/memberships/reject`, { method: "POST", body: { user_id: rejecting.user_id } });
-      toast.push(`${rejecting.full_name}'s registration was rejected.`, "success");
+      toast.push(tr("adminPeople.sRegistrationWasRejected", { full_name: rejecting.full_name }), "success");
       setRejecting(null);
       await refresh();
     } catch (err) {
-      toast.push(errorText(err, "Could not reject."), "error");
+      toast.push(errorText(err, tr("adminPeople.couldNotReject")), "error");
     } finally {
       setBusy(null);
     }
@@ -242,27 +243,27 @@ function StudentsTab({ institutionId, myId }: { institutionId: number; myId: num
     <div className="stack gap-4">
       {pending > 0 && filter !== "pending" && (
         <Alert tone="warning">
-          {pending} student registration{pending === 1 ? " is" : "s are"} waiting for approval.{" "}
-          <button type="button" className="link-button" onClick={() => setFilter("pending")}>Show pending</button>
+          {tr("adminPeople.studentRegistration", { pending })}{pending === 1 ? tr("adminPeople.is") : tr("adminPeople.sAre")}{" "}{tr("adminPeople.waitingForApproval")}{" "}
+          <button type="button" className="link-button" onClick={() => setFilter("pending")}>{tr("adminPeople.showPending")}</button>
         </Alert>
       )}
       <Card pad={false}>
         <CardHeader
-          title="Students"
+          title={tr("adminPeople.students")}
           action={
             <div className="row gap-2 wrap">
               <Input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search name or register no."
-                aria-label="Search students"
+                placeholder={tr("adminPeople.searchNameOrRegisterNo")}
+                aria-label={tr("adminPeople.searchStudents")}
                 style={{ width: 220 }}
               />
-              <Select value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)} aria-label="Status filter" style={{ width: 150 }}>
-                <option value="">All statuses</option>
-                <option value="pending">Pending approval</option>
-                <option value="active">Active</option>
-                <option value="disabled">Rejected / disabled</option>
+              <Select value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)} aria-label={tr("adminPeople.statusFilter")} style={{ width: 150 }}>
+                <option value="">{tr("adminPeople.allStatuses")}</option>
+                <option value="pending">{tr("adminPeople.pendingApproval")}</option>
+                <option value="active">{tr("adminPeople.active")}</option>
+                <option value="disabled">{tr("adminPeople.rejectedDisabled")}</option>
               </Select>
             </div>
           }
@@ -270,10 +271,10 @@ function StudentsTab({ institutionId, myId }: { institutionId: number; myId: num
         <AsyncView
           state={members}
           isEmpty={() => visible.length === 0}
-          empty={<EmptyState title="No students found">Invite students, let them self-register, or import a roster.</EmptyState>}
+          empty={<EmptyState title={tr("adminPeople.noStudentsFound")}>{tr("adminPeople.inviteStudentsLetThemSelf")}</EmptyState>}
         >
           {() => (
-            <Table columns={["Name", "Register no.", "Status", "Section", "Actions"]}>
+            <Table columns={[tr("adminPeople.name"), tr("adminPeople.registerNo"), tr("adminPeople.status"), tr("adminPeople.section"), tr("adminPeople.actions")]}>
               {visible.map((m) => (
                 <tr key={m.user_id}>
                   <td>
@@ -285,23 +286,23 @@ function StudentsTab({ institutionId, myId }: { institutionId: number; myId: num
                   <td>
                     {m.enrollments.length
                       ? m.enrollments.map((e) => <Badge key={e.enrollment_id}>{e.class_group_name}</Badge>)
-                      : <span className="muted">Not enrolled</span>}
+                      : <span className="muted">{tr("adminPeople.notEnrolled")}</span>}
                   </td>
                   <td>
                     <div className="row gap-2 wrap">
                       {m.status === "pending" ? (
                         <>
-                          <Button size="sm" variant="success" loading={busy === m.user_id} onClick={() => approve(m)}>Approve</Button>
-                          <Button size="sm" variant="ghost" disabled={busy === m.user_id} onClick={() => setRejecting(m)}>Reject</Button>
+                          <Button size="sm" variant="success" loading={busy === m.user_id} onClick={() => approve(m)}>{tr("adminPeople.approve")}</Button>
+                          <Button size="sm" variant="ghost" disabled={busy === m.user_id} onClick={() => setRejecting(m)}>{tr("adminPeople.reject")}</Button>
                         </>
                       ) : m.status === "active" ? (
                         <>
                           <Button size="sm" variant="secondary" onClick={() => setEnrolling(m)}>
-                            {m.enrollments.length ? "Move class" : "Enroll"}
+                            {m.enrollments.length ? tr("adminPeople.moveClass") : tr("adminPeople.enroll")}
                           </Button>
                           {m.user_id !== myId && (
                             <Button size="sm" variant="ghost" loading={access.busyId === m.user_id} onClick={() => access.issue(m)}>
-                              Password link
+                              {tr("adminPeople.passwordLink")}
                             </Button>
                           )}
                         </>
@@ -321,9 +322,9 @@ function StudentsTab({ institutionId, myId }: { institutionId: number; myId: num
         open={rejecting !== null}
         onClose={() => setRejecting(null)}
         onConfirm={reject}
-        title="Reject registration?"
-        message={rejecting ? `${rejecting.full_name} (${rejecting.register_number ?? "no register number"}) will not be able to sign in.` : ""}
-        confirmLabel="Reject"
+        title={tr("adminPeople.rejectRegistration")}
+        message={rejecting ? tr("adminPeople.willNotBeAbleTo", { full_name: rejecting.full_name, v: rejecting.register_number ?? "no register number" }) : ""}
+        confirmLabel={tr("adminPeople.reject")}
         tone="danger"
         loading={rejecting !== null && busy === rejecting.user_id}
       />
@@ -371,17 +372,17 @@ function EnrollDialog({
           method: "POST",
           body: { enrollment_id: current.enrollment_id, new_class_group_id: Number(classGroupId) },
         });
-        toast.push(`${member.full_name} moved.`, "success");
+        toast.push(tr("adminPeople.moved", { full_name: member.full_name }), "success");
       } else {
         await api(`/institutions/${institutionId}/enrollments`, {
           method: "POST",
           body: { student_user_id: member.user_id, class_group_id: Number(classGroupId) },
         });
-        toast.push(`${member.full_name} enrolled.`, "success");
+        toast.push(tr("adminPeople.enrolled", { full_name: member.full_name }), "success");
       }
       await onDone();
     } catch (err) {
-      setError(errorText(err, "Could not save the enrollment."));
+      setError(errorText(err, tr("adminPeople.couldNotSaveTheEnrollment")));
     } finally {
       setBusy(false);
     }
@@ -391,19 +392,19 @@ function EnrollDialog({
     <Dialog
       open
       onClose={onClose}
-      title={current ? `Move ${member.full_name} to another class` : `Enroll ${member.full_name}`}
+      title={current ? tr("adminPeople.moveToAnotherClass", { full_name: member.full_name }) : tr("adminPeople.enroll2", { full_name: member.full_name })}
       actions={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button onClick={save} loading={busy} disabled={!classGroupId}>{current ? "Move" : "Enroll"}</Button>
+          <Button variant="secondary" onClick={onClose} disabled={busy}>{tr("adminPeople.cancel")}</Button>
+          <Button onClick={save} loading={busy} disabled={!classGroupId}>{current ? tr("adminPeople.move") : tr("adminPeople.enroll")}</Button>
         </>
       }
     >
       <div className="stack gap-3">
-        {current && <p className="muted text-sm" style={{ margin: 0 }}>Currently in <strong>{current.class_group_name}</strong>. The old enrollment is kept in history.</p>}
-        <Field label="Section">
-          <Select value={classGroupId} onChange={(e) => setClassGroupId(e.target.value)} aria-label="Section">
-            <option value="">Select a section…</option>
+        {current && <p className="muted text-sm" style={{ margin: 0 }}>{tr("adminPeople.currentlyIn")}{" "}<strong>{current.class_group_name}</strong>{tr("adminPeople.theOldEnrollmentIsKept")}</p>}
+        <Field label={tr("adminPeople.section")}>
+          <Select value={classGroupId} onChange={(e) => setClassGroupId(e.target.value)} aria-label={tr("adminPeople.section")}>
+            <option value="">{tr("adminPeople.selectASection")}</option>
             {groups
               .filter((g) => g.id !== current?.class_group_id)
               .map((g) => (
@@ -411,7 +412,7 @@ function EnrollDialog({
               ))}
           </Select>
         </Field>
-        {groups.length === 0 && <Alert tone="info">Create a section under Academic structure first.</Alert>}
+        {groups.length === 0 && <Alert tone="info">{tr("adminPeople.createASectionUnderAcademic")}</Alert>}
         {error && <Alert tone="error">{error}</Alert>}
       </div>
     </Dialog>
@@ -439,11 +440,11 @@ function StaffTab({ institutionId, myId }: { institutionId: number; myId: number
         method: "POST",
         body: { teacher_user_id: Number(teacherId), class_group_id: Number(classGroupId) },
       });
-      toast.push("Faculty member assigned.", "success");
+      toast.push(tr("adminPeople.facultyMemberAssigned"), "success");
       setClassGroupId("");
       await assignments.reload();
     } catch (err) {
-      setError(errorText(err, "Could not assign the faculty member."));
+      setError(errorText(err, tr("adminPeople.couldNotAssignTheFaculty")));
     } finally {
       setBusy(false);
     }
@@ -454,11 +455,11 @@ function StaffTab({ institutionId, myId }: { institutionId: number; myId: number
     setBusy(true);
     try {
       await api(`/institutions/${institutionId}/teacher-assignments/${removing.id}`, { method: "DELETE" });
-      toast.push("Assignment removed.", "success");
+      toast.push(tr("adminPeople.assignmentRemoved"), "success");
       setRemoving(null);
       await assignments.reload();
     } catch (err) {
-      toast.push(errorText(err, "Could not remove the assignment."), "error");
+      toast.push(errorText(err, tr("adminPeople.couldNotRemoveTheAssignment")), "error");
     } finally {
       setBusy(false);
     }
@@ -469,40 +470,40 @@ function StaffTab({ institutionId, myId }: { institutionId: number; myId: number
   return (
     <div className="stack gap-6">
       <Card pad={false}>
-        <CardHeader title="Assign faculty to a section" />
+        <CardHeader title={tr("adminPeople.assignFacultyToASection")} />
         <form className="card-pad row gap-3 wrap" style={{ alignItems: "flex-end" }} onSubmit={assign}>
-          <Field label="Faculty member">
-            <Select value={teacherId} onChange={(e) => setTeacherId(e.target.value)} aria-label="Faculty member" style={{ minWidth: 220 }}>
-              <option value="">Select a faculty member…</option>
+          <Field label={tr("adminPeople.facultyMember")}>
+            <Select value={teacherId} onChange={(e) => setTeacherId(e.target.value)} aria-label={tr("adminPeople.facultyMember")} style={{ minWidth: 220 }}>
+              <option value="">{tr("adminPeople.selectAFacultyMember")}</option>
               {activeTeachers.map((t) => (
                 <option key={t.user_id} value={t.user_id}>{t.full_name}{t.email ? ` (${t.email})` : ""}</option>
               ))}
             </Select>
           </Field>
-          <Field label="Section">
-            <Select value={classGroupId} onChange={(e) => setClassGroupId(e.target.value)} aria-label="Section" style={{ minWidth: 200 }}>
-              <option value="">Select a section…</option>
+          <Field label={tr("adminPeople.section")}>
+            <Select value={classGroupId} onChange={(e) => setClassGroupId(e.target.value)} aria-label={tr("adminPeople.section")} style={{ minWidth: 200 }}>
+              <option value="">{tr("adminPeople.selectASection")}</option>
               {(groups.data ?? []).map((g) => (
                 <option key={g.id} value={g.id}>{g.name}</option>
               ))}
             </Select>
           </Field>
-          <Button type="submit" loading={busy} disabled={!teacherId || !classGroupId} icon={<Icon.Plus size={16} />}>Assign</Button>
+          <Button type="submit" loading={busy} disabled={!teacherId || !classGroupId} icon={<Icon.Plus size={16} />}>{tr("adminPeople.assign")}</Button>
         </form>
         {error && <div className="card-pad" style={{ paddingTop: 0 }}><Alert tone="error">{error}</Alert></div>}
         <AsyncView
           state={assignments}
           isEmpty={(rows) => rows.length === 0}
-          empty={<EmptyState title="No assignments yet">Faculty can only create exams for sections they are assigned to.</EmptyState>}
+          empty={<EmptyState title={tr("adminPeople.noAssignmentsYet")}>{tr("adminPeople.facultyCanOnlyCreateExams")}</EmptyState>}
         >
           {(rows) => (
-            <Table columns={["Section", "Faculty", ""]}>
+            <Table columns={[tr("adminPeople.section"), tr("adminPeople.faculty"), ""]}>
               {rows.map((a) => (
                 <tr key={a.id}>
                   <td className="strong">{a.class_group_name}</td>
                   <td>{a.teacher_name}</td>
                   <td style={{ textAlign: "right" }}>
-                    <Button size="sm" variant="ghost" onClick={() => setRemoving(a)}>Remove</Button>
+                    <Button size="sm" variant="ghost" onClick={() => setRemoving(a)}>{tr("adminPeople.remove")}</Button>
                   </td>
                 </tr>
               ))}
@@ -512,14 +513,14 @@ function StaffTab({ institutionId, myId }: { institutionId: number; myId: number
       </Card>
 
       <Card pad={false}>
-        <CardHeader title="Faculty" />
+        <CardHeader title={tr("adminPeople.faculty")} />
         <AsyncView
           state={teachers}
           isEmpty={(rows) => rows.length === 0}
-          empty={<EmptyState title="No faculty yet">Invite faculty from the Invitations tab.</EmptyState>}
+          empty={<EmptyState title={tr("adminPeople.noFacultyYet")}>{tr("adminPeople.inviteFacultyFromTheInvitations")}</EmptyState>}
         >
           {(rows) => (
-            <Table columns={["Name", "Email", "Status", ""]}>
+            <Table columns={[tr("adminPeople.name"), tr("adminPeople.email"), tr("adminPeople.status"), ""]}>
               {rows.map((t) => (
                 <tr key={t.user_id}>
                   <td className="strong">{t.full_name}</td>
@@ -527,7 +528,7 @@ function StaffTab({ institutionId, myId }: { institutionId: number; myId: number
                   <td><StatusBadge status={t.status} /></td>
                   <td style={{ textAlign: "right" }}>
                     {t.status === "active" && t.user_id !== myId && (
-                      <Button size="sm" variant="ghost" loading={access.busyId === t.user_id} onClick={() => access.issue(t)}>Password link</Button>
+                      <Button size="sm" variant="ghost" loading={access.busyId === t.user_id} onClick={() => access.issue(t)}>{tr("adminPeople.passwordLink")}</Button>
                     )}
                   </td>
                 </tr>
@@ -541,9 +542,9 @@ function StaffTab({ institutionId, myId }: { institutionId: number; myId: number
         open={removing !== null}
         onClose={() => setRemoving(null)}
         onConfirm={remove}
-        title="Remove assignment?"
-        message={removing ? `${removing.teacher_name} will no longer be able to create exams for ${removing.class_group_name}.` : ""}
-        confirmLabel="Remove"
+        title={tr("adminPeople.removeAssignment")}
+        message={removing ? tr("adminPeople.willNoLongerBeAble", { teacher_name: removing.teacher_name, class_group_name: removing.class_group_name }) : ""}
+        confirmLabel={tr("adminPeople.remove")}
         tone="danger"
         loading={busy}
       />
@@ -575,15 +576,15 @@ function InviteTab({ institutionId }: { institutionId: number }) {
         },
       });
       if (res.email_sent) {
-        toast.push(`Invitation sent to ${sentTo}.`, "success");
+        toast.push(tr("adminPeople.invitationSentTo", { sentTo }), "success");
       } else {
-        toast.push("Invitation created.", "success");
+        toast.push(tr("adminPeople.invitationCreated"), "success");
         if (res.invitation_token) setLink(tokenLink("/invite", res.invitation_token));
       }
       setEmail("");
       setRegisterNumber("");
     } catch (err) {
-      setError(errorText(err, "Could not create invitation."));
+      setError(errorText(err, tr("adminPeople.couldNotCreateInvitation")));
     } finally {
       setBusy(false);
     }
@@ -592,25 +593,25 @@ function InviteTab({ institutionId }: { institutionId: number }) {
   return (
     <div className="grid grid-cards" style={{ alignItems: "start" }}>
       <Card pad={false}>
-        <CardHeader title="Invite a member" />
+        <CardHeader title={tr("adminPeople.inviteAMember")} />
         <form className="card-pad stack gap-4" onSubmit={submit}>
-          <Field label="Role">
-            <Select value={role} onChange={(e) => setRole(e.target.value)} aria-label="Role">
-              <option value="teacher">Faculty</option>
-              <option value="student">Student</option>
+          <Field label={tr("adminPeople.role")}>
+            <Select value={role} onChange={(e) => setRole(e.target.value)} aria-label={tr("adminPeople.role")}>
+              <option value="teacher">{tr("adminPeople.faculty")}</option>
+              <option value="student">{tr("adminPeople.student")}</option>
             </Select>
           </Field>
-          <Field label="Email (optional)">
-            <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="member@institution.edu" aria-label="Email" />
+          <Field label={tr("adminPeople.emailOptional")}>
+            <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={tr("adminPeople.memberInstitutionEdu")} aria-label={tr("adminPeople.email")} />
           </Field>
           {role === "student" && (
-            <Field label="Register number" hint="The student signs in with this and your institution code.">
-              <Input value={registerNumber} onChange={(e) => setRegisterNumber(e.target.value)} aria-label="Register number" />
+            <Field label={tr("adminPeople.registerNumber")} hint={tr("adminPeople.theStudentSignsInWith")}>
+              <Input value={registerNumber} onChange={(e) => setRegisterNumber(e.target.value)} aria-label={tr("adminPeople.registerNumber")} />
             </Field>
           )}
           {error && <Alert tone="error">{error}</Alert>}
           <div>
-            <Button type="submit" loading={busy} icon={<Icon.Plus size={16} />}>Create invitation</Button>
+            <Button type="submit" loading={busy} icon={<Icon.Plus size={16} />}>{tr("adminPeople.createInvitation")}</Button>
           </div>
         </form>
       </Card>
@@ -618,17 +619,15 @@ function InviteTab({ institutionId }: { institutionId: number }) {
         <div className="row gap-3 items-start">
           <Icon.Info size={18} />
           <p className="muted text-sm" style={{ margin: 0 }}>
-            With an email address, the invitation is emailed to the person (when email is set up for this
-            site). Otherwise you get a one-time link to send them yourself. They open it, set their name and
-            password, and can sign in straight away. Links expire after 14 days.
+            {tr("adminPeople.withAnEmailAddressThe")}
           </p>
         </div>
       </Card>
       {link && (
         <LinkDialog
-          title="Invitation link"
+          title={tr("adminPeople.invitationLink")}
           link={link}
-          note="Share this link privately with the person you invited. It is shown only once and works once."
+          note={tr("adminPeople.shareThisLinkPrivatelyWith")}
           onClose={() => setLink(null)}
         />
       )}
@@ -653,9 +652,9 @@ function RosterTab({ institutionId }: { institutionId: number }) {
         body: { csv_text: csv, class_group_code: classCode.trim() || null, commit },
       });
       setPreview(res);
-      if (commit) toast.push(`Imported ${res.valid_rows} rows.`, "success");
+      if (commit) toast.push(tr("adminPeople.importedRows", { valid_rows: res.valid_rows }), "success");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Roster import failed.");
+      setError(err instanceof Error ? err.message : tr("adminPeople.rosterImportFailed"));
     } finally {
       setBusy(false);
     }
@@ -664,24 +663,24 @@ function RosterTab({ institutionId }: { institutionId: number }) {
   return (
     <div className="stack gap-6">
       <Card pad={false}>
-        <CardHeader title="Import roster from CSV" />
+        <CardHeader title={tr("adminPeople.importRosterFromCsv")} />
         <div className="card-pad stack gap-4">
-          <Field label="Section code (optional)">
-            <Input value={classCode} onChange={(e) => setClassCode(e.target.value)} placeholder="e.g. CSE-1A" aria-label="Section code" style={{ maxWidth: 260 }} />
+          <Field label={tr("adminPeople.sectionCodeOptional")}>
+            <Input value={classCode} onChange={(e) => setClassCode(e.target.value)} placeholder={tr("adminPeople.eGCse1a")} aria-label={tr("adminPeople.sectionCode")} style={{ maxWidth: 260 }} />
           </Field>
-          <Field label="CSV content" hint="Paste roster rows. Validate first, then commit once clean.">
+          <Field label={tr("adminPeople.csvContent")} hint={tr("adminPeople.pasteRosterRowsValidateFirst")}>
             <Textarea
               value={csv}
               onChange={(e) => setCsv(e.target.value)}
               style={{ minHeight: 160, fontFamily: "var(--font-mono)", fontSize: "var(--text-sm)" }}
-              placeholder={"register_number,full_name,email\n2025-001,Jane Doe,jane@example.com"}
-              aria-label="CSV content"
+              placeholder={tr("adminPeople.registerNumberFullNameEmail")}
+              aria-label={tr("adminPeople.csvContent")}
             />
           </Field>
           {error && <Alert tone="error">{error}</Alert>}
           <div className="row gap-3 wrap">
             <Button variant="secondary" onClick={() => run(false)} loading={busy} disabled={!csv.trim()} icon={<Icon.Search size={16} />}>
-              Validate (preview)
+              {tr("adminPeople.validatePreview")}
             </Button>
             <Button
               onClick={() => run(true)}
@@ -689,11 +688,11 @@ function RosterTab({ institutionId }: { institutionId: number }) {
               disabled={!csv.trim() || !preview || preview.error_rows > 0}
               icon={<Icon.Upload size={16} />}
             >
-              Commit import
+              {tr("adminPeople.commitImport")}
             </Button>
           </div>
           {preview && preview.error_rows > 0 && (
-            <Alert tone="warning">Resolve the {preview.error_rows} error row(s) below before committing.</Alert>
+            <Alert tone="warning">{tr("adminPeople.resolveTheErrorRowS", { error_rows: preview.error_rows })}</Alert>
           )}
         </div>
       </Card>
@@ -701,17 +700,17 @@ function RosterTab({ institutionId }: { institutionId: number }) {
       {preview && (
         <Card pad={false}>
           <CardHeader
-            title={`Import #${preview.import_id}`}
-            action={<Badge tone={preview.committed ? "success" : "warning"} dot>{preview.committed ? "Committed" : "Preview"}</Badge>}
+            title={tr("adminPeople.import", { import_id: preview.import_id })}
+            action={<Badge tone={preview.committed ? "success" : "warning"} dot>{preview.committed ? tr("adminPeople.committed") : tr("adminPeople.preview")}</Badge>}
           />
           <div className="card-pad stack gap-4">
             <div className="grid grid-stats">
-              <Stat label="Total rows" value={preview.total_rows} icon={<Icon.FileText size={18} />} />
-              <Stat label="Valid" value={preview.valid_rows} icon={<Icon.CheckCircle size={18} />} />
-              <Stat label="Errors" value={preview.error_rows} icon={<Icon.AlertCircle size={18} />} />
+              <Stat label={tr("adminPeople.totalRows")} value={preview.total_rows} icon={<Icon.FileText size={18} />} />
+              <Stat label={tr("adminPeople.valid")} value={preview.valid_rows} icon={<Icon.CheckCircle size={18} />} />
+              <Stat label={tr("adminPeople.errors")} value={preview.error_rows} icon={<Icon.AlertCircle size={18} />} />
             </div>
             {preview.errors.length > 0 && (
-              <Table columns={["Row", "Error"]}>
+              <Table columns={[tr("adminPeople.row"), tr("adminPeople.error")]}>
                 {preview.errors.map((er, i) => (
                   <tr key={i}>
                     <td className="mono">#{er.row}</td>

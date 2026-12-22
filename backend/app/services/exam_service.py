@@ -17,14 +17,17 @@ from app.models import (
     ExamQuestion,
     ExamStatus,
     GlobalAdoption,
+    GradeLevel,
     Institution,
     Question,
     QuestionStatus,
     QuestionVersion,
     RoleName,
+    Term,
 )
 from app.schemas import CurrentUser
 from app.services.auth_service import AuthError, record_audit
+from app.services import tenant_refs
 from app.services.exam_audience import faculty_exam_filter, faculty_teaches
 
 # Server-enforced lifecycle transitions.
@@ -297,6 +300,25 @@ async def list_exams(
     return [(exam, cg_name, off_name) for exam, cg_name, off_name in rows]
 
 
+async def ensure_can_view(
+    session: AsyncSession, institution_id: int, exam_id: int, current: CurrentUser
+) -> None:
+    """Faculty may open only the exams they could list (author, teaches the
+    offering or class group, HoD of its department); others get 404."""
+    if _is_admin(current):
+        return
+    scope = faculty_exam_filter(institution_id, current.id)
+    if current.hod_department_ids:
+        scope = or_(scope, hod_exam_filter(current))
+    found = await session.scalar(
+        select(Exam.id).where(
+            Exam.id == exam_id, Exam.institution_id == institution_id, scope
+        )
+    )
+    if found is None:
+        raise AuthError("Exam not found", 404)
+
+
 async def target_names(session: AsyncSession, exam: Exam) -> tuple[str | None, str | None]:
     """(class group name, offering name) for a single exam response."""
     cg = await session.get(ClassGroup, exam.class_group_id) if exam.class_group_id else None
@@ -426,6 +448,9 @@ async def create_exam(
     )
     zone = data.timezone or await _institution_zone(session, institution_id)
     _apply(exam, data, offering, class_group_id)
+    await tenant_refs.check_same_college(session, institution_id, [
+        (Course, exam.course_id), (GradeLevel, exam.grade_level_id), (Term, exam.term_id),
+    ])
     await _check_rule_outcomes(session, institution_id, exam)
     exam.timezone = zone
     session.add(exam)
@@ -459,6 +484,9 @@ async def update_exam(
     )
     zone = data.timezone or exam.timezone or await _institution_zone(session, institution_id)
     _apply(exam, data, offering, class_group_id)
+    await tenant_refs.check_same_college(session, institution_id, [
+        (Course, exam.course_id), (GradeLevel, exam.grade_level_id), (Term, exam.term_id),
+    ])
     await _check_rule_outcomes(session, institution_id, exam)
     exam.timezone = zone
     await record_audit(

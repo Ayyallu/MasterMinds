@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import random
 from datetime import datetime, timedelta, timezone
-from decimal import Decimal, InvalidOperation
 
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,6 +19,7 @@ from app.models import (
     QuestionVersion,
     UserStatus,
 )
+from app.numbers import parse_bounded
 from app.schemas import CurrentUser
 from app.services.exam_audience import student_can_take
 from app.services.auth_service import AuthError, record_audit
@@ -60,6 +60,14 @@ def _available(exam: Exam, now: datetime) -> None:
         raise AuthError("Exam has not started", 409)
     if exam.end_at and now > _aware(exam.end_at):
         raise AuthError("Exam window has closed", 409)
+    # US-03: a new attempt may start only within the late-entry limit after the
+    # start (0 = any time in the window). Resuming an attempt is not affected.
+    if exam.late_entry_minutes and exam.start_at:
+        cutoff = _aware(exam.start_at) + timedelta(minutes=exam.late_entry_minutes)
+        if now > cutoff:
+            raise AuthError(
+                f"Late entry closed {exam.late_entry_minutes} minutes after the exam started", 409
+            )
 
 
 async def _build_snapshot(session: AsyncSession, exam: Exam) -> dict:
@@ -247,11 +255,7 @@ def _validate_answer(snap_q: dict, answer_in) -> dict:
         value = str(answer_in.numerical_value).strip()
         if value == "":
             return {"numerical_value": ""}  # student cleared the answer
-        try:
-            ok = Decimal(value).is_finite()
-        except InvalidOperation:
-            ok = False
-        if not ok:
+        if parse_bounded(value) is None:
             raise AuthError("Enter a number (e.g. 3.14)", 400)
         return {"numerical_value": value}
     allowed = set(snap_q["option_order"])

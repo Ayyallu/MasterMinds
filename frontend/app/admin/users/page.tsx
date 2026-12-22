@@ -23,6 +23,7 @@ import {
   Textarea,
   useToast,
 } from "@/components/ui";
+import { tr } from "@/lib/i18n";
 
 type College = {
   institution_id: number;
@@ -46,11 +47,21 @@ type Inst = { id: number; code: string; name: string };
 type LinkResult = { email_sent: boolean; sent_to?: string; token?: string; expires_at: string };
 
 const ROLE_LABEL: Record<string, string> = {
-  super_admin: "Super Admin",
-  central_academic_reviewer: "Central reviewer",
-  institution_admin: "College Admin",
-  teacher: "Faculty",
-  student: "Student",
+  get super_admin() {
+    return tr("adminUsers.superAdmin");
+  },
+  get central_academic_reviewer() {
+    return tr("adminUsers.centralReviewer");
+  },
+  get institution_admin() {
+    return tr("adminUsers.collegeAdmin");
+  },
+  get teacher() {
+    return tr("adminUsers.faculty");
+  },
+  get student() {
+    return tr("adminUsers.student");
+  },
 };
 const STATUS_TONE: Record<string, "success" | "danger" | "warning"> = {
   active: "success",
@@ -95,7 +106,7 @@ export default function UsersPage() {
     setError(null);
     api<Page>(`/admin/users?${params.toString()}`)
       .then((d) => live && setData(d))
-      .catch((err) => live && setError(msg(err, "Search failed.")))
+      .catch((err) => live && setError(msg(err, tr("adminUsers.searchFailed"))))
       .finally(() => live && setLoading(false));
     return () => {
       live = false;
@@ -105,9 +116,9 @@ export default function UsersPage() {
   if (!me.is_super_admin) {
     return (
       <>
-        <PageHeader title="Users" />
+        <PageHeader title={tr("adminUsers.users")} />
         <Card>
-          <p className="muted">Only the Super Admin can search users across colleges. Use People for your college.</p>
+          <p className="muted">{tr("adminUsers.onlyTheSuperAdminCan")}</p>
         </Card>
       </>
     );
@@ -117,7 +128,7 @@ export default function UsersPage() {
     e.preventDefault();
     const term = q.trim();
     if (term.length === 1) {
-      setError("Enter at least 2 characters to search");
+      setError(tr("adminUsers.enterAtLeast2Characters"));
       return;
     }
     const params: Record<string, string> = {};
@@ -136,27 +147,27 @@ export default function UsersPage() {
   async function sendLink(user: UserRow) {
     try {
       const result = await api<LinkResult>(`/admin/users/${user.id}/access-link`, { method: "POST" });
-      if (result.email_sent) toast.push(`Access link emailed to ${result.sent_to}.`, "success");
+      if (result.email_sent) toast.push(tr("adminUsers.accessLinkEmailedTo", { sent_to: result.sent_to }), "success");
       else setLink({ user, result });
     } catch (err) {
-      toast.push(msg(err, "Could not create an access link."), "error");
+      toast.push(msg(err, tr("adminUsers.couldNotCreateAnAccess")), "error");
     }
   }
 
   return (
     <>
       <PageHeader
-        title="Users"
-        subtitle="Find any account across colleges to send an access link, disable or re-enable it, or change roles. Every action is audited."
+        title={tr("adminUsers.users")}
+        subtitle={tr("adminUsers.findAnyAccountAcrossColleges")}
       />
       <Card style={{ marginBottom: "var(--s-6)" }}>
         <form className="filters" style={{ margin: 0 }} onSubmit={search}>
-          <Field label="Name, email or roll number">
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="e.g. Priya or 23CS001" aria-label="Name, email or roll number" />
+          <Field label={tr("adminUsers.nameEmailOrRollNumber")}>
+            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr("adminUsers.eGPriyaOr23cs001")} aria-label={tr("adminUsers.nameEmailOrRollNumber")} />
           </Field>
-          <Field label="College">
-            <Select value={collegeId} onChange={(e) => setCollegeId(e.target.value)} aria-label="College">
-              <option value="">All colleges</option>
+          <Field label={tr("adminUsers.college")}>
+            <Select value={collegeId} onChange={(e) => setCollegeId(e.target.value)} aria-label={tr("adminUsers.college")}>
+              <option value="">{tr("adminUsers.allColleges")}</option>
               {colleges.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name} ({c.code})
@@ -164,9 +175,9 @@ export default function UsersPage() {
               ))}
             </Select>
           </Field>
-          <Field label="Role">
-            <Select value={role} onChange={(e) => setRole(e.target.value)} aria-label="Role">
-              <option value="">Any role</option>
+          <Field label={tr("adminUsers.role")}>
+            <Select value={role} onChange={(e) => setRole(e.target.value)} aria-label={tr("adminUsers.role")}>
+              <option value="">{tr("adminUsers.anyRole")}</option>
               {Object.entries(ROLE_LABEL).map(([value, label]) => (
                 <option key={value} value={value}>
                   {label}
@@ -174,16 +185,16 @@ export default function UsersPage() {
               ))}
             </Select>
           </Field>
-          <Field label="Status">
-            <Select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
-              <option value="">Any status</option>
-              <option value="active">Active</option>
-              <option value="disabled">Disabled</option>
-              <option value="pending">Pending</option>
+          <Field label={tr("adminUsers.status")}>
+            <Select value={status} onChange={(e) => setStatus(e.target.value)} aria-label={tr("adminUsers.status")}>
+              <option value="">{tr("adminUsers.anyStatus")}</option>
+              <option value="active">{tr("adminUsers.active")}</option>
+              <option value="disabled">{tr("adminUsers.disabled")}</option>
+              <option value="pending">{tr("adminUsers.pending")}</option>
             </Select>
           </Field>
           <Button type="submit" icon={<Icon.Search size={16} />} loading={loading}>
-            Search
+            {tr("adminUsers.search")}
           </Button>
         </form>
       </Card>
@@ -191,27 +202,27 @@ export default function UsersPage() {
       {error && <Alert tone="error">{error}</Alert>}
 
       {loading && !data ? (
-        <LoadingState label="Searching users…" />
+        <LoadingState label={tr("adminUsers.searchingUsers")} />
       ) : !data ? (
         <Card>
-          <EmptyState icon={<Icon.Users size={24} />} title="Search for an account">
-            Search by part of a name, email or roll number, or filter by college, role or status.
+          <EmptyState icon={<Icon.Users size={24} />} title={tr("adminUsers.searchForAnAccount")}>
+            {tr("adminUsers.searchByPartOfA")}
           </EmptyState>
         </Card>
       ) : data.items.length === 0 ? (
         <Card>
-          <EmptyState icon={<Icon.Search size={24} />} title="No users match">
-            Try a shorter search or fewer filters.
+          <EmptyState icon={<Icon.Search size={24} />} title={tr("adminUsers.noUsersMatch")}>
+            {tr("adminUsers.tryAShorterSearchOr")}
           </EmptyState>
         </Card>
       ) : (
         <Card pad={false}>
-          <Table columns={["Name", "Status", "Colleges and roles", "Actions"]}>
+          <Table columns={[tr("adminUsers.name"), tr("adminUsers.status"), tr("adminUsers.collegesAndRoles"), tr("adminUsers.actions")]}>
             {data.items.map((u) => (
               <tr key={u.id}>
                 <td>
                   <div className="strong">{u.full_name}</div>
-                  <div className="muted text-sm">{u.email ?? "No email"}</div>
+                  <div className="muted text-sm">{u.email ?? tr("adminUsers.noEmail")}</div>
                 </td>
                 <td>
                   <Badge tone={STATUS_TONE[u.status] ?? "neutral"}>{u.status}</Badge>
@@ -219,22 +230,22 @@ export default function UsersPage() {
                 <td>
                   <div className="stack gap-2">
                     {u.platform_roles.length > 0 && (
-                      <div className="text-sm">Platform: {u.platform_roles.map((r) => ROLE_LABEL[r] ?? r).join(", ")}</div>
+                      <div className="text-sm">{tr("adminUsers.platform", { v: u.platform_roles.map((r) => ROLE_LABEL[r] ?? r).join(", ") })}</div>
                     )}
                     {u.colleges.map((c) => (
                       <div key={c.institution_id} className="row gap-2 wrap text-sm">
                         <span className="strong">{c.code}</span>
-                        <span>{c.roles.map((r) => ROLE_LABEL[r] ?? r).join(", ") || "No role"}</span>
-                        {c.roll_number && <span className="muted">Roll {c.roll_number}</span>}
+                        <span>{c.roles.map((r) => ROLE_LABEL[r] ?? r).join(", ") || tr("adminUsers.noRole")}</span>
+                        {c.roll_number && <span className="muted">{tr("adminUsers.roll", { roll_number: c.roll_number })}</span>}
                         {c.membership_status !== "active" && <Badge tone="warning">{c.membership_status}</Badge>}
                         {!c.roles.includes("student") && u.id !== me.id && (
                           <Button
                             size="sm"
                             variant="ghost"
                             onClick={() => setAction({ kind: "roles", user: u, college: c })}
-                            aria-label={`Change roles of ${u.full_name} in ${c.code}`}
+                            aria-label={tr("adminUsers.changeRolesOfIn", { full_name: u.full_name, code: c.code })}
                           >
-                            Change roles
+                            {tr("adminUsers.changeRoles")}
                           </Button>
                         )}
                       </div>
@@ -243,21 +254,21 @@ export default function UsersPage() {
                 </td>
                 <td>
                   {u.id === me.id ? (
-                    <span className="muted text-sm">This is you</span>
+                    <span className="muted text-sm">{tr("adminUsers.thisIsYou")}</span>
                   ) : (
                     <div className="row gap-2 wrap">
                       {u.status === "active" && !u.is_super_admin && (
-                        <Button size="sm" variant="secondary" onClick={() => void sendLink(u)} aria-label={`Send access link to ${u.full_name}`}>
-                          Send access link
+                        <Button size="sm" variant="secondary" onClick={() => void sendLink(u)} aria-label={tr("adminUsers.sendAccessLinkTo", { full_name: u.full_name })}>
+                          {tr("adminUsers.sendAccessLink")}
                         </Button>
                       )}
                       {u.status === "disabled" ? (
-                        <Button size="sm" variant="secondary" onClick={() => setAction({ kind: "enable", user: u })} aria-label={`Enable ${u.full_name}`}>
-                          Enable
+                        <Button size="sm" variant="secondary" onClick={() => setAction({ kind: "enable", user: u })} aria-label={tr("adminUsers.enable2", { full_name: u.full_name })}>
+                          {tr("adminUsers.enable")}
                         </Button>
                       ) : (
-                        <Button size="sm" variant="danger" onClick={() => setAction({ kind: "disable", user: u })} aria-label={`Disable ${u.full_name}`}>
-                          Disable
+                        <Button size="sm" variant="danger" onClick={() => setAction({ kind: "disable", user: u })} aria-label={tr("adminUsers.disable2", { full_name: u.full_name })}>
+                          {tr("adminUsers.disable")}
                         </Button>
                       )}
                     </div>
@@ -268,14 +279,14 @@ export default function UsersPage() {
           </Table>
           <div className="card-pad row between gap-3 wrap">
             <span className="muted text-sm" data-testid="users-total">
-              {data.total} user{data.total === 1 ? "" : "s"} · page {data.page} of {data.pages} · 50 per page
+              {tr("adminUsers.userPageOf50Per", { total: data.total, v: data.total === 1 ? "" : "s", page: data.page, pages: data.pages })}
             </span>
             <div className="row gap-2">
               <Button variant="secondary" size="sm" disabled={data.page <= 1} onClick={() => setPage(data.page - 1)} icon={<Icon.ChevronLeft size={14} />}>
-                Previous
+                {tr("adminUsers.previous")}
               </Button>
               <Button variant="secondary" size="sm" disabled={data.page >= data.pages} onClick={() => setPage(data.page + 1)}>
-                Next
+                {tr("adminUsers.next")}
               </Button>
             </div>
           </div>
@@ -290,7 +301,7 @@ export default function UsersPage() {
           onDone={(u) => {
             replace(u);
             setAction(null);
-            toast.push(action.kind === "disable" ? `${u.full_name} is disabled and signed out.` : `${u.full_name} is enabled.`, "success");
+            toast.push(action.kind === "disable" ? tr("adminUsers.isDisabledAndSignedOut", { full_name: u.full_name }) : tr("adminUsers.isEnabled", { full_name: u.full_name }), "success");
           }}
         />
       )}
@@ -302,7 +313,7 @@ export default function UsersPage() {
           onDone={(u) => {
             replace(u);
             setAction(null);
-            toast.push(`Roles of ${u.full_name} updated.`, "success");
+            toast.push(tr("adminUsers.rolesOfUpdated", { full_name: u.full_name }), "success");
           }}
         />
       )}
@@ -310,14 +321,14 @@ export default function UsersPage() {
         <Dialog
           open
           onClose={() => setLink(null)}
-          title={`Access link for ${link.user.full_name}`}
-          actions={<Button onClick={() => setLink(null)}>Done</Button>}
+          title={tr("adminUsers.accessLinkFor", { full_name: link.user.full_name })}
+          actions={<Button onClick={() => setLink(null)}>{tr("adminUsers.done")}</Button>}
         >
           <div className="stack gap-3">
-            <Alert tone="warning">The link could not be emailed. Share it with the user securely; it is shown only once.</Alert>
-            <Input readOnly value={`${window.location.origin}/reset-password?token=${link.result.token}`} aria-label="Access link" />
+            <Alert tone="warning">{tr("adminUsers.theLinkCouldNotBe")}</Alert>
+            <Input readOnly value={`${window.location.origin}/reset-password?token=${link.result.token}`} aria-label={tr("adminUsers.accessLink")} />
             <p className="muted text-sm" style={{ margin: 0 }}>
-              Works once and expires on {new Date(link.result.expires_at).toLocaleString()}.
+              {tr("adminUsers.worksOnceAndExpiresOn", { v: new Date(link.result.expires_at).toLocaleString() })}
             </p>
           </div>
         </Dialog>
@@ -347,7 +358,7 @@ function StatusDialog({
     try {
       onDone(await api<UserRow>(`/admin/users/${user.id}/${kind}`, { method: "POST", body: { reason: reason.trim() } }));
     } catch (err) {
-      setError(msg(err, "Could not update the account."));
+      setError(msg(err, tr("adminUsers.couldNotUpdateTheAccount")));
     } finally {
       setBusy(false);
     }
@@ -357,14 +368,14 @@ function StatusDialog({
     <Dialog
       open
       onClose={onClose}
-      title={kind === "disable" ? `Disable ${user.full_name}?` : `Enable ${user.full_name}?`}
+      title={kind === "disable" ? tr("adminUsers.disable3", { full_name: user.full_name }) : tr("adminUsers.enable3", { full_name: user.full_name })}
       actions={
         <>
           <Button variant="secondary" onClick={onClose} disabled={busy}>
-            Cancel
+            {tr("adminUsers.cancel")}
           </Button>
           <Button variant={kind === "disable" ? "danger" : "primary"} loading={busy} onClick={() => void submit()} disabled={reason.trim().length < 3}>
-            {kind === "disable" ? "Disable account" : "Enable account"}
+            {kind === "disable" ? tr("adminUsers.disableAccount") : tr("adminUsers.enableAccount")}
           </Button>
         </>
       }
@@ -372,11 +383,11 @@ function StatusDialog({
       <div className="stack gap-3">
         <p style={{ margin: 0 }}>
           {kind === "disable"
-            ? "They are signed out everywhere at once and cannot sign in until the account is enabled again."
-            : "They can sign in again with their existing password."}
+            ? tr("adminUsers.theyAreSignedOutEverywhere")
+            : tr("adminUsers.theyCanSignInAgain")}
         </p>
-        <Field label="Reason" hint="Recorded in the audit log of each of their colleges.">
-          <Textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} aria-label="Reason" />
+        <Field label={tr("adminUsers.reason")} hint={tr("adminUsers.recordedInTheAuditLog")}>
+          <Textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} aria-label={tr("adminUsers.reason")} />
         </Field>
         {error && <Alert tone="error">{error}</Alert>}
       </div>
@@ -413,7 +424,7 @@ function RolesDialog({
         }),
       );
     } catch (err) {
-      setError(msg(err, "Could not change roles."));
+      setError(msg(err, tr("adminUsers.couldNotChangeRoles")));
     } finally {
       setBusy(false);
     }
@@ -423,14 +434,14 @@ function RolesDialog({
     <Dialog
       open
       onClose={onClose}
-      title={`Roles of ${user.full_name} in ${college.code}`}
+      title={tr("adminUsers.rolesOfIn", { full_name: user.full_name, code: college.code })}
       actions={
         <>
           <Button variant="secondary" onClick={onClose} disabled={busy}>
-            Cancel
+            {tr("adminUsers.cancel")}
           </Button>
           <Button loading={busy} onClick={() => void submit()} disabled={roles.length === 0 || reason.trim().length < 3}>
-            Save roles
+            {tr("adminUsers.saveRoles")}
           </Button>
         </>
       }
@@ -438,15 +449,15 @@ function RolesDialog({
       <div className="stack gap-3">
         <label className="row gap-2">
           <input type="checkbox" checked={faculty} onChange={(e) => setFaculty(e.target.checked)} />
-          Faculty
+          {tr("adminUsers.faculty")}
         </label>
         <label className="row gap-2">
           <input type="checkbox" checked={admin} onChange={(e) => setAdmin(e.target.checked)} />
-          College Admin
+          {tr("adminUsers.collegeAdmin")}
         </label>
-        {roles.length === 0 && <p className="muted text-sm" style={{ margin: 0 }}>Choose at least one role.</p>}
-        <Field label="Reason" hint="Recorded in the college's audit log.">
-          <Textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} aria-label="Reason" />
+        {roles.length === 0 && <p className="muted text-sm" style={{ margin: 0 }}>{tr("adminUsers.chooseAtLeastOneRole")}</p>}
+        <Field label={tr("adminUsers.reason")} hint={tr("adminUsers.recordedInTheCollegesAudit")}>
+          <Textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} aria-label={tr("adminUsers.reason")} />
         </Field>
         {error && <Alert tone="error">{error}</Alert>}
       </div>

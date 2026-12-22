@@ -122,3 +122,11 @@ async def clear_all() -> None:
     async with _maker()() as session:
         await session.execute(delete(RateLimitHit))
         await session.commit()
+
+
+async def enforce(key: str, max_attempts: int, window_seconds: int, message: str) -> None:
+    """Raise 429 when the key is over its limit; otherwise count this use."""
+    from fastapi import HTTPException
+
+    if await is_limited(key, max_attempts, window_seconds):
+        raise HTTPException(status_code=429, detail=message)

@@ -2,6 +2,7 @@
 
 import { Badge, Button, Card, Stat, StatusBadge, Table } from "./ui";
 import { Icon } from "./icons";
+import { tr } from "@/lib/i18n";
 
 export type ExamReport = {
   exam_id: number;
@@ -61,22 +62,22 @@ export function ReportView({
     <div className="stack gap-6">
       {report.exam_title && <h2 style={{ margin: 0 }}>{report.exam_title}</h2>}
       <div className="grid grid-stats">
-        <Stat label="Participants" value={report.participants} icon={<Icon.Users size={18} />} />
-        <Stat label="Completed" value={report.completed} icon={<Icon.ClipboardCheck size={18} />} foot={`${completionRate}% completion`} />
-        <Stat label="Average score" value={average != null ? `${average}%` : "—"} icon={<Icon.Chart size={18} />} foot={`${scored.length} scored`} />
+        <Stat label={tr("reportView.participants")} value={report.participants} icon={<Icon.Users size={18} />} />
+        <Stat label={tr("reportView.completed")} value={report.completed} icon={<Icon.ClipboardCheck size={18} />} foot={tr("reportView.completion", { completionRate })} />
+        <Stat label={tr("reportView.averageScore")} value={average != null ? `${average}%` : "—"} icon={<Icon.Chart size={18} />} foot={tr("reportView.scored", { length: scored.length })} />
       </div>
 
       <Card>
         <div className="row between" style={{ marginBottom: "var(--s-4)" }}>
-          <span className="card-title">Score distribution</span>
-          <Badge tone="accent">students per band</Badge>
+          <span className="card-title">{tr("reportView.scoreDistribution")}</span>
+          <Badge tone="accent">{tr("reportView.studentsPerBand")}</Badge>
         </div>
         {scored.length === 0 ? (
-          <p className="muted text-sm">No scored attempts to chart yet. Use “Score attempts” first.</p>
+          <p className="muted text-sm">{tr("reportView.noScoredAttemptsToChart")}</p>
         ) : (
           <div
             role="img"
-            aria-label={`Score distribution: ${BANDS.map((b, i) => `${b}: ${bands[i]}`).join(", ")}`}
+            aria-label={tr("reportView.scoreDistribution2", { v: BANDS.map((b, i) => `${b}: ${bands[i]}`).join(", ") })}
             style={{ display: "grid", gridTemplateColumns: `repeat(${BANDS.length}, 1fr)`, alignItems: "end", gap: "var(--s-2)", height: 200 }}
           >
             {bands.map((count, i) => (
@@ -103,21 +104,21 @@ export function ReportView({
 
       <Card pad={false}>
         <div className="card-header">
-          <span className="card-title">Per-student results</span>
+          <span className="card-title">{tr("reportView.perStudentResults")}</span>
         </div>
         {report.rows.length === 0 ? (
-          <p className="muted text-sm card-pad">No participants yet.</p>
+          <p className="muted text-sm card-pad">{tr("reportView.noParticipantsYet")}</p>
         ) : (
           <Table
             columns={[
-              "Student",
-              "Register no.",
-              "Attempt",
-              "Status",
-              "Awarded",
-              "Total",
+              tr("reportView.student"),
+              tr("reportView.registerNo"),
+              tr("reportView.attempt"),
+              tr("reportView.status"),
+              tr("reportView.awarded"),
+              tr("reportView.total"),
               "%",
-              ...(hasActions ? ["Actions"] : []),
+              ...(hasActions ? [tr("reportView.actions")] : []),
             ]}
           >
             {report.rows.map((r, i) => {
@@ -127,7 +128,7 @@ export function ReportView({
                   : null;
               return (
                 <tr key={`${r.student_user_id}-${r.attempt_no ?? i}`}>
-                  <td className="strong">{r.student_name ?? `Student ${r.student_user_id}`}</td>
+                  <td className="strong">{r.student_name ?? tr("reportView.student2", { student_user_id: r.student_user_id })}</td>
                   <td className="mono">{r.register_number ?? "—"}</td>
                   <td className="tabular">{r.attempt_no ?? "—"}</td>
                   <td>
@@ -137,7 +138,7 @@ export function ReportView({
                     {r.awarded_marks ?? "—"}
                     {r.corrected && (
                       <span style={{ marginLeft: "var(--s-2)" }}>
-                        <Badge tone="warning">Corrected</Badge>
+                        <Badge tone="warning">{tr("reportView.corrected")}</Badge>
                       </span>
                     )}
                   </td>
@@ -152,9 +153,9 @@ export function ReportView({
                               size="sm"
                               variant="secondary"
                               onClick={() => onCorrect(r)}
-                              aria-label={`Correct score for ${r.student_name ?? `student ${r.student_user_id}`}`}
+                              aria-label={tr("reportView.correctScoreFor", { v: r.student_name ?? `student ${r.student_user_id}` })}
                             >
-                              Correct score
+                              {tr("reportView.correctScore")}
                             </Button>
                           )}
                           {onHistory && (
@@ -162,9 +163,9 @@ export function ReportView({
                               size="sm"
                               variant="ghost"
                               onClick={() => onHistory(r)}
-                              aria-label={`Score history for ${r.student_name ?? `student ${r.student_user_id}`}`}
+                              aria-label={tr("reportView.scoreHistoryFor", { v: r.student_name ?? `student ${r.student_user_id}` })}
                             >
-                              History
+                              {tr("reportView.history")}
                             </Button>
                           )}
                         </div>

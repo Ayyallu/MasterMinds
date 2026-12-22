@@ -298,6 +298,12 @@ async def accept_invitation(session: AsyncSession, data) -> User:
     if _aware(inv.expires_at) < _utcnow():
         inv.status = InvitationStatus.expired.value
         raise AuthError("Invitation expired", 400)
+    if inv.email and await provisioning.get_user_by_email(session, inv.email):
+        raise AuthError(
+            "An account with this email already exists. Sign in with it and ask "
+            "your college admin to add you to this college.",
+            409,
+        )
 
     user = await provisioning.create_user(
         session,
@@ -352,6 +358,13 @@ async def student_self_register(session: AsyncSession, data) -> User:
             "This register number already has an account. If your institution "
             "added you, ask your institution admin for an activation link to set "
             "your password.",
+            409,
+        )
+
+    if data.email and await provisioning.get_user_by_email(session, data.email):
+        raise AuthError(
+            "This email cannot be used to register. Sign in instead, or ask your "
+            "college admin for help.",
             409,
         )
 

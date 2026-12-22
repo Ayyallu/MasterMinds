@@ -12,7 +12,7 @@ from app.models import (
     UserRole,
     UserStatus,
 )
-from app.security import hash_password
+from app.security import hash_password_async
 
 
 async def get_role_id(session: AsyncSession, role: RoleName) -> int:
@@ -92,7 +92,7 @@ async def create_user(
     user = User(
         email=email.lower() if email else None,
         full_name=full_name,
-        hashed_password=password_hash or hash_password(password),
+        hashed_password=password_hash or await hash_password_async(password),
         status=status,
         is_super_admin=is_super_admin,
     )

@@ -7,6 +7,8 @@ import { Icon } from "./icons";
 import { CollegeSwitcher } from "./CollegeSwitcher";
 import { InstitutionChip } from "./Institution";
 import { ThemeToggle } from "./ThemeToggle";
+import { LanguagePicker } from "./LanguagePicker";
+import { useT } from "@/lib/i18n";
 import { Button, cx } from "./ui";
 import { initials, type Me, primaryRoleLabel } from "@/lib/session";
 
@@ -28,6 +30,7 @@ export function AppShell({
 }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const { t } = useT();
 
   const isActive = (href: string) =>
     pathname === href || (href !== "/admin" && href !== "/student" && pathname.startsWith(href));
@@ -92,10 +95,11 @@ export function AppShell({
             <span className="topbar-title">{activeLabel ?? `${primaryRoleLabel(me)} workspace`}</span>
           </div>
           <div className="row gap-3">
+            <LanguagePicker userLanguage={me.language} institutionId={me.is_super_admin ? undefined : me.active_institution_id} />
             <ThemeToggle />
             {me.email && <span className="topbar-chip">{me.email}</span>}
-            <Button variant="secondary" size="sm" icon={<Icon.Logout size={16} />} onClick={onSignOut} aria-label="Sign out">
-              <span className="btn-label">Sign out</span>
+            <Button variant="secondary" size="sm" icon={<Icon.Logout size={16} />} onClick={onSignOut} aria-label={t("common.signOut")}>
+              <span className="btn-label">{t("common.signOut")}</span>
             </Button>
           </div>
         </header>

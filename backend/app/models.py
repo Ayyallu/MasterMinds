@@ -82,6 +82,13 @@ class Institution(Base):
     postal_code: Mapped[str | None] = mapped_column(String(32), nullable=True)
     country: Mapped[str | None] = mapped_column(String(128), nullable=True)
     time_zone: Mapped[str] = mapped_column(String(64), default="UTC", nullable=False)
+    # Owner decision 2026-12-22: languages the college turns on, and its default.
+    enabled_languages: Mapped[list] = mapped_column(
+        JSON, default=lambda: ["en"], server_default='["en"]', nullable=False
+    )
+    default_language: Mapped[str] = mapped_column(
+        String(8), default="en", server_default="en", nullable=False
+    )
     # Small raster logo kept in the DB (no filesystem dependency); served only
     # to members of the institution and Super Admins.
     logo_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
@@ -115,6 +122,8 @@ class User(Base):
     )
     mfa_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     totp_secret: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # The user's own screen language; None follows the college default.
+    language: Mapped[str | None] = mapped_column(String(8), nullable=True)
     # US-49: the college the user last worked in (opened on sign-in).
     last_institution_id: Mapped[int | None] = mapped_column(
         ForeignKey("institutions.id", ondelete="SET NULL"), nullable=True
@@ -1418,6 +1427,11 @@ class GenerationJob(Base):
         Index("ix_generation_jobs_status_created", "status", "created_at"),
         # US-39: usage reports group a college's jobs by month.
         Index("ix_generation_jobs_inst_month", "institution_id", "spend_month"),
+        # An idempotency key is unique per requesting user, never across
+        # colleges (a key reused elsewhere must not return someone else's job).
+        UniqueConstraint(
+            "requested_by_user_id", "idempotency_key", name="uq_generation_idempotency_user"
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -1436,9 +1450,7 @@ class GenerationJob(Base):
     )
     params: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     # Idempotency key dedupes repeated submits of the same batch.
-    idempotency_key: Mapped[str | None] = mapped_column(
-        String(64), unique=True, nullable=True, index=True
-    )
+    idempotency_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
     requested_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     stored_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     rejected_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
