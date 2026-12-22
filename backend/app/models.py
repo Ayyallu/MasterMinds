@@ -240,6 +240,21 @@ class RateLimitHit(Base):
     hit_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
+class StoredFile(Base):
+    """Uploaded file bytes when STORAGE_BACKEND=db (no object storage).
+    Keyed like object-store keys (``<college id>/<random hex>``)."""
+
+    __tablename__ = "stored_files"
+
+    key: Mapped[str] = mapped_column(String(255), primary_key=True)
+    content: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    content_type: Mapped[str] = mapped_column(String(100), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
+    )
+
+
 class ApiMinuteStat(Base):
     """Requests and server errors per UTC minute, summed over all API
     instances (US-56). Feeds the exam-time error-rate alert; kept 2 days."""
