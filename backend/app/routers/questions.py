@@ -11,9 +11,10 @@ from fastapi import (
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import get_settings
 from app.db import get_session
 from app.dependencies import require_institution_admin, require_institution_staff
-from app.models import LearningObjective, SyllabusTopic
+from app.models import Course, GradeLevel, LearningObjective, SyllabusTopic, Term
 from app.schemas import CurrentUser
 from app.schemas_questions import (
     ObjectiveCreate,
@@ -22,7 +23,9 @@ from app.schemas_questions import (
     TagsUpdate,
     TopicCreate,
 )
-from app.services import document_service, outcome_service, question_service, syllabus_service
+from app.services import (
+    document_service, outcome_service, question_service, syllabus_service, tenant_refs,
+)
 from app.services.auth_service import AuthError
 
 router = APIRouter(prefix="/institutions/{institution_id}", tags=["questions"])
@@ -40,6 +43,13 @@ async def add_topic(
     _: CurrentUser = Depends(require_institution_admin()),
     session: AsyncSession = Depends(get_session),
 ):
+    try:
+        await tenant_refs.check_same_college(session, institution_id, [
+            (Course, payload.course_id), (GradeLevel, payload.grade_level_id),
+            (Term, payload.term_id), (SyllabusTopic, payload.parent_id),
+        ])
+    except AuthError as exc:
+        raise _err(exc)
     topic = SyllabusTopic(
         institution_id=institution_id,
         name=payload.name,
@@ -209,7 +219,9 @@ async def upload_document(
     current: CurrentUser = Depends(require_institution_staff()),
     session: AsyncSession = Depends(get_session),
 ):
-    content = await file.read()
+    # Read at most one byte past the limit so an oversized upload is refused
+    # without being held in memory (store_document reports the size error).
+    content = await file.read(get_settings().upload_max_bytes + 1)
     try:
         doc = await document_service.store_document(
             session,

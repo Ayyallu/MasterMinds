@@ -1418,6 +1418,11 @@ class GenerationJob(Base):
         Index("ix_generation_jobs_status_created", "status", "created_at"),
         # US-39: usage reports group a college's jobs by month.
         Index("ix_generation_jobs_inst_month", "institution_id", "spend_month"),
+        # An idempotency key is unique per requesting user, never across
+        # colleges (a key reused elsewhere must not return someone else's job).
+        UniqueConstraint(
+            "requested_by_user_id", "idempotency_key", name="uq_generation_idempotency_user"
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -1436,9 +1441,7 @@ class GenerationJob(Base):
     )
     params: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     # Idempotency key dedupes repeated submits of the same batch.
-    idempotency_key: Mapped[str | None] = mapped_column(
-        String(64), unique=True, nullable=True, index=True
-    )
+    idempotency_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
     requested_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     stored_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     rejected_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)

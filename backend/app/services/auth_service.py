@@ -28,9 +28,10 @@ from app.security import (
     generate_opaque_token,
     generate_recovery_codes,
     hash_recovery_code,
-    hash_password,
+    hash_password_async,
     hash_token,
-    verify_password,
+    verify_password_async,
+    verify_password_dummy,
     verify_totp,
 )
 
@@ -237,10 +238,10 @@ async def authenticate(
     )
     # Always verify against something to reduce user-enumeration timing signals.
     if user is None:
-        verify_password(password, hash_password("placeholder"))
+        await verify_password_dummy(password)
         raise AuthError(LOGIN_FAILED)
 
-    if not verify_password(password, user.hashed_password):
+    if not await verify_password_async(password, user.hashed_password):
         raise AuthError(LOGIN_FAILED)
 
     if user.status == UserStatus.disabled.value:
@@ -456,7 +457,7 @@ async def confirm_password_reset(
 
     user_res = await session.execute(select(User).where(User.id == token.user_id))
     user = user_res.scalar_one()
-    user.hashed_password = hash_password(new_password)
+    user.hashed_password = await hash_password_async(new_password)
     token.used_at = _utcnow()
     await _revoke_all_user_tokens(session, user.id)
 
@@ -464,9 +465,9 @@ async def confirm_password_reset(
 async def change_password(
     session: AsyncSession, user: User, current: str, new_password: str
 ) -> None:
-    if not verify_password(current, user.hashed_password):
+    if not await verify_password_async(current, user.hashed_password):
         raise AuthError("Current password is incorrect", status_code=400)
-    user.hashed_password = hash_password(new_password)
+    user.hashed_password = await hash_password_async(new_password)
     await _revoke_all_user_tokens(session, user.id)
 
 

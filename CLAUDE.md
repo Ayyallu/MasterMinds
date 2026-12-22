@@ -32,7 +32,7 @@ Multi-tenant online examination platform for schools and colleges.
 
 - **Phase 11 (cross-institution question reuse):** implemented — reduces AI usage by reusing approved questions across institutions. Question versions carry an institution-independent classification (`subject`, `grade_label`, `topics_key`, normalized lower-case). Institution Admin may **opt in per question** to share an **approved, AI-generated** private question: an **anonymous, detached copy** goes to the global library as `in_review` and needs **Central Academic Reviewer** approval (blocked while the question is in an approved/scheduled/live exam; identical text not duplicated). Before generating, staff get a **library-first** check (`/library/matches`) and can **adopt** matching approved global questions so only the shortfall is generated. **Only adopted global questions are eligible for an institution's exam pools** (previously any approved global question could fill a pool regardless of subject); adoptions may map onto the adopter's own topic. Migration `0010_library_reuse`.
 
-- **Latest migration:** `0027_stored_files` (US-43 database storage).
+- **Latest migration:** `0028_idempotency_per_user` (FastAPI review fixes).
 
 **All phases (1 → 11) are implemented and verified.**
 
@@ -205,6 +205,15 @@ Multi-tenant online examination platform for schools and colleges.
 - `students` reuses `cohort_service.import_students` (US-30 rules; audit `students.imported`). `staff` columns: full_name, email, role (Faculty / College Admin, `;` for both), department (name or code, optional); max 2,000 rows. Rows match on email: staff already in this college are updated (name, department, roles added); new emails are created with a 7-day set-password token emailed after the commit (tokens never returned; response has `emails_sent`/`emails_not_sent`). Refused rows: emails of accounts outside this college, of students, or of platform accounts. One audit `staff.imported` per committed import with counts only (`by_platform: true`).
 - Bulk-created accounts share one argon2 hash of a discarded random secret per import (`provisioning.create_user(password_hash=)`), so 500 rows take seconds; login timing is unchanged. Applies to the college admin student import too.
 - UI: `/admin/institutions/{id}/import` ("Import users" on the Institutions list; file upload or paste, Check file, then Import). Tests: `tests/test_platform_import.py`, `frontend/e2e/test_platform_import.py`. No migration.
+
+## FastAPI review fixes (critical and high)
+- Numbers: `app/numbers.parse_bounded` (max 40 chars, exponent within +/-30) checks student numerical answers and question `numerical_answer`/`numerical_tolerance`; `scoring_service._numeric_match` catches `DecimalException`, so an extreme stored value scores wrong instead of breaking scoring, exam lists and the scheduler.
+- AI idempotency keys are scoped to the requesting user, college and global flag; migration `0028_idempotency_per_user` replaces the platform-wide unique key with unique (requested_by_user_id, idempotency_key). Its downgrade refuses while a key is used by more than one user.
+- Request bodies over `UPLOAD_MAX_BYTES` + 1 MB are refused with 413 (`main._limit_body_size`, by Content-Length); `/documents` reads at most the limit + 1 byte.
+- Legacy roster import (`roster_service`): `MAX_ROWS` (5000) enforced, `csv_text` max 2,000,000 chars (also the US-30 student import), duplicate emails in the file and emails that already have an account are row errors (no 500), and one shared unusable hash per import.
+- argon2 runs in worker threads (`security.hash_password_async` / `verify_password_async`, at most 4 at once); login, reset, change and `provisioning.create_user` use them. An unknown login checks a cached dummy hash, so it costs one verify like a wrong password.
+- `services/tenant_refs.check_same_college`: exam course/year/term, question course/topic/objective/year/term and topic course/year/term/parent must belong to the route's college (422 "Choose a course of this college", etc.).
+- Tests: `tests/test_review_fixes.py`.
 
 ## Audit log viewer (US-08)
 - `app/services/audit_service.py` + `app/routers/audit.py`. Institution scope (`require_institution_admin`): `GET /institutions/{id}/audit-events` (filters `action` exact or `prefix.`, `actor_user_id`, `date_from`/`date_to` as dates in the institution's time zone, `page`; 50 per page, newest first), `…/audit-events.csv` (max 10,000 rows), `…/audit-events/filters`. Platform (`require_super_admin`): same under `/admin/audit-events` with optional `institution_id` (dates in UTC unless an institution is chosen).

@@ -4,7 +4,7 @@ from __future__ import annotations
 import csv
 import io
 from datetime import date, datetime, timezone
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, DecimalException
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -45,7 +45,9 @@ def _numeric_match(student: str, answer: str, tol: str | None) -> bool:
         if not (s.is_finite() and a.is_finite() and t.is_finite()):
             return False
         return abs(s - a) <= abs(t)
-    except (InvalidOperation, TypeError, ValueError):
+    except (DecimalException, TypeError, ValueError):
+        # DecimalException includes Overflow: an extreme stored value must
+        # score as wrong, never crash scoring for the whole exam.
         return str(student).strip() == str(answer).strip()
 
 

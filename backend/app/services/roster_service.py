@@ -18,9 +18,10 @@ from app.models import (
     InstitutionMembership,
     RoleName,
     RosterImport,
+    User,
     UserStatus,
 )
-from app.security import generate_opaque_token
+from app.security import generate_opaque_token, hash_password
 from app.services import provisioning
 from app.services.auth_service import record_audit
 
@@ -94,9 +95,13 @@ async def process_roster(
             return record
 
     seen_in_file: set[str] = set()
+    seen_emails: set[str] = set()
     valid_rows: list[dict] = []
 
     for idx, raw in enumerate(reader, start=1):
+        if idx > MAX_ROWS:
+            errors.append({"row": idx, "message": f"A file can have up to {MAX_ROWS} rows"})
+            break
         row = {(k or "").strip().lower(): (v or "").strip() for k, v in raw.items()}
         register = row.get("register_number", "")
         full_name = row.get("full_name", "")
@@ -111,8 +116,15 @@ async def process_roster(
         if email and not _valid_email(email):
             errors.append({"row": idx, "message": f"Invalid email: {email}"})
             continue
+        if email and email.lower() in seen_emails:
+            errors.append({"row": idx, "message": f"Duplicate email in file: {email}"})
+            continue
         seen_in_file.add(register)
-        valid_rows.append({"register_number": register, "full_name": full_name, "email": email})
+        if email:
+            seen_emails.add(email.lower())
+        valid_rows.append(
+            {"row": idx, "register_number": register, "full_name": full_name, "email": email}
+        )
 
     record.total_rows = len(valid_rows) + len(errors)
     record.valid_rows = len(valid_rows)
@@ -128,6 +140,33 @@ async def process_roster(
             )
         )
         existing = {r for (r,) in existing_res.all()}
+        # An email that already has an account would violate users.email; report
+        # it as a row error instead of failing the whole import with a 500.
+        new_emails = [
+            i["email"].lower() for i in valid_rows
+            if i["email"] and i["register_number"] not in existing
+        ]
+        if new_emails:
+            taken_res = await session.execute(
+                select(User.email).where(User.email.in_(new_emails))
+            )
+            taken = {e for (e,) in taken_res.all()}
+            if taken:
+                for item in valid_rows:
+                    if (item["email"] and item["email"].lower() in taken
+                            and item["register_number"] not in existing):
+                        errors.append({
+                            "row": item["row"],
+                            "message": f"An account with this email already exists: {item['email']}",
+                        })
+                record.valid_rows = len(valid_rows) - len(errors)
+                record.error_rows = len(errors)
+                record.errors = errors
+
+    if commit and not errors:
+        # One argon2 hash of a discarded secret for the whole import (US-45):
+        # nobody can sign in with it, and it avoids an argon2 run per row.
+        unusable_hash = hash_password(generate_opaque_token()) if valid_rows else None
         for item in valid_rows:
             if item["register_number"] in existing:
                 continue  # safe retry
@@ -137,7 +176,8 @@ async def process_roster(
                 session,
                 email=item["email"],
                 full_name=item["full_name"],
-                password=generate_opaque_token(),
+                password="",
+                password_hash=unusable_hash,
                 status=UserStatus.active.value,
             )
             await provisioning.grant_role(

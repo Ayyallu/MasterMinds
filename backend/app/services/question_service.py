@@ -13,7 +13,7 @@ from app.models import (
     QuestionType,
     QuestionVersion,
 )
-from app.services import outcome_service
+from app.services import outcome_service, tenant_refs
 from app.services.auth_service import AuthError, record_audit
 
 # Upper bound on rows returned by a single search call (hardening).
@@ -111,6 +111,7 @@ def _add_options(session: AsyncSession, v: QuestionVersion, data) -> None:
 async def create_question(
     session: AsyncSession, institution_id: int, actor_id: int, data
 ) -> QuestionVersion:
+    await tenant_refs.check_same_college(session, institution_id, tenant_refs.question_refs(data))
     await outcome_service.check_tags(session, institution_id, data.course_id, data.co_id)
     question = Question(
         institution_id=institution_id,
@@ -155,6 +156,7 @@ async def add_version(
 ) -> QuestionVersion:
     """Editing creates a new immutable version; prior versions are untouched."""
     await _load_question(session, institution_id, question_id)
+    await tenant_refs.check_same_college(session, institution_id, tenant_refs.question_refs(data))
     res = await session.execute(
         select(QuestionVersion)
         .where(QuestionVersion.question_id == question_id)

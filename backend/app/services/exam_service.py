@@ -17,14 +17,17 @@ from app.models import (
     ExamQuestion,
     ExamStatus,
     GlobalAdoption,
+    GradeLevel,
     Institution,
     Question,
     QuestionStatus,
     QuestionVersion,
     RoleName,
+    Term,
 )
 from app.schemas import CurrentUser
 from app.services.auth_service import AuthError, record_audit
+from app.services import tenant_refs
 from app.services.exam_audience import faculty_exam_filter, faculty_teaches
 
 # Server-enforced lifecycle transitions.
@@ -426,6 +429,9 @@ async def create_exam(
     )
     zone = data.timezone or await _institution_zone(session, institution_id)
     _apply(exam, data, offering, class_group_id)
+    await tenant_refs.check_same_college(session, institution_id, [
+        (Course, exam.course_id), (GradeLevel, exam.grade_level_id), (Term, exam.term_id),
+    ])
     await _check_rule_outcomes(session, institution_id, exam)
     exam.timezone = zone
     session.add(exam)
@@ -459,6 +465,9 @@ async def update_exam(
     )
     zone = data.timezone or exam.timezone or await _institution_zone(session, institution_id)
     _apply(exam, data, offering, class_group_id)
+    await tenant_refs.check_same_college(session, institution_id, [
+        (Course, exam.course_id), (GradeLevel, exam.grade_level_id), (Term, exam.term_id),
+    ])
     await _check_rule_outcomes(session, institution_id, exam)
     exam.timezone = zone
     await record_audit(
