@@ -159,8 +159,8 @@ export default function AuditLogPage() {
         title="Audit log"
         subtitle={
           platform
-            ? "Every recorded action across the platform. Your own viewing and exports are recorded too."
-            : "Who did what in your institution, and when. Times are in your institution's time zone."
+            ? "Every recorded action across the platform. Your own viewing and exports are recorded too. Events are kept for 6 months; export anything you need to keep longer."
+            : "Who did what in your institution, and when. Times are in your institution's time zone. Events are kept for 6 months; export anything you need to keep longer."
         }
         actions={
           <Button variant="secondary" icon={<Icon.FileText size={16} />} onClick={exportCsv} loading={exporting}>

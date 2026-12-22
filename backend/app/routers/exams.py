@@ -36,6 +36,7 @@ def _out(
         num_questions=exam.num_questions,
         duration_minutes=exam.duration_minutes,
         attempt_limit=exam.attempt_limit,
+        late_entry_minutes=exam.late_entry_minutes or 0,
         randomize=exam.randomize,
         result_release_rule=exam.result_release_rule,
         frozen=exam.frozen,

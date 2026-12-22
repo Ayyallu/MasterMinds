@@ -181,3 +181,59 @@ def to_csv(rows: list[dict]) -> str:
             r["actor_email"], r["institution_name"], r["target"], r["reason"], extra, r["ip"],
         )])
     return buf.getvalue()
+
+
+# --- Retention (owner decision 2026-12-22: keep the last 6 months) ---------
+PURGE_BATCH = 5000
+_last_purge: datetime | None = None
+
+
+def retention_cutoff(now: datetime, months: int) -> datetime:
+    """The same day and time `months` calendar months earlier (day clamped)."""
+    year, month = divmod(now.year * 12 + (now.month - 1) - months, 12)
+    month += 1
+    for day in (now.day, 30, 29, 28):
+        try:
+            return now.replace(year=year, month=month, day=day)
+        except ValueError:
+            continue
+    raise ValueError("unreachable")
+
+
+async def purge_old_events(maker, now: datetime, *, force: bool = False) -> int:
+    """Delete audit events older than the retention window, at most once a day
+    per instance, in batches. Records one `audit.purged` event with the count."""
+    global _last_purge
+    from sqlalchemy import delete
+
+    from app.config import get_settings
+
+    months = get_settings().audit_retention_months
+    if months <= 0:
+        return 0
+    if not force and _last_purge is not None and now - _last_purge < timedelta(days=1):
+        return 0
+    _last_purge = now
+    cutoff = retention_cutoff(now, months)
+    total = 0
+    while True:
+        async with maker() as session:
+            ids = (await session.scalars(
+                select(AuditEvent.id).where(AuditEvent.created_at < cutoff).limit(PURGE_BATCH)
+            )).all()
+            if not ids:
+                break
+            await session.execute(delete(AuditEvent).where(AuditEvent.id.in_(ids)))
+            await session.commit()
+            total += len(ids)
+            if len(ids) < PURGE_BATCH:
+                break
+    if total:
+        from app.services.auth_service import record_audit
+
+        async with maker() as session:
+            await record_audit(session, "audit.purged", detail={
+                "deleted": total, "older_than": cutoff.isoformat(), "retention_months": months,
+            })
+            await session.commit()
+    return total

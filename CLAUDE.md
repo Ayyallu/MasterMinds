@@ -224,6 +224,11 @@ Multi-tenant online examination platform for schools and colleges.
 - The backend image sets `ENVIRONMENT=production` (fails closed when a deployment omits it). Outside development `JWT_SECRET` must be 32+ characters and not the `.env.example` placeholder.
 - Login timing (unknown user vs wrong password) was fixed with the high findings.
 
+## Owner decision quick wins (2026-12-22)
+- Late entry (US-03): `attempt_service._available` refuses a new attempt after `start_at + late_entry_minutes` (409 "Late entry closed N minutes after the exam started"); 0 = any time in the window; resuming is unaffected. `late_entry_minutes` 0 to 1440, returned in `ExamOut`, "Late entry (min)" in ExamForm. Tests `tests/test_late_entry.py`.
+- Audit retention: `audit_service.purge_old_events` (scheduler tick, at most once a day per instance, batches of 5000) deletes audit events older than `AUDIT_RETENTION_MONTHS` (6; 0 keeps all) calendar months and records `audit.purged` with the count. Tests `tests/test_audit_retention.py`.
+- Student result: `GET /attempts/{id}/result` questions now carry `type`, `text`, `options` [{id, text, selected}] in the student's shuffled order, `your_answer` (numerical) and `answered`; still never `is_correct`, explanation or numerical key. Result page shows each question with "Your answer". Tests `tests/test_scoring.py`, `frontend/e2e/test_student_result.py`. No migration.
+
 ## Audit log viewer (US-08)
 - `app/services/audit_service.py` + `app/routers/audit.py`. Institution scope (`require_institution_admin`): `GET /institutions/{id}/audit-events` (filters `action` exact or `prefix.`, `actor_user_id`, `date_from`/`date_to` as dates in the institution's time zone, `page`; 50 per page, newest first), `…/audit-events.csv` (max 10,000 rows), `…/audit-events/filters`. Platform (`require_super_admin`): same under `/admin/audit-events` with optional `institution_id` (dates in UTC unless an institution is chosen).
 - `detail` passes through `redact()` (keys like password/token/secret/hash/otp/recovery/answer → `[redacted]`); CSV cells starting with `= + - @` are prefixed with `'`. Super Admin views (`audit.viewed`) and all exports (`audit.exported`) are themselves audited. Migration `0013_audit_log_indexes` adds `(institution_id, created_at)` and `(created_at)` indexes.

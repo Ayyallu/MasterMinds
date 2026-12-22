@@ -132,9 +132,19 @@ async def test_score_publish_and_student_result(client, scored_env):
     body = res.json()
     assert body["total_marks"] == 4
     assert body["awarded_marks"] == 2  # one correct (2), one wrong (0)
-    # Per-question outcome only — no correct-answer text leaked.
+    # The question and the student's own response, never the key (owner
+    # decision 2026-12-22).
+    allowed = {"version_id", "type", "text", "options", "your_answer", "answered",
+               "marks", "awarded", "correct"}
     for q in body["questions"]:
-        assert set(q.keys()) == {"version_id", "marks", "awarded", "correct"}
+        assert set(q.keys()) == allowed
+        assert q["text"]
+        for o in q["options"]:
+            assert set(o.keys()) == {"id", "text", "selected"}
+    raw = res.text
+    for leaked in ("is_correct", "explanation", "numerical_answer", "numerical_tolerance"):
+        assert leaked not in raw
+    assert any(o["selected"] for q in body["questions"] for o in q["options"])
 
 
 async def test_rescore_blocked_after_publish(client, scored_env):

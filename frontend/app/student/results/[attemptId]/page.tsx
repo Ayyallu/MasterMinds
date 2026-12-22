@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { StudentShell } from "@/components/StudentShell";
 import { Icon } from "@/components/icons";
+import { MathText } from "@/components/MathText";
 import { Alert, Badge, Card, LoadingState } from "@/components/ui";
 
 type Result = {
@@ -15,7 +16,20 @@ type Result = {
   attempt_no?: number;
   total_marks: number;
   awarded_marks: number;
-  questions: { version_id: number; marks: number; awarded: number; correct: boolean | null }[];
+  questions: ResultQuestion[];
+};
+
+/** The question as the student saw it and their own response; never the key. */
+type ResultQuestion = {
+  version_id: number;
+  type?: string;
+  text?: string;
+  options?: { id: number; text: string; selected: boolean }[];
+  your_answer?: string | null;
+  answered?: boolean;
+  marks: number;
+  awarded: number;
+  correct: boolean | null;
 };
 
 export default function StudentResultPage() {
@@ -85,31 +99,63 @@ export default function StudentResultPage() {
             )}
           </Card>
 
-          <Card pad={false}>
-            <div className="card-header">
-              <span className="card-title">Per-question breakdown</span>
-            </div>
-            <div className="card-pad grid grid-stats">
-              {result.questions.map((question, index) => (
-                <div
-                  key={question.version_id}
-                  className="stat"
-                  style={{ gap: "var(--s-2)" }}
-                >
-                  <span className="stat-label">Question {index + 1}</span>
-                  <span style={{ fontSize: "var(--text-lg)", fontWeight: 700 }} className="tabular">
-                    {question.awarded} / {question.marks}
-                  </span>
-                  <Badge tone={question.correct === null ? "neutral" : question.correct ? "success" : "danger"} dot>
-                    {question.correct === null ? "Reviewed" : question.correct ? "Correct" : "Incorrect"}
-                  </Badge>
+          <section className="stack gap-4" aria-label="Your answers">
+            <h2 className="card-title" style={{ margin: 0 }}>Your answers</h2>
+            {result.questions.map((question, index) => (
+              <Card key={question.version_id} className="stack gap-3">
+                <div className="row between wrap gap-2" style={{ alignItems: "center" }}>
+                  <span className="muted text-sm">Question {index + 1}</span>
+                  <div className="row gap-2" style={{ alignItems: "center" }}>
+                    <span className="tabular" style={{ fontWeight: 700 }}>
+                      {question.awarded} / {question.marks}
+                    </span>
+                    <Badge tone={question.correct === null ? "neutral" : question.correct ? "success" : "danger"} dot>
+                      {question.correct === null ? "Reviewed" : question.correct ? "Correct" : "Incorrect"}
+                    </Badge>
+                  </div>
                 </div>
-              ))}
-            </div>
-          </Card>
+                {question.text && (
+                  <p style={{ whiteSpace: "pre-wrap", lineHeight: 1.6, margin: 0, overflowWrap: "anywhere" }}>
+                    <MathText text={question.text} />
+                  </p>
+                )}
+                {question.options && question.options.length > 0 && (
+                  <ul className="stack gap-2" style={{ listStyle: "none", padding: 0, margin: 0 }}>
+                    {question.options.map((option) => (
+                      <li
+                        key={option.id}
+                        className="row gap-2"
+                        style={{
+                          alignItems: "flex-start",
+                          padding: "var(--s-2) var(--s-3)",
+                          borderRadius: "var(--r-md)",
+                          border: `1px solid ${option.selected ? "var(--border-strong)" : "var(--border)"}`,
+                          background: option.selected ? "var(--bg-subtle)" : "transparent",
+                        }}
+                      >
+                        <span style={{ flex: 1, overflowWrap: "anywhere" }}>
+                          <MathText text={option.text} />
+                        </span>
+                        {option.selected && <Badge tone="neutral">Your answer</Badge>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {question.type === "numerical" && (
+                  <p style={{ margin: 0 }}>
+                    <span className="muted">Your answer: </span>
+                    <span className="tabular">{question.your_answer ?? "Not answered"}</span>
+                  </p>
+                )}
+                {question.answered === false && question.type !== "numerical" && (
+                  <p className="muted text-sm" style={{ margin: 0 }}>Not answered</p>
+                )}
+              </Card>
+            ))}
+          </section>
 
           <Alert tone="info">
-            Correct answers and explanations are not shown here. For questions or grading concerns,
+            Correct answers and explanations are not shown. For questions or grading concerns,
             contact your institution.
           </Alert>
 

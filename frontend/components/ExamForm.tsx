@@ -37,6 +37,7 @@ export type EditableExam = {
   weightage: number | null;
   duration_minutes: number;
   attempt_limit: number;
+  late_entry_minutes?: number;
   randomize: boolean;
   negative_marking: boolean;
   result_release_rule: string;
@@ -72,6 +73,7 @@ export function ExamForm({
   const [weightage, setWeightage] = useState(initial?.weightage != null ? String(initial.weightage) : "");
   const [duration, setDuration] = useState(initial?.duration_minutes ?? 60);
   const [attemptLimit, setAttemptLimit] = useState(initial?.attempt_limit ?? 1);
+  const [lateEntry, setLateEntry] = useState(initial?.late_entry_minutes ?? 0);
   const [randomize, setRandomize] = useState(initial?.randomize ?? true);
   const [negative, setNegative] = useState(initial?.negative_marking ?? false);
   const [release, setRelease] = useState(initial?.result_release_rule ?? "manual");
@@ -150,6 +152,7 @@ export function ExamForm({
           weightage: w,
           duration_minutes: duration,
           attempt_limit: attemptLimit,
+          late_entry_minutes: lateEntry,
           randomize,
           negative_marking: negative,
           result_release_rule: release,
@@ -239,6 +242,9 @@ export function ExamForm({
           </Field>
           <Field label="Attempt limit">
             <Input type="number" min={1} value={attemptLimit} onChange={(e) => setAttemptLimit(Math.max(1, Number(e.target.value) || 1))} aria-label="Attempt limit" style={{ width: 120 }} />
+          </Field>
+          <Field label="Late entry (min)" hint={lateEntry > 0 ? `Students cannot start more than ${lateEntry} min after the start.` : "0 = students can start any time in the window."}>
+            <Input type="number" min={0} max={1440} value={lateEntry} onChange={(e) => setLateEntry(Math.min(1440, Math.max(0, Number(e.target.value) || 0)))} aria-label="Late entry minutes" style={{ width: 120 }} />
           </Field>
           <Field
             label="Result release"

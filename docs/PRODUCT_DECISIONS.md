@@ -13,3 +13,9 @@ Answers to the open questions from the product gap analysis. Later work must fol
 | 7 | Data export, erasure and retention? | Keep the audit log for the last 6 months. |
 | 8 | ERP or LMS integration? | No. CSV import stays the way data comes in. |
 | 9 | Enforce the late-entry limit? | Yes. |
+
+## Follow-up answers
+
+- Languages: the College Admin enables languages and sets the college default; each student (and user) can switch among the enabled ones. Every screen is translated (student, faculty and admin). Question text written by faculty is not machine-translated.
+- Audit retention: a daily job permanently deletes audit events older than 6 months. Admins can export CSV before then.
+- Build order: quick wins first (late-entry limit, audit retention, students see question and own answer, HoD question review and department reports), then languages.

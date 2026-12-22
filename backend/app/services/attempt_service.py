@@ -60,6 +60,14 @@ def _available(exam: Exam, now: datetime) -> None:
         raise AuthError("Exam has not started", 409)
     if exam.end_at and now > _aware(exam.end_at):
         raise AuthError("Exam window has closed", 409)
+    # US-03: a new attempt may start only within the late-entry limit after the
+    # start (0 = any time in the window). Resuming an attempt is not affected.
+    if exam.late_entry_minutes and exam.start_at:
+        cutoff = _aware(exam.start_at) + timedelta(minutes=exam.late_entry_minutes)
+        if now > cutoff:
+            raise AuthError(
+                f"Late entry closed {exam.late_entry_minutes} minutes after the exam started", 409
+            )
 
 
 async def _build_snapshot(session: AsyncSession, exam: Exam) -> dict:

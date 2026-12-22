@@ -67,6 +67,9 @@ class Settings(BaseSettings):
     # Login rate limiting (per identifier+IP, in-process window).
     login_max_attempts: int = 5
     login_window_seconds: int = 300
+    # Audit events older than this many months are deleted once a day by the
+    # scheduler (owner decision: keep 6 months). 0 keeps everything.
+    audit_retention_months: int = 6
     # Per client IP, across all accounts (password spraying). Generous because
     # a college lab can sign in many students from one address.
     login_ip_max_per_minute: int = 300

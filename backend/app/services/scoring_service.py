@@ -416,12 +416,49 @@ async def student_result(
     score = res.scalar_one_or_none()
     if score is None:
         raise AuthError("No score available", 404)
-    # Per-question outcome only — never the correct answer or explanation.
-    questions = [
-        {"version_id": b["version_id"], "marks": b["marks"],
-         "awarded": b["awarded"], "correct": b["correct"]}
-        for b in (score.breakdown or [])
+    # Per question: the outcome, the question as the student saw it and their
+    # own response (owner decision 2026-12-22). Never the correct answer, the
+    # explanation, which options are correct or the numerical key.
+    outcome = {b["version_id"]: b for b in (score.breakdown or [])}
+    answers = {
+        a.question_version_id: (a.answer or {})
+        for a in (await session.scalars(
+            select(AttemptAnswer).where(AttemptAnswer.attempt_id == attempt_id)
+        )).all()
+    }
+    questions = []
+    snap_qs = (attempt.snapshot or {}).get("questions") or [
+        {"version_id": vid, "option_order": []} for vid in outcome
     ]
+    for sq in snap_qs:
+        vid = sq["version_id"]
+        b = outcome.get(vid)
+        if b is None:
+            continue
+        version = await session.get(QuestionVersion, vid)
+        given = answers.get(vid, {})
+        selected = set(given.get("selected_option_ids") or [])
+        texts = {
+            o.id: o.text
+            for o in (await session.scalars(
+                select(QuestionOption).where(QuestionOption.question_version_id == vid)
+            )).all()
+        }
+        order = sq.get("option_order") or sorted(texts)
+        questions.append({
+            "version_id": vid,
+            "type": version.type if version else sq.get("type"),
+            "text": version.text if version else "",
+            "options": [
+                {"id": oid, "text": texts[oid], "selected": oid in selected}
+                for oid in order if oid in texts
+            ],
+            "your_answer": given.get("numerical_value") or None,
+            "answered": bool(selected) or bool(given.get("numerical_value")),
+            "marks": b["marks"],
+            "awarded": b["awarded"],
+            "correct": b["correct"],
+        })
     return {
         "attempt_id": attempt_id,
         "exam_id": attempt.exam_id,
