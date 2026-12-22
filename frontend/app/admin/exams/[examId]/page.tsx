@@ -29,6 +29,7 @@ import {
   Textarea,
   useToast,
 } from "@/components/ui";
+import { tr } from "@/lib/i18n";
 
 type Exam = EditableExam & {
   department_id: number | null;
@@ -75,7 +76,7 @@ export default function ExamDetailPage() {
       setExam(data);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load exam.");
+      setError(err instanceof Error ? err.message : tr("adminExamsExamId.couldNotLoadExam"));
     } finally {
       setLoading(false);
     }
@@ -92,7 +93,7 @@ export default function ExamDetailPage() {
       setExam(data);
       toast.push(label, "success");
     } catch (err) {
-      toast.push(err instanceof Error ? err.message : "Action failed.", "error");
+      toast.push(err instanceof Error ? err.message : tr("adminExamsExamId.actionFailed"), "error");
     } finally {
       setActing(false);
     }
@@ -108,21 +109,21 @@ export default function ExamDetailPage() {
       setPreview(questions);
       setCoverage(cov);
     } catch (err) {
-      toast.push(err instanceof Error ? err.message : "Could not load preview.", "error");
+      toast.push(err instanceof Error ? err.message : tr("adminExamsExamId.couldNotLoadPreview"), "error");
     } finally {
       setPreviewLoading(false);
     }
   }
 
-  if (loading) return <LoadingState label="Loading exam…" />;
+  if (loading) return <LoadingState label={tr("adminExamsExamId.loadingExam")} />;
   if (!exam) {
     return (
       <>
-        <PageHeader title="Exam" />
-        <Alert tone="error">{error ?? "Exam not found."}</Alert>
+        <PageHeader title={tr("adminExamsExamId.exam")} />
+        <Alert tone="error">{error ?? tr("adminExamsExamId.examNotFound")}</Alert>
         <div style={{ marginTop: "var(--s-4)" }}>
           <Link href="/admin/exams" className="btn btn-secondary">
-            <Icon.ChevronLeft size={16} /> Back to exams
+            <Icon.ChevronLeft size={16} />{" "}{tr("adminExamsExamId.backToExams")}
           </Link>
         </div>
       </>
@@ -137,7 +138,7 @@ export default function ExamDetailPage() {
     <>
       <div style={{ marginBottom: "var(--s-4)" }}>
         <Link href="/admin/exams" className="row gap-1 text-sm muted" style={{ width: "fit-content" }}>
-          <Icon.ChevronLeft size={16} /> Exams
+          <Icon.ChevronLeft size={16} />{" "}{tr("adminExamsExamId.exams")}
         </Link>
       </div>
       <PageHeader
@@ -145,7 +146,7 @@ export default function ExamDetailPage() {
         subtitle={
           <span className="row gap-2">
             <span className="mono">#{exam.id}</span> · <StatusBadge status={exam.status} />
-            {exam.frozen && <span className="badge badge-neutral">Frozen</span>}
+            {exam.frozen && <span className="badge badge-neutral">{tr("adminExamsExamId.frozen")}</span>}
           </span>
         }
         actions={
@@ -153,22 +154,22 @@ export default function ExamDetailPage() {
             {acting && <Spinner />}
             {s === "draft" && (
               <>
-                <Button variant="secondary" icon={<Icon.Pencil size={16} />} disabled={acting} onClick={() => setEditing(true)}>Edit</Button>
-                <Button disabled={acting} onClick={() => act("/submit", "Submitted for approval.")}>Submit for approval</Button>
+                <Button variant="secondary" icon={<Icon.Pencil size={16} />} disabled={acting} onClick={() => setEditing(true)}>{tr("adminExamsExamId.edit")}</Button>
+                <Button disabled={acting} onClick={() => act(tr("adminExamsExamId.submit"), tr("adminExamsExamId.submittedForApproval"))}>{tr("adminExamsExamId.submitForApproval")}</Button>
               </>
             )}
             {s === "awaiting_approval" && canDecide && (
               <>
-                <Button variant="success" icon={<Icon.Check size={16} />} disabled={acting} onClick={() => act("/approve", "Exam approved.")}>Approve</Button>
-                <Button variant="secondary" disabled={acting} onClick={() => act("/reject", "Exam rejected.")}>Reject</Button>
+                <Button variant="success" icon={<Icon.Check size={16} />} disabled={acting} onClick={() => act(tr("adminExamsExamId.approve2"), tr("adminExamsExamId.examApproved"))}>{tr("adminExamsExamId.approve")}</Button>
+                <Button variant="secondary" disabled={acting} onClick={() => act(tr("adminExamsExamId.reject2"), tr("adminExamsExamId.examRejected"))}>{tr("adminExamsExamId.reject")}</Button>
               </>
             )}
-            {s === "approved" && isAdmin && <Button disabled={acting} icon={<Icon.Calendar size={16} />} onClick={() => setScheduling(true)}>Schedule</Button>}
+            {s === "approved" && isAdmin && <Button disabled={acting} icon={<Icon.Calendar size={16} />} onClick={() => setScheduling(true)}>{tr("adminExamsExamId.schedule")}</Button>}
             {isAdmin && ["approved", "scheduled"].includes(s) && (
-              <Button variant="ghost" disabled={acting} onClick={() => act("/reopen", "Exam reopened.")}>Reopen</Button>
+              <Button variant="ghost" disabled={acting} onClick={() => act(tr("adminExamsExamId.reopen2"), tr("adminExamsExamId.examReopened"))}>{tr("adminExamsExamId.reopen")}</Button>
             )}
             {isAdmin && ["scheduled", "live"].includes(s) && (
-              <Button variant="danger" disabled={acting} onClick={() => setConfirmClose(true)}>Close exam now</Button>
+              <Button variant="danger" disabled={acting} onClick={() => setConfirmClose(true)}>{tr("adminExamsExamId.closeExamNow")}</Button>
             )}
             {isAdmin && CANCELLABLE.includes(s) && (
               <Button
@@ -180,58 +181,58 @@ export default function ExamDetailPage() {
                   setCancelling(true);
                 }}
               >
-                Cancel exam
+                {tr("adminExamsExamId.cancelExam")}
               </Button>
             )}
             {isAdmin && s === "published" && (
-              <Button variant="secondary" disabled={acting} onClick={() => setConfirmArchive(true)}>Archive</Button>
+              <Button variant="secondary" disabled={acting} onClick={() => setConfirmArchive(true)}>{tr("adminExamsExamId.archive")}</Button>
             )}
           </div>
         }
       />
 
       <div className="grid grid-stats" style={{ marginBottom: "var(--s-6)" }}>
-        <Stat label="Questions" value={exam.num_questions} icon={<Icon.FileText size={18} />} />
-        <Stat label="Duration" value={`${exam.duration_minutes}m`} icon={<Icon.Clock size={18} />} />
-        <Stat label="Attempts" value={exam.attempt_limit} icon={<Icon.ClipboardCheck size={18} />} />
-        <Stat label="Release" value={exam.result_release_rule === "manual" ? "Manual" : "Auto, after close"} icon={<Icon.Chart size={18} />} />
+        <Stat label={tr("adminExamsExamId.questions")} value={exam.num_questions} icon={<Icon.FileText size={18} />} />
+        <Stat label={tr("adminExamsExamId.duration")} value={`${exam.duration_minutes}m`} icon={<Icon.Clock size={18} />} />
+        <Stat label={tr("adminExamsExamId.attempts")} value={exam.attempt_limit} icon={<Icon.ClipboardCheck size={18} />} />
+        <Stat label={tr("adminExamsExamId.release")} value={exam.result_release_rule === "manual" ? tr("adminExamsExamId.manual") : tr("adminExamsExamId.autoAfterClose")} icon={<Icon.Chart size={18} />} />
       </div>
 
       <div className="grid grid-cards" style={{ alignItems: "start", marginBottom: "var(--s-6)" }}>
         <Card pad={false}>
-          <CardHeader title="Configuration" />
+          <CardHeader title={tr("adminExamsExamId.configuration")} />
           <div className="card-pad stack gap-3 text-sm">
-            <Row label="Randomize per student" value={exam.randomize ? "Yes" : "No"} />
-            <Row label="Course offering" value={exam.offering_name ?? exam.class_group_name ?? "None"} />
-            <Row label="Exam type" value={exam.exam_type ?? "Not set"} />
-            <Row label="Weightage" value={exam.weightage != null ? `${exam.weightage}%` : "Not set"} />
-            <Row label="Time zone" value={exam.timezone} />
-            <Row label="Starts" value={exam.start_at ? formatInZone(exam.start_at, exam.timezone) : "Not scheduled"} />
-            <Row label="Ends" value={exam.end_at ? formatInZone(exam.end_at, exam.timezone) : "Not scheduled"} />
+            <Row label={tr("adminExamsExamId.randomizePerStudent")} value={exam.randomize ? tr("adminExamsExamId.yes") : tr("adminExamsExamId.no")} />
+            <Row label={tr("adminExamsExamId.courseOffering")} value={exam.offering_name ?? exam.class_group_name ?? tr("adminExamsExamId.none")} />
+            <Row label={tr("adminExamsExamId.examType")} value={exam.exam_type ?? tr("adminExamsExamId.notSet")} />
+            <Row label={tr("adminExamsExamId.weightage")} value={exam.weightage != null ? `${exam.weightage}%` : tr("adminExamsExamId.notSet")} />
+            <Row label={tr("adminExamsExamId.timeZone")} value={exam.timezone} />
+            <Row label={tr("adminExamsExamId.starts")} value={exam.start_at ? formatInZone(exam.start_at, exam.timezone) : tr("adminExamsExamId.notScheduled")} />
+            <Row label={tr("adminExamsExamId.ends")} value={exam.end_at ? formatInZone(exam.end_at, exam.timezone) : tr("adminExamsExamId.notScheduled")} />
           </div>
         </Card>
         <Card pad={false}>
-          <CardHeader title="Next steps" />
+          <CardHeader title={tr("adminExamsExamId.nextSteps")} />
           <div className="card-pad stack gap-3">
             <p className="muted text-sm" style={{ margin: 0 }}>
-              {s === "draft" && "Edit the blueprint if needed, then submit the exam for Institution Admin approval. A rejected exam comes back here as a draft so it can be corrected."}
-              {s === "awaiting_approval" && "Awaiting Institution Admin approval. Approval selects and freezes the question pool."}
-              {s === "approved" && "Approved and frozen. Schedule a window to make it available to students."}
-              {s === "scheduled" && "Scheduled. Students can attempt it within the window."}
+              {s === "draft" && tr("adminExamsExamId.editTheBlueprintIfNeeded")}
+              {s === "awaiting_approval" && tr("adminExamsExamId.awaitingInstitutionAdminApprovalApproval")}
+              {s === "approved" && tr("adminExamsExamId.approvedAndFrozenScheduleA")}
+              {s === "scheduled" && tr("adminExamsExamId.scheduledStudentsCanAttemptIt")}
               {s === "live" &&
                 (exam.result_release_rule === "after_close"
-                  ? "Live now. When it closes — at the end time, or when you close it — every attempt is scored and results are published automatically."
-                  : "Live now. Results can be published once the exam closes — at the end time, or when you close it.")}
+                  ? tr("adminExamsExamId.liveNowWhenItCloses")
+                  : tr("adminExamsExamId.liveNowResultsCanBe"))}
               {["closed", "results_pending"].includes(s) &&
-                "Manage scoring and result release from Results & reports."}
+                tr("adminExamsExamId.manageScoringAndResultRelease")}
               {s === "published" &&
-                "Results are published. Archive the exam to hide it from the default exam list — students keep their results."}
-              {s === "archived" && "Archived. Students keep access to their released results."}
-              {s === "cancelled" && "Cancelled. Students no longer see this exam. The reason is kept in the audit log."}
+                tr("adminExamsExamId.resultsArePublishedArchiveThe")}
+              {s === "archived" && tr("adminExamsExamId.archivedStudentsKeepAccessTo")}
+              {s === "cancelled" && tr("adminExamsExamId.cancelledStudentsNoLongerSee")}
             </p>
             <div>
               <Link href={`/admin/results?exam=${exam.id}`} className="btn btn-secondary btn-sm">
-                Results & reports <Icon.ArrowRight size={14} />
+                {tr("adminExamsExamId.resultsReports")}{" "}<Icon.ArrowRight size={14} />
               </Link>
             </div>
           </div>
@@ -240,15 +241,15 @@ export default function ExamDetailPage() {
 
       <Card pad={false}>
         <CardHeader
-          title="Question preview"
+          title={tr("adminExamsExamId.questionPreview")}
           action={
             <Button size="sm" variant="secondary" onClick={loadPreview} loading={previewLoading} icon={<Icon.Search size={16} />}>
-              {preview ? "Refresh" : "Load preview"}
+              {preview ? tr("adminExamsExamId.refresh") : tr("adminExamsExamId.loadPreview")}
             </Button>
           }
         />
         <div className="card-pad">
-          <Alert tone="info">Preview never shows answer keys — exactly as students will see the questions.</Alert>
+          <Alert tone="info">{tr("adminExamsExamId.previewNeverShowsAnswerKeys")}</Alert>
           {coverage && coverage.questions > 0 && (
             <div style={{ marginTop: "var(--s-4)" }}>
               <ExamCoverage coverage={coverage} />
@@ -257,7 +258,7 @@ export default function ExamDetailPage() {
           {preview && (
             <div className="stack gap-4" style={{ marginTop: "var(--s-4)" }}>
               {preview.length === 0 ? (
-                <p className="muted text-sm">No questions pinned yet. Questions are selected on approval.</p>
+                <p className="muted text-sm">{tr("adminExamsExamId.noQuestionsPinnedYetQuestions")}</p>
               ) : (
                 preview.map((q, i) => <QuestionCard key={q.version_id} q={q} index={i} />)
               )}
@@ -273,7 +274,7 @@ export default function ExamDetailPage() {
           onClose={() => setEditing(false)}
           onCreated={() => {
             setEditing(false);
-            toast.push("Draft saved.", "success");
+            toast.push(tr("adminExamsExamId.draftSaved"), "success");
             void load();
           }}
         />
@@ -284,11 +285,11 @@ export default function ExamDetailPage() {
         onClose={() => setConfirmClose(false)}
         onConfirm={async () => {
           setConfirmClose(false);
-          await act("/close", "Exam closed.");
+          await act(tr("adminExamsExamId.close"), tr("adminExamsExamId.examClosed"));
         }}
-        title="Close this exam now?"
-        message="Students can no longer start or continue it. Attempts in progress are submitted with the answers already saved. This cannot be undone."
-        confirmLabel="Close exam"
+        title={tr("adminExamsExamId.closeThisExamNow")}
+        message={tr("adminExamsExamId.studentsCanNoLongerStart")}
+        confirmLabel={tr("adminExamsExamId.closeExam")}
         tone="danger"
         loading={acting}
       />
@@ -296,36 +297,36 @@ export default function ExamDetailPage() {
       <Dialog
         open={cancelling}
         onClose={() => setCancelling(false)}
-        title="Cancel this exam?"
+        title={tr("adminExamsExamId.cancelThisExam")}
         actions={
           <>
-            <Button variant="secondary" onClick={() => setCancelling(false)} disabled={acting}>Keep exam</Button>
+            <Button variant="secondary" onClick={() => setCancelling(false)} disabled={acting}>{tr("adminExamsExamId.keepExam")}</Button>
             <Button
               variant="danger"
               loading={acting}
               disabled={cancelReason.trim().length < 3}
               onClick={async () => {
-                await act("/cancel", "Exam cancelled.", { reason: cancelReason.trim() });
+                await act(tr("adminExamsExamId.cancel"), tr("adminExamsExamId.examCancelled"), { reason: cancelReason.trim() });
                 setCancelling(false);
               }}
             >
-              Cancel exam
+              {tr("adminExamsExamId.cancelExam")}
             </Button>
           </>
         }
       >
         <div className="stack gap-3">
           <p className="muted text-sm" style={{ margin: 0 }}>
-            Students will no longer see this exam, and it can&apos;t be scheduled again. This cannot be undone.
+            {tr("adminExamsExamId.studentsWillNoLongerSee")}
           </p>
-          <Field label="Reason" hint="Kept in the audit log. At least 3 characters." htmlFor="cancel-reason">
+          <Field label={tr("adminExamsExamId.reason")} hint={tr("adminExamsExamId.keptInTheAuditLog")} htmlFor="cancel-reason">
             <Textarea
               id="cancel-reason"
               rows={3}
               maxLength={500}
               value={cancelReason}
               onChange={(e) => setCancelReason(e.target.value)}
-              placeholder="e.g. Exam moved to next term"
+              placeholder={tr("adminExamsExamId.eGExamMovedTo")}
             />
           </Field>
         </div>
@@ -336,11 +337,11 @@ export default function ExamDetailPage() {
         onClose={() => setConfirmArchive(false)}
         onConfirm={async () => {
           setConfirmArchive(false);
-          await act("/archive", "Exam archived.");
+          await act(tr("adminExamsExamId.archive2"), tr("adminExamsExamId.examArchived"));
         }}
-        title="Archive this exam?"
-        message="It moves out of the default exam list (use the Archived filter to find it). Students keep access to their released results."
-        confirmLabel="Archive"
+        title={tr("adminExamsExamId.archiveThisExam")}
+        message={tr("adminExamsExamId.itMovesOutOfThe")}
+        confirmLabel={tr("adminExamsExamId.archive")}
         tone="primary"
         loading={acting}
       />
@@ -356,7 +357,7 @@ export default function ExamDetailPage() {
           onScheduled={(data) => {
             setExam(data);
             setScheduling(false);
-            toast.push("Exam scheduled.", "success");
+            toast.push(tr("adminExamsExamId.examScheduled"), "success");
           }}
         />
       )}
@@ -417,7 +418,7 @@ function ScheduleDialog({
       });
       onScheduled(data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not schedule exam.");
+      setError(err instanceof Error ? err.message : tr("adminExamsExamId.couldNotScheduleExam"));
     } finally {
       setBusy(false);
     }
@@ -427,41 +428,41 @@ function ScheduleDialog({
     <Dialog
       open
       onClose={onClose}
-      title="Schedule exam"
+      title={tr("adminExamsExamId.scheduleExam")}
       actions={
         <>
           <Button variant="secondary" onClick={onClose} disabled={busy}>
-            Cancel
+            {tr("adminExamsExamId.cancel2")}
           </Button>
           <Button type="submit" form="schedule-form" loading={busy} disabled={!start || !end}>
-            Schedule
+            {tr("adminExamsExamId.schedule")}
           </Button>
         </>
       }
     >
       <form id="schedule-form" className="stack gap-4" onSubmit={submit}>
         <p className="muted text-sm">
-          Enter times in the exam&apos;s time zone, <strong>{timezone}</strong>. Students see the same window.
+          {tr("adminExamsExamId.enterTimesInTheExams")}{" "}<strong>{timezone}</strong>{tr("adminExamsExamId.studentsSeeTheSameWindow")}
         </p>
-        <Field label="Time zone">
+        <Field label={tr("adminExamsExamId.timeZone")}>
           <Select
             value={timezone}
             onChange={(e) => {
               setTouchedZone(true);
               setTimezone(e.target.value);
             }}
-            aria-label="Time zone"
+            aria-label={tr("adminExamsExamId.timeZone")}
           >
             {timeZones(timezone).map((z) => (
               <option key={z} value={z}>{z}</option>
             ))}
           </Select>
         </Field>
-        <Field label="Start">
-          <Input type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} aria-label="Start time" required />
+        <Field label={tr("adminExamsExamId.start")}>
+          <Input type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} aria-label={tr("adminExamsExamId.startTime")} required />
         </Field>
-        <Field label="End">
-          <Input type="datetime-local" value={end} onChange={(e) => setEnd(e.target.value)} aria-label="End time" required />
+        <Field label={tr("adminExamsExamId.end")}>
+          <Input type="datetime-local" value={end} onChange={(e) => setEnd(e.target.value)} aria-label={tr("adminExamsExamId.endTime")} required />
         </Field>
         {error && <Alert tone="error">{error}</Alert>}
       </form>

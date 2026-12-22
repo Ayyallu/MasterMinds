@@ -104,6 +104,24 @@ app.add_middleware(
 )
 
 
+# Request size guard: refuse bodies larger than the biggest legitimate one
+# (a 10 MB upload plus multipart overhead) before any route reads them.
+MAX_BODY_BYTES = settings.upload_max_bytes + 1024 * 1024
+
+
+@app.middleware("http")
+async def _limit_body_size(request, call_next):
+    length = request.headers.get("content-length")
+    if length is not None:
+        try:
+            too_big = int(length) > MAX_BODY_BYTES
+        except ValueError:
+            return JSONResponse({"detail": "Invalid Content-Length"}, status_code=400)
+        if too_big:
+            return JSONResponse({"detail": "The request is too large"}, status_code=413)
+    return await call_next(request)
+
+
 # Browser hardening for every API response (US-06). The API only serves JSON,
 # CSV and images, so nothing may be framed, sniffed or run as a page.
 _SECURITY_HEADERS = {

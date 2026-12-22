@@ -26,6 +26,13 @@ def _exam(exam_id: int, dept: int) -> dict:
             "negative_marking": False, "distribution": [{"type": "single_mcq", "count": 2}]}
 
 
+def _question(vid: int, text: str, can_review: bool) -> dict:
+    return {"question_id": vid, "version_id": vid, "version_no": 1, "type": "single_mcq", "text": text,
+            "explanation": None, "difficulty": "medium", "marks": 1, "status": "in_review",
+            "options": [{"id": vid * 10, "text": "A", "is_correct": True}], "numerical_answer": None,
+            "numerical_tolerance": None, "can_review": can_review}
+
+
 class FakeApi:
     def __init__(self, me: dict) -> None:
         self.me = me
@@ -58,6 +65,11 @@ class FakeApi:
             return route.fulfill(json=_exam(501, CSE))
         if path == f"/institutions/{INST}/exams/502":
             return route.fulfill(json=_exam(502, ECE))
+        if path == f"/institutions/{INST}/questions/search" and req.method == "POST":
+            return route.fulfill(json=[_question(901, "Paging question", True), _question(902, "Antenna question", False)])
+        if path == f"/institutions/{INST}/versions/901/review" and req.method == "POST":
+            self.posts.append(path + "?" + urlparse(req.url).query)
+            return route.fulfill(json={"version_id": 901, "status": "approved"})
         if path == f"/institutions/{INST}/exams/501/approve" and req.method == "POST":
             self.posts.append(path)
             return route.fulfill(json={**_exam(501, CSE), "status": "approved"})
@@ -106,3 +118,17 @@ def test_hod_sees_approve_only_for_own_department(page: Page) -> None:
     assert api.posts == [f"/institutions/{INST}/exams/501/approve"]
     # Scheduling stays with the College Admin.
     expect(page.get_by_role("button", name="Schedule")).to_have_count(0)
+
+
+def test_hod_reviews_questions_of_own_department(page: Page) -> None:
+    """Owner decision 2026-12-22: the server marks which questions an HoD may review."""
+    api = FakeApi(HOD)
+    _open(page, api, "/admin/questions")
+    page.get_by_role("button", name="Search", exact=True).click()
+    expect(page.get_by_text("Paging question")).to_be_visible()
+    expect(page.get_by_text("Antenna question")).to_be_visible()
+    # Only the question of the HoD's own department offers Approve.
+    expect(page.get_by_role("button", name="Approve")).to_have_count(1)
+    with page.expect_request(lambda r: "/versions/901/review" in r.url):
+        page.get_by_role("button", name="Approve").click()
+    assert api.posts == [f"/institutions/{INST}/versions/901/review?approve=true"]

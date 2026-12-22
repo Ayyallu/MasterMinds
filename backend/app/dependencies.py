@@ -79,6 +79,7 @@ async def get_current_user_allow_mfa_setup(
         last_institution_id=(
             user.last_institution_id if user.last_institution_id in active else None
         ),
+        language=user.language,
         mfa_enabled=user.mfa_enabled,
         mfa_setup_required=(
             user.is_super_admin

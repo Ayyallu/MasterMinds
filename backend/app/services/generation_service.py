@@ -190,7 +190,14 @@ async def run_generation(
     if idempotency_key:
         existing = await session.execute(
             select(GenerationJob).where(
-                GenerationJob.idempotency_key == idempotency_key
+                GenerationJob.idempotency_key == idempotency_key,
+                # Scoped to this user and target: a key reused by someone
+                # else (or another college) must never return their job.
+                GenerationJob.requested_by_user_id == actor_id,
+                GenerationJob.is_global == is_global,
+                GenerationJob.institution_id == institution_id
+                if institution_id is not None
+                else GenerationJob.institution_id.is_(None),
             )
         )
         prior = existing.scalar_one_or_none()

@@ -13,7 +13,7 @@ from app.models import (
     QuestionType,
     QuestionVersion,
 )
-from app.services import outcome_service
+from app.services import outcome_service, tenant_refs
 from app.services.auth_service import AuthError, record_audit
 
 # Upper bound on rows returned by a single search call (hardening).
@@ -111,6 +111,7 @@ def _add_options(session: AsyncSession, v: QuestionVersion, data) -> None:
 async def create_question(
     session: AsyncSession, institution_id: int, actor_id: int, data
 ) -> QuestionVersion:
+    await tenant_refs.check_same_college(session, institution_id, tenant_refs.question_refs(data))
     await outcome_service.check_tags(session, institution_id, data.course_id, data.co_id)
     question = Question(
         institution_id=institution_id,
@@ -155,6 +156,7 @@ async def add_version(
 ) -> QuestionVersion:
     """Editing creates a new immutable version; prior versions are untouched."""
     await _load_question(session, institution_id, question_id)
+    await tenant_refs.check_same_college(session, institution_id, tenant_refs.question_refs(data))
     res = await session.execute(
         select(QuestionVersion)
         .where(QuestionVersion.question_id == question_id)
@@ -243,6 +245,37 @@ async def review_version(
         detail={"version_id": version_id, "approved": approve},
     )
     return v
+
+
+async def hod_may_review(
+    session: AsyncSession, institution_id: int, version_id: int, current
+) -> bool:
+    """Owner decision 2026-12-22: an HoD reviews questions of courses in a
+    department they head in this college. A refusal is audited; the caller
+    commits it and returns 403."""
+    from app.models import Course, Department
+
+    v = await _get_version(session, institution_id, version_id)
+    dept_id = None
+    if v.course_id is not None:
+        course = await session.get(Course, v.course_id)
+        if course is not None and course.institution_id == institution_id:
+            dept_id = course.department_id
+    own = set()
+    if current.hod_department_ids:
+        own = set((await session.scalars(select(Department.id).where(
+            Department.id.in_(current.hod_department_ids),
+            Department.institution_id == institution_id,
+        ))).all())
+    if dept_id is not None and dept_id in own:
+        return True
+    await record_audit(
+        session, "question.review_denied", actor_user_id=current.id,
+        institution_id=institution_id, target=str(v.question_id),
+        detail={"version_id": version_id, "course_department_id": dept_id,
+                "reason": "outside_hod_department"},
+    )
+    return False
 
 
 async def review_global_version(

@@ -13,6 +13,7 @@ import {
   type InstitutionProfile,
 } from "@/components/Institution";
 import { Alert, Button, Card, PageHeader, useToast } from "@/components/ui";
+import { tr } from "@/lib/i18n";
 
 type CreateResult = {
   institution: InstitutionProfile;
@@ -45,8 +46,8 @@ export default function NewInstitutionPage() {
   if (!me.is_super_admin) {
     return (
       <>
-        <PageHeader title="New institution" />
-        <Alert tone="error">Only a Super Admin can create institutions.</Alert>
+        <PageHeader title={tr("adminInstitutionsNew.newInstitution")} />
+        <Alert tone="error">{tr("adminInstitutionsNew.onlyASuperAdminCan")}</Alert>
       </>
     );
   }
@@ -73,14 +74,14 @@ export default function NewInstitutionPage() {
           form.append("file", logo);
           await apiUpload(`/institutions/${res.institution.id}/logo`, form);
         } catch (err) {
-          setLogoWarning(err instanceof Error ? err.message : "Logo upload failed.");
+          setLogoWarning(err instanceof Error ? err.message : tr("adminInstitutionsNew.logoUploadFailed"));
         }
       }
       setCreated(res);
-      toast.push(`${res.institution.name} created.`, "success");
+      toast.push(tr("adminInstitutionsNew.created", { name: res.institution.name }), "success");
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not create institution.");
+      setError(err instanceof Error ? err.message : tr("adminInstitutionsNew.couldNotCreateInstitution"));
       window.scrollTo({ top: 0, behavior: "smooth" });
     } finally {
       setBusy(false);
@@ -91,38 +92,38 @@ export default function NewInstitutionPage() {
     const inst = created.institution;
     return (
       <>
-        <PageHeader title="Institution created" subtitle={`${inst.name} is active and ready to use.`} />
+        <PageHeader title={tr("adminInstitutionsNew.institutionCreated")} subtitle={tr("adminInstitutionsNew.isActiveAndReadyTo", { name: inst.name })} />
         <Card className="stack gap-4" style={{ maxWidth: 640 }}>
           <Alert tone="success">
-            <strong>{inst.name}</strong> ({inst.code}) has been created and its admin account provisioned.
+            <strong>{inst.name}</strong>{" "}{tr("adminInstitutionsNew.hasBeenCreatedAndIts", { code: inst.code })}
           </Alert>
-          {logoWarning && <Alert tone="warning">The institution was created, but the logo was not saved: {logoWarning}</Alert>}
+          {logoWarning && <Alert tone="warning">{tr("adminInstitutionsNew.theInstitutionWasCreatedBut", { logoWarning })}</Alert>}
           <div className="stack gap-2 text-sm">
             <div>
-              <span className="muted">Student sign-in code:</span> <span className="mono strong">{inst.code}</span>
+              <span className="muted">{tr("adminInstitutionsNew.studentSignInCode")}</span> <span className="mono strong">{inst.code}</span>
             </div>
             <div>
-              <span className="muted">Admin sign-in email:</span> <span className="mono">{created.admin_email}</span>
+              <span className="muted">{tr("adminInstitutionsNew.adminSignInEmail")}</span> <span className="mono">{created.admin_email}</span>
             </div>
             {created.admin_temp_password && (
               <div>
-                <span className="muted">Temporary password (shown once):</span>{" "}
+                <span className="muted">{tr("adminInstitutionsNew.temporaryPasswordShownOnce")}</span>{" "}
                 <span className="mono strong">{created.admin_temp_password}</span>
               </div>
             )}
           </div>
           {created.admin_setup_email_sent ? (
             <Alert tone="info">
-              We emailed {created.admin_email} a link to choose their password. It works once and expires in 7 days.
+              {tr("adminInstitutionsNew.weEmailedALinkTo", { admin_email: created.admin_email })}
             </Alert>
           ) : (
             created.admin_temp_password && (
-              <p className="muted text-sm">Share the admin credentials securely. The admin should change the password after first sign-in.</p>
+              <p className="muted text-sm">{tr("adminInstitutionsNew.shareTheAdminCredentialsSecurely")}</p>
             )
           )}
           <div className="row gap-3 wrap">
             <Link href={`/admin/institutions/${inst.id}`} className="btn btn-primary">
-              View institution
+              {tr("adminInstitutionsNew.viewInstitution")}
             </Link>
             <Button
               variant="secondary"
@@ -132,10 +133,10 @@ export default function NewInstitutionPage() {
                 setLogo(null);
               }}
             >
-              Create another
+              {tr("adminInstitutionsNew.createAnother")}
             </Button>
             <Link href="/admin/institutions" className="btn btn-ghost">
-              Back to list
+              {tr("adminInstitutionsNew.backToList")}
             </Link>
           </div>
         </Card>
@@ -146,11 +147,11 @@ export default function NewInstitutionPage() {
   return (
     <>
       <PageHeader
-        title="New institution"
-        subtitle="Enter the college or university's basic information. Fields marked * are required."
+        title={tr("adminInstitutionsNew.newInstitution")}
+        subtitle={tr("adminInstitutionsNew.enterTheCollegeOrUniversitys")}
         actions={
           <Link href="/admin/institutions" className="btn btn-secondary">
-            <Icon.ChevronLeft size={16} /> All institutions
+            <Icon.ChevronLeft size={16} />{" "}{tr("adminInstitutionsNew.allInstitutions")}
           </Link>
         }
       />
@@ -167,10 +168,10 @@ export default function NewInstitutionPage() {
           />
           <div className="row gap-3" style={{ justifyContent: "flex-end" }}>
             <Link href="/admin/institutions" className="btn btn-ghost">
-              Cancel
+              {tr("adminInstitutionsNew.cancel")}
             </Link>
             <Button type="submit" loading={busy} icon={<Icon.Check size={16} />}>
-              Create institution
+              {tr("adminInstitutionsNew.createInstitution")}
             </Button>
           </div>
         </Card>

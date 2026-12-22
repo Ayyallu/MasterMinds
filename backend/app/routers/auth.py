@@ -5,6 +5,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request,
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import rate_limit
+from app.config import get_settings
 from app.db import get_session
 from sqlalchemy import select
 
@@ -18,6 +19,7 @@ from app.dependencies import (
 from app.models import Institution, User
 from app.schemas import (
     ActiveCollegeIn,
+    LanguageIn,
     CollegeRef,
     CurrentUser,
     MeOut,
@@ -109,6 +111,10 @@ async def login(
     # Reserve this attempt before checking the password (atomic across
     # instances), so a burst of parallel guesses cannot all slip past the
     # limit. A successful sign-in clears the counter.
+    await rate_limit.enforce(
+        f"login-ip|{ip}", get_settings().login_ip_max_per_minute, 60,
+        "Too many login attempts; try again later.",
+    )
     if await rate_limit.reserve_login_attempt(rl_key):
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
@@ -224,12 +230,41 @@ async def set_active_college(
     return MeOut(**out.model_dump(), colleges=await _colleges(session, current.institution_ids))
 
 
+@router.put("/me/language", response_model=MeOut)
+async def set_language(
+    payload: LanguageIn,
+    current: CurrentUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> MeOut:
+    """The user's screen language. Any supported language may be saved; the
+    screens use it only where the college has it turned on."""
+    from app.languages import SUPPORTED
+
+    lang = (payload.language or "").strip().lower() or None
+    if lang is not None and lang not in SUPPORTED:
+        raise HTTPException(status_code=422, detail="Choose a supported language")
+    user = await session.get(User, current.id)
+    if user.language != lang:
+        user.language = lang
+        await session.commit()
+    out = current.model_copy(update={"language": lang})
+    return MeOut(**out.model_dump(), colleges=await _colleges(session, current.institution_ids))
+
+
 @router.post("/password/reset-request", status_code=status.HTTP_202_ACCEPTED)
 async def reset_request(
     payload: PasswordResetRequest,
     background: BackgroundTasks,
+    request: Request,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    busy = "Too many reset requests; try again later."
+    await rate_limit.enforce(
+        f"reset-ip|{_client_ip(request)}", get_settings().public_write_max_per_hour, 3600, busy
+    )
+    await rate_limit.enforce(
+        f"reset-email|{payload.email.lower()}", get_settings().reset_email_max_per_hour, 3600, busy
+    )
     raw = await auth_service.create_password_reset(session, payload.email)
     await auth_service.record_audit(
         session, "auth.password_reset_requested", target=payload.email

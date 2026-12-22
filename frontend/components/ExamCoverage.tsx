@@ -3,6 +3,7 @@
 /* US-42: marks per Course Outcome and per Bloom's level of an approved exam's
    pinned questions, for accreditation (NBA/NAAC) reports. */
 import { Table } from "./ui";
+import { tr } from "@/lib/i18n";
 
 type CoRow = { co_id: number | null; code: string | null; description: string; questions: number; marks: number; percent: number };
 type BloomRow = { level: string | null; label: string; questions: number; marks: number; percent: number };
@@ -24,15 +25,15 @@ export function ExamCoverage({ coverage }: { coverage: Coverage }) {
   return (
     <div className="stack gap-4" data-testid="exam-coverage">
       <h3 className="strong" style={{ margin: 0, fontSize: "1rem" }}>
-        Coverage ({coverage.total_marks} marks)
+        {tr("examCoverage.coverageMarks", { total_marks: coverage.total_marks })}
       </h3>
       <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))" }}>
         <div className="stack gap-2">
-          <h4 style={{ margin: 0, fontSize: "0.95rem" }}>By course outcome</h4>
-          <Table columns={["Outcome", "Questions", "Marks", "Share"]}>
+          <h4 style={{ margin: 0, fontSize: "0.95rem" }}>{tr("examCoverage.byCourseOutcome")}</h4>
+          <Table columns={[tr("examCoverage.outcome"), tr("examCoverage.questions"), tr("examCoverage.marks"), tr("examCoverage.share")]}>
             {coverage.by_co.map((r) => (
               <tr key={r.co_id ?? "none"}>
-                <td title={r.description}>{r.code ?? <span className="muted">Not tagged</span>}</td>
+                <td title={r.description}>{r.code ?? <span className="muted">{tr("examCoverage.notTagged")}</span>}</td>
                 <td>{r.questions}</td>
                 <td>{r.marks}</td>
                 <td>
@@ -46,8 +47,8 @@ export function ExamCoverage({ coverage }: { coverage: Coverage }) {
           </Table>
         </div>
         <div className="stack gap-2">
-          <h4 style={{ margin: 0, fontSize: "0.95rem" }}>By Bloom&apos;s level</h4>
-          <Table columns={["Level", "Questions", "Marks", "Share"]}>
+          <h4 style={{ margin: 0, fontSize: "0.95rem" }}>{tr("examCoverage.byBloomsLevel")}</h4>
+          <Table columns={[tr("examCoverage.level"), tr("examCoverage.questions"), tr("examCoverage.marks"), tr("examCoverage.share")]}>
             {coverage.by_bloom.map((r) => (
               <tr key={r.level ?? "none"}>
                 <td>{r.level ? r.label : <span className="muted">{r.label}</span>}</td>

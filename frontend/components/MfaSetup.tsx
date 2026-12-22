@@ -4,9 +4,10 @@ import { useState } from "react";
 import { api } from "@/lib/api";
 import { Icon } from "@/components/icons";
 import { Alert, Button, Card, CardHeader, Field, Input, useToast } from "@/components/ui";
+import { tr } from "@/lib/i18n";
 
 /** Shows single-use recovery codes once, with copy and download (US-05). */
-export function RecoveryCodes({ codes, onDone, doneLabel = "Done" }: { codes: string[]; onDone: () => void; doneLabel?: string }) {
+export function RecoveryCodes({ codes, onDone, doneLabel = tr("mfaSetup.done") }: { codes: string[]; onDone: () => void; doneLabel?: string }) {
   const toast = useToast();
   const [saved, setSaved] = useState(false);
   const text = `MasterMinds recovery codes\nEach code works once. Keep them somewhere safe.\n\n${codes.join("\n")}\n`;
@@ -14,9 +15,9 @@ export function RecoveryCodes({ codes, onDone, doneLabel = "Done" }: { codes: st
   async function copy() {
     try {
       await navigator.clipboard.writeText(text);
-      toast.push("Recovery codes copied.", "success");
+      toast.push(tr("mfaSetup.recoveryCodesCopied"), "success");
     } catch {
-      toast.push("Could not copy. Select the codes and copy them manually.", "error");
+      toast.push(tr("mfaSetup.couldNotCopySelectThe"), "error");
     }
   }
 
@@ -32,10 +33,10 @@ export function RecoveryCodes({ codes, onDone, doneLabel = "Done" }: { codes: st
   return (
     <div className="stack gap-4">
       <Alert tone="warning">
-        Save these recovery codes now. They are shown only once. Each code signs you in once if you lose your authenticator.
+        {tr("mfaSetup.saveTheseRecoveryCodesNow")}
       </Alert>
       <ul
-        aria-label="Recovery codes"
+        aria-label={tr("mfaSetup.recoveryCodes")}
         className="mono"
         style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "var(--s-2)", listStyle: "none", padding: 0, margin: 0 }}
       >
@@ -46,11 +47,11 @@ export function RecoveryCodes({ codes, onDone, doneLabel = "Done" }: { codes: st
         ))}
       </ul>
       <div className="row gap-2 wrap">
-        <Button variant="secondary" size="sm" onClick={copy}>Copy codes</Button>
-        <Button variant="secondary" size="sm" onClick={download}>Download .txt</Button>
+        <Button variant="secondary" size="sm" onClick={copy}>{tr("mfaSetup.copyCodes")}</Button>
+        <Button variant="secondary" size="sm" onClick={download}>{tr("mfaSetup.downloadTxt")}</Button>
       </div>
       <label className="row gap-2 text-sm">
-        <input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} /> I have saved my recovery codes
+        <input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} />{" "}{tr("mfaSetup.iHaveSavedMyRecovery")}
       </label>
       <div>
         <Button onClick={onDone} disabled={!saved}>{doneLabel}</Button>
@@ -79,7 +80,7 @@ export function MfaCard({ enabled: initiallyEnabled, onEnabled }: { enabled: boo
     try {
       setSetup(await api("/auth/mfa/setup", { method: "POST" }));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not start MFA setup.");
+      setError(err instanceof Error ? err.message : tr("mfaSetup.couldNotStartMfaSetup"));
     } finally {
       setBusy(false);
     }
@@ -95,9 +96,9 @@ export function MfaCard({ enabled: initiallyEnabled, onEnabled }: { enabled: boo
       setSetup(null);
       setCode("");
       setCodes(res.recovery_codes);
-      toast.push("Multi-factor authentication enabled.", "success");
+      toast.push(tr("mfaSetup.multiFactorAuthenticationEnabled"), "success");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not enable MFA.");
+      setError(err instanceof Error ? err.message : tr("mfaSetup.couldNotEnableMfa"));
     } finally {
       setBusy(false);
     }
@@ -112,9 +113,9 @@ export function MfaCard({ enabled: initiallyEnabled, onEnabled }: { enabled: boo
       setCode("");
       setRegenerating(false);
       setCodes(res.recovery_codes);
-      toast.push("New recovery codes created. The old ones no longer work.", "success");
+      toast.push(tr("mfaSetup.newRecoveryCodesCreatedThe"), "success");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not create new codes.");
+      setError(err instanceof Error ? err.message : tr("mfaSetup.couldNotCreateNewCodes"));
     } finally {
       setBusy(false);
     }
@@ -122,12 +123,12 @@ export function MfaCard({ enabled: initiallyEnabled, onEnabled }: { enabled: boo
 
   return (
     <Card pad={false}>
-      <CardHeader title="Multi-factor authentication" action={<Icon.Shield size={18} />} />
+      <CardHeader title={tr("mfaSetup.multiFactorAuthentication")} action={<Icon.Shield size={18} />} />
       <div className="card-pad stack gap-4">
         {codes ? (
           <RecoveryCodes
             codes={codes}
-            doneLabel={onEnabled ? "Continue to MasterMinds" : "Done"}
+            doneLabel={onEnabled ? tr("mfaSetup.continueToMasterminds") : tr("mfaSetup.done")}
             onDone={() => {
               setCodes(null);
               onEnabled?.();
@@ -135,22 +136,22 @@ export function MfaCard({ enabled: initiallyEnabled, onEnabled }: { enabled: boo
           />
         ) : enabled ? (
           <>
-            <Alert tone="success">MFA is enabled on your account.</Alert>
+            <Alert tone="success">{tr("mfaSetup.mfaIsEnabledOnYour")}</Alert>
             {regenerating ? (
               <form className="stack gap-3" onSubmit={regenerate}>
-                <Field label="Authenticator code" hint="Creating new codes makes all old recovery codes stop working.">
-                  <Input inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="123456" aria-label="Authenticator code" />
+                <Field label={tr("mfaSetup.authenticatorCode")} hint={tr("mfaSetup.creatingNewCodesMakesAll")}>
+                  <Input inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="123456" aria-label={tr("mfaSetup.authenticatorCode")} />
                 </Field>
                 {error && <Alert tone="error">{error}</Alert>}
                 <div className="row gap-2">
-                  <Button type="submit" loading={busy} disabled={!code.trim()}>Create new codes</Button>
-                  <Button variant="ghost" onClick={() => setRegenerating(false)}>Cancel</Button>
+                  <Button type="submit" loading={busy} disabled={!code.trim()}>{tr("mfaSetup.createNewCodes")}</Button>
+                  <Button variant="ghost" onClick={() => setRegenerating(false)}>{tr("mfaSetup.cancel")}</Button>
                 </div>
               </form>
             ) : (
               <div>
                 <Button variant="secondary" size="sm" onClick={() => { setError(null); setRegenerating(true); }}>
-                  New recovery codes
+                  {tr("mfaSetup.newRecoveryCodes")}
                 </Button>
               </div>
             )}
@@ -158,30 +159,29 @@ export function MfaCard({ enabled: initiallyEnabled, onEnabled }: { enabled: boo
         ) : !setup ? (
           <>
             <p className="muted text-sm">
-              Super Admins must protect their account with a time-based one-time password (TOTP) from an
-              authenticator app. You will also get recovery codes in case you lose your phone.
+              {tr("mfaSetup.superAdminsMustProtectTheir")}
             </p>
             <div>
               <Button onClick={begin} loading={busy}>
-                Set up authenticator
+                {tr("mfaSetup.setUpAuthenticator")}
               </Button>
             </div>
           </>
         ) : (
           <form className="stack gap-4" onSubmit={enable}>
-            <Field label="Secret key" hint="Add this to your authenticator app, or use the URI below.">
-              <Input readOnly value={setup.secret} className="mono" onFocus={(e) => e.currentTarget.select()} aria-label="Secret key" />
+            <Field label={tr("mfaSetup.secretKey")} hint={tr("mfaSetup.addThisToYourAuthenticator")}>
+              <Input readOnly value={setup.secret} className="mono" onFocus={(e) => e.currentTarget.select()} aria-label={tr("mfaSetup.secretKey")} />
             </Field>
-            <Field label="otpauth URI">
-              <Input readOnly value={setup.otpauth_uri} className="mono text-xs" onFocus={(e) => e.currentTarget.select()} aria-label="otpauth URI" />
+            <Field label={tr("mfaSetup.otpauthUri")}>
+              <Input readOnly value={setup.otpauth_uri} className="mono text-xs" onFocus={(e) => e.currentTarget.select()} aria-label={tr("mfaSetup.otpauthUri")} />
             </Field>
-            <Field label="Verification code" hint="Enter the 6-digit code to confirm.">
-              <Input inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="123456" aria-label="Verification code" />
+            <Field label={tr("mfaSetup.verificationCode")} hint={tr("mfaSetup.enterThe6DigitCode")}>
+              <Input inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="123456" aria-label={tr("mfaSetup.verificationCode")} />
             </Field>
             {error && <Alert tone="error">{error}</Alert>}
             <div>
               <Button type="submit" loading={busy} disabled={!code.trim()}>
-                Enable MFA
+                {tr("mfaSetup.enableMfa")}
               </Button>
             </div>
           </form>

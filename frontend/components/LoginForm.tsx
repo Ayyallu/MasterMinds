@@ -6,8 +6,8 @@ import { api, setToken } from "@/lib/api";
 import { AuthLayout } from "./AuthLayout";
 import { CollegeCard, CollegeSearch, lookupCollege, rememberCollege, rememberedCollege, type College } from "./CollegePicker";
 import { Alert, Button, Field, Input } from "./ui";
+import { LANG_KEY, effectiveLanguage, setLanguage, tr, useT } from "@/lib/i18n";
 
-const LOGIN_FAILED = "Email/roll number or password is incorrect";
 
 /** True when the identifier is an email (staff); otherwise it is a roll number. */
 export function isEmail(identifier: string): boolean {
@@ -27,6 +27,7 @@ export function LoginForm({
   initialCollege?: string;
   onSignedIn: () => void;
 }) {
+  const { t } = useT();
   const [identifier, setIdentifier] = useState("");
   const [college, setCollege] = useState<College | null>(null);
   const [collegeReady, setCollegeReady] = useState(false);
@@ -47,7 +48,7 @@ export function LoginForm({
         const found = await lookupCollege(code);
         if (!active) return;
         if (found) setCollege(found);
-        else if (fromLink) setError("This college link isn't recognised. Find your college below.");
+        else if (fromLink) setError(tr("login.linkUnknown"));
         else rememberCollege(null); // remembered college is gone or disabled
       }
       if (active) setCollegeReady(true);
@@ -57,10 +58,21 @@ export function LoginForm({
     };
   }, [initialCollege]);
 
+  useEffect(() => {
+    if (!college) return;
+    let saved: string | null = null;
+    try {
+      saved = window.localStorage.getItem(LANG_KEY);
+    } catch {
+      saved = null;
+    }
+    setLanguage(effectiveLanguage(saved, college.enabled_languages, college.default_language));
+  }, [college]);
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!isEmail(identifier) && !college) {
-      setError("Choose your college first.");
+      setError(tr("login.chooseCollege"));
       return;
     }
     setBusy(true);
@@ -86,7 +98,7 @@ export function LoginForm({
       );
       if (res.mfa_required) {
         setMfaNeeded(true);
-        setError("Enter your authenticator code to continue.");
+        setError(tr("login.enterTotp"));
         return;
       }
       setToken(res.access_token);
@@ -96,16 +108,16 @@ export function LoginForm({
       setRecovery("");
       onSignedIn();
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Sign in failed.";
+      const message = err instanceof Error ? err.message : tr("login.failed");
       // The API intentionally returns 401 after validating the password when
       // MFA is enabled but no TOTP code was supplied. Reveal the code field
       // for that response so the user can retry without changing the API
       // authentication contract or weakening password verification.
       if (message.toLowerCase().includes("mfa code required")) {
         setMfaNeeded(true);
-        setError("Enter your authenticator code to continue.");
+        setError(tr("login.enterTotp"));
       } else if (message === "Invalid credentials") {
-        setError(LOGIN_FAILED); // older API wording
+        setError(tr("login.incorrect")); // older API wording
       } else {
         setError(message);
       }
@@ -115,21 +127,17 @@ export function LoginForm({
   }
 
   const rollNumber = identifier.trim() !== "" && !isEmail(identifier);
-  const label = college ? "Roll number" : "Email or roll number";
+  const label = college ? t("login.rollNumber") : t("login.emailOrRoll");
 
   return (
     <AuthLayout
       eyebrow="MasterMinds"
-      title="Sign in"
-      subtitle={
-        college
-          ? "Sign in with your roll number and password."
-          : "Students use their roll number. Faculty and admins use their email."
-      }
+      title={t("login.title")}
+      subtitle={college ? t("login.subtitleCollege") : t("login.subtitle")}
       footer={
         <>
-          <Link href="/forgot-password">Forgot password?</Link> · New student?{" "}
-          <Link href="/student/register">Register for admin approval</Link>
+          <Link href="/forgot-password">{t("login.forgot")}</Link> · {t("login.newStudent")}{" "}
+          <Link href="/student/register">{t("login.register")}</Link>
         </>
       }
     >
@@ -153,7 +161,7 @@ export function LoginForm({
             value={identifier}
             aria-label={label}
             onChange={(e) => setIdentifier(e.target.value)}
-            placeholder={college ? "e.g. 23CS001" : "you@college.edu or 23CS001"}
+            placeholder={college ? t("login.rollPlaceholder") : t("login.identifierPlaceholder")}
           />
         </Field>
         {!college && collegeReady && rollNumber && (
@@ -164,35 +172,35 @@ export function LoginForm({
             }}
           />
         )}
-        <Field label="Password">
+        <Field label={t("login.password")}>
           <Input
             type="password"
             autoComplete="current-password"
             required
             value={password}
-            aria-label="Password"
+            aria-label={t("login.password")}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="••••••••"
           />
         </Field>
         {mfaNeeded && !useRecovery && (
-          <Field label="Authenticator code" hint="6-digit code from your authenticator app.">
+          <Field label={t("login.totp")} hint={t("login.totpHint")}>
             <Input
               inputMode="numeric"
               autoComplete="one-time-code"
               value={totp}
-              aria-label="Authenticator code"
+              aria-label={t("login.totp")}
               onChange={(e) => setTotp(e.target.value)}
               placeholder="123456"
             />
           </Field>
         )}
         {mfaNeeded && useRecovery && (
-          <Field label="Recovery code" hint="One of the codes you saved when you set up MFA. Each works once.">
+          <Field label={t("login.recovery")} hint={t("login.recoveryHint")}>
             <Input
               autoComplete="off"
               value={recovery}
-              aria-label="Recovery code"
+              aria-label={t("login.recovery")}
               onChange={(e) => setRecovery(e.target.value)}
               placeholder="abcde-12345"
               className="mono"
@@ -209,12 +217,12 @@ export function LoginForm({
               setError(null);
             }}
           >
-            {useRecovery ? "Use your authenticator app instead" : "Lost your authenticator? Use a recovery code"}
+            {useRecovery ? t("login.useApp") : t("login.useRecovery")}
           </button>
         )}
         {error && <Alert tone={mfaNeeded ? "info" : "error"}>{error}</Alert>}
         <Button type="submit" block loading={busy} size="lg">
-          Sign in
+          {t("login.submit")}
         </Button>
       </form>
     </AuthLayout>

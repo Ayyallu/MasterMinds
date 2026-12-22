@@ -93,9 +93,9 @@ class QuestionCreate(BaseModel):
 
 
 def _ensure_float(value: str, field: str) -> None:
-    try:
-        float(value)
-    except (TypeError, ValueError):
+    from app.numbers import parse_bounded
+
+    if parse_bounded(value) is None:
         raise ValueError(f"{field} must be a number")
 
 

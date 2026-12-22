@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { Icon } from "./icons";
 import { Alert, Button, Dialog, Field, Input, Select } from "./ui";
 import { BLOOM_LEVELS, useOutcomes } from "@/lib/outcomes";
+import { tr } from "@/lib/i18n";
 
 type Rule = {
   count: number;
@@ -37,6 +38,7 @@ export type EditableExam = {
   weightage: number | null;
   duration_minutes: number;
   attempt_limit: number;
+  late_entry_minutes?: number;
   randomize: boolean;
   negative_marking: boolean;
   result_release_rule: string;
@@ -72,6 +74,7 @@ export function ExamForm({
   const [weightage, setWeightage] = useState(initial?.weightage != null ? String(initial.weightage) : "");
   const [duration, setDuration] = useState(initial?.duration_minutes ?? 60);
   const [attemptLimit, setAttemptLimit] = useState(initial?.attempt_limit ?? 1);
+  const [lateEntry, setLateEntry] = useState(initial?.late_entry_minutes ?? 0);
   const [randomize, setRandomize] = useState(initial?.randomize ?? true);
   const [negative, setNegative] = useState(initial?.negative_marking ?? false);
   const [release, setRelease] = useState(initial?.result_release_rule ?? "manual");
@@ -109,7 +112,7 @@ export function ExamForm({
         if (rows.length === 1) setOfferingId((cur) => cur || String(rows[0].id));
       })
       .catch((err) => {
-        if (active) setError(err instanceof Error ? err.message : "Could not load course offerings.");
+        if (active) setError(err instanceof Error ? err.message : tr("examForm.couldNotLoadCourseOfferings"));
       })
       .finally(() => { if (active) setOfferingsLoading(false); });
     return () => { active = false; };
@@ -118,16 +121,16 @@ export function ExamForm({
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!offeringId) {
-      setError("Select a course offering before saving the exam.");
+      setError(tr("examForm.selectACourseOfferingBefore"));
       return;
     }
     if (!examType) {
-      setError("Choose an exam type");
+      setError(tr("examForm.chooseAnExamType"));
       return;
     }
     const w = Number(weightage);
     if (weightage.trim() === "" || !Number.isFinite(w) || w < 0 || w > 100) {
-      setError("Enter a weightage between 0 and 100");
+      setError(tr("examForm.enterAWeightageBetween0"));
       return;
     }
     setBusy(true);
@@ -150,6 +153,7 @@ export function ExamForm({
           weightage: w,
           duration_minutes: duration,
           attempt_limit: attemptLimit,
+          late_entry_minutes: lateEntry,
           randomize,
           negative_marking: negative,
           result_release_rule: release,
@@ -160,7 +164,7 @@ export function ExamForm({
       });
       onCreated(exam);
     } catch (err) {
-      setError(err instanceof Error ? err.message : editing ? "Could not save the exam." : "Could not create exam.");
+      setError(err instanceof Error ? err.message : editing ? tr("examForm.couldNotSaveTheExam") : tr("examForm.couldNotCreateExam"));
     } finally {
       setBusy(false);
     }
@@ -172,54 +176,54 @@ export function ExamForm({
     <Dialog
       open
       onClose={onClose}
-      title={editing ? "Edit draft exam" : "Create exam"}
+      title={editing ? tr("examForm.editDraftExam") : tr("examForm.createExam")}
       actions={
         <>
           <Button variant="secondary" onClick={onClose} disabled={busy}>
-            Cancel
+            {tr("examForm.cancel")}
           </Button>
           <Button type="submit" form="exam-form" loading={busy}>
-            {editing ? "Save changes" : "Create draft"}
+            {editing ? tr("examForm.saveChanges") : tr("examForm.createDraft")}
           </Button>
         </>
       }
     >
       <form id="exam-form" className="stack gap-4" onSubmit={submit}>
-        <Field label="Exam title">
-          <Input required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. CS301 CIA-1" aria-label="Exam title" />
+        <Field label={tr("examForm.examTitle")}>
+          <Input required value={title} onChange={(e) => setTitle(e.target.value)} placeholder={tr("examForm.eGCs301Cia1")} aria-label={tr("examForm.examTitle")} />
         </Field>
-        <Field label="Course offering" hint="All students registered in the offering see the exam. Faculty can choose only offerings they teach.">
+        <Field label={tr("examForm.courseOffering")} hint={tr("examForm.allStudentsRegisteredInThe")}>
           <Select
             required
             value={offeringId}
             onChange={(e) => setOfferingId(e.target.value)}
-            aria-label="Course offering"
+            aria-label={tr("examForm.courseOffering")}
             disabled={offeringsLoading || offerings.length === 0}
           >
-            <option value="">{offeringsLoading ? "Loading offerings…" : "Select a course offering"}</option>
+            <option value="">{offeringsLoading ? tr("examForm.loadingOfferings") : tr("examForm.selectACourseOffering")}</option>
             {offerings.map((o) => (
               <option key={o.id} value={o.id}>
                 {o.name}
                 {o.sections.length ? ` · ${o.sections.map((s) => s.label).join(", ")}` : ""}
-                {` · ${o.registered_count} student${o.registered_count === 1 ? "" : "s"}`}
+                {tr("examForm.student", { registered_count: o.registered_count, v: o.registered_count === 1 ? "" : "s" })}
               </option>
             ))}
           </Select>
           {!offeringsLoading && offerings.length === 0 && (
-            <p className="muted text-sm">No course offerings are available. Ask your Institution Admin to create one under Courses, or to add you as its faculty.</p>
+            <p className="muted text-sm">{tr("examForm.noCourseOfferingsAreAvailable")}</p>
           )}
         </Field>
 
         <div className="row gap-3 wrap">
-          <Field label="Exam type">
-            <Select required value={examType} onChange={(e) => setExamType(e.target.value)} aria-label="Exam type" style={{ width: 180 }}>
-              <option value="">Select a type</option>
+          <Field label={tr("examForm.examType")}>
+            <Select required value={examType} onChange={(e) => setExamType(e.target.value)} aria-label={tr("examForm.examType")} style={{ width: 180 }}>
+              <option value="">{tr("examForm.selectAType")}</option>
               {EXAM_TYPES.map((t) => (
                 <option key={t} value={t}>{t}</option>
               ))}
             </Select>
           </Field>
-          <Field label="Weightage (%)" hint="Share of the course's final marks, 0 to 100.">
+          <Field label={tr("examForm.weightage")} hint={tr("examForm.shareOfTheCoursesFinal")}>
             <Input
               type="number"
               min={0}
@@ -227,31 +231,34 @@ export function ExamForm({
               step={0.01}
               value={weightage}
               onChange={(e) => setWeightage(e.target.value)}
-              aria-label="Weightage"
+              aria-label={tr("examForm.weightage2")}
               style={{ width: 120 }}
             />
           </Field>
         </div>
 
         <div className="row gap-3 wrap">
-          <Field label="Duration (min)">
-            <Input type="number" min={1} value={duration} onChange={(e) => setDuration(Math.max(1, Number(e.target.value) || 1))} aria-label="Duration minutes" style={{ width: 120 }} />
+          <Field label={tr("examForm.durationMin")}>
+            <Input type="number" min={1} value={duration} onChange={(e) => setDuration(Math.max(1, Number(e.target.value) || 1))} aria-label={tr("examForm.durationMinutes")} style={{ width: 120 }} />
           </Field>
-          <Field label="Attempt limit">
-            <Input type="number" min={1} value={attemptLimit} onChange={(e) => setAttemptLimit(Math.max(1, Number(e.target.value) || 1))} aria-label="Attempt limit" style={{ width: 120 }} />
+          <Field label={tr("examForm.attemptLimit")}>
+            <Input type="number" min={1} value={attemptLimit} onChange={(e) => setAttemptLimit(Math.max(1, Number(e.target.value) || 1))} aria-label={tr("examForm.attemptLimit")} style={{ width: 120 }} />
+          </Field>
+          <Field label={tr("examForm.lateEntryMin")} hint={lateEntry > 0 ? tr("examForm.studentsCannotStartMoreThan", { lateEntry }) : tr("examForm.n0StudentsCanStartAny")}>
+            <Input type="number" min={0} max={1440} value={lateEntry} onChange={(e) => setLateEntry(Math.min(1440, Math.max(0, Number(e.target.value) || 0)))} aria-label={tr("examForm.lateEntryMinutes")} style={{ width: 120 }} />
           </Field>
           <Field
-            label="Result release"
-            hint={release === "after_close" ? "Scored and published automatically when the exam closes." : "An Institution Admin publishes results after the exam closes."}
+            label={tr("examForm.resultRelease")}
+            hint={release === "after_close" ? tr("examForm.scoredAndPublishedAutomaticallyWhen") : tr("examForm.anInstitutionAdminPublishesResults")}
           >
-            <Select value={release} onChange={(e) => setRelease(e.target.value)} aria-label="Result release rule">
-              <option value="manual">Manual</option>
-              <option value="after_close">Automatic, after close</option>
+            <Select value={release} onChange={(e) => setRelease(e.target.value)} aria-label={tr("examForm.resultReleaseRule")}>
+              <option value="manual">{tr("examForm.manual")}</option>
+              <option value="after_close">{tr("examForm.automaticAfterClose")}</option>
             </Select>
           </Field>
         </div>
 
-        <Field label={`Blueprint — ${totalQuestions} question${totalQuestions === 1 ? "" : "s"}`} hint="Each rule draws approved questions matching its filters.">
+        <Field label={tr("examForm.blueprintQuestion", { totalQuestions, v: totalQuestions === 1 ? "" : "s" })} hint={tr("examForm.eachRuleDrawsApprovedQuestions")}>
           <div className="stack gap-2">
             {rules.map((r, i) => (
               <div key={i} className="row gap-2 wrap">
@@ -260,39 +267,39 @@ export function ExamForm({
                   min={1}
                   value={r.count}
                   onChange={(e) => setRules((p) => p.map((x, idx) => (idx === i ? { ...x, count: Math.max(1, Number(e.target.value) || 1) } : x)))}
-                  aria-label={`Rule ${i + 1} count`}
+                  aria-label={tr("examForm.ruleCount", { v: i + 1 })}
                   style={{ width: 80 }}
                 />
                 <Select
                   value={r.type}
                   onChange={(e) => setRules((p) => p.map((x, idx) => (idx === i ? { ...x, type: e.target.value } : x)))}
-                  aria-label={`Rule ${i + 1} type`}
+                  aria-label={tr("examForm.ruleType", { v: i + 1 })}
                   style={{ width: 150 }}
                 >
-                  <option value="">Any type</option>
-                  <option value="single_mcq">Single choice</option>
-                  <option value="multi_mcq">Multi select</option>
-                  <option value="true_false">True / False</option>
-                  <option value="numerical">Numerical</option>
+                  <option value="">{tr("examForm.anyType")}</option>
+                  <option value="single_mcq">{tr("examForm.singleChoice")}</option>
+                  <option value="multi_mcq">{tr("examForm.multiSelect")}</option>
+                  <option value="true_false">{tr("examForm.trueFalse")}</option>
+                  <option value="numerical">{tr("examForm.numerical")}</option>
                 </Select>
                 <Select
                   value={r.difficulty}
                   onChange={(e) => setRules((p) => p.map((x, idx) => (idx === i ? { ...x, difficulty: e.target.value } : x)))}
-                  aria-label={`Rule ${i + 1} difficulty`}
+                  aria-label={tr("examForm.ruleDifficulty", { v: i + 1 })}
                   style={{ width: 130 }}
                 >
-                  <option value="">Any level</option>
-                  <option value="easy">Easy</option>
-                  <option value="medium">Medium</option>
-                  <option value="hard">Hard</option>
+                  <option value="">{tr("examForm.anyLevel")}</option>
+                  <option value="easy">{tr("examForm.easy")}</option>
+                  <option value="medium">{tr("examForm.medium")}</option>
+                  <option value="hard">{tr("examForm.hard")}</option>
                 </Select>
                 <Select
                   value={r.bloom_level ?? ""}
                   onChange={(e) => setRules((p) => p.map((x, idx) => (idx === i ? { ...x, bloom_level: e.target.value } : x)))}
-                  aria-label={`Rule ${i + 1} Bloom's level`}
+                  aria-label={tr("examForm.ruleBloomsLevel", { v: i + 1 })}
                   style={{ width: 150 }}
                 >
-                  <option value="">Any Bloom&apos;s level</option>
+                  <option value="">{tr("examForm.anyBloomsLevel")}</option>
                   {BLOOM_LEVELS.map((b) => (
                     <option key={b.value} value={b.value}>
                       {b.label}
@@ -303,10 +310,10 @@ export function ExamForm({
                   <Select
                     value={r.co_id ? String(r.co_id) : ""}
                     onChange={(e) => setRules((p) => p.map((x, idx) => (idx === i ? { ...x, co_id: e.target.value ? Number(e.target.value) : null } : x)))}
-                    aria-label={`Rule ${i + 1} course outcome`}
+                    aria-label={tr("examForm.ruleCourseOutcome", { v: i + 1 })}
                     style={{ width: 130 }}
                   >
-                    <option value="">Any outcome</option>
+                    <option value="">{tr("examForm.anyOutcome")}</option>
                     {courseOutcomes.map((o) => (
                       <option key={o.id} value={o.id} title={o.description}>
                         {o.code}
@@ -315,7 +322,7 @@ export function ExamForm({
                   </Select>
                 )}
                 {rules.length > 1 && (
-                  <Button type="button" variant="ghost" size="sm" className="btn-icon" aria-label="Remove rule" onClick={() => setRules((p) => p.filter((_, idx) => idx !== i))}>
+                  <Button type="button" variant="ghost" size="sm" className="btn-icon" aria-label={tr("examForm.removeRule")} onClick={() => setRules((p) => p.filter((_, idx) => idx !== i))}>
                     <Icon.Close size={16} />
                   </Button>
                 )}
@@ -323,7 +330,7 @@ export function ExamForm({
             ))}
             <div>
               <Button type="button" variant="ghost" size="sm" icon={<Icon.Plus size={16} />} onClick={() => setRules((p) => [...p, { count: 5, type: "", difficulty: "" }])}>
-                Add rule
+                {tr("examForm.addRule")}
               </Button>
             </div>
           </div>
@@ -331,10 +338,10 @@ export function ExamForm({
 
         <div className="row gap-4 wrap">
           <label className="row gap-2 text-sm">
-            <input type="checkbox" checked={randomize} onChange={(e) => setRandomize(e.target.checked)} /> Randomize per student
+            <input type="checkbox" checked={randomize} onChange={(e) => setRandomize(e.target.checked)} />{" "}{tr("examForm.randomizePerStudent")}
           </label>
           <label className="row gap-2 text-sm">
-            <input type="checkbox" checked={negative} onChange={(e) => setNegative(e.target.checked)} /> Negative marking
+            <input type="checkbox" checked={negative} onChange={(e) => setNegative(e.target.checked)} />{" "}{tr("examForm.negativeMarking")}
           </label>
         </div>
 

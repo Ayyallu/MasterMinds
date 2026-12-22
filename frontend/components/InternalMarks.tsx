@@ -7,6 +7,7 @@ import { useState } from "react";
 import { API_BASE_URL, api, getToken } from "@/lib/api";
 import { Icon } from "@/components/icons";
 import { Alert, AsyncView, Badge, Button, Card, CardHeader, Table, useAsync, useToast } from "@/components/ui";
+import { tr } from "@/lib/i18n";
 
 type Column = { exam_id: number; title: string; exam_type: string; weightage: string; out_of: number; status: string };
 type Cell = { exam_id: number; state: "scored" | "absent" | "not_scored"; marks: number | null; weighted: string };
@@ -30,7 +31,7 @@ export function InternalMarks({ institutionId, offeringId }: { institutionId: nu
     setExporting(true);
     try {
       const resp = await fetch(`${API_BASE_URL}${path}.csv`, { headers: { Authorization: `Bearer ${getToken() ?? ""}` } });
-      if (!resp.ok) throw new Error(`Export failed (${resp.status})`);
+      if (!resp.ok) throw new Error(tr("internalMarks.exportFailed", { status: resp.status }));
       const url = URL.createObjectURL(await resp.blob());
       const a = document.createElement("a");
       a.href = url;
@@ -38,7 +39,7 @@ export function InternalMarks({ institutionId, offeringId }: { institutionId: nu
       a.click();
       URL.revokeObjectURL(url);
     } catch (err) {
-      toast.push(err instanceof Error ? err.message : "Export failed.", "error");
+      toast.push(err instanceof Error ? err.message : tr("internalMarks.exportFailed2"), "error");
     } finally {
       setExporting(false);
     }
@@ -47,10 +48,10 @@ export function InternalMarks({ institutionId, offeringId }: { institutionId: nu
   return (
     <Card pad={false}>
       <CardHeader
-        title="Internal marks"
+        title={tr("internalMarks.internalMarks")}
         action={
           <Button size="sm" variant="secondary" icon={<Icon.Upload size={14} />} onClick={() => void exportCsv()} loading={exporting} disabled={!sheet.data}>
-            Export CSV
+            {tr("internalMarks.exportCsv")}
           </Button>
         }
       />
@@ -59,23 +60,23 @@ export function InternalMarks({ institutionId, offeringId }: { institutionId: nu
           {(s) => (
             <>
               <p className="muted text-sm" style={{ margin: 0 }}>
-                Each exam counts as marks ÷ exam total × weightage. Internal total is out of {s.internal_max}. Absent or not-yet-scored exams count as 0 and mark the row incomplete.
+                {tr("internalMarks.eachExamCountsAsMarks", { internal_max: s.internal_max })}
               </p>
               {s.not_counted.length > 0 && (
                 <Alert tone="info">
-                  Not counted yet: {s.not_counted.map((n) => `${n.exam_type ? `${n.exam_type} ` : ""}${n.title} (${n.reason.toLowerCase()})`).join("; ")}.
+                  {tr("internalMarks.notCountedYet", { v: s.not_counted.map((n) => `${n.exam_type ? `${n.exam_type} ` : ""}${n.title} (${n.reason.toLowerCase()})`).join("; ") })}
                 </Alert>
               )}
               {s.rows.length === 0 ? (
-                <p className="muted text-sm">No students are registered in this offering.</p>
+                <p className="muted text-sm">{tr("internalMarks.noStudentsAreRegisteredIn")}</p>
               ) : (
                 <div style={{ overflowX: "auto" }}>
                   <Table
                     columns={[
-                      "Roll no.",
-                      "Name",
+                      tr("internalMarks.rollNo"),
+                      tr("internalMarks.name"),
                       ...s.exams.map((e) => `${e.exam_type} (/${e.out_of}, weight ${e.weightage})`),
-                      `Internal (/${s.internal_max})`,
+                      tr("internalMarks.internal", { internal_max: s.internal_max }),
                     ]}
                   >
                     {s.rows.map((r) => (
@@ -89,7 +90,7 @@ export function InternalMarks({ institutionId, offeringId }: { institutionId: nu
                                 {c.marks} <span className="muted text-sm">→ {c.weighted}</span>
                               </span>
                             ) : (
-                              <Badge tone={c.state === "absent" ? "danger" : "warning"}>{c.state === "absent" ? "Absent" : "Not scored"}</Badge>
+                              <Badge tone={c.state === "absent" ? "danger" : "warning"}>{c.state === "absent" ? tr("internalMarks.absent") : tr("internalMarks.notScored")}</Badge>
                             )}
                           </td>
                         ))}
@@ -98,7 +99,7 @@ export function InternalMarks({ institutionId, offeringId }: { institutionId: nu
                           {!r.complete && (
                             <>
                               {" "}
-                              <Badge tone="warning">Incomplete</Badge>
+                              <Badge tone="warning">{tr("internalMarks.incomplete")}</Badge>
                             </>
                           )}
                         </td>

@@ -15,11 +15,11 @@ from app.dependencies import (
     require_institution_staff,
     require_super_admin,
 )
-from app.models import Exam, RoleName
+from app.models import Department, Exam, RoleName
 from app.services.exam_audience import faculty_teaches
 from app.schemas import CurrentUser
 from app.schemas_scoring import CorrectionIn
-from app.services import scoring_service
+from app.services import exam_service, scoring_service
 from app.services.auth_service import AuthError, record_audit
 
 router = APIRouter(prefix="/institutions/{institution_id}", tags=["scoring"])
@@ -101,12 +101,19 @@ async def attempt_score_history(
 async def _teacher_report_scope(
     session: AsyncSession, current: CurrentUser, institution_id: int, exam_id: int
 ) -> None:
-    """Faculty may only report on exams of course offerings they teach."""
+    """Faculty may only report on exams of course offerings they teach; an HoD
+    also on exams of the departments they head (owner decision 2026-12-22)."""
     if current.is_super_admin or RoleName.institution_admin.value in current.roles:
         return
     exam = await session.get(Exam, exam_id)
     if exam is None or exam.institution_id != institution_id:
         raise AuthError("Exam not found", 404)
+    if current.hod_department_ids:
+        dept_id = await exam_service.exam_department_id(session, exam)
+        if dept_id is not None and dept_id in current.hod_department_ids:
+            dept = await session.get(Department, dept_id)
+            if dept is not None and dept.institution_id == institution_id:
+                return
     if not await faculty_teaches(
         session, institution_id, current.id, exam.course_offering_id, exam.class_group_id
     ):

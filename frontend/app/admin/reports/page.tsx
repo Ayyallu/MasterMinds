@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { Icon } from "@/components/icons";
 import { ReportView, type ExamReport } from "@/components/ReportView";
 import { Alert, AsyncView, Button, Card, Field, PageHeader, Select, Spinner, useAsync } from "@/components/ui";
+import { tr } from "@/lib/i18n";
 
 type InstitutionRow = { id: number; name: string; code: string };
 type ExamRow = { id: number; title: string; status: string; class_group_name: string | null };
@@ -32,7 +33,7 @@ export default function PlatformReportsPage() {
       );
       setReport(res);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load report.");
+      setError(err instanceof Error ? err.message : tr("adminReports.couldNotLoadReport"));
     } finally {
       setBusy(false);
     }
@@ -41,14 +42,14 @@ export default function PlatformReportsPage() {
   return (
     <>
       <PageHeader
-        title="Platform reports"
-        subtitle="Audited cross-tenant exam reporting. Every access is recorded in the audit log."
+        title={tr("adminReports.platformReports")}
+        subtitle={tr("adminReports.auditedCrossTenantExamReporting")}
       />
 
       <Card style={{ maxWidth: 720, marginBottom: "var(--s-6)" }}>
         <form className="stack gap-4" onSubmit={run}>
           <div className="row gap-3 wrap">
-            <Field label="Institution">
+            <Field label={tr("adminReports.institution")}>
               <AsyncView state={institutions}>
                 {(rows) => (
                   <Select
@@ -58,10 +59,10 @@ export default function PlatformReportsPage() {
                       setExamId("");
                       setReport(null);
                     }}
-                    aria-label="Institution"
+                    aria-label={tr("adminReports.institution")}
                     style={{ minWidth: 240 }}
                   >
-                    <option value="">Select an institution…</option>
+                    <option value="">{tr("adminReports.selectAnInstitution")}</option>
                     {rows.map((i) => (
                       <option key={i.id} value={i.id}>{i.name} ({i.code})</option>
                     ))}
@@ -69,15 +70,15 @@ export default function PlatformReportsPage() {
                 )}
               </AsyncView>
             </Field>
-            <Field label="Exam">
+            <Field label={tr("adminReports.exam")}>
               <Select
                 value={examId}
                 onChange={(e) => setExamId(e.target.value)}
-                aria-label="Exam"
+                aria-label={tr("adminReports.exam")}
                 style={{ minWidth: 260 }}
                 disabled={!institutionId || exams.loading}
               >
-                <option value="">{institutionId ? (exams.data?.length ? "Select an exam…" : "No exams") : "Choose an institution first"}</option>
+                <option value="">{institutionId ? (exams.data?.length ? tr("adminReports.selectAnExam") : tr("adminReports.noExams")) : tr("adminReports.chooseAnInstitutionFirst")}</option>
                 {(exams.data ?? []).map((ex) => (
                   <option key={ex.id} value={ex.id}>
                     {ex.title}{ex.class_group_name ? ` — ${ex.class_group_name}` : ""}
@@ -87,12 +88,12 @@ export default function PlatformReportsPage() {
             </Field>
           </div>
           <Alert tone="warning">
-            Cross-tenant access is audited. Only query data you are authorized to review.
+            {tr("adminReports.crossTenantAccessIsAudited")}
           </Alert>
           {error && <Alert tone="error">{error}</Alert>}
           <div>
             <Button type="submit" icon={<Icon.Search size={16} />} loading={busy} disabled={!institutionId || !examId}>
-              Load report
+              {tr("adminReports.loadReport")}
             </Button>
           </div>
         </form>
@@ -100,7 +101,7 @@ export default function PlatformReportsPage() {
 
       {busy && (
         <div className="row gap-3 muted">
-          <Spinner /> Loading report…
+          <Spinner />{" "}{tr("adminReports.loadingReport")}
         </div>
       )}
       {report && <ReportView report={report} />}

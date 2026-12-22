@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { tokenLink } from "@/lib/urlToken";
 import { Icon } from "@/components/icons";
 import { Alert, Button, Dialog, Field, Input, Select, useToast } from "@/components/ui";
+import { tr } from "@/lib/i18n";
 
 type SectionOpt = { id: number; name: string };
 type BatchOpt = { id: number; name: string; current_semester: number | null; sections: SectionOpt[] };
@@ -57,7 +58,7 @@ export function AddCollegeUserDialog({
   useEffect(() => {
     api<Options>(`/admin/institutions/${college.id}/user-options`)
       .then(setOptions)
-      .catch((err) => setLoadError(err instanceof Error ? err.message : "Could not load the college's structure."));
+      .catch((err) => setLoadError(err instanceof Error ? err.message : tr("addCollegeUser.couldNotLoadTheColleges")));
   }, [college.id]);
 
   const prog = useMemo(() => options?.programmes.find((p) => String(p.id) === programme), [options, programme]);
@@ -66,15 +67,15 @@ export function AddCollegeUserDialog({
   async function submit(e?: FormEvent) {
     e?.preventDefault();
     setError(null);
-    if (!name.trim()) return setError("Enter the person's name.");
+    if (!name.trim()) return setError(tr("addCollegeUser.enterThePersonsName"));
     const body: Record<string, unknown> = { full_name: name.trim(), email: email.trim() || null };
     if (kind === "staff") {
       const roles = [collegeAdmin && "institution_admin", faculty && "teacher"].filter(Boolean);
-      if (roles.length === 0 && !reviewer) return setError("Choose at least one role.");
-      if (!email.trim()) return setError("Staff accounts need an email address.");
+      if (roles.length === 0 && !reviewer) return setError(tr("addCollegeUser.chooseAtLeastOneRole"));
+      if (!email.trim()) return setError(tr("addCollegeUser.staffAccountsNeedAnEmail"));
       Object.assign(body, { roles, central_reviewer: reviewer, department_id: department ? Number(department) : null });
     } else {
-      if (!roll.trim() || !programme || !batch || !section) return setError("Enter the roll number and choose programme, batch and section.");
+      if (!roll.trim() || !programme || !batch || !section) return setError(tr("addCollegeUser.enterTheRollNumberAnd"));
       Object.assign(body, {
         roles: ["student"],
         roll_number: roll.trim(),
@@ -88,9 +89,9 @@ export function AddCollegeUserDialog({
     try {
       const res = await api<Created>(`/admin/institutions/${college.id}/users`, { method: "POST", body });
       setCreated(res);
-      toast.push(`${res.full_name} added to ${college.name}.`, "success");
+      toast.push(tr("addCollegeUser.addedTo", { full_name: res.full_name, name: college.name }), "success");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not create the user.");
+      setError(err instanceof Error ? err.message : tr("addCollegeUser.couldNotCreateTheUser"));
     } finally {
       setSaving(false);
     }
@@ -99,14 +100,14 @@ export function AddCollegeUserDialog({
   if (created) {
     const link = created.token ? tokenLink("/reset-password", created.token) : null;
     return (
-      <Dialog open onClose={onClose} title="User created" actions={<Button onClick={onClose}>Done</Button>}>
+      <Dialog open onClose={onClose} title={tr("addCollegeUser.userCreated")} actions={<Button onClick={onClose}>{tr("addCollegeUser.done")}</Button>}>
         <div className="stack gap-3">
           {created.email_sent ? (
-            <Alert tone="success">A set-password email was sent to {created.sent_to}.</Alert>
+            <Alert tone="success">{tr("addCollegeUser.aSetPasswordEmailWas", { sent_to: created.sent_to })}</Alert>
           ) : (
             <>
-              <Alert tone="info">Email was not sent. Give this one-time link to {created.full_name}. It works once and expires in 7 days.</Alert>
-              <Input readOnly value={link ?? ""} className="mono text-xs" onFocus={(e) => e.currentTarget.select()} aria-label="One-time link" />
+              <Alert tone="info">{tr("addCollegeUser.emailWasNotSentGive", { full_name: created.full_name })}</Alert>
+              <Input readOnly value={link ?? ""} className="mono text-xs" onFocus={(e) => e.currentTarget.select()} aria-label={tr("addCollegeUser.oneTimeLink")} />
               <div>
                 <Button
                   variant="secondary"
@@ -114,19 +115,19 @@ export function AddCollegeUserDialog({
                   icon={<Icon.FileText size={14} />}
                   onClick={() => {
                     void navigator.clipboard?.writeText(link ?? "").then(
-                      () => toast.push("Link copied.", "success"),
-                      () => toast.push("Copy failed. Select the link and copy it manually.", "error"),
+                      () => toast.push(tr("addCollegeUser.linkCopied"), "success"),
+                      () => toast.push(tr("addCollegeUser.copyFailedSelectTheLink"), "error"),
                     );
                   }}
                 >
-                  Copy link
+                  {tr("addCollegeUser.copyLink")}
                 </Button>
               </div>
             </>
           )}
           {created.roll_number && (
             <p className="muted text-sm" style={{ margin: 0 }}>
-              After setting a password the student signs in with college code <span className="mono">{created.institution_code}</span> and roll number{" "}
+              {tr("addCollegeUser.afterSettingAPasswordThe")}{" "}<span className="mono">{created.institution_code}</span>{" "}{tr("addCollegeUser.andRollNumber")}{" "}
               <span className="mono">{created.roll_number}</span>.
             </p>
           )}
@@ -139,14 +140,14 @@ export function AddCollegeUserDialog({
     <Dialog
       open
       onClose={onClose}
-      title={`Add a user to ${college.name}`}
+      title={tr("addCollegeUser.addAUserTo", { name: college.name })}
       actions={
         <>
           <Button variant="secondary" onClick={onClose} disabled={saving}>
-            Cancel
+            {tr("addCollegeUser.cancel")}
           </Button>
           <Button onClick={() => submit()} loading={saving} disabled={!options}>
-            Create user
+            {tr("addCollegeUser.createUser")}
           </Button>
         </>
       }
@@ -155,37 +156,37 @@ export function AddCollegeUserDialog({
         <Alert tone="error">{loadError}</Alert>
       ) : (
         <form onSubmit={submit} noValidate className="stack gap-3">
-          <div className="row gap-4 wrap" role="radiogroup" aria-label="Account type">
+          <div className="row gap-4 wrap" role="radiogroup" aria-label={tr("addCollegeUser.accountType")}>
             <label className="row gap-2 text-sm">
-              <input type="radio" name="kind" checked={kind === "staff"} onChange={() => setKind("staff")} /> Staff
+              <input type="radio" name="kind" checked={kind === "staff"} onChange={() => setKind("staff")} />{" "}{tr("addCollegeUser.staff")}
             </label>
             <label className="row gap-2 text-sm">
-              <input type="radio" name="kind" checked={kind === "student"} onChange={() => setKind("student")} /> Student
+              <input type="radio" name="kind" checked={kind === "student"} onChange={() => setKind("student")} />{" "}{tr("addCollegeUser.student")}
             </label>
           </div>
-          <Field label="Full name" htmlFor="cu-name">
+          <Field label={tr("addCollegeUser.fullName")} htmlFor="cu-name">
             <Input id="cu-name" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
           </Field>
-          <Field label={kind === "staff" ? "Email" : "Email (optional)"} htmlFor="cu-email">
+          <Field label={kind === "staff" ? tr("addCollegeUser.email") : tr("addCollegeUser.emailOptional")} htmlFor="cu-email">
             <Input id="cu-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
           </Field>
           {kind === "staff" ? (
             <>
               <fieldset className="stack gap-2" style={{ border: 0, padding: 0, margin: 0 }}>
-                <legend className="text-sm strong">Roles</legend>
+                <legend className="text-sm strong">{tr("addCollegeUser.roles")}</legend>
                 <label className="row gap-2 text-sm">
-                  <input type="checkbox" checked={collegeAdmin} onChange={(e) => setCollegeAdmin(e.target.checked)} /> College Admin
+                  <input type="checkbox" checked={collegeAdmin} onChange={(e) => setCollegeAdmin(e.target.checked)} />{" "}{tr("addCollegeUser.collegeAdmin")}
                 </label>
                 <label className="row gap-2 text-sm">
-                  <input type="checkbox" checked={faculty} onChange={(e) => setFaculty(e.target.checked)} /> Faculty
+                  <input type="checkbox" checked={faculty} onChange={(e) => setFaculty(e.target.checked)} />{" "}{tr("addCollegeUser.faculty")}
                 </label>
                 <label className="row gap-2 text-sm">
-                  <input type="checkbox" checked={reviewer} onChange={(e) => setReviewer(e.target.checked)} /> Central Academic Reviewer (platform)
+                  <input type="checkbox" checked={reviewer} onChange={(e) => setReviewer(e.target.checked)} />{" "}{tr("addCollegeUser.centralAcademicReviewerPlatform")}
                 </label>
               </fieldset>
-              <Field label="Department (optional)" htmlFor="cu-dept">
+              <Field label={tr("addCollegeUser.departmentOptional")} htmlFor="cu-dept">
                 <Select id="cu-dept" value={department} onChange={(e) => setDepartment(e.target.value)}>
-                  <option value="">None</option>
+                  <option value="">{tr("addCollegeUser.none")}</option>
                   {options?.departments.map((d) => (
                     <option key={d.id} value={d.id}>
                       {d.name}
@@ -196,13 +197,13 @@ export function AddCollegeUserDialog({
             </>
           ) : (
             <>
-              <Field label="Roll number" htmlFor="cu-roll">
+              <Field label={tr("addCollegeUser.rollNumber")} htmlFor="cu-roll">
                 <Input id="cu-roll" value={roll} onChange={(e) => setRoll(e.target.value)} />
               </Field>
               {options && options.programmes.length === 0 && (
-                <Alert tone="warning">This college has no programmes yet. Add programmes, batches and sections first.</Alert>
+                <Alert tone="warning">{tr("addCollegeUser.thisCollegeHasNoProgrammes")}</Alert>
               )}
-              <Field label="Programme" htmlFor="cu-prog">
+              <Field label={tr("addCollegeUser.programme")} htmlFor="cu-prog">
                 <Select
                   id="cu-prog"
                   value={programme}
@@ -212,7 +213,7 @@ export function AddCollegeUserDialog({
                     setSection("");
                   }}
                 >
-                  <option value="">Choose…</option>
+                  <option value="">{tr("addCollegeUser.choose")}</option>
                   {options?.programmes.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.code} · {p.name}
@@ -220,7 +221,7 @@ export function AddCollegeUserDialog({
                   ))}
                 </Select>
               </Field>
-              <Field label="Batch" htmlFor="cu-batch">
+              <Field label={tr("addCollegeUser.batch")} htmlFor="cu-batch">
                 <Select
                   id="cu-batch"
                   value={batch}
@@ -230,7 +231,7 @@ export function AddCollegeUserDialog({
                     setSection("");
                   }}
                 >
-                  <option value="">Choose…</option>
+                  <option value="">{tr("addCollegeUser.choose")}</option>
                   {prog?.batches.map((b) => (
                     <option key={b.id} value={b.id}>
                       {b.name}
@@ -238,9 +239,9 @@ export function AddCollegeUserDialog({
                   ))}
                 </Select>
               </Field>
-              <Field label="Section" htmlFor="cu-section">
+              <Field label={tr("addCollegeUser.section")} htmlFor="cu-section">
                 <Select id="cu-section" value={section} disabled={!bat} onChange={(e) => setSection(e.target.value)}>
-                  <option value="">Choose…</option>
+                  <option value="">{tr("addCollegeUser.choose")}</option>
                   {bat?.sections.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.name}
@@ -248,9 +249,9 @@ export function AddCollegeUserDialog({
                   ))}
                 </Select>
               </Field>
-              <Field label="Semester (optional)" htmlFor="cu-sem" hint={bat?.current_semester ? `Defaults to the batch's semester ${bat.current_semester}` : undefined}>
+              <Field label={tr("addCollegeUser.semesterOptional")} htmlFor="cu-sem" hint={bat?.current_semester ? tr("addCollegeUser.defaultsToTheBatchsSemester", { current_semester: bat.current_semester }) : undefined}>
                 <Select id="cu-sem" value={semester} disabled={!prog} onChange={(e) => setSemester(e.target.value)}>
-                  <option value="">Batch default</option>
+                  <option value="">{tr("addCollegeUser.batchDefault")}</option>
                   {prog &&
                     Array.from({ length: prog.semesters }, (_, i) => i + 1).map((n) => (
                       <option key={n} value={n}>

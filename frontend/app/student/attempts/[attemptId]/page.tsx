@@ -19,6 +19,7 @@ import { Icon } from "@/components/icons";
 import { Alert, Badge, Button, Card, ConfirmDialog, Dialog, LoadingState, Spinner } from "@/components/ui";
 import "../../exam.css";
 import { MathText } from "@/components/MathText";
+import { tr, useT } from "@/lib/i18n";
 
 type Question = {
   question_version_id: number;
@@ -86,6 +87,7 @@ function isAnswered(a: Answer | undefined): boolean {
 }
 
 export default function StudentAttemptPage() {
+  const { t } = useT();
   const params = useParams<{ attemptId: string }>();
   const attemptId = params.attemptId;
   const [attempt, setAttempt] = useState<Attempt | null>(null);
@@ -147,7 +149,7 @@ export default function StudentAttemptPage() {
         submittedRef.current = true;
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Could not load this attempt.";
+      const message = err instanceof Error ? err.message : tr("exam.loadFailed");
       if (message.toLowerCase().includes("token")) clearTokens();
       setError(message);
     } finally {
@@ -230,10 +232,10 @@ export default function StudentAttemptPage() {
           setSaveState((st) => (busy(st) ? st : "failed"));
           setError(
             err instanceof ApiError && err.status === 401
-              ? "Your session has expired. Sign in again — your unsaved answers are kept on this device."
+              ? tr("exam.sessionExpired")
               : err instanceof Error
                 ? err.message
-                : "Could not save an answer.",
+                : tr("exam.saveOneFailed"),
           );
         }
         return false;
@@ -292,8 +294,8 @@ export default function StudentAttemptPage() {
           const n = Object.keys(left).length;
           throw new Error(
             n > 0
-              ? `${n} answer${n === 1 ? "" : "s"} not yet saved — retrying. Submit again once all changes are saved.`
-              : "Could not save your answers. Please try again.",
+              ? (n === 1 ? tr("exam.notYetSavedOne") : tr("exam.notYetSaved", { n }))
+              : tr("exam.saveAllFailed"),
           );
         }
         const data = await api<Attempt>(`/attempts/${attemptId}/submit`, { method: "POST" });
@@ -309,7 +311,7 @@ export default function StudentAttemptPage() {
         setSaveState("submitted");
       } catch (err) {
         submittedRef.current = false;
-        setError(err instanceof Error ? err.message : "Submission failed. Please try again.");
+        setError(err instanceof Error ? err.message : tr("exam.submitFailed"));
         setSaveState(retryTimer.current !== null ? "retrying" : "failed");
       } finally {
         setSubmitting(false);
@@ -376,7 +378,7 @@ export default function StudentAttemptPage() {
   if (loading) {
     return (
       <div style={{ display: "grid", placeItems: "center", minHeight: "100vh" }}>
-        <LoadingState label="Loading exam…" />
+        <LoadingState label={t("exam.loading")} />
       </div>
     );
   }
@@ -384,10 +386,10 @@ export default function StudentAttemptPage() {
     return (
       <div style={{ maxWidth: 520, margin: "10vh auto", padding: "0 var(--s-4)" }}>
         <Card className="stack gap-4">
-          <h1>Unable to open exam</h1>
+          <h1>{t("exam.unable")}</h1>
           {error && <Alert tone="error">{error}</Alert>}
           <Link href="/student" className="btn btn-primary" style={{ width: "fit-content" }}>
-            Back to student portal
+            {t("exam.backToPortal")}
           </Link>
         </Card>
       </div>
@@ -409,13 +411,12 @@ export default function StudentAttemptPage() {
           <span className="state-icon" style={{ margin: "0 auto", background: "var(--success-50)", color: "var(--success-500)", width: 56, height: 56 }}>
             <Icon.CheckCircle size={28} />
           </span>
-          <h1>Exam submitted</h1>
+          <h1>{t("exam.submittedTitle")}</h1>
           <p className="muted">
-            Your attempt has been submitted successfully. Return to your dashboard to see whether
-            results have been released.
+            {t("exam.submittedBody")}
           </p>
           <Link href="/student" className="btn btn-primary" style={{ margin: "0 auto" }}>
-            Back to dashboard
+            {t("common.backToDashboard")}
           </Link>
         </Card>
       </div>
@@ -426,10 +427,10 @@ export default function StudentAttemptPage() {
     return (
       <div style={{ maxWidth: 520, margin: "10vh auto", padding: "0 var(--s-4)" }}>
         <Card className="stack gap-4">
-          <h1>No questions available</h1>
-          <p className="muted">This attempt has no questions to display. Please contact your institution.</p>
+          <h1>{t("exam.noQuestions")}</h1>
+          <p className="muted">{t("exam.noQuestionsBody")}</p>
           <Link href="/student" className="btn btn-primary" style={{ width: "fit-content" }}>
-            Back to dashboard
+            {t("common.backToDashboard")}
           </Link>
         </Card>
       </div>
@@ -454,7 +455,7 @@ export default function StudentAttemptPage() {
               key={question.question_version_id}
               className={`palette-btn ${answered ? "answered" : ""} ${flagged ? "flagged" : ""} ${i === current ? "current" : ""}`}
               onClick={() => goTo(i)}
-              aria-label={`Question ${i + 1}${answered ? ", answered" : ", not answered"}${flagged ? ", flagged" : ""}`}
+              aria-label={`${t("exam.questionAria", { n: i + 1 })}${answered ? t("exam.answeredAria") : t("exam.notAnsweredAria")}${flagged ? t("exam.flaggedAria") : ""}`}
               aria-current={i === current}
             >
               {i + 1}
@@ -464,13 +465,13 @@ export default function StudentAttemptPage() {
       </div>
       <div className="palette-legend text-xs muted">
         <span className="row gap-2">
-          <span className="palette-key answered" /> Answered {answeredCount}
+          <span className="palette-key answered" /> {t("exam.legendAnswered", { n: answeredCount })}
         </span>
         <span className="row gap-2">
-          <span className="palette-key" /> Not answered {total - answeredCount}
+          <span className="palette-key" /> {t("exam.legendNotAnswered", { n: total - answeredCount })}
         </span>
         <span className="row gap-2">
-          <span className="palette-key flagged" /> Flagged {flaggedCount}
+          <span className="palette-key flagged" /> {t("exam.legendFlagged", { n: flaggedCount })}
         </span>
       </div>
     </>
@@ -487,28 +488,28 @@ export default function StudentAttemptPage() {
               <span className="sidebar-logo" style={{ width: 26, height: 26 }}>
                 <Icon.GraduationCap size={16} />
               </span>
-              Exam in progress
+              {t("exam.inProgress")}
             </span>
-            <span className="muted text-xs">Attempt {attempt.attempt_no}</span>
+            <span className="muted text-xs">{t("exam.attemptN", { n: attempt.attempt_no })}</span>
           </div>
           <div className="row gap-4 wrap">
             <span className="save-status" aria-live="polite" data-state={saveState}>
               {saveState === "saving" ? (
                 <>
-                  <Spinner /> Saving…
+                  <Spinner /> {t("exam.saving")}
                 </>
               ) : saveState === "retrying" ? (
                 <span style={{ color: "var(--warning-700)" }} className="row gap-1">
-                  <Icon.AlertCircle size={14} /> Saved on this device, will retry
-                  {pendingCount > 0 ? ` (${pendingCount} waiting)` : ""}
+                  <Icon.AlertCircle size={14} /> {t("exam.savedLocally")}
+                  {pendingCount > 0 ? t("exam.waitingN", { n: pendingCount }) : ""}
                 </span>
               ) : saveState === "failed" ? (
                 <span style={{ color: "var(--danger-700)" }} className="row gap-1">
-                  <Icon.AlertCircle size={14} /> Save failed
+                  <Icon.AlertCircle size={14} /> {t("exam.saveFailed")}
                 </span>
               ) : (
                 <span className="row gap-1" style={{ color: "var(--success-700)" }}>
-                  <Icon.CheckCircle size={14} /> Saved
+                  <Icon.CheckCircle size={14} /> {t("exam.saved")}
                 </span>
               )}
             </span>
@@ -530,11 +531,11 @@ export default function StudentAttemptPage() {
           <Card className="stack gap-4">
             <div className="row between wrap gap-2">
               <span className="section-title">
-                Question {current + 1} of {total}
+                {t("exam.questionOf", { n: current + 1, total })}
               </span>
               <div className="row gap-2">
                 <Badge tone="neutral">
-                  {q.marks} mark{q.marks === 1 ? "" : "s"}
+                  {t(q.marks === 1 ? "exam.mark" : "exam.marks", { n: q.marks })}
                 </Badge>
                 <button
                   type="button"
@@ -542,7 +543,7 @@ export default function StudentAttemptPage() {
                   aria-pressed={isFlagged}
                   onClick={() => toggleFlag(q.question_version_id)}
                 >
-                  <Icon.AlertTriangle size={14} /> {isFlagged ? "Flagged" : "Flag for review"}
+                  <Icon.AlertTriangle size={14} /> {isFlagged ? t("exam.flagged") : t("exam.flag")}
                 </button>
               </div>
             </div>
@@ -550,16 +551,16 @@ export default function StudentAttemptPage() {
 
             {q.type === "numerical" ? (
               <div className="field" style={{ maxWidth: 320 }}>
-                <label className="label">Your numerical answer</label>
+                <label className="label">{t("exam.numericalLabel")}</label>
                 <input
                   className="input"
                   inputMode="decimal"
                   value={answers[q.question_version_id]?.numerical_value ?? ""}
                   onChange={(e) => setQuestionAnswer(q.question_version_id, { numerical_value: e.target.value })}
-                  aria-label="Numerical answer"
+                  aria-label={t("exam.numericalAria")}
                   aria-invalid={!numberOk}
                 />
-                {!numberOk && <span className="hint" style={{ color: "var(--danger-700)" }}>Enter a number, e.g. 3.14 — it saves once valid.</span>}
+                {!numberOk && <span className="hint" style={{ color: "var(--danger-700)" }}>{t("exam.numberHint")}</span>}
               </div>
             ) : (
               <div className="stack gap-2">
@@ -592,15 +593,15 @@ export default function StudentAttemptPage() {
 
           <div className="row between wrap gap-3 exam-nav">
             <Button variant="secondary" disabled={current === 0} onClick={() => setCurrent((c) => Math.max(0, c - 1))} icon={<Icon.ChevronLeft size={16} />}>
-              Previous
+              {t("exam.previous")}
             </Button>
             {current < total - 1 ? (
               <Button onClick={() => setCurrent((c) => Math.min(total - 1, c + 1))}>
-                Next <Icon.ChevronRight size={16} />
+                {t("exam.next")} <Icon.ChevronRight size={16} />
               </Button>
             ) : (
               <Button variant="success" icon={<Icon.Check size={16} />} onClick={() => setConfirmOpen(true)}>
-                Review & submit
+                {t("exam.reviewSubmit")}
               </Button>
             )}
           </div>
@@ -609,40 +610,40 @@ export default function StudentAttemptPage() {
         <aside className="exam-palette">
           <Card className="stack gap-4">
             <div className="row between">
-              <span className="section-title">Questions</span>
+              <span className="section-title">{t("exam.questions")}</span>
               <Badge tone="accent">
                 {answeredCount}/{total}
               </Badge>
             </div>
             {questionMap}
             <Button block variant="success" icon={<Icon.Check size={16} />} onClick={() => setConfirmOpen(true)}>
-              Submit exam
+              {t("exam.submitExam")}
             </Button>
             <p className="text-xs muted" style={{ margin: 0, textAlign: "center" }}>
-              Answers save automatically, and are kept on this device until the server confirms them.
+              {t("exam.autosaveNote")}
             </p>
           </Card>
         </aside>
       </div>
 
       {/* Phones: Previous / question navigator / Next stay in reach of the thumb. */}
-      <nav className="exam-mobile-bar" aria-label="Question navigation">
+      <nav className="exam-mobile-bar" aria-label={t("exam.navAria")}>
         <Button
           variant="secondary"
           disabled={current === 0}
           onClick={() => goTo(Math.max(0, current - 1))}
-          aria-label="Previous question"
+          aria-label={t("exam.prevAria")}
           icon={<Icon.ChevronLeft size={18} />}
         />
         <Button variant="secondary" onClick={() => setNavOpen(true)} aria-haspopup="dialog">
-          Questions {answeredCount}/{total}
-          {flaggedCount > 0 ? ` · ${flaggedCount} flagged` : ""}
+          {t("exam.questions")} {answeredCount}/{total}
+          {flaggedCount > 0 ? t("exam.flaggedN", { n: flaggedCount }) : ""}
         </Button>
         {current < total - 1 ? (
-          <Button onClick={() => goTo(Math.min(total - 1, current + 1))} aria-label="Next question" icon={<Icon.ChevronRight size={18} />} />
+          <Button onClick={() => goTo(Math.min(total - 1, current + 1))} aria-label={t("exam.nextAria")} icon={<Icon.ChevronRight size={18} />} />
         ) : (
           <Button variant="success" onClick={() => setConfirmOpen(true)} icon={<Icon.Check size={18} />}>
-            Submit
+            {t("exam.submit")}
           </Button>
         )}
       </nav>
@@ -650,10 +651,10 @@ export default function StudentAttemptPage() {
       <Dialog
         open={navOpen}
         onClose={() => setNavOpen(false)}
-        title="Questions"
+        title={t("exam.questions")}
         actions={
           <Button block variant="success" icon={<Icon.Check size={16} />} onClick={() => { setNavOpen(false); setConfirmOpen(true); }}>
-            Submit exam
+            {t("exam.submitExam")}
           </Button>
         }
       >
@@ -667,13 +668,13 @@ export default function StudentAttemptPage() {
           setConfirmOpen(false);
           void submitAttempt(false);
         }}
-        title="Submit your exam?"
+        title={t("exam.confirmTitle")}
         message={
           answeredCount < total
-            ? `You have answered ${answeredCount} of ${total} questions. ${total - answeredCount} unanswered question(s) will be submitted blank. Once submitted, you cannot change your answers.`
-            : `You have answered all ${total} questions. Once submitted, you cannot change your answers.`
+            ? t("exam.confirmSome", { answered: answeredCount, total, blank: total - answeredCount })
+            : t("exam.confirmAll", { total })
         }
-        confirmLabel="Submit exam"
+        confirmLabel={t("exam.submitExam")}
         tone="success"
         loading={submitting}
       />

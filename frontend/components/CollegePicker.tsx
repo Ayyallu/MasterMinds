@@ -4,9 +4,18 @@ import { useEffect, useState } from "react";
 import { API_BASE_URL, api } from "@/lib/api";
 import { Icon } from "./icons";
 import { Field, Input } from "./ui";
+import { tr, useT } from "@/lib/i18n";
 
 /** What the public lookup returns for an active college (US-48). */
-export type College = { code: string; name: string; city: string | null; has_logo: boolean };
+export type College = {
+  code: string;
+  name: string;
+  city: string | null;
+  has_logo: boolean;
+  /** The college's screen languages, so sign-in can show its default. */
+  default_language?: string;
+  enabled_languages?: string[];
+};
 
 const STORE_KEY = "mm_last_college";
 
@@ -54,15 +63,16 @@ function Logo({ college, size }: { college: College; size: number }) {
 
 /** The chosen college, with a way to change it. */
 export function CollegeCard({ college, onChange }: { college: College; onChange: () => void }) {
+  const { t } = useT();
   return (
-    <div className="row gap-3" style={{ alignItems: "center" }} aria-label="Your college">
+    <div className="row gap-3" style={{ alignItems: "center" }} aria-label={t("picker.yourCollege")}>
       <Logo college={college} size={44} />
       <div className="grow" style={{ minWidth: 0 }}>
         <div className="strong">{college.name}</div>
         {college.city && <div className="muted text-sm">{college.city}</div>}
       </div>
       <button type="button" className="link-button text-sm" onClick={onChange}>
-        Not your college?
+        {t("picker.notYours")}
       </button>
     </div>
   );
@@ -70,6 +80,7 @@ export function CollegeCard({ college, onChange }: { college: College; onChange:
 
 /** "Find your college": name, city or code, from 3 letters. */
 export function CollegeSearch({ onPick }: { onPick: (c: College) => void }) {
+  const { t } = useT();
   const [term, setTerm] = useState("");
   const [results, setResults] = useState<College[]>([]);
   const [searching, setSearching] = useState(false);
@@ -89,9 +100,9 @@ export function CollegeSearch({ onPick }: { onPick: (c: College) => void }) {
         const rows = await api<College[]>(`/public/colleges?q=${encodeURIComponent(q)}`, { auth: false });
         if (!active) return;
         setResults(rows);
-        setNote(rows.length ? null : "No college matches. Check the spelling or ask your college for its sign-in link.");
+        setNote(rows.length ? null : tr("picker.noMatch"));
       } catch (err) {
-        if (active) setNote(err instanceof Error ? err.message : "Search failed.");
+        if (active) setNote(err instanceof Error ? err.message : tr("picker.failed"));
       } finally {
         if (active) setSearching(false);
       }
@@ -103,24 +114,24 @@ export function CollegeSearch({ onPick }: { onPick: (c: College) => void }) {
   }, [term]);
 
   return (
-    <Field label="Find your college" hint="Type at least 3 letters of its name or city.">
+    <Field label={t("picker.find")} hint={t("picker.findHint")}>
       <Input
         value={term}
         onChange={(e) => setTerm(e.target.value)}
-        aria-label="Find your college"
+        aria-label={t("picker.find")}
         autoComplete="off"
-        placeholder="e.g. Coimbatore"
+        placeholder={t("picker.placeholder")}
       />
-      {searching && <p className="muted text-sm">Searching…</p>}
+      {searching && <p className="muted text-sm">{t("picker.searching")}</p>}
       {note && !searching && <p className="muted text-sm">{note}</p>}
       {results.length > 0 && (
-        <ul className="stack gap-2" style={{ listStyle: "none", padding: 0, margin: 0 }} aria-label="Matching colleges">
+        <ul className="stack gap-2" style={{ listStyle: "none", padding: 0, margin: 0 }} aria-label={t("picker.matches")}>
           {results.map((c) => (
             <li key={c.code}>
               <button
                 type="button"
                 className="btn btn-secondary btn-block"
-                style={{ justifyContent: "flex-start", textAlign: "left", gap: "var(--s-3)" }}
+                style={{ justifyContent: "flex-start", textAlign: "start", gap: "var(--s-3)" }}
                 onClick={() => onPick(c)}
                 aria-label={c.city ? `${c.name}, ${c.city}` : c.name}
               >

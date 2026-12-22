@@ -1,7 +1,7 @@
 """Institution-Admin academic administration + public provisioning endpoints."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -341,10 +341,22 @@ for _path, _model, _schema in (
 public_router = APIRouter(tags=["provisioning"])
 
 
+async def _public_write_limit(request: Request) -> None:
+    from app import rate_limit
+    from app.config import get_settings
+    from app.net import client_ip
+
+    await rate_limit.enforce(
+        f"public-write|{client_ip(request)}", get_settings().public_write_max_per_hour, 3600,
+        "Too many requests from this network; try again later.",
+    )
+
+
 @public_router.post("/invitations/accept", status_code=201)
 async def accept_invitation(
-    payload: InvitationAccept, session: AsyncSession = Depends(get_session)
+    payload: InvitationAccept, request: Request, session: AsyncSession = Depends(get_session)
 ):
+    await _public_write_limit(request)
     try:
         user = await academic_service.accept_invitation(session, payload)
     except AuthError as exc:
@@ -355,8 +367,9 @@ async def accept_invitation(
 
 @public_router.post("/students/self-register", status_code=201)
 async def student_self_register(
-    payload: StudentSelfRegister, session: AsyncSession = Depends(get_session)
+    payload: StudentSelfRegister, request: Request, session: AsyncSession = Depends(get_session)
 ):
+    await _public_write_limit(request)
     try:
         user = await academic_service.student_self_register(session, payload)
     except AuthError as exc:

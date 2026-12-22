@@ -4,6 +4,7 @@ import { useState } from "react";
 import { api } from "@/lib/api";
 import { formatInZone } from "@/lib/zonedTime";
 import { Alert, Badge, Button, Dialog, Field, Input, LoadingState, Table, Textarea, useAsync, useToast } from "./ui";
+import { tr } from "@/lib/i18n";
 
 export type CorrectableRow = {
   attempt_id: number;
@@ -45,11 +46,11 @@ export function CorrectScoreDialog({
   async function save() {
     const value = Number(marks);
     if (marks.trim() === "" || !Number.isInteger(value) || value < 0 || value > total) {
-      setError(`Enter a whole number from 0 to ${total}.`);
+      setError(tr("scoreCorrection.enterAWholeNumberFrom", { total }));
       return;
     }
     if (!reason.trim()) {
-      setError("A reason is required");
+      setError(tr("scoreCorrection.aReasonIsRequired"));
       return;
     }
     setSaving(true);
@@ -59,10 +60,10 @@ export function CorrectScoreDialog({
         method: "POST",
         body: { awarded_marks: value, reason: reason.trim() },
       });
-      toast.push(`Score corrected to ${value} / ${total}.`, "success");
+      toast.push(tr("scoreCorrection.scoreCorrectedTo", { value, total }), "success");
       onSaved();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save the correction.");
+      setError(err instanceof Error ? err.message : tr("scoreCorrection.couldNotSaveTheCorrection"));
     } finally {
       setSaving(false);
     }
@@ -72,20 +73,19 @@ export function CorrectScoreDialog({
     <Dialog
       open
       onClose={onClose}
-      title={`Correct score: ${row.student_name ?? "student"}`}
+      title={tr("scoreCorrection.correctScore", { v: row.student_name ?? "student" })}
       actions={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={saving}>Cancel</Button>
-          <Button onClick={save} loading={saving}>Save correction</Button>
+          <Button variant="secondary" onClick={onClose} disabled={saving}>{tr("scoreCorrection.cancel")}</Button>
+          <Button onClick={save} loading={saving}>{tr("scoreCorrection.saveCorrection")}</Button>
         </>
       }
     >
       <div className="stack gap-4">
         <p className="muted text-sm" style={{ margin: 0 }}>
-          Current score: <strong>{row.awarded_marks ?? "—"} / {total}</strong>. The change is recorded in the score
-          history and the audit log with your name and reason. Re-scoring the exam will keep this correction.
+          {tr("scoreCorrection.currentScore")}{" "}<strong>{row.awarded_marks ?? "—"} / {total}</strong>{tr("scoreCorrection.theChangeIsRecordedIn")}
         </p>
-        <Field label={`New score (0–${total})`}>
+        <Field label={tr("scoreCorrection.newScore0", { total })}>
           <Input
             type="number"
             min={0}
@@ -93,11 +93,11 @@ export function CorrectScoreDialog({
             step={1}
             value={marks}
             onChange={(e) => setMarks(e.target.value)}
-            aria-label="New score"
+            aria-label={tr("scoreCorrection.newScore")}
           />
         </Field>
-        <Field label="Reason" hint="Required. For example: Q3 answer key was wrong; accepted after appeal.">
-          <Textarea value={reason} maxLength={500} rows={3} onChange={(e) => setReason(e.target.value)} aria-label="Reason" />
+        <Field label={tr("scoreCorrection.reason")} hint={tr("scoreCorrection.requiredForExampleQ3Answer")}>
+          <Textarea value={reason} maxLength={500} rows={3} onChange={(e) => setReason(e.target.value)} aria-label={tr("scoreCorrection.reason")} />
         </Field>
         {error && <Alert tone="error">{error}</Alert>}
       </div>
@@ -120,19 +120,19 @@ export function ScoreHistoryDialog({
     [institutionId, row.attempt_id],
   );
   return (
-    <Dialog open onClose={onClose} title={`Score history: ${row.student_name ?? "student"}`} actions={<Button onClick={onClose}>Done</Button>}>
+    <Dialog open onClose={onClose} title={tr("scoreCorrection.scoreHistory", { v: row.student_name ?? "student" })} actions={<Button onClick={onClose}>{tr("scoreCorrection.done")}</Button>}>
       {history.loading && !history.data ? (
         <LoadingState />
       ) : history.error ? (
         <Alert tone="error">{history.error}</Alert>
       ) : (
-        <Table columns={["When", "Change", "Score", "Reason", "By"]}>
+        <Table columns={[tr("scoreCorrection.when"), tr("scoreCorrection.change"), tr("scoreCorrection.score"), tr("scoreCorrection.reason"), tr("scoreCorrection.by")]}>
           {[...(history.data?.entries ?? [])].reverse().map((h) => (
             <tr key={h.score_version}>
               <td className="text-sm" style={{ whiteSpace: "nowrap" }}>{formatInZone(h.at, history.data?.time_zone ?? "UTC")}</td>
               <td>
                 <Badge tone={h.kind === "correction" ? "warning" : "neutral"}>
-                  {h.kind === "correction" ? "Correction" : "Automatic"}
+                  {h.kind === "correction" ? tr("scoreCorrection.correction") : tr("scoreCorrection.automatic")}
                 </Badge>
               </td>
               <td className="tabular" style={{ whiteSpace: "nowrap" }}>
@@ -140,7 +140,7 @@ export function ScoreHistoryDialog({
                 <strong>{h.awarded_marks}</strong> / {h.total_marks}
               </td>
               <td className="text-sm">{h.reason ?? <span className="muted">—</span>}</td>
-              <td className="text-sm">{h.by_name ?? <span className="muted">System</span>}</td>
+              <td className="text-sm">{h.by_name ?? <span className="muted">{tr("scoreCorrection.system")}</span>}</td>
             </tr>
           ))}
         </Table>

@@ -2,9 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { applyTheme, readTheme, type ThemeChoice } from "@/lib/theme";
+import { useT } from "@/lib/i18n";
 
 /** Theme picker for headers: follows the device unless the user picks one. */
 export function ThemeToggle() {
+  const { t } = useT();
   const [choice, setChoice] = useState<ThemeChoice>("system");
 
   useEffect(() => {
@@ -20,7 +22,7 @@ export function ThemeToggle() {
   return (
     <select
       className="select theme-select"
-      aria-label="Theme"
+      aria-label={t("theme.label")}
       value={choice}
       onChange={(e) => {
         const next = e.target.value as ThemeChoice;
@@ -28,9 +30,9 @@ export function ThemeToggle() {
         applyTheme(next);
       }}
     >
-      <option value="system">System theme</option>
-      <option value="light">Light</option>
-      <option value="dark">Dark</option>
+      <option value="system">{t("theme.system")}</option>
+      <option value="light">{t("theme.light")}</option>
+      <option value="dark">{t("theme.dark")}</option>
     </select>
   );
 }

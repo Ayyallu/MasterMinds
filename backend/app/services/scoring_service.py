@@ -4,7 +4,7 @@ from __future__ import annotations
 import csv
 import io
 from datetime import date, datetime, timezone
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, DecimalException
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -45,7 +45,9 @@ def _numeric_match(student: str, answer: str, tol: str | None) -> bool:
         if not (s.is_finite() and a.is_finite() and t.is_finite()):
             return False
         return abs(s - a) <= abs(t)
-    except (InvalidOperation, TypeError, ValueError):
+    except (DecimalException, TypeError, ValueError):
+        # DecimalException includes Overflow: an extreme stored value must
+        # score as wrong, never crash scoring for the whole exam.
         return str(student).strip() == str(answer).strip()
 
 
@@ -414,12 +416,49 @@ async def student_result(
     score = res.scalar_one_or_none()
     if score is None:
         raise AuthError("No score available", 404)
-    # Per-question outcome only — never the correct answer or explanation.
-    questions = [
-        {"version_id": b["version_id"], "marks": b["marks"],
-         "awarded": b["awarded"], "correct": b["correct"]}
-        for b in (score.breakdown or [])
+    # Per question: the outcome, the question as the student saw it and their
+    # own response (owner decision 2026-12-22). Never the correct answer, the
+    # explanation, which options are correct or the numerical key.
+    outcome = {b["version_id"]: b for b in (score.breakdown or [])}
+    answers = {
+        a.question_version_id: (a.answer or {})
+        for a in (await session.scalars(
+            select(AttemptAnswer).where(AttemptAnswer.attempt_id == attempt_id)
+        )).all()
+    }
+    questions = []
+    snap_qs = (attempt.snapshot or {}).get("questions") or [
+        {"version_id": vid, "option_order": []} for vid in outcome
     ]
+    for sq in snap_qs:
+        vid = sq["version_id"]
+        b = outcome.get(vid)
+        if b is None:
+            continue
+        version = await session.get(QuestionVersion, vid)
+        given = answers.get(vid, {})
+        selected = set(given.get("selected_option_ids") or [])
+        texts = {
+            o.id: o.text
+            for o in (await session.scalars(
+                select(QuestionOption).where(QuestionOption.question_version_id == vid)
+            )).all()
+        }
+        order = sq.get("option_order") or sorted(texts)
+        questions.append({
+            "version_id": vid,
+            "type": version.type if version else sq.get("type"),
+            "text": version.text if version else "",
+            "options": [
+                {"id": oid, "text": texts[oid], "selected": oid in selected}
+                for oid in order if oid in texts
+            ],
+            "your_answer": given.get("numerical_value") or None,
+            "answered": bool(selected) or bool(given.get("numerical_value")),
+            "marks": b["marks"],
+            "awarded": b["awarded"],
+            "correct": b["correct"],
+        })
     return {
         "attempt_id": attempt_id,
         "exam_id": attempt.exam_id,
@@ -489,6 +528,10 @@ async def exam_report(
 
 
 def report_to_csv(report: dict) -> str:
+    # Names and roll numbers are chosen by students at self-registration, so
+    # guard them against spreadsheet formula injection like the audit export.
+    from app.services.audit_service import _cell
+
     buf = io.StringIO()
     writer = csv.writer(buf)
     writer.writerow(
@@ -497,7 +540,7 @@ def report_to_csv(report: dict) -> str:
     )
     for r in report["rows"]:
         writer.writerow(
-            [r["student_name"], r["register_number"], r["attempt_no"], r["status"],
+            [_cell(r["student_name"]), _cell(r["register_number"]), r["attempt_no"], _cell(r["status"]),
              r["awarded_marks"], r["total_marks"], r["student_user_id"]]
         )
     return buf.getvalue()

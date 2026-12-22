@@ -19,7 +19,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models import AttemptStatus, Exam, ExamAttempt, ExamStatus, ResultReleaseRule
-from app.services import ai_budget_service
+from app.services import ai_budget_service, audit_service
 
 logger = logging.getLogger("masterminds.scheduler")
 
@@ -144,6 +144,13 @@ async def run_tick(
     except Exception:  # never let the AI sweep stop exam processing
         released = 0
         logger.exception("scheduler: releasing stale AI reservations failed")
+    try:
+        purged = await audit_service.purge_old_events(maker, now)
+    except Exception:  # retention must never stop exam processing
+        purged = 0
+        logger.exception("scheduler: purging old audit events failed")
+    if purged:
+        logger.info("scheduler: %d audit event(s) older than the retention window deleted", purged)
     if changed or attempts or failed or released:
         logger.info(
             "scheduler: %d exam(s) advanced, %d attempt(s) submitted, %d failed, "
@@ -155,6 +162,7 @@ async def run_tick(
         "attempts_submitted": attempts,
         "exams_failed": failed,
         "ai_reservations_released": released,
+        "audit_events_purged": purged,
     }
 
 

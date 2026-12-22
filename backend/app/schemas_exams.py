@@ -49,7 +49,8 @@ class ExamCreate(BaseModel):
     attempt_limit: int = Field(default=1, ge=1)
     distribution: list[DistributionRule] = Field(default_factory=list)
     randomize: bool = True
-    late_entry_minutes: int = Field(default=0, ge=0)
+    # Minutes after the start a student may still begin; 0 = any time in the window.
+    late_entry_minutes: int = Field(default=0, ge=0, le=1440)
     negative_marking: bool = False
     result_release_rule: ResultReleaseRule = ResultReleaseRule.manual
     # None means "use the institution's configured time zone".
@@ -126,6 +127,7 @@ class ExamOut(BaseModel):
     num_questions: int
     duration_minutes: int
     attempt_limit: int
+    late_entry_minutes: int = 0
     randomize: bool
     result_release_rule: str
     frozen: bool

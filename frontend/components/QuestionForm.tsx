@@ -6,6 +6,7 @@ import { Icon } from "./icons";
 import { Alert, Button, Dialog, Field, Input, Select, Textarea } from "./ui";
 import type { QuestionVersion } from "./QuestionView";
 import { BLOOM_LEVELS, useCourseOptions, useOutcomes } from "@/lib/outcomes";
+import { tr } from "@/lib/i18n";
 
 type Opt = { text: string; is_correct: boolean };
 type QType = "single_mcq" | "multi_mcq" | "true_false" | "numerical";
@@ -102,6 +103,7 @@ export function QuestionForm({
       body = {
         ...body,
         options: [
+          // Stored question content: keep the English option text.
           { text: "True", is_correct: tfCorrect === "True" },
           { text: "False", is_correct: tfCorrect === "False" },
         ],
@@ -118,7 +120,7 @@ export function QuestionForm({
       await api(path, { method: "POST", body });
       oncreated();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save question.");
+      setError(err instanceof Error ? err.message : tr("questionForm.couldNotSaveQuestion"));
     } finally {
       setBusy(false);
     }
@@ -130,60 +132,60 @@ export function QuestionForm({
     <Dialog
       open
       onClose={onClose}
-      title={editId ? "Edit question (saves a new version)" : "New question"}
+      title={editId ? tr("questionForm.editQuestionSavesANew") : tr("questionForm.newQuestion")}
       actions={
         <>
           <Button variant="secondary" onClick={onClose} disabled={busy}>
-            Cancel
+            {tr("questionForm.cancel")}
           </Button>
           <Button onClick={submit} loading={busy} form="question-form" type="submit">
-            {questionId ? "Save version" : "Create question"}
+            {questionId ? tr("questionForm.saveVersion") : tr("questionForm.createQuestion")}
           </Button>
         </>
       }
     >
       <form id="question-form" className="stack gap-4" onSubmit={submit}>
         <div className="row gap-3 wrap">
-          <Field label="Type">
-            <Select value={type} onChange={(e) => changeType(e.target.value as QType)} aria-label="Question type">
-              <option value="single_mcq">Single choice</option>
-              <option value="multi_mcq">Multi select</option>
-              <option value="true_false">True / False</option>
-              <option value="numerical">Numerical</option>
+          <Field label={tr("questionForm.type")}>
+            <Select value={type} onChange={(e) => changeType(e.target.value as QType)} aria-label={tr("questionForm.questionType")}>
+              <option value="single_mcq">{tr("questionForm.singleChoice")}</option>
+              <option value="multi_mcq">{tr("questionForm.multiSelect")}</option>
+              <option value="true_false">{tr("questionForm.trueFalse")}</option>
+              <option value="numerical">{tr("questionForm.numerical")}</option>
             </Select>
           </Field>
-          <Field label="Difficulty">
-            <Select value={difficulty} onChange={(e) => setDifficulty(e.target.value)} aria-label="Difficulty">
-              <option value="easy">Easy</option>
-              <option value="medium">Medium</option>
-              <option value="hard">Hard</option>
+          <Field label={tr("questionForm.difficulty")}>
+            <Select value={difficulty} onChange={(e) => setDifficulty(e.target.value)} aria-label={tr("questionForm.difficulty")}>
+              <option value="easy">{tr("questionForm.easy")}</option>
+              <option value="medium">{tr("questionForm.medium")}</option>
+              <option value="hard">{tr("questionForm.hard")}</option>
             </Select>
           </Field>
-          <Field label="Marks">
+          <Field label={tr("questionForm.marks")}>
             <Input
               type="number"
               min={1}
               value={marks}
               onChange={(e) => setMarks(Math.max(1, Number(e.target.value) || 1))}
-              aria-label="Marks"
+              aria-label={tr("questionForm.marks")}
               style={{ width: 90 }}
             />
           </Field>
         </div>
 
         <div className="row gap-3 wrap">
-          <Field label="Course">
+          <Field label={tr("questionForm.course")}>
             <Select
               value={courseId}
               onChange={(e) => {
                 setCourseId(e.target.value);
                 setCoId("");
               }}
-              aria-label="Course"
+              aria-label={tr("questionForm.course")}
             >
-              <option value="">No course</option>
+              <option value="">{tr("questionForm.noCourse")}</option>
               {courseId && !courses.some((c) => String(c.id) === courseId) && (
-                <option value={courseId}>Current course</option>
+                <option value={courseId}>{tr("questionForm.currentCourse")}</option>
               )}
               {courses.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -192,9 +194,9 @@ export function QuestionForm({
               ))}
             </Select>
           </Field>
-          <Field label="Course outcome" hint={courseId && outcomes.data?.outcomes.length === 0 ? "This course has no outcomes yet." : undefined}>
-            <Select value={coId} onChange={(e) => setCoId(e.target.value)} aria-label="Course outcome" disabled={!courseId}>
-              <option value="">{courseId ? "Not tagged" : "Choose a course first"}</option>
+          <Field label={tr("questionForm.courseOutcome")} hint={courseId && outcomes.data?.outcomes.length === 0 ? tr("questionForm.thisCourseHasNoOutcomes") : undefined}>
+            <Select value={coId} onChange={(e) => setCoId(e.target.value)} aria-label={tr("questionForm.courseOutcome")} disabled={!courseId}>
+              <option value="">{courseId ? tr("questionForm.notTagged") : tr("questionForm.chooseACourseFirst")}</option>
               {(outcomes.data?.outcomes ?? []).map((o) => (
                 <option key={o.id} value={o.id} title={o.description}>
                   {o.code}: {o.description.length > 60 ? `${o.description.slice(0, 60)}...` : o.description}
@@ -202,9 +204,9 @@ export function QuestionForm({
               ))}
             </Select>
           </Field>
-          <Field label="Bloom's level">
-            <Select value={bloom} onChange={(e) => setBloom(e.target.value)} aria-label="Bloom's level">
-              <option value="">Not tagged</option>
+          <Field label={tr("questionForm.bloomsLevel")}>
+            <Select value={bloom} onChange={(e) => setBloom(e.target.value)} aria-label={tr("questionForm.bloomsLevel")}>
+              <option value="">{tr("questionForm.notTagged")}</option>
               {BLOOM_LEVELS.map((b) => (
                 <option key={b.value} value={b.value}>
                   {b.label}
@@ -213,16 +215,16 @@ export function QuestionForm({
             </Select>
           </Field>
         </div>
-        <Field label="Topic (optional)" hint="Separate several topics with commas.">
-          <Input value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="e.g. CPU scheduling" aria-label="Topic" />
+        <Field label={tr("questionForm.topicOptional")} hint={tr("questionForm.separateSeveralTopicsWithCommas")}>
+          <Input value={topic} onChange={(e) => setTopic(e.target.value)} placeholder={tr("questionForm.eGCpuScheduling")} aria-label={tr("questionForm.topic")} />
         </Field>
 
-        <Field label="Question text">
-          <Textarea required value={text} onChange={(e) => setText(e.target.value)} placeholder="Enter the question prompt…" aria-label="Question text" />
+        <Field label={tr("questionForm.questionText")}>
+          <Textarea required value={text} onChange={(e) => setText(e.target.value)} placeholder={tr("questionForm.enterTheQuestionPrompt")} aria-label={tr("questionForm.questionText")} />
         </Field>
 
         {isChoice && (
-          <Field label="Options" hint={type === "single_mcq" ? "Mark exactly one correct answer." : "Mark one or more correct answers."}>
+          <Field label={tr("questionForm.options")} hint={type === "single_mcq" ? tr("questionForm.markExactlyOneCorrectAnswer") : tr("questionForm.markOneOrMoreCorrect")}>
             <div className="stack gap-2">
               {options.map((o, i) => (
                 <div key={i} className="row gap-2">
@@ -231,13 +233,13 @@ export function QuestionForm({
                     name="correct-option"
                     checked={o.is_correct}
                     onChange={() => setCorrect(i)}
-                    aria-label={`Mark option ${i + 1} correct`}
+                    aria-label={tr("questionForm.markOptionCorrect", { v: i + 1 })}
                   />
                   <Input
                     value={o.text}
                     onChange={(e) => setOptions((prev) => prev.map((p, idx) => (idx === i ? { ...p, text: e.target.value } : p)))}
-                    placeholder={`Option ${i + 1}`}
-                    aria-label={`Option ${i + 1} text`}
+                    placeholder={tr("questionForm.option", { v: i + 1 })}
+                    aria-label={tr("questionForm.optionText", { v: i + 1 })}
                   />
                   {options.length > 2 && (
                     <Button
@@ -245,7 +247,7 @@ export function QuestionForm({
                       variant="ghost"
                       size="sm"
                       className="btn-icon"
-                      aria-label="Remove option"
+                      aria-label={tr("questionForm.removeOption")}
                       onClick={() => setOptions((prev) => prev.filter((_, idx) => idx !== i))}
                     >
                       <Icon.Close size={16} />
@@ -255,7 +257,7 @@ export function QuestionForm({
               ))}
               <div>
                 <Button type="button" variant="ghost" size="sm" icon={<Icon.Plus size={16} />} onClick={() => setOptions((o) => [...o, { text: "", is_correct: false }])}>
-                  Add option
+                  {tr("questionForm.addOption")}
                 </Button>
               </div>
             </div>
@@ -263,27 +265,27 @@ export function QuestionForm({
         )}
 
         {type === "true_false" && (
-          <Field label="Correct answer">
-            <Select value={tfCorrect} onChange={(e) => setTfCorrect(e.target.value as "True" | "False")} aria-label="Correct answer">
-              <option value="True">True</option>
-              <option value="False">False</option>
+          <Field label={tr("questionForm.correctAnswer")}>
+            <Select value={tfCorrect} onChange={(e) => setTfCorrect(e.target.value as "True" | "False")} aria-label={tr("questionForm.correctAnswer")}>
+              <option value="True">{tr("questionForm.true")}</option>
+              <option value="False">{tr("questionForm.false")}</option>
             </Select>
           </Field>
         )}
 
         {type === "numerical" && (
           <div className="row gap-3 wrap">
-            <Field label="Correct value">
-              <Input value={numAnswer} onChange={(e) => setNumAnswer(e.target.value)} placeholder="e.g. 42" inputMode="decimal" aria-label="Correct value" required />
+            <Field label={tr("questionForm.correctValue")}>
+              <Input value={numAnswer} onChange={(e) => setNumAnswer(e.target.value)} placeholder="e.g. 42" inputMode="decimal" aria-label={tr("questionForm.correctValue")} required />
             </Field>
-            <Field label="Tolerance (±)" hint="Optional absolute tolerance.">
-              <Input value={numTolerance} onChange={(e) => setNumTolerance(e.target.value)} placeholder="e.g. 0.5" inputMode="decimal" aria-label="Tolerance" />
+            <Field label={tr("questionForm.tolerance")} hint={tr("questionForm.optionalAbsoluteTolerance")}>
+              <Input value={numTolerance} onChange={(e) => setNumTolerance(e.target.value)} placeholder="e.g. 0.5" inputMode="decimal" aria-label={tr("questionForm.tolerance2")} />
             </Field>
           </div>
         )}
 
-        <Field label="Explanation (optional)" hint="Shown to staff only — never exposed to students.">
-          <Textarea value={explanation} onChange={(e) => setExplanation(e.target.value)} aria-label="Explanation" />
+        <Field label={tr("questionForm.explanationOptional")} hint={tr("questionForm.shownToStaffOnlyNever")}>
+          <Textarea value={explanation} onChange={(e) => setExplanation(e.target.value)} aria-label={tr("questionForm.explanation")} />
         </Field>
 
         {error && <Alert tone="error">{error}</Alert>}

@@ -144,7 +144,7 @@
   content: "";
   position: absolute;
   top: 3px;
-  right: 3px;
+  inset-inline-end: 3px;
   width: 8px;
   height: 8px;
   border-radius: 50%;
@@ -172,7 +172,7 @@
   content: "";
   position: absolute;
   top: 3px;
-  left: 3px;
+  inset-inline-start: 3px;
   width: 8px;
   height: 8px;
   border-radius: 50%;

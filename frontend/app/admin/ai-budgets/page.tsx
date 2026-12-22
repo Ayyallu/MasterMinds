@@ -20,6 +20,7 @@ import {
   useAsync,
   useToast,
 } from "@/components/ui";
+import { tr } from "@/lib/i18n";
 
 type CollegeBudget = {
   institution_id: number;
@@ -55,10 +56,10 @@ type Price = {
 
 const MAX_BUDGET = 10_000_000;
 const MAX_PRICE = 1_000_000;
-const BUDGET_MSG = "Enter a budget between 0 and 10000000 rupees";
-const TOPUP_MSG = "Enter a top-up between 0.01 and 10000000 rupees";
-const REASON_MSG = "A reason is required";
-const PRICE_MSG = "Enter a price between 0 and 1000000 rupees per million tokens";
+const BUDGET_MSG = () => tr("adminAiBudgets.enterABudgetBetween0");
+const TOPUP_MSG = () => tr("adminAiBudgets.enterATopUpBetween");
+const REASON_MSG = () => tr("adminAiBudgets.aReasonIsRequired");
+const PRICE_MSG = () => tr("adminAiBudgets.enterAPriceBetween0");
 
 const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
 function rupees(value: string | number): string {
@@ -100,10 +101,10 @@ export default function AiBudgetsPage() {
     setBusy(true);
     try {
       await api(`/admin/ai/prices/${deleting.id}`, { method: "DELETE" });
-      toast.push(`Price for ${deleting.model} removed.`, "success");
+      toast.push(tr("adminAiBudgets.priceForRemoved", { model: deleting.model }), "success");
       await Promise.all([prices.reload(), overview.reload()]);
     } catch (err) {
-      toast.push(err instanceof Error ? err.message : "Could not remove the price.", "error");
+      toast.push(err instanceof Error ? err.message : tr("adminAiBudgets.couldNotRemoveThePrice"), "error");
     } finally {
       setBusy(false);
       setDeleting(null);
@@ -113,8 +114,8 @@ export default function AiBudgetsPage() {
   return (
     <>
       <PageHeader
-        title="AI budgets"
-        subtitle="Monthly AI budget for each college in rupees, the default for new colleges, and the price of each AI model."
+        title={tr("adminAiBudgets.aiBudgets")}
+        subtitle={tr("adminAiBudgets.monthlyAiBudgetForEach")}
       />
 
       <AsyncView state={overview}>
@@ -122,37 +123,36 @@ export default function AiBudgetsPage() {
           <div className="stack gap-4">
             {!o.active_model_priced && (
               <Alert tone="warning">
-                The active model <span className="mono">{o.active_provider} / {o.active_model}</span> has no price, so
-                colleges cannot generate questions with it. Add a price below.
+                {tr("adminAiBudgets.theActiveModel")}{" "}<span className="mono">{o.active_provider} / {o.active_model}</span>{" "}{tr("adminAiBudgets.hasNoPriceSoColleges")}
               </Alert>
             )}
 
             <Card>
               <div className="row between wrap gap-3">
                 <div className="stack">
-                  <span className="muted text-sm">Default budget for new colleges</span>
+                  <span className="muted text-sm">{tr("adminAiBudgets.defaultBudgetForNewColleges")}</span>
                   <span className="strong" style={{ fontSize: "1.4rem" }} data-testid="default-budget">
-                    {rupees(o.default_college_budget_inr)} a month
+                    {tr("adminAiBudgets.aMonth", { rupees: rupees(o.default_college_budget_inr) })}
                   </span>
-                  <span className="muted text-xs">Changing it does not change colleges that already exist.</span>
+                  <span className="muted text-xs">{tr("adminAiBudgets.changingItDoesNotChange")}</span>
                 </div>
                 <Button variant="secondary" onClick={() => setDefaultOpen(true)}>
-                  <Icon.Pencil size={14} /> Change default
+                  <Icon.Pencil size={14} />{" "}{tr("adminAiBudgets.changeDefault")}
                 </Button>
               </div>
             </Card>
 
             <Card pad={false}>
               <div className="card-header">
-                <span className="card-title">College budgets</span>
-                <span className="muted text-sm">Spend is for the current month in each college&apos;s time zone.</span>
+                <span className="card-title">{tr("adminAiBudgets.collegeBudgets")}</span>
+                <span className="muted text-sm">{tr("adminAiBudgets.spendIsForTheCurrent")}</span>
               </div>
               {o.colleges.length === 0 ? (
-                <EmptyState icon={<Icon.Building size={24} />} title="No colleges yet">
-                  Colleges appear here once they are created.
+                <EmptyState icon={<Icon.Building size={24} />} title={tr("adminAiBudgets.noCollegesYet")}>
+                  {tr("adminAiBudgets.collegesAppearHereOnceThey")}
                 </EmptyState>
               ) : (
-                <Table columns={["College", "Monthly budget", "Spent this month", "Jobs", "Actions"]}>
+                <Table columns={[tr("adminAiBudgets.college"), tr("adminAiBudgets.monthlyBudget"), tr("adminAiBudgets.spentThisMonth"), tr("adminAiBudgets.jobs"), tr("adminAiBudgets.actions")]}>
                   {o.colleges.map((c) => {
                     const budget = Number(c.effective_budget_inr);
                     const spent = Number(c.spent_inr) + Number(c.reserved_inr);
@@ -168,10 +168,10 @@ export default function AiBudgetsPage() {
                         <td>
                           {rupees(c.monthly_budget_inr)}
                           {c.uses_default && (
-                            <span className="muted text-xs"> (default)</span>
+                            <span className="muted text-xs">{" "}{tr("adminAiBudgets.default")}</span>
                           )}
                           {Number(c.topup_inr) > 0 && (
-                            <div className="muted text-xs">+ {rupees(c.topup_inr)} top-up this month</div>
+                            <div className="muted text-xs">{tr("adminAiBudgets.topUpThisMonth", { rupees: rupees(c.topup_inr) })}</div>
                           )}
                         </td>
                         <td>
@@ -182,7 +182,7 @@ export default function AiBudgetsPage() {
                             </span>
                             <span className="muted text-xs">
                               {monthLabel(c.month)}
-                              {Number(c.reserved_inr) > 0 && <> · {rupees(c.reserved_inr)} held by running jobs</>}
+                              {Number(c.reserved_inr) > 0 && <>{" "}{tr("adminAiBudgets.heldByRunningJobs", { rupees: rupees(c.reserved_inr) })}</>}
                             </span>
                           </div>
                         </td>
@@ -193,17 +193,17 @@ export default function AiBudgetsPage() {
                             size="sm"
                             variant="secondary"
                             onClick={() => setEditing(c)}
-                            aria-label={`Edit budget for ${c.name}`}
+                            aria-label={tr("adminAiBudgets.editBudgetFor", { name: c.name })}
                           >
-                            <Icon.Pencil size={14} /> Edit budget
+                            <Icon.Pencil size={14} />{" "}{tr("adminAiBudgets.editBudget")}
                           </Button>
                           <Button
                             size="sm"
                             variant="ghost"
                             onClick={() => setToppingUp(c)}
-                            aria-label={`Add top-up for ${c.name}`}
+                            aria-label={tr("adminAiBudgets.addTopUpFor", { name: c.name })}
                           >
-                            <Icon.Plus size={14} /> Add top-up
+                            <Icon.Plus size={14} />{" "}{tr("adminAiBudgets.addTopUp")}
                           </Button>
                           </div>
                         </td>
@@ -221,22 +221,22 @@ export default function AiBudgetsPage() {
 
       <Card pad={false}>
         <div className="card-header">
-          <span className="card-title">Model prices</span>
+          <span className="card-title">{tr("adminAiBudgets.modelPrices")}</span>
           <Button size="sm" onClick={() => setPriceForm("new")}>
-            <Icon.Plus size={14} /> Add price
+            <Icon.Plus size={14} />{" "}{tr("adminAiBudgets.addPrice")}
           </Button>
         </div>
         <AsyncView
           state={prices}
           isEmpty={(d) => d.length === 0}
           empty={
-            <EmptyState icon={<Icon.Sparkles size={24} />} title="No prices yet">
-              Add the rupee price per million tokens for each model you use.
+            <EmptyState icon={<Icon.Sparkles size={24} />} title={tr("adminAiBudgets.noPricesYet")}>
+              {tr("adminAiBudgets.addTheRupeePricePer")}
             </EmptyState>
           }
         >
           {(rows) => (
-            <Table columns={["Provider", "Model", "Input (₹ per million tokens)", "Output (₹ per million tokens)", "Actions"]}>
+            <Table columns={[tr("adminAiBudgets.provider"), tr("adminAiBudgets.model"), tr("adminAiBudgets.inputPerMillionTokens"), tr("adminAiBudgets.outputPerMillionTokens"), tr("adminAiBudgets.actions")]}>
               {rows.map((p) => (
                 <tr key={p.id}>
                   <td className="mono">{p.provider}</td>
@@ -245,11 +245,11 @@ export default function AiBudgetsPage() {
                   <td>{rupees(p.output_inr_per_million)}</td>
                   <td>
                     <div className="row gap-2">
-                      <Button size="sm" variant="secondary" onClick={() => setPriceForm(p)} aria-label={`Edit price for ${p.model}`}>
-                        <Icon.Pencil size={14} /> Edit
+                      <Button size="sm" variant="secondary" onClick={() => setPriceForm(p)} aria-label={tr("adminAiBudgets.editPriceFor", { model: p.model })}>
+                        <Icon.Pencil size={14} />{" "}{tr("adminAiBudgets.edit")}
                       </Button>
-                      <Button size="sm" variant="ghost" onClick={() => setDeleting(p)} aria-label={`Remove price for ${p.model}`}>
-                        <Icon.Trash size={14} /> Remove
+                      <Button size="sm" variant="ghost" onClick={() => setDeleting(p)} aria-label={tr("adminAiBudgets.removePriceFor", { model: p.model })}>
+                        <Icon.Trash size={14} />{" "}{tr("adminAiBudgets.remove")}
                       </Button>
                     </div>
                   </td>
@@ -262,8 +262,8 @@ export default function AiBudgetsPage() {
 
       {defaultOpen && overview.data && (
         <AmountDialog
-          title="Default budget for new colleges"
-          label="Monthly budget (₹)"
+          title={tr("adminAiBudgets.defaultBudgetForNewColleges")}
+          label={tr("adminAiBudgets.monthlyBudget2")}
           initial={overview.data.default_college_budget_inr}
           onClose={() => setDefaultOpen(false)}
           onSave={async (value) => {
@@ -271,7 +271,7 @@ export default function AiBudgetsPage() {
               method: "PUT",
               body: { default_college_budget_inr: value },
             });
-            toast.push("Default budget saved.", "success");
+            toast.push(tr("adminAiBudgets.defaultBudgetSaved"), "success");
             await overview.reload();
           }}
         />
@@ -279,17 +279,17 @@ export default function AiBudgetsPage() {
 
       {editing && (
         <AmountDialog
-          title={`AI budget for ${editing.name}`}
-          label="Monthly budget (₹)"
+          title={tr("adminAiBudgets.aiBudgetFor", { name: editing.name })}
+          label={tr("adminAiBudgets.monthlyBudget2")}
           initial={editing.monthly_budget_inr}
-          note="The new budget applies from now."
+          note={tr("adminAiBudgets.theNewBudgetAppliesFrom")}
           onClose={() => setEditing(null)}
           onSave={async (value) => {
             await api(`/admin/ai/budgets/${editing.institution_id}`, {
               method: "PUT",
               body: { monthly_budget_inr: value },
             });
-            toast.push(`Budget for ${editing.name} saved.`, "success");
+            toast.push(tr("adminAiBudgets.budgetForSaved", { name: editing.name }), "success");
             await overview.reload();
           }}
         />
@@ -300,7 +300,7 @@ export default function AiBudgetsPage() {
           college={toppingUp}
           onClose={() => setToppingUp(null)}
           onSaved={async () => {
-            toast.push(`Top-up added for ${toppingUp.name}.`, "success");
+            toast.push(tr("adminAiBudgets.topUpAddedFor", { name: toppingUp.name }), "success");
             await overview.reload();
           }}
         />
@@ -312,7 +312,7 @@ export default function AiBudgetsPage() {
           defaults={overview.data ? { provider: overview.data.active_provider, model: overview.data.active_model } : null}
           onClose={() => setPriceForm(null)}
           onSaved={async () => {
-            toast.push("Price saved.", "success");
+            toast.push(tr("adminAiBudgets.priceSaved"), "success");
             await Promise.all([prices.reload(), overview.reload()]);
           }}
         />
@@ -322,9 +322,9 @@ export default function AiBudgetsPage() {
         open={deleting !== null}
         onClose={() => setDeleting(null)}
         onConfirm={removePrice}
-        title="Remove price?"
-        message={`Jobs on ${deleting?.model ?? "this model"} cannot be used by colleges until a price is added again.`}
-        confirmLabel="Remove"
+        title={tr("adminAiBudgets.removePrice")}
+        message={tr("adminAiBudgets.jobsOnCannotBeUsed", { v: deleting?.model ?? "this model" })}
+        confirmLabel={tr("adminAiBudgets.remove")}
         tone="danger"
         loading={busy}
       />
@@ -353,7 +353,7 @@ function AmountDialog({
 
   async function submit(e?: FormEvent) {
     e?.preventDefault();
-    const problem = amountError(value, MAX_BUDGET, 2, BUDGET_MSG);
+    const problem = amountError(value, MAX_BUDGET, 2, BUDGET_MSG());
     if (problem) {
       setError(problem);
       return;
@@ -364,7 +364,7 @@ function AmountDialog({
       await onSave(value.replace(/,/g, "").trim());
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save.");
+      setError(err instanceof Error ? err.message : tr("adminAiBudgets.couldNotSave"));
     } finally {
       setSaving(false);
     }
@@ -378,10 +378,10 @@ function AmountDialog({
       actions={
         <>
           <Button variant="secondary" onClick={onClose} disabled={saving}>
-            Cancel
+            {tr("adminAiBudgets.cancel")}
           </Button>
           <Button onClick={() => submit()} loading={saving}>
-            Save
+            {tr("adminAiBudgets.save")}
           </Button>
         </>
       }
@@ -417,10 +417,10 @@ function PriceDialog({
   async function submit(e?: FormEvent) {
     e?.preventDefault();
     const next: Record<string, string> = {};
-    if (!provider.trim()) next.provider = "Enter the provider";
-    if (!model.trim()) next.model = "Enter the model name";
-    const inErr = amountError(input, MAX_PRICE, 4, PRICE_MSG);
-    const outErr = amountError(output, MAX_PRICE, 4, PRICE_MSG);
+    if (!provider.trim()) next.provider = tr("adminAiBudgets.enterTheProvider");
+    if (!model.trim()) next.model = tr("adminAiBudgets.enterTheModelName");
+    const inErr = amountError(input, MAX_PRICE, 4, PRICE_MSG());
+    const outErr = amountError(output, MAX_PRICE, 4, PRICE_MSG());
     if (inErr) next.input = inErr;
     if (outErr) next.output = outErr;
     setErrors(next);
@@ -439,7 +439,7 @@ function PriceDialog({
       await onSaved();
       onClose();
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : "Could not save the price.");
+      setFormError(err instanceof Error ? err.message : tr("adminAiBudgets.couldNotSaveThePrice"));
     } finally {
       setSaving(false);
     }
@@ -449,30 +449,30 @@ function PriceDialog({
     <Dialog
       open
       onClose={onClose}
-      title={price ? "Edit model price" : "Add model price"}
+      title={price ? tr("adminAiBudgets.editModelPrice") : tr("adminAiBudgets.addModelPrice")}
       actions={
         <>
           <Button variant="secondary" onClick={onClose} disabled={saving}>
-            Cancel
+            {tr("adminAiBudgets.cancel")}
           </Button>
           <Button onClick={() => submit()} loading={saving}>
-            Save
+            {tr("adminAiBudgets.save")}
           </Button>
         </>
       }
     >
       <form onSubmit={submit} noValidate className="stack gap-3">
         {formError && <Alert tone="error">{formError}</Alert>}
-        <Field label="Provider" htmlFor="price-provider" error={errors.provider} hint="For example nvidia">
+        <Field label={tr("adminAiBudgets.provider")} htmlFor="price-provider" error={errors.provider} hint={tr("adminAiBudgets.forExampleNvidia")}>
           <Input id="price-provider" value={provider} onChange={(e) => setProvider(e.target.value)} />
         </Field>
-        <Field label="Model" htmlFor="price-model" error={errors.model}>
+        <Field label={tr("adminAiBudgets.model")} htmlFor="price-model" error={errors.model}>
           <Input id="price-model" value={model} onChange={(e) => setModel(e.target.value)} />
         </Field>
-        <Field label="Input price (₹ per million tokens)" htmlFor="price-input" error={errors.input}>
+        <Field label={tr("adminAiBudgets.inputPricePerMillionTokens")} htmlFor="price-input" error={errors.input}>
           <Input id="price-input" inputMode="decimal" value={input} onChange={(e) => setInput(e.target.value)} />
         </Field>
-        <Field label="Output price (₹ per million tokens)" htmlFor="price-output" error={errors.output}>
+        <Field label={tr("adminAiBudgets.outputPricePerMillionTokens")} htmlFor="price-output" error={errors.output}>
           <Input id="price-output" inputMode="decimal" value={output} onChange={(e) => setOutput(e.target.value)} />
         </Field>
       </form>
@@ -498,10 +498,10 @@ function TopupDialog({
   async function submit(e?: FormEvent) {
     e?.preventDefault();
     const next: Record<string, string> = {};
-    const amountProblem = amountError(amount, MAX_BUDGET, 2, TOPUP_MSG);
-    if (amountProblem || Number(amount.replace(/,/g, "")) <= 0) next.amount = TOPUP_MSG;
+    const amountProblem = amountError(amount, MAX_BUDGET, 2, TOPUP_MSG());
+    if (amountProblem || Number(amount.replace(/,/g, "")) <= 0) next.amount = TOPUP_MSG();
     const why = reason.trim();
-    if (why.length < 3 || why.length > 500) next.reason = REASON_MSG;
+    if (why.length < 3 || why.length > 500) next.reason = REASON_MSG();
     setErrors(next);
     if (Object.keys(next).length) return;
     setSaving(true);
@@ -514,7 +514,7 @@ function TopupDialog({
       await onSaved();
       onClose();
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : "Could not add the top-up.");
+      setFormError(err instanceof Error ? err.message : tr("adminAiBudgets.couldNotAddTheTop"));
     } finally {
       setSaving(false);
     }
@@ -524,28 +524,27 @@ function TopupDialog({
     <Dialog
       open
       onClose={onClose}
-      title={`Top-up for ${college.name}`}
+      title={tr("adminAiBudgets.topUpFor", { name: college.name })}
       actions={
         <>
           <Button variant="secondary" onClick={onClose} disabled={saving}>
-            Cancel
+            {tr("adminAiBudgets.cancel")}
           </Button>
           <Button onClick={() => submit()} loading={saving}>
-            Add top-up
+            {tr("adminAiBudgets.addTopUp")}
           </Button>
         </>
       }
     >
       <form onSubmit={submit} noValidate className="stack gap-3">
         <p className="muted text-sm">
-          Adds to the budget for {monthLabel(college.month)} only. Currently {rupees(college.effective_budget_inr)} with{" "}
-          {rupees(college.spent_inr)} spent. The reason is kept in the audit log.
+          {tr("adminAiBudgets.addsToTheBudgetFor", { monthLabel: monthLabel(college.month), rupees: rupees(college.effective_budget_inr), rupees2: rupees(college.spent_inr) })}
         </p>
         {formError && <Alert tone="error">{formError}</Alert>}
-        <Field label="Top-up amount (₹)" htmlFor="topup-amount" error={errors.amount}>
+        <Field label={tr("adminAiBudgets.topUpAmount")} htmlFor="topup-amount" error={errors.amount}>
           <Input id="topup-amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus />
         </Field>
-        <Field label="Reason" htmlFor="topup-reason" error={errors.reason}>
+        <Field label={tr("adminAiBudgets.reason")} htmlFor="topup-reason" error={errors.reason}>
           <Textarea id="topup-reason" rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
         </Field>
       </form>

@@ -20,6 +20,7 @@ import {
   Textarea,
   useToast,
 } from "./ui";
+import { tr } from "@/lib/i18n";
 
 type AiStatus = { provider: string; model: string; configured: boolean };
 
@@ -48,10 +49,18 @@ export type Job = {
 };
 
 const TYPE_OPTIONS: { value: string; label: string }[] = [
-  { value: "single_mcq", label: "Single choice" },
-  { value: "multi_mcq", label: "Multi select" },
-  { value: "true_false", label: "True / False" },
-  { value: "numerical", label: "Numerical" },
+  { value: "single_mcq", get label() {
+    return tr("aiGenerate.singleChoice");
+  } },
+  { value: "multi_mcq", get label() {
+    return tr("aiGenerate.multiSelect");
+  } },
+  { value: "true_false", get label() {
+    return tr("aiGenerate.trueFalse");
+  } },
+  { value: "numerical", get label() {
+    return tr("aiGenerate.numerical");
+  } },
 ];
 const DIFFICULTIES = ["easy", "medium", "hard"] as const;
 type Difficulty = (typeof DIFFICULTIES)[number];
@@ -164,16 +173,16 @@ export function GenerateForm({
   const splitTotal = DIFFICULTIES.reduce((a, d) => a + (Number(split[d]) || 0), 0);
 
   function requestProblem(): string | null {
-    if (mixed && mixTotal === 0) return "Choose a question type and how many questions";
+    if (mixed && mixTotal === 0) return tr("aiGenerate.chooseAQuestionTypeAnd");
     if (mixed && mixTotal > MAX_COUNT) return `A request can have up to ${MAX_COUNT} questions`;
     if (useSplit) {
       const bad = DIFFICULTIES.some((d) => !/^\d{1,3}$/.test(split[d].trim()) || Number(split[d]) > 100);
-      if (bad || splitTotal !== 100) return "The difficulty split must add up to 100%";
+      if (bad || splitTotal !== 100) return tr("aiGenerate.theDifficultySplitMustAdd");
     }
-    if (outcomes.length > 0 && coIds.length === 0) return "Tick at least one course outcome";
-    if (doc && sectionIds.length === 0) return "Tick the pages or sections to generate from";
+    if (outcomes.length > 0 && coIds.length === 0) return tr("aiGenerate.tickAtLeastOneCourse");
+    if (doc && sectionIds.length === 0) return tr("aiGenerate.tickThePagesOrSections");
     if (doc && chosenChars > maxChars)
-      return `Choose pages or sections that add up to ${maxChars.toLocaleString("en-IN")} characters or less`;
+      return tr("aiGenerate.choosePagesOrSectionsThat", { v: maxChars.toLocaleString("en-IN") });
     return null;
   }
   const [courseOptions, setCourseOptions] = useState<{ id: number; label: string }[]>([]);
@@ -222,12 +231,12 @@ export function GenerateForm({
     const job = await api<Job>(endpoint, { method: "POST", body });
     onJob(job);
     if (job.status === "failed") {
-      setError(job.error ?? "Generation failed.");
-      toast.push("AI generation failed.", "error");
+      setError(job.error ?? tr("aiGenerate.generationFailed"));
+      toast.push(tr("aiGenerate.aiGenerationFailed"), "error");
     } else if (job.stored_count === 0) {
-      toast.push("No usable questions were produced — see the job details.", "info");
+      toast.push(tr("aiGenerate.noUsableQuestionsWereProduced"), "info");
     } else {
-      toast.push(`Generated ${job.stored_count} candidate${job.stored_count === 1 ? "" : "s"}.`, "success");
+      toast.push(tr("aiGenerate.generatedCandidate", { stored_count: job.stored_count, v: job.stored_count === 1 ? "" : "s" }), "success");
     }
   }
 
@@ -237,7 +246,7 @@ export function GenerateForm({
     try {
       await task();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Generation failed.");
+      setError(err instanceof Error ? err.message : tr("aiGenerate.generationFailed"));
     } finally {
       setBusy(false);
     }
@@ -284,7 +293,7 @@ export function GenerateForm({
         body: { version_ids: picked.map((q) => q.version_id) },
       });
       onReused?.(res.adopted);
-      toast.push(`Added ${picked.length} question${picked.length === 1 ? "" : "s"} from the shared library — no AI used.`, "success");
+      toast.push(tr("aiGenerate.addedQuestionFromTheShared", { length: picked.length, v: picked.length === 1 ? "" : "s" }), "success");
       setOffer(null);
       if (generateRest && rest > 0) await generate(rest);
     });
@@ -297,19 +306,19 @@ export function GenerateForm({
 
   return (
     <Card pad={false}>
-      <CardHeader title={global ? "Generate global candidates" : "Generate candidates"} action={<Icon.Sparkles size={18} />} />
+      <CardHeader title={global ? tr("aiGenerate.generateGlobalCandidates") : tr("aiGenerate.generateCandidates")} action={<Icon.Sparkles size={18} />} />
       <form className="card-pad stack gap-4" onSubmit={submit}>
         <div className="row gap-4 wrap">
           <label className="row gap-2 text-sm">
-            <input type="checkbox" checked={mixed} onChange={(e) => setMixed(e.target.checked)} /> Mix several question types
+            <input type="checkbox" checked={mixed} onChange={(e) => setMixed(e.target.checked)} />{" "}{tr("aiGenerate.mixSeveralQuestionTypes")}
           </label>
           <label className="row gap-2 text-sm">
-            <input type="checkbox" checked={useSplit} onChange={(e) => setUseSplit(e.target.checked)} /> Split by difficulty
+            <input type="checkbox" checked={useSplit} onChange={(e) => setUseSplit(e.target.checked)} />{" "}{tr("aiGenerate.splitByDifficulty")}
           </label>
         </div>
         {mixed ? (
           <fieldset className="stack gap-2" style={{ border: 0, padding: 0, margin: 0 }}>
-            <legend className="text-sm strong">How many of each type</legend>
+            <legend className="text-sm strong">{tr("aiGenerate.howManyOfEachType")}</legend>
             <div className="row gap-3 wrap">
               {TYPE_OPTIONS.map((t) => (
                 <Field key={t.value} label={t.label} htmlFor={`mix-${t.value}`}>
@@ -326,13 +335,13 @@ export function GenerateForm({
               ))}
             </div>
             <span className="muted text-sm" data-testid="mix-total">
-              Total: {mixTotal} of up to {MAX_COUNT} questions
+              {tr("aiGenerate.totalOfUpToQuestions", { mixTotal, MAX_COUNT })}
             </span>
           </fieldset>
         ) : (
           <div className="row gap-3 wrap">
-            <Field label="Question type">
-              <Select value={questionType} onChange={(e) => setQuestionType(e.target.value)} aria-label="Question type">
+            <Field label={tr("aiGenerate.questionType")}>
+              <Select value={questionType} onChange={(e) => setQuestionType(e.target.value)} aria-label={tr("aiGenerate.questionType")}>
                 {TYPE_OPTIONS.map((t) => (
                   <option key={t.value} value={t.value}>
                     {t.label}
@@ -340,15 +349,15 @@ export function GenerateForm({
                 ))}
               </Select>
             </Field>
-            <Field label="Count" hint={`1–${MAX_COUNT}`}>
-              <Input type="number" min={1} max={MAX_COUNT} value={count} onChange={(e) => setCount(Math.min(MAX_COUNT, Math.max(1, Number(e.target.value) || 1)))} aria-label="Count" style={{ width: 100 }} />
+            <Field label={tr("aiGenerate.count")} hint={`1–${MAX_COUNT}`}>
+              <Input type="number" min={1} max={MAX_COUNT} value={count} onChange={(e) => setCount(Math.min(MAX_COUNT, Math.max(1, Number(e.target.value) || 1)))} aria-label={tr("aiGenerate.count")} style={{ width: 100 }} />
             </Field>
             {!useSplit && (
-              <Field label="Difficulty">
-                <Select value={difficulty} onChange={(e) => setDifficulty(e.target.value)} aria-label="Difficulty">
-                  <option value="easy">Easy</option>
-                  <option value="medium">Medium</option>
-                  <option value="hard">Hard</option>
+              <Field label={tr("aiGenerate.difficulty")}>
+                <Select value={difficulty} onChange={(e) => setDifficulty(e.target.value)} aria-label={tr("aiGenerate.difficulty")}>
+                  <option value="easy">{tr("aiGenerate.easy")}</option>
+                  <option value="medium">{tr("aiGenerate.medium")}</option>
+                  <option value="hard">{tr("aiGenerate.hard")}</option>
                 </Select>
               </Field>
             )}
@@ -356,7 +365,7 @@ export function GenerateForm({
         )}
         {useSplit && (
           <fieldset className="stack gap-2" style={{ border: 0, padding: 0, margin: 0 }}>
-            <legend className="text-sm strong">Difficulty split (%)</legend>
+            <legend className="text-sm strong">{tr("aiGenerate.difficultySplit")}</legend>
             <div className="row gap-3 wrap">
               {DIFFICULTIES.map((d) => (
                 <Field key={d} label={`${cap(d)} %`} htmlFor={`split-${d}`}>
@@ -370,30 +379,30 @@ export function GenerateForm({
                 </Field>
               ))}
             </div>
-            <span className="muted text-sm">Total: {splitTotal}% (must be 100%)</span>
+            <span className="muted text-sm">{tr("aiGenerate.totalMustBe100", { splitTotal })}</span>
           </fieldset>
         )}
         {mixed && !useSplit && (
-          <Field label="Difficulty">
-            <Select value={difficulty} onChange={(e) => setDifficulty(e.target.value)} aria-label="Difficulty">
-              <option value="easy">Easy</option>
-              <option value="medium">Medium</option>
-              <option value="hard">Hard</option>
+          <Field label={tr("aiGenerate.difficulty")}>
+            <Select value={difficulty} onChange={(e) => setDifficulty(e.target.value)} aria-label={tr("aiGenerate.difficulty")}>
+              <option value="easy">{tr("aiGenerate.easy")}</option>
+              <option value="medium">{tr("aiGenerate.medium")}</option>
+              <option value="hard">{tr("aiGenerate.hard")}</option>
             </Select>
           </Field>
         )}
         <div className="row gap-3 wrap">
-          <Field label="Subject (optional)">
-            <Input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="e.g. Physics" aria-label="Subject" />
+          <Field label={tr("aiGenerate.subjectOptional")}>
+            <Input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder={tr("aiGenerate.eGPhysics")} aria-label={tr("aiGenerate.subject")} />
           </Field>
-          <Field label="Level (optional)">
-            <Input value={grade} onChange={(e) => setGrade(e.target.value)} placeholder="e.g. 2nd year UG" aria-label="Level" />
+          <Field label={tr("aiGenerate.levelOptional")}>
+            <Input value={grade} onChange={(e) => setGrade(e.target.value)} placeholder={tr("aiGenerate.eG2ndYearUg")} aria-label={tr("aiGenerate.level")} />
           </Field>
         </div>
         {courseOptions.length > 0 && (
-          <Field label="Course (optional)" hint="Questions are tagged with this course. Leave the subject empty to use the course name.">
-            <Select value={courseId} onChange={(e) => setCourseId(e.target.value)} aria-label="Course">
-              <option value="">No course</option>
+          <Field label={tr("aiGenerate.courseOptional")} hint={tr("aiGenerate.questionsAreTaggedWithThis")}>
+            <Select value={courseId} onChange={(e) => setCourseId(e.target.value)} aria-label={tr("aiGenerate.course")}>
+              <option value="">{tr("aiGenerate.noCourse")}</option>
               {courseOptions.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.label}
@@ -404,9 +413,9 @@ export function GenerateForm({
         )}
         {outcomes.length > 0 && (
           <fieldset className="stack gap-2" style={{ border: 0, padding: 0, margin: 0 }}>
-            <legend className="text-sm strong">Course outcomes</legend>
+            <legend className="text-sm strong">{tr("aiGenerate.courseOutcomes")}</legend>
             <p className="muted text-sm" style={{ margin: 0 }}>
-              Each question gets one of the ticked outcomes and a Bloom&apos;s level. Reviewers can change either.
+              {tr("aiGenerate.eachQuestionGetsOneOf")}
             </p>
             {outcomes.map((o) => (
               <label key={o.id} className="row gap-2 text-sm">
@@ -421,9 +430,9 @@ export function GenerateForm({
           </fieldset>
         )}
         {courseId && readySyllabi.length > 0 && (
-          <Field label="Syllabus (optional)" hint="Questions are written only from the chosen pages or sections, and each notes which one it came from.">
-            <Select value={docId} onChange={(e) => chooseDoc(e.target.value)} aria-label="Syllabus">
-              <option value="">Do not use a syllabus</option>
+          <Field label={tr("aiGenerate.syllabusOptional")} hint={tr("aiGenerate.questionsAreWrittenOnlyFrom")}>
+            <Select value={docId} onChange={(e) => chooseDoc(e.target.value)} aria-label={tr("aiGenerate.syllabus")}>
+              <option value="">{tr("aiGenerate.doNotUseASyllabus")}</option>
               {readySyllabi.map((d) => (
                 <option key={d.id} value={d.id}>
                   {d.title}
@@ -434,10 +443,10 @@ export function GenerateForm({
         )}
         {doc && (
           <fieldset className="stack gap-2" style={{ border: 0, padding: 0, margin: 0 }}>
-            <legend className="text-sm strong">Pages and sections</legend>
+            <legend className="text-sm strong">{tr("aiGenerate.pagesAndSections")}</legend>
             {doc.total_chars > maxChars && (
               <p className="muted text-sm" style={{ margin: 0 }}>
-                This syllabus is too long to send at once. Tick pages or sections that add up to {maxChars.toLocaleString("en-IN")} characters or less.
+                {tr("aiGenerate.thisSyllabusIsTooLong", { maxChars: maxChars.toLocaleString("en-IN") })}
               </p>
             )}
             <div className="stack gap-1" style={{ maxHeight: 260, overflowY: "auto" }}>
@@ -449,23 +458,23 @@ export function GenerateForm({
                     onChange={() => setSectionIds((ids) => (ids.includes(s.id) ? ids.filter((i) => i !== s.id) : [...ids, s.id]))}
                   />
                   <span>
-                    {s.label} <span className="muted">({s.char_count.toLocaleString("en-IN")} characters)</span>
+                    {s.label} <span className="muted">{tr("aiGenerate.characters", { char_count: s.char_count.toLocaleString("en-IN") })}</span>
                   </span>
                 </label>
               ))}
             </div>
             <p className={chosenChars > maxChars ? "text-sm" : "muted text-sm"} style={{ margin: 0, ...(chosenChars > maxChars ? { color: "var(--danger-700)" } : {}) }} data-testid="syllabus-chars" aria-live="polite">
-              Selected: {chosenChars.toLocaleString("en-IN")} of {maxChars.toLocaleString("en-IN")} characters
+              {tr("aiGenerate.selectedOfCharacters", { chosenChars: chosenChars.toLocaleString("en-IN"), maxChars: maxChars.toLocaleString("en-IN") })}
             </p>
           </fieldset>
         )}
-        <Field label="Topics (optional)" hint="Comma-separated.">
-          <Input value={topics} onChange={(e) => setTopics(e.target.value)} placeholder="Kinematics, Newton's laws" aria-label="Topics" />
+        <Field label={tr("aiGenerate.topicsOptional")} hint={tr("aiGenerate.commaSeparated")}>
+          <Input value={topics} onChange={(e) => setTopics(e.target.value)} placeholder={tr("aiGenerate.kinematicsNewtonsLaws")} aria-label={tr("aiGenerate.topics")} />
         </Field>
         <Field
-          label="Instructions (optional)"
+          label={tr("aiGenerate.instructionsOptional")}
           htmlFor="ai-instructions"
-          hint={`${instructions.length}/${MAX_INSTRUCTIONS} characters. Style and focus only; never include student names or roll numbers.`}
+          hint={tr("aiGenerate.charactersStyleAndFocusOnly", { length: instructions.length, MAX_INSTRUCTIONS })}
         >
           <Textarea
             id="ai-instructions"
@@ -473,33 +482,32 @@ export function GenerateForm({
             maxLength={MAX_INSTRUCTIONS}
             value={instructions}
             onChange={(e) => setInstructions(e.target.value)}
-            placeholder="e.g. application-based, with short scenarios"
+            placeholder={tr("aiGenerate.eGApplicationBasedWith")}
           />
         </Field>
         {status && status.provider === "mock" && (
           <Alert tone="warning">
-            Demo mode: the built-in <strong>mock</strong> generator is active, so questions are placeholders. Set{" "}
-            <code>AI_PROVIDER=nvidia</code> and <code>NVIDIA_API_KEY</code> in <code>backend/.env</code> and restart the backend to use real AI.
+            {tr("aiGenerate.demoModeTheBuiltIn")}{" "}<strong>{tr("aiGenerate.mock")}</strong>{" "}{tr("aiGenerate.generatorIsActiveSoQuestions")}{" "}
+            <code>AI_PROVIDER=nvidia</code>{" "}{tr("aiGenerate.and")}{" "}<code>NVIDIA_API_KEY</code>{" "}{tr("aiGenerate.in")}{" "}<code>backend/.env</code>{" "}{tr("aiGenerate.andRestartTheBackendTo")}
           </Alert>
         )}
         {status && status.provider !== "mock" && !status.configured && (
           <Alert tone="error">
-            The AI provider is <strong>{status.provider}</strong> but no API key is configured on the server.
+            {tr("aiGenerate.theAiProviderIs")}{" "}<strong>{status.provider}</strong>{" "}{tr("aiGenerate.butNoApiKeyIs")}
           </Alert>
         )}
         {status && status.provider !== "mock" && status.configured && (
           <p className="muted text-sm row gap-2">
-            <Icon.Sparkles size={14} /> Using <strong className="strong">{status.provider}</strong> · <span className="mono">{status.model}</span>
-            {count > 10 && <> — large pools take a minute or more.</>}
+            <Icon.Sparkles size={14} />{" "}{tr("aiGenerate.using")}{" "}<strong className="strong">{status.provider}</strong> · <span className="mono">{status.model}</span>
+            {count > 10 && <>{" "}{tr("aiGenerate.largePoolsTakeAMinute")}</>}
           </p>
         )}
         <Alert tone="info">
-          Candidates are validated, de-duplicated and stored as <strong>in&nbsp;review</strong>. No student
-          data is sent to the provider. Nothing is generated during a live exam.
+          {tr("aiGenerate.candidatesAreValidatedDeDuplicated")}{" "}<strong>{tr("aiGenerate.inReview")}</strong>{tr("aiGenerate.noStudentDataIsSent")}
         </Alert>
         {libraryBase && !subject.trim() && (
           <p className="muted text-sm">
-            Tip: enter a subject to check the shared library first — reusing approved questions saves AI usage.
+            {tr("aiGenerate.tipEnterASubjectTo")}
           </p>
         )}
         {offer && (
@@ -515,7 +523,7 @@ export function GenerateForm({
         {!offer && (
           <div>
             <Button type="submit" icon={<Icon.Sparkles size={16} />} loading={busy}>
-              {libraryBase && subject.trim() && !mixed && !doc ? "Check library & generate" : "Generate"}
+              {libraryBase && subject.trim() && !mixed && !doc ? tr("aiGenerate.checkLibraryGenerate") : tr("aiGenerate.generate")}
             </Button>
           </div>
         )}
@@ -540,32 +548,31 @@ function LibraryOfferPanel({
   const k = offer.questions.length;
   const rest = Math.max(0, count - k);
   return (
-    <div className="stack gap-3" role="region" aria-label="Shared library matches">
+    <div className="stack gap-3" role="region" aria-label={tr("aiGenerate.sharedLibraryMatches")}>
       <Alert tone="success">
-        <strong>{offer.available}</strong> approved question{offer.available === 1 ? "" : "s"} for this subject already
-        exist in the shared library.{" "}
+        <strong>{offer.available}</strong>{" "}{tr("aiGenerate.approvedQuestionForThisSubject", { v: offer.available === 1 ? "" : "s" })}{" "}
         {rest === 0
-          ? `All ${count} can come from the library — no AI generation needed.`
-          : `Use ${k} from the library and generate only ${rest} with AI.`}
-        {offer.already_adopted > 0 && ` (${offer.already_adopted} matching question${offer.already_adopted === 1 ? " is" : "s are"} already in your pool.)`}
+          ? tr("aiGenerate.allCanComeFromThe", { count })
+          : tr("aiGenerate.useFromTheLibraryAnd", { k, rest })}
+        {offer.already_adopted > 0 && tr("aiGenerate.matchingQuestionAlreadyInYour", { already_adopted: offer.already_adopted, v: offer.already_adopted === 1 ? " is" : "s are" })}
       </Alert>
       <ul className="text-sm muted" style={{ margin: 0, paddingLeft: "1.2em" }}>
         {offer.questions.slice(0, 5).map((q) => (
           <li key={q.version_id}><MathText text={q.text} /></li>
         ))}
-        {k > 5 && <li>…and {k - 5} more</li>}
+        {k > 5 && <li>{tr("aiGenerate.andMore", { v: k - 5 })}</li>}
       </ul>
       <div className="row gap-2 wrap">
         <Button type="button" icon={<Icon.Layers size={16} />} loading={busy} onClick={() => onUse(true)}>
-          {rest === 0 ? `Use ${k} from library` : `Use ${k} + generate ${rest}`}
+          {rest === 0 ? tr("aiGenerate.useFromLibrary", { k }) : tr("aiGenerate.useGenerate", { k, rest })}
         </Button>
         {rest > 0 && (
           <Button type="button" variant="secondary" disabled={busy} onClick={() => onUse(false)}>
-            Use {k} only
+            {tr("aiGenerate.useOnly", { k })}
           </Button>
         )}
         <Button type="button" variant="ghost" disabled={busy} onClick={onGenerateAll}>
-          Generate all {count} with AI
+          {tr("aiGenerate.generateAllWithAi", { count })}
         </Button>
       </div>
     </div>
@@ -575,61 +582,54 @@ function LibraryOfferPanel({
 export function JobResult({ job, reviewHref }: { job: Job; reviewHref: string }) {
   return (
     <Card pad={false}>
-      <CardHeader title={`Generation job #${job.id}`} action={<StatusBadge status={job.status} />} />
+      <CardHeader title={tr("aiGenerate.generationJob", { id: job.id })} action={<StatusBadge status={job.status} />} />
       <div className="card-pad stack gap-4">
         <div className="grid grid-stats">
-          <Stat label="Stored" value={job.stored_count} icon={<Icon.CheckCircle size={18} />} />
-          <Stat label="Duplicates" value={job.duplicate_count} icon={<Icon.Layers size={18} />} />
-          <Stat label="Rejected" value={job.rejected_count} icon={<Icon.AlertCircle size={18} />} />
-          <Stat label="Requested" value={job.requested_count} icon={<Icon.Sparkles size={18} />} />
+          <Stat label={tr("aiGenerate.stored")} value={job.stored_count} icon={<Icon.CheckCircle size={18} />} />
+          <Stat label={tr("aiGenerate.duplicates")} value={job.duplicate_count} icon={<Icon.Layers size={18} />} />
+          <Stat label={tr("aiGenerate.rejected")} value={job.rejected_count} icon={<Icon.AlertCircle size={18} />} />
+          <Stat label={tr("aiGenerate.requested")} value={job.requested_count} icon={<Icon.Sparkles size={18} />} />
         </div>
         {job.breakdown && (Object.keys(job.breakdown.by_type).length > 1 || Object.keys(job.breakdown.by_difficulty).length > 1) && (
           <p className="text-sm" data-testid="job-breakdown">
-            By type:{" "}
-            {Object.entries(job.breakdown.by_type)
+            {tr("aiGenerate.byTypeByDifficulty", { v: Object.entries(job.breakdown.by_type)
               .map(([t, n]) => `${n} ${TYPE_OPTIONS.find((o) => o.value === t)?.label.toLowerCase() ?? t}`)
-              .join(", ")}
-            {" · "}By difficulty:{" "}
-            {DIFFICULTIES.filter((d) => job.breakdown?.by_difficulty[d])
+              .join(", "), v2: DIFFICULTIES.filter((d) => job.breakdown?.by_difficulty[d])
               .map((d) => `${job.breakdown?.by_difficulty[d]} ${d}`)
-              .join(", ")}
+              .join(", ") })}
           </p>
         )}
         {job.breakdown && (Object.keys(job.breakdown.by_co ?? {}).length > 0 || Object.keys(job.breakdown.by_bloom ?? {}).length > 0) && (
           <p className="text-sm" data-testid="job-tags">
             {Object.keys(job.breakdown.by_co ?? {}).length > 0 && (
               <>
-                By outcome:{" "}
-                {Object.entries(job.breakdown.by_co ?? {})
+                {tr("aiGenerate.byOutcome", { v: Object.entries(job.breakdown.by_co ?? {})
                   .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
                   .map(([code, n]) => `${n} ${code}`)
-                  .join(", ")}
-                {" · "}
+                  .join(", ") })}{" "}
               </>
             )}
-            By Bloom&apos;s level:{" "}
-            {BLOOM_LEVELS.filter((b) => job.breakdown?.by_bloom?.[b.value])
+            {tr("aiGenerate.byBloomsLevel", { v: BLOOM_LEVELS.filter((b) => job.breakdown?.by_bloom?.[b.value])
               .map((b) => `${job.breakdown?.by_bloom?.[b.value]} ${b.label}`)
-              .join(", ")}
+              .join(", ") })}
           </p>
         )}
         {job.breakdown && Object.keys(job.breakdown.by_source ?? {}).length > 0 && (
           <p className="text-sm" data-testid="job-sources">
-            By syllabus section:{" "}
-            {Object.entries(job.breakdown.by_source ?? {})
+            {tr("aiGenerate.bySyllabusSection", { v: Object.entries(job.breakdown.by_source ?? {})
               .map(([label, n]) => `${n} from ${label}`)
-              .join(", ")}
+              .join(", ") })}
           </p>
         )}
         <p className="muted text-sm">
-          Provider: <strong className="strong">{job.provider}</strong>
+          {tr("aiGenerate.provider")}{" "}<strong className="strong">{job.provider}</strong>
           {job.model ? ` · ${job.model}` : ""}
         </p>
         {job.error && <Alert tone="error">{job.error}</Alert>}
         {job.stored_count > 0 && reviewHref !== "#" && (
           <div>
             <Link href={reviewHref} className="btn btn-secondary btn-sm">
-              Review new candidates <Icon.ArrowRight size={16} />
+              {tr("aiGenerate.reviewNewCandidates")}{" "}<Icon.ArrowRight size={16} />
             </Link>
           </div>
         )}

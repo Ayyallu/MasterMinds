@@ -24,6 +24,7 @@ import {
   useAsync,
   useToast,
 } from "@/components/ui";
+import { tr } from "@/lib/i18n";
 
 type Programme = { id: number; name: string; code: string; semesters: number; is_legacy: boolean };
 type SectionRow = { id: number; name: string; student_count: number };
@@ -82,11 +83,11 @@ export function BatchesPanel({ institutionId }: { institutionId: number }) {
           sections: form.sections.split(",").map((s) => s.trim()).filter(Boolean),
         },
       });
-      toast.push(`Batch ${form.name.trim()} created.`, "success");
+      toast.push(tr("cohorts.batchCreated", { name: form.name.trim() }), "success");
       setForm((f) => ({ ...f, name: "", start_year: "", end_year: "" }));
       await batches.reload();
     } catch (err) {
-      toast.push(msg(err, "Could not create the batch."), "error");
+      toast.push(msg(err, tr("cohorts.couldNotCreateTheBatch")), "error");
     } finally {
       setCreating(false);
     }
@@ -97,21 +98,21 @@ export function BatchesPanel({ institutionId }: { institutionId: number }) {
     if (!name) return;
     try {
       await api(`${base}/batches/${b.id}/sections`, { method: "POST", body: { name } });
-      toast.push(`Section ${name} added to ${b.name}.`, "success");
+      toast.push(tr("cohorts.sectionAddedTo", { name, name2: b.name }), "success");
       setNewSection((s) => ({ ...s, [b.id]: "" }));
       await batches.reload();
     } catch (err) {
-      toast.push(msg(err, "Could not add the section."), "error");
+      toast.push(msg(err, tr("cohorts.couldNotAddTheSection")), "error");
     }
   }
 
   async function removeSection(b: BatchRow, s: SectionRow) {
     try {
       await api(`${base}/batches/${b.id}/sections/${s.id}`, { method: "DELETE" });
-      toast.push(`Section ${s.name} removed.`, "success");
+      toast.push(tr("cohorts.sectionRemoved", { name: s.name }), "success");
       await batches.reload();
     } catch (err) {
-      toast.push(msg(err, "Could not remove the section."), "error");
+      toast.push(msg(err, tr("cohorts.couldNotRemoveTheSection")), "error");
     }
   }
 
@@ -130,7 +131,7 @@ export function BatchesPanel({ institutionId }: { institutionId: number }) {
       );
       await batches.reload();
     } catch (err) {
-      toast.push(msg(err, "Could not promote the batch."), "error");
+      toast.push(msg(err, tr("cohorts.couldNotPromoteTheBatch")), "error");
     } finally {
       setBusy(false);
       setPromoting(null);
@@ -142,10 +143,10 @@ export function BatchesPanel({ institutionId }: { institutionId: number }) {
     setBusy(true);
     try {
       await api(`${base}/batches/${deleting.id}`, { method: "DELETE" });
-      toast.push(`Batch ${deleting.name} deleted.`, "success");
+      toast.push(tr("cohorts.batchDeleted", { name: deleting.name }), "success");
       await batches.reload();
     } catch (err) {
-      toast.push(msg(err, "Could not delete the batch."), "error");
+      toast.push(msg(err, tr("cohorts.couldNotDeleteTheBatch")), "error");
     } finally {
       setBusy(false);
       setDeleting(null);
@@ -155,14 +156,14 @@ export function BatchesPanel({ institutionId }: { institutionId: number }) {
   return (
     <div className="stack gap-4">
       <Card pad={false}>
-        <CardHeader title="New batch" />
+        <CardHeader title={tr("cohorts.newBatch")} />
         {choices.length === 0 ? (
-          <p className="muted card-pad">Create a programme first (Programmes tab); every batch belongs to one.</p>
+          <p className="muted card-pad">{tr("cohorts.createAProgrammeFirstProgrammes")}</p>
         ) : (
           <form onSubmit={create} className="card-pad row gap-3" style={{ flexWrap: "wrap", alignItems: "flex-end" }}>
-            <Field label="Programme">
-              <Select required value={form.programme_id} onChange={set("programme_id")} aria-label="Batch programme">
-                <option value="">Select…</option>
+            <Field label={tr("cohorts.programme")}>
+              <Select required value={form.programme_id} onChange={set("programme_id")} aria-label={tr("cohorts.batchProgramme")}>
+                <option value="">{tr("cohorts.select")}</option>
                 {choices.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name} ({p.code})
@@ -170,29 +171,29 @@ export function BatchesPanel({ institutionId }: { institutionId: number }) {
                 ))}
               </Select>
             </Field>
-            <Field label="Batch name">
-              <Input required maxLength={64} value={form.name} onChange={set("name")} placeholder="e.g. 2023-27" aria-label="Batch name" style={{ maxWidth: 140 }} />
+            <Field label={tr("cohorts.batchName")}>
+              <Input required maxLength={64} value={form.name} onChange={set("name")} placeholder="e.g. 2023-27" aria-label={tr("cohorts.batchName")} style={{ maxWidth: 140 }} />
             </Field>
-            <Field label="Start year">
-              <Input type="number" min={1950} max={2200} value={form.start_year} onChange={set("start_year")} aria-label="Start year" style={{ maxWidth: 110 }} />
+            <Field label={tr("cohorts.startYear")}>
+              <Input type="number" min={1950} max={2200} value={form.start_year} onChange={set("start_year")} aria-label={tr("cohorts.startYear")} style={{ maxWidth: 110 }} />
             </Field>
-            <Field label="End year">
-              <Input type="number" min={1950} max={2200} value={form.end_year} onChange={set("end_year")} aria-label="End year" style={{ maxWidth: 110 }} />
+            <Field label={tr("cohorts.endYear")}>
+              <Input type="number" min={1950} max={2200} value={form.end_year} onChange={set("end_year")} aria-label={tr("cohorts.endYear")} style={{ maxWidth: 110 }} />
             </Field>
-            <Field label="Current semester">
-              <Select value={form.current_semester} onChange={set("current_semester")} aria-label="Current semester">
+            <Field label={tr("cohorts.currentSemester")}>
+              <Select value={form.current_semester} onChange={set("current_semester")} aria-label={tr("cohorts.currentSemester")}>
                 {Array.from({ length: chosen?.semesters ?? 8 }, (_, i) => i + 1).map((n) => (
                   <option key={n} value={n}>
-                    Semester {n}
+                    {tr("cohorts.semester", { n })}
                   </option>
                 ))}
               </Select>
             </Field>
-            <Field label="Sections" hint="Comma-separated">
-              <Input value={form.sections} onChange={set("sections")} placeholder="A, B, C" aria-label="Sections" style={{ maxWidth: 160 }} />
+            <Field label={tr("cohorts.sections")} hint={tr("cohorts.commaSeparated")}>
+              <Input value={form.sections} onChange={set("sections")} placeholder="A, B, C" aria-label={tr("cohorts.sections")} style={{ maxWidth: 160 }} />
             </Field>
             <Button type="submit" loading={creating} icon={<Icon.Plus size={14} />}>
-              Create batch
+              {tr("cohorts.createBatch")}
             </Button>
           </form>
         )}
@@ -200,10 +201,10 @@ export function BatchesPanel({ institutionId }: { institutionId: number }) {
 
       <Card pad={false}>
         <CardHeader
-          title="Batches"
+          title={tr("cohorts.batches")}
           action={
-            <Select value={programmeFilter} onChange={(e) => setProgrammeFilter(e.target.value)} aria-label="Filter by programme">
-              <option value="">All programmes</option>
+            <Select value={programmeFilter} onChange={(e) => setProgrammeFilter(e.target.value)} aria-label={tr("cohorts.filterByProgramme")}>
+              <option value="">{tr("cohorts.allProgrammes")}</option>
               {(programmes.data ?? []).map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
@@ -216,13 +217,13 @@ export function BatchesPanel({ institutionId }: { institutionId: number }) {
           state={batches}
           isEmpty={(d) => d.length === 0}
           empty={
-            <EmptyState icon={<Icon.Users size={24} />} title="No batches yet">
-              Create a batch such as 2023-27 with sections A, B and C.
+            <EmptyState icon={<Icon.Users size={24} />} title={tr("cohorts.noBatchesYet")}>
+              {tr("cohorts.createABatchSuchAs")}
             </EmptyState>
           }
         >
           {(rows) => (
-            <Table columns={["Batch", "Programme", "Semester", "Students", "Sections", "Actions"]}>
+            <Table columns={[tr("cohorts.batch"), tr("cohorts.programme"), tr("cohorts.semester2"), tr("cohorts.students"), tr("cohorts.sections"), tr("cohorts.actions")]}>
               {rows.map((b) => (
                 <tr key={b.id}>
                   <td className="strong">
@@ -230,9 +231,9 @@ export function BatchesPanel({ institutionId }: { institutionId: number }) {
                     {b.start_year && b.end_year ? <div className="faint text-sm">{b.start_year}–{b.end_year}</div> : null}
                   </td>
                   <td>
-                    {b.is_legacy ? <Badge tone="neutral">Migrated</Badge> : `${b.programme_name}`}
+                    {b.is_legacy ? <Badge tone="neutral">{tr("cohorts.migrated")}</Badge> : `${b.programme_name}`}
                   </td>
-                  <td>{b.current_semester ? `${b.current_semester} of ${b.programme_semesters}` : none}</td>
+                  <td>{b.current_semester ? tr("cohorts.of", { current_semester: b.current_semester, programme_semesters: b.programme_semesters }) : none}</td>
                   <td>{b.student_count}</td>
                   <td>
                     <div className="row gap-2" style={{ flexWrap: "wrap" }}>
@@ -246,7 +247,7 @@ export function BatchesPanel({ institutionId }: { institutionId: number }) {
                               type="button"
                               className="faint text-sm"
                               onClick={() => void removeSection(b, s)}
-                              aria-label={`Remove section ${s.name} from ${b.name}`}
+                              aria-label={tr("cohorts.removeSectionFrom", { name: s.name, name2: b.name })}
                               style={{ background: "none", border: 0, cursor: "pointer" }}
                             >
                               ×
@@ -259,12 +260,12 @@ export function BatchesPanel({ institutionId }: { institutionId: number }) {
                           <Input
                             value={newSection[b.id] ?? ""}
                             onChange={(e) => setNewSection((s) => ({ ...s, [b.id]: e.target.value }))}
-                            placeholder="New"
-                            aria-label={`New section for ${b.name}`}
+                            placeholder={tr("cohorts.new")}
+                            aria-label={tr("cohorts.newSectionFor", { name: b.name })}
                             style={{ width: 70 }}
                           />
-                          <Button size="sm" variant="secondary" onClick={() => void addSection(b)} aria-label={`Add section to ${b.name}`}>
-                            Add
+                          <Button size="sm" variant="secondary" onClick={() => void addSection(b)} aria-label={tr("cohorts.addSectionTo", { name: b.name })}>
+                            {tr("cohorts.add")}
                           </Button>
                         </span>
                       )}
@@ -272,7 +273,7 @@ export function BatchesPanel({ institutionId }: { institutionId: number }) {
                   </td>
                   <td>
                     {b.is_legacy ? (
-                      <span className="faint text-sm">Holds migrated data</span>
+                      <span className="faint text-sm">{tr("cohorts.holdsMigratedData")}</span>
                     ) : (
                       <div className="row gap-2">
                         <Button
@@ -280,12 +281,12 @@ export function BatchesPanel({ institutionId }: { institutionId: number }) {
                           variant="secondary"
                           disabled={(b.current_semester ?? 1) >= b.programme_semesters}
                           onClick={() => setPromoting(b)}
-                          aria-label={`Promote ${b.name}`}
+                          aria-label={tr("cohorts.promote2", { name: b.name })}
                         >
-                          Promote
+                          {tr("cohorts.promote")}
                         </Button>
-                        <Button size="sm" variant="danger" icon={<Icon.Trash size={14} />} onClick={() => setDeleting(b)} aria-label={`Delete batch ${b.name}`}>
-                          Delete
+                        <Button size="sm" variant="danger" icon={<Icon.Trash size={14} />} onClick={() => setDeleting(b)} aria-label={tr("cohorts.deleteBatch", { name: b.name })}>
+                          {tr("cohorts.delete")}
                         </Button>
                       </div>
                     )}
@@ -302,23 +303,23 @@ export function BatchesPanel({ institutionId }: { institutionId: number }) {
         onClose={() => setPromoting(null)}
         onConfirm={() => void promote()}
         loading={busy}
-        title="Promote batch"
+        title={tr("cohorts.promoteBatch")}
         message={
           promoting
-            ? `Move ${promoting.name} from semester ${promoting.current_semester ?? 1} to semester ${(promoting.current_semester ?? 1) + 1}? ` +
-              "Students in that semester move with it; their earlier semester records stay unchanged."
+            ? tr("cohorts.moveFromSemesterToSemester", { name: promoting.name, v: promoting.current_semester ?? 1, v2: (promoting.current_semester ?? 1) + 1 }) +
+              tr("cohorts.studentsInThatSemesterMove")
             : ""
         }
-        confirmLabel="Promote"
+        confirmLabel={tr("cohorts.promote")}
       />
       <ConfirmDialog
         open={deleting !== null}
         onClose={() => setDeleting(null)}
         onConfirm={() => void removeBatch()}
         loading={busy}
-        title="Delete batch"
-        message={deleting ? `Delete batch ${deleting.name} and its empty sections?` : ""}
-        confirmLabel="Delete"
+        title={tr("cohorts.deleteBatch2")}
+        message={deleting ? tr("cohorts.deleteBatchAndItsEmpty", { name: deleting.name }) : ""}
+        confirmLabel={tr("cohorts.delete")}
         tone="danger"
       />
     </div>
@@ -381,11 +382,11 @@ export function StudentRecords({ institutionId }: { institutionId: number }) {
       const res = await api<ImportResult>(`${base}/students/import`, { method: "POST", body: { csv_text: csv, commit } });
       setResult(res);
       if (commit) {
-        toast.push(`Imported: ${res.created} new, ${res.updated} updated, ${res.error_rows} with errors.`, res.error_rows ? "info" : "success");
+        toast.push(tr("cohorts.importedNewUpdatedWithErrors", { created: res.created, updated: res.updated, error_rows: res.error_rows }), res.error_rows ? "info" : "success");
         await students.reload();
       }
     } catch (err) {
-      setError(msg(err, "Import failed."));
+      setError(msg(err, tr("cohorts.importFailed")));
     } finally {
       setBusy(false);
     }
@@ -397,7 +398,7 @@ export function StudentRecords({ institutionId }: { institutionId: number }) {
   return (
     <div className="stack gap-6">
       <Card pad={false}>
-        <CardHeader title="Student records" />
+        <CardHeader title={tr("cohorts.studentRecords")} />
         <form
           className="card-pad row gap-3"
           style={{ flexWrap: "wrap", alignItems: "flex-end" }}
@@ -407,9 +408,9 @@ export function StudentRecords({ institutionId }: { institutionId: number }) {
             setQuery(filters);
           }}
         >
-          <Field label="Batch">
-            <Select value={filters.batch_id} onChange={setF("batch_id")} aria-label="Student batch filter">
-              <option value="">All batches</option>
+          <Field label={tr("cohorts.batch")}>
+            <Select value={filters.batch_id} onChange={setF("batch_id")} aria-label={tr("cohorts.studentBatchFilter")}>
+              <option value="">{tr("cohorts.allBatches")}</option>
               {(batches.data ?? []).map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.programme_code ? `${b.programme_code} ` : ""}
@@ -418,9 +419,9 @@ export function StudentRecords({ institutionId }: { institutionId: number }) {
               ))}
             </Select>
           </Field>
-          <Field label="Section">
-            <Select value={filters.section_id} onChange={setF("section_id")} aria-label="Student section filter" disabled={!batch}>
-              <option value="">All sections</option>
+          <Field label={tr("cohorts.section")}>
+            <Select value={filters.section_id} onChange={setF("section_id")} aria-label={tr("cohorts.studentSectionFilter")} disabled={!batch}>
+              <option value="">{tr("cohorts.allSections")}</option>
               {(batch?.sections ?? []).map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
@@ -428,9 +429,9 @@ export function StudentRecords({ institutionId }: { institutionId: number }) {
               ))}
             </Select>
           </Field>
-          <Field label="Semester">
-            <Select value={filters.semester} onChange={setF("semester")} aria-label="Student semester filter">
-              <option value="">Any</option>
+          <Field label={tr("cohorts.semester2")}>
+            <Select value={filters.semester} onChange={setF("semester")} aria-label={tr("cohorts.studentSemesterFilter")}>
+              <option value="">{tr("cohorts.any")}</option>
               {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
                 <option key={n} value={n}>
                   {n}
@@ -438,25 +439,25 @@ export function StudentRecords({ institutionId }: { institutionId: number }) {
               ))}
             </Select>
           </Field>
-          <Field label="Search">
-            <Input value={filters.q} onChange={setF("q")} placeholder="Name, roll number or email" aria-label="Search students" maxLength={100} />
+          <Field label={tr("cohorts.search")}>
+            <Input value={filters.q} onChange={setF("q")} placeholder={tr("cohorts.nameRollNumberOrEmail")} aria-label={tr("cohorts.searchStudents")} maxLength={100} />
           </Field>
           <Button type="submit" variant="secondary" icon={<Icon.Search size={14} />}>
-            Find
+            {tr("cohorts.find")}
           </Button>
         </form>
         <AsyncView
           state={students}
           isEmpty={(d) => d.items.length === 0}
           empty={
-            <EmptyState icon={<Icon.GraduationCap size={24} />} title="No students found">
-              Import students below, or change the filters.
+            <EmptyState icon={<Icon.GraduationCap size={24} />} title={tr("cohorts.noStudentsFound")}>
+              {tr("cohorts.importStudentsBelowOrChange")}
             </EmptyState>
           }
         >
           {(d) => (
             <>
-              <Table columns={["Roll no.", "Name", "Programme", "Batch", "Section", "Semester"]}>
+              <Table columns={[tr("cohorts.rollNo"), tr("cohorts.name"), tr("cohorts.programme"), tr("cohorts.batch"), tr("cohorts.section"), tr("cohorts.semester2")]}>
                 {d.items.map((s) => (
                   <tr key={s.user_id}>
                     <td className="mono">{s.roll_number ?? none}</td>
@@ -464,7 +465,7 @@ export function StudentRecords({ institutionId }: { institutionId: number }) {
                       {s.full_name}
                       {s.email && <div className="faint text-sm">{s.email}</div>}
                     </td>
-                    <td>{s.programme_code ?? (s.programme_name ? <Badge tone="neutral">Migrated</Badge> : none)}</td>
+                    <td>{s.programme_code ?? (s.programme_name ? <Badge tone="neutral">{tr("cohorts.migrated")}</Badge> : none)}</td>
                     <td>{s.batch ?? none}</td>
                     <td>{s.section ?? none}</td>
                     <td>{s.current_semester ?? none}</td>
@@ -472,13 +473,13 @@ export function StudentRecords({ institutionId }: { institutionId: number }) {
                 ))}
               </Table>
               <div className="card-pad row gap-3" style={{ justifyContent: "space-between" }}>
-                <span className="muted text-sm">{d.total} student(s)</span>
+                <span className="muted text-sm">{tr("cohorts.studentS", { total: d.total })}</span>
                 <div className="row gap-2">
                   <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-                    Previous
+                    {tr("cohorts.previous")}
                   </Button>
                   <Button size="sm" variant="secondary" disabled={page * d.page_size >= d.total} onClick={() => setPage((p) => p + 1)}>
-                    Next
+                    {tr("cohorts.next")}
                   </Button>
                 </div>
               </div>
@@ -488,11 +489,11 @@ export function StudentRecords({ institutionId }: { institutionId: number }) {
       </Card>
 
       <Card pad={false}>
-        <CardHeader title="Import students with academic details" />
+        <CardHeader title={tr("cohorts.importStudentsWithAcademicDetails")} />
         <div className="card-pad stack gap-4">
           <Field
-            label="CSV content"
-            hint="Columns: roll_number, full_name, email (optional), programme_code, batch, section, current_semester (optional; defaults to the batch's semester). Existing roll numbers are updated."
+            label={tr("cohorts.csvContent")}
+            hint={tr("cohorts.columnsRollNumberFullName")}
           >
             <Textarea
               value={csv}
@@ -502,13 +503,13 @@ export function StudentRecords({ institutionId }: { institutionId: number }) {
               }}
               style={{ minHeight: 140, fontFamily: "var(--font-mono)", fontSize: "var(--text-sm)" }}
               placeholder={SAMPLE}
-              aria-label="Student CSV"
+              aria-label={tr("cohorts.studentCsv")}
             />
           </Field>
           {error && <Alert tone="error">{error}</Alert>}
           <div className="row gap-3 wrap">
             <Button variant="secondary" onClick={() => void run(false)} loading={busy} disabled={!csv.trim()} icon={<Icon.Search size={16} />}>
-              Check file
+              {tr("cohorts.checkFile")}
             </Button>
             <Button
               onClick={() => void run(true)}
@@ -516,22 +517,22 @@ export function StudentRecords({ institutionId }: { institutionId: number }) {
               disabled={!result || result.committed || result.valid_rows === 0}
               icon={<Icon.Upload size={16} />}
             >
-              {result && result.error_rows > 0 ? `Import ${result.valid_rows} valid row(s)` : "Import"}
+              {result && result.error_rows > 0 ? tr("cohorts.importValidRowS", { valid_rows: result.valid_rows }) : tr("cohorts.import")}
             </Button>
           </div>
           {result && (
             <>
               <div className="grid grid-stats">
-                <Stat label="New students" value={result.created} icon={<Icon.User size={18} />} />
-                <Stat label="Updated" value={result.updated} icon={<Icon.CheckCircle size={18} />} />
-                <Stat label="Rows with errors" value={result.error_rows} icon={<Icon.AlertCircle size={18} />} />
+                <Stat label={tr("cohorts.newStudents")} value={result.created} icon={<Icon.User size={18} />} />
+                <Stat label={tr("cohorts.updated")} value={result.updated} icon={<Icon.CheckCircle size={18} />} />
+                <Stat label={tr("cohorts.rowsWithErrors")} value={result.error_rows} icon={<Icon.AlertCircle size={18} />} />
               </div>
-              {result.committed && <Alert tone="success">Import #{result.import_id} saved.</Alert>}
+              {result.committed && <Alert tone="success">{tr("cohorts.importSaved", { import_id: result.import_id })}</Alert>}
               {!result.committed && result.error_rows > 0 && (
-                <Alert tone="warning">Rows with errors are skipped; fix them and import the file again later. Re-importing is safe.</Alert>
+                <Alert tone="warning">{tr("cohorts.rowsWithErrorsAreSkipped")}</Alert>
               )}
               {result.errors.length > 0 && (
-                <Table columns={["Row", "Error"]}>
+                <Table columns={[tr("cohorts.row"), tr("cohorts.error")]}>
                   {result.errors.map((er, i) => (
                     <tr key={i}>
                       <td className="mono">#{er.row}</td>

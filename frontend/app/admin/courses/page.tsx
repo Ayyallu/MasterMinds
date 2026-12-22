@@ -29,6 +29,7 @@ import {
   useAsync,
   useToast,
 } from "@/components/ui";
+import { tr } from "@/lib/i18n";
 
 type Offering = {
   id: number;
@@ -64,9 +65,9 @@ export default function CoursesPage() {
   if (!institutionId) {
     return (
       <>
-        <PageHeader title="Courses" />
+        <PageHeader title={tr("adminCourses.courses")} />
         <Card>
-          <p className="muted">No institution is linked to your account.</p>
+          <p className="muted">{tr("adminCourses.noInstitutionIsLinkedTo")}</p>
         </Card>
       </>
     );
@@ -76,11 +77,11 @@ export default function CoursesPage() {
   return (
     <>
       <PageHeader
-        title="Courses"
+        title={tr("adminCourses.courses")}
         subtitle={
           isAdmin
-            ? "Offer courses each term to sections, assign faculty and register students."
-            : "The course offerings you teach and the students registered in them."
+            ? tr("adminCourses.offerCoursesEachTermTo")
+            : tr("adminCourses.theCourseOfferingsYouTeach")
         }
       />
       <div className="stack gap-6">
@@ -147,7 +148,7 @@ function CheckList({
     <fieldset className="stack gap-1" style={{ border: 0, padding: 0, margin: 0 }}>
       <legend className="label">{label}</legend>
       <div className="row gap-3" style={{ flexWrap: "wrap" }}>
-        {items.length === 0 && <span className="muted text-sm">None available</span>}
+        {items.length === 0 && <span className="muted text-sm">{tr("adminCourses.noneAvailable")}</span>}
         {items.map((it) => (
           <label key={it.id} className="row gap-1 text-sm">
             <input
@@ -177,7 +178,7 @@ function NewOffering({ institutionId, onCreated }: { institutionId: number; onCr
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (sectionIds.length === 0) {
-      toast.push("Choose at least one section.", "error");
+      toast.push(tr("adminCourses.chooseAtLeastOneSection"), "error");
       return;
     }
     setBusy(true);
@@ -195,8 +196,8 @@ function NewOffering({ institutionId, onCreated }: { institutionId: number; onCr
       });
       toast.push(
         mode === "section"
-          ? `${off.course_code} offered; ${off.registered_count} student(s) registered.`
-          : `${off.course_code} offered. Register the chosen students below.`,
+          ? tr("adminCourses.offeredStudentSRegistered", { course_code: off.course_code, registered_count: off.registered_count })
+          : tr("adminCourses.offeredRegisterTheChosenStudents", { course_code: off.course_code }),
         "success",
       );
       setName("");
@@ -204,7 +205,7 @@ function NewOffering({ institutionId, onCreated }: { institutionId: number; onCr
       setFacultyIds([]);
       onCreated(off.id);
     } catch (err) {
-      toast.push(msg(err, "Could not create the offering."), "error");
+      toast.push(msg(err, tr("adminCourses.couldNotCreateTheOffering")), "error");
     } finally {
       setBusy(false);
     }
@@ -212,12 +213,12 @@ function NewOffering({ institutionId, onCreated }: { institutionId: number; onCr
 
   return (
     <Card pad={false}>
-      <CardHeader title="Offer a course" />
+      <CardHeader title={tr("adminCourses.offerACourse")} />
       <form onSubmit={submit} className="card-pad stack gap-4">
         <div className="row gap-3" style={{ flexWrap: "wrap", alignItems: "flex-end" }}>
-          <Field label="Course">
-            <Select required value={courseId} onChange={(e) => setCourseId(e.target.value)} aria-label="Offering course" style={{ minWidth: 240 }}>
-              <option value="">Select…</option>
+          <Field label={tr("adminCourses.course")}>
+            <Select required value={courseId} onChange={(e) => setCourseId(e.target.value)} aria-label={tr("adminCourses.offeringCourse")} style={{ minWidth: 240 }}>
+              <option value="">{tr("adminCourses.select")}</option>
               {opts.courses.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.code} {c.name}
@@ -225,9 +226,9 @@ function NewOffering({ institutionId, onCreated }: { institutionId: number; onCr
               ))}
             </Select>
           </Field>
-          <Field label="Term">
-            <Select required value={termId} onChange={(e) => setTermId(e.target.value)} aria-label="Offering term">
-              <option value="">Select…</option>
+          <Field label={tr("adminCourses.term")}>
+            <Select required value={termId} onChange={(e) => setTermId(e.target.value)} aria-label={tr("adminCourses.offeringTerm")}>
+              <option value="">{tr("adminCourses.select")}</option>
               {opts.terms.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.name}
@@ -235,21 +236,21 @@ function NewOffering({ institutionId, onCreated }: { institutionId: number; onCr
               ))}
             </Select>
           </Field>
-          <Field label="Registration">
-            <Select value={mode} onChange={(e) => setMode(e.target.value as "section" | "selected")} aria-label="Registration mode">
-              <option value="section">Whole sections (core course)</option>
-              <option value="selected">Chosen students (elective)</option>
+          <Field label={tr("adminCourses.registration")}>
+            <Select value={mode} onChange={(e) => setMode(e.target.value as "section" | "selected")} aria-label={tr("adminCourses.registrationMode")}>
+              <option value="section">{tr("adminCourses.wholeSectionsCoreCourse")}</option>
+              <option value="selected">{tr("adminCourses.chosenStudentsElective")}</option>
             </Select>
           </Field>
-          <Field label="Name (optional)">
-            <Input value={name} maxLength={255} onChange={(e) => setName(e.target.value)} placeholder="Defaults to code, title and term" aria-label="Offering name" />
+          <Field label={tr("adminCourses.nameOptional")}>
+            <Input value={name} maxLength={255} onChange={(e) => setName(e.target.value)} placeholder={tr("adminCourses.defaultsToCodeTitleAnd")} aria-label={tr("adminCourses.offeringName")} />
           </Field>
         </div>
-        <CheckList label={mode === "section" ? "Sections (all their students are registered)" : "Sections students may come from"} items={opts.sections} value={sectionIds} onChange={setSectionIds} />
-        <CheckList label="Faculty" items={opts.faculty.map((f) => ({ id: f.user_id, label: f.full_name }))} value={facultyIds} onChange={setFacultyIds} />
+        <CheckList label={mode === "section" ? tr("adminCourses.sectionsAllTheirStudentsAre") : tr("adminCourses.sectionsStudentsMayComeFrom")} items={opts.sections} value={sectionIds} onChange={setSectionIds} />
+        <CheckList label={tr("adminCourses.faculty")} items={opts.faculty.map((f) => ({ id: f.user_id, label: f.full_name }))} value={facultyIds} onChange={setFacultyIds} />
         <div>
           <Button type="submit" loading={busy} icon={<Icon.Plus size={14} />}>
-            Create offering
+            {tr("adminCourses.createOffering")}
           </Button>
         </div>
       </form>
@@ -271,25 +272,25 @@ function OfferingList({
   const list = useAsync<Offering[]>(() => api(`/institutions/${institutionId}/offerings`), [institutionId, version]);
   return (
     <Card pad={false}>
-      <CardHeader title="Course offerings" />
+      <CardHeader title={tr("adminCourses.courseOfferings")} />
       <AsyncView
         state={list}
         isEmpty={(d) => d.length === 0}
         empty={
-          <EmptyState icon={<Icon.Book size={24} />} title="No course offerings">
-            Offerings you teach appear here once an admin assigns you.
+          <EmptyState icon={<Icon.Book size={24} />} title={tr("adminCourses.noCourseOfferings")}>
+            {tr("adminCourses.offeringsYouTeachAppearHere")}
           </EmptyState>
         }
       >
         {(rows) => (
-          <Table columns={["Course", "Term", "Sections", "Faculty", "Students", ""]}>
+          <Table columns={[tr("adminCourses.course"), tr("adminCourses.term"), tr("adminCourses.sections"), tr("adminCourses.faculty"), tr("adminCourses.students"), ""]}>
             {rows.map((o) => (
               <tr key={o.id} aria-selected={selected === o.id}>
                 <td className="strong">
                   {o.course_code ? `${o.course_code} ${o.course_name}` : o.name}
                   <div className="row gap-1">
-                    {o.registration_mode === "selected" && <Badge tone="neutral">Elective</Badge>}
-                    {o.is_legacy && <Badge tone="neutral">Migrated</Badge>}
+                    {o.registration_mode === "selected" && <Badge tone="neutral">{tr("adminCourses.elective")}</Badge>}
+                    {o.is_legacy && <Badge tone="neutral">{tr("adminCourses.migrated")}</Badge>}
                   </div>
                 </td>
                 <td>{o.term_name ?? none}</td>
@@ -297,8 +298,8 @@ function OfferingList({
                 <td>{o.faculty.length ? o.faculty.map((f) => f.full_name).join(", ") : none}</td>
                 <td>{o.registered_count}</td>
                 <td>
-                  <Button size="sm" variant="secondary" onClick={() => onSelect(o.id)} aria-label={`Open ${o.course_code ?? o.name}`}>
-                    Open
+                  <Button size="sm" variant="secondary" onClick={() => onSelect(o.id)} aria-label={tr("adminCourses.open2", { v: o.course_code ?? o.name })}>
+                    {tr("adminCourses.open")}
                   </Button>
                 </td>
               </tr>
@@ -367,35 +368,35 @@ function OfferingPanel({
                         onClick={() =>
                           void call(async () => {
                             const r = await api<{ registered: number }>(`${base}/registrations/sync-sections`, { method: "POST" });
-                            return r.registered ? `${r.registered} new student(s) registered.` : "Everyone in the sections is already registered.";
-                          }, "Could not refresh registrations.")
+                            return r.registered ? tr("adminCourses.newStudentSRegistered", { registered: r.registered }) : tr("adminCourses.everyoneInTheSectionsIs");
+                          }, tr("adminCourses.couldNotRefreshRegistrations"))
                         }
                       >
-                        Register new section students
+                        {tr("adminCourses.registerNewSectionStudents")}
                       </Button>
                     )}
-                    <Button size="sm" variant="danger" icon={<Icon.Trash size={14} />} onClick={() => setDeleting(true)} aria-label="Delete offering">
-                      Delete
+                    <Button size="sm" variant="danger" icon={<Icon.Trash size={14} />} onClick={() => setDeleting(true)} aria-label={tr("adminCourses.deleteOffering")}>
+                      {tr("adminCourses.delete")}
                     </Button>
                   </div>
                 ) : undefined
               }
             />
             <div className="card-pad stack gap-4">
-              {o.is_legacy && <Alert tone="info">Created from an old section by the data migration; it is read-only for now.</Alert>}
+              {o.is_legacy && <Alert tone="info">{tr("adminCourses.createdFromAnOldSection")}</Alert>}
               <p className="muted">
-                {o.term_name ?? "No term"} · {o.registration_mode === "selected" ? "Elective (chosen students)" : "Whole sections"} ·{" "}
-                {o.sections.map((s) => s.label).join(", ") || "no sections"} · Faculty: {o.faculty.map((f) => f.full_name).join(", ") || "none"}
+                {o.term_name ?? tr("adminCourses.noTerm")} · {o.registration_mode === "selected" ? tr("adminCourses.electiveChosenStudents") : tr("adminCourses.wholeSections")} ·{" "}
+                {o.sections.map((s) => s.label).join(", ") || tr("adminCourses.noSections")}{" "}{tr("adminCourses.faculty2")}{" "}{o.faculty.map((f) => f.full_name).join(", ") || tr("adminCourses.none")}
               </p>
               {canEdit && o.registration_mode === "selected" && (
-                <AsyncView state={eligible} isEmpty={(d) => d.length === 0} empty={<p className="muted text-sm">Every eligible student is registered.</p>}>
+                <AsyncView state={eligible} isEmpty={(d) => d.length === 0} empty={<p className="muted text-sm">{tr("adminCourses.everyEligibleStudentIsRegistered")}</p>}>
                   {(rows) => (
                     <div className="stack gap-2">
                       <div className="row gap-2" style={{ justifyContent: "space-between" }}>
-                        <strong>Eligible students ({rows.length})</strong>
+                        <strong>{tr("adminCourses.eligibleStudents", { length: rows.length })}</strong>
                         <div className="row gap-2">
                           <Button size="sm" variant="secondary" onClick={() => setPicked(picked.length === rows.length ? [] : rows.map((r) => r.student_user_id))}>
-                            {picked.length === rows.length ? "Clear" : "Select all"}
+                            {picked.length === rows.length ? tr("adminCourses.clear") : tr("adminCourses.selectAll")}
                           </Button>
                           <Button
                             size="sm"
@@ -409,14 +410,14 @@ function OfferingPanel({
                                 });
                                 setPicked([]);
                                 return `${r.registered} student(s) registered.`;
-                              }, "Could not register the students.")
+                              }, tr("adminCourses.couldNotRegisterTheStudents"))
                             }
                           >
-                            Register {picked.length} selected
+                            {tr("adminCourses.registerSelected", { length: picked.length })}
                           </Button>
                         </div>
                       </div>
-                      <Table columns={["", "Roll no.", "Name", "Section"]}>
+                      <Table columns={["", tr("adminCourses.rollNo"), tr("adminCourses.name"), tr("adminCourses.section")]}>
                         {rows.map((s) => (
                           <tr key={s.student_user_id}>
                             <td>
@@ -426,7 +427,7 @@ function OfferingPanel({
                                 onChange={(e) =>
                                   setPicked(e.target.checked ? [...picked, s.student_user_id] : picked.filter((x) => x !== s.student_user_id))
                                 }
-                                aria-label={`Choose ${s.roll_number ?? s.full_name}`}
+                                aria-label={tr("adminCourses.choose", { v: s.roll_number ?? s.full_name })}
                               />
                             </td>
                             <td className="mono">{s.roll_number ?? none}</td>
@@ -439,11 +440,11 @@ function OfferingPanel({
                   )}
                 </AsyncView>
               )}
-              <strong>Registered students ({o.students.length})</strong>
+              <strong>{tr("adminCourses.registeredStudents", { length: o.students.length })}</strong>
               {o.students.length === 0 ? (
-                <p className="muted text-sm">No students registered yet.</p>
+                <p className="muted text-sm">{tr("adminCourses.noStudentsRegisteredYet")}</p>
               ) : (
-                <Table columns={canEdit ? ["Roll no.", "Name", "Section", ""] : ["Roll no.", "Name", "Section"]}>
+                <Table columns={canEdit ? [tr("adminCourses.rollNo"), tr("adminCourses.name"), tr("adminCourses.section"), ""] : [tr("adminCourses.rollNo"), tr("adminCourses.name"), tr("adminCourses.section")]}>
                   {o.students.map((s) => (
                     <tr key={s.student_user_id}>
                       <td className="mono">{s.roll_number ?? none}</td>
@@ -451,8 +452,8 @@ function OfferingPanel({
                       <td>{s.section ?? none}</td>
                       {canEdit && (
                         <td>
-                          <Button size="sm" variant="secondary" onClick={() => setDropping(s)} aria-label={`Drop ${s.roll_number ?? s.full_name}`}>
-                            Drop
+                          <Button size="sm" variant="secondary" onClick={() => setDropping(s)} aria-label={tr("adminCourses.drop2", { v: s.roll_number ?? s.full_name })}>
+                            {tr("adminCourses.drop")}
                           </Button>
                         </td>
                       )}
@@ -471,11 +472,11 @@ function OfferingPanel({
                   void call(async () => {
                     await api(`${base}/registrations/${s.student_user_id}`, { method: "DELETE" });
                     return `${s.full_name} dropped from the course.`;
-                  }, "Could not drop the student.");
+                  }, tr("adminCourses.couldNotDropTheStudent"));
               }}
-              title="Drop student"
-              message={dropping ? `Drop ${dropping.full_name} from this course? Earlier exam results are kept.` : ""}
-              confirmLabel="Drop"
+              title={tr("adminCourses.dropStudent")}
+              message={dropping ? tr("adminCourses.dropFromThisCourseEarlier", { full_name: dropping.full_name }) : ""}
+              confirmLabel={tr("adminCourses.drop")}
               tone="danger"
             />
             <ConfirmDialog
@@ -485,15 +486,15 @@ function OfferingPanel({
                 setDeleting(false);
                 try {
                   await api(base, { method: "DELETE" });
-                  toast.push("Offering deleted.", "success");
+                  toast.push(tr("adminCourses.offeringDeleted"), "success");
                   onDeleted();
                 } catch (err) {
-                  toast.push(msg(err, "Could not delete the offering."), "error");
+                  toast.push(msg(err, tr("adminCourses.couldNotDeleteTheOffering")), "error");
                 }
               }}
-              title="Delete offering"
-              message="Delete this offering and its registrations? Offerings that have exams cannot be deleted."
-              confirmLabel="Delete"
+              title={tr("adminCourses.deleteOffering")}
+              message={tr("adminCourses.deleteThisOfferingAndIts")}
+              confirmLabel={tr("adminCourses.delete")}
               tone="danger"
             />
           </>

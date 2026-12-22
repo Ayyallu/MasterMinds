@@ -20,6 +20,7 @@ import {
   useAsync,
   useToast,
 } from "@/components/ui";
+import { tr } from "@/lib/i18n";
 
 type Registration = {
   id: number;
@@ -46,15 +47,15 @@ export default function RegistrationsPage() {
   return (
     <>
       <PageHeader
-        title="Institution registrations"
-        subtitle="Review registration requests, provision Institution Admins, or reject with a reason."
+        title={tr("adminRegistrations.institutionRegistrations")}
+        subtitle={tr("adminRegistrations.reviewRegistrationRequestsProvisionInsti")}
       />
 
       <Tabs
         tabs={[
-          { id: "pending", label: "Pending" },
-          { id: "approved", label: "Approved" },
-          { id: "rejected", label: "Rejected" },
+          { id: "pending", label: tr("adminRegistrations.pending") },
+          { id: "approved", label: tr("adminRegistrations.approved") },
+          { id: "rejected", label: tr("adminRegistrations.rejected") },
         ]}
         value={filter}
         onChange={setFilter}
@@ -65,16 +66,16 @@ export default function RegistrationsPage() {
         isEmpty={(d) => d.length === 0}
         empty={
           <Card>
-            <EmptyState title={`No ${filter} registrations`}>
+            <EmptyState title={tr("adminRegistrations.noRegistrations", { filter })}>
               {filter === "pending"
-                ? "New institution registration requests will appear here for review."
-                : `There are no ${filter} registrations to show.`}
+                ? tr("adminRegistrations.newInstitutionRegistrationRequestsWill")
+                : tr("adminRegistrations.thereAreNoRegistrationsTo", { filter })}
             </EmptyState>
           </Card>
         }
       >
         {(rows) => (
-          <Table columns={["Institution", "Code", "Contact", "Status", ""]}>
+          <Table columns={[tr("adminRegistrations.institution"), tr("adminRegistrations.code"), tr("adminRegistrations.contact"), tr("adminRegistrations.status"), ""]}>
             {rows.map((r) => (
               <tr key={r.id}>
                 <td>
@@ -96,10 +97,10 @@ export default function RegistrationsPage() {
                   {r.status === "pending" && (
                     <div className="row gap-2" style={{ justifyContent: "flex-end" }}>
                       <Button size="sm" variant="success" icon={<Icon.Check size={16} />} onClick={() => setApproving(r)}>
-                        Approve
+                        {tr("adminRegistrations.approve")}
                       </Button>
                       <Button size="sm" variant="secondary" onClick={() => setRejecting(r)}>
-                        Reject
+                        {tr("adminRegistrations.reject")}
                       </Button>
                     </div>
                   )}
@@ -125,7 +126,7 @@ export default function RegistrationsPage() {
         reg={rejecting}
         onClose={() => setRejecting(null)}
         onDone={() => {
-          toast.push("Registration rejected.", "info");
+          toast.push(tr("adminRegistrations.registrationRejected"), "info");
           setRejecting(null);
           void state.reload();
         }}
@@ -160,18 +161,18 @@ function ApproveDialog({
       );
       if (res.admin_temp_password) {
         setTempPassword(res.admin_temp_password);
-        toast.push(`${reg.institution_name} approved.`, "success");
+        toast.push(tr("adminRegistrations.approved2", { institution_name: reg.institution_name }), "success");
       } else {
         toast.push(
           res.admin_setup_email_sent
-            ? `${reg.institution_name} approved. We emailed ${adminEmail.trim()} a link to choose their password.`
-            : `${reg.institution_name} approved.`,
+            ? tr("adminRegistrations.approvedWeEmailedALink", { institution_name: reg.institution_name, adminEmail: adminEmail.trim() })
+            : tr("adminRegistrations.approved2", { institution_name: reg.institution_name }),
           "success",
         );
         onDone();
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Approval failed.");
+      setError(err instanceof Error ? err.message : tr("adminRegistrations.approvalFailed"));
     } finally {
       setBusy(false);
     }
@@ -181,17 +182,17 @@ function ApproveDialog({
     <Dialog
       open
       onClose={onClose}
-      title={`Approve ${reg.institution_name}`}
+      title={tr("adminRegistrations.approve2", { institution_name: reg.institution_name })}
       actions={
         tempPassword ? (
-          <Button onClick={onDone}>Done</Button>
+          <Button onClick={onDone}>{tr("adminRegistrations.done")}</Button>
         ) : (
           <>
             <Button variant="secondary" onClick={onClose} disabled={busy}>
-              Cancel
+              {tr("adminRegistrations.cancel")}
             </Button>
             <Button variant="success" onClick={approve} loading={busy}>
-              Approve & provision admin
+              {tr("adminRegistrations.approveProvisionAdmin")}
             </Button>
           </>
         )
@@ -199,21 +200,21 @@ function ApproveDialog({
     >
       {tempPassword ? (
         <div className="stack gap-3">
-          <Alert tone="success">Institution approved and the admin account was created.</Alert>
-          <Field label="Temporary admin password" hint="Share this securely — it is shown only once.">
+          <Alert tone="success">{tr("adminRegistrations.institutionApprovedAndTheAdmin")}</Alert>
+          <Field label={tr("adminRegistrations.temporaryAdminPassword")} hint={tr("adminRegistrations.shareThisSecurelyItIs")}>
             <Input readOnly value={tempPassword} className="mono" onFocus={(e) => e.currentTarget.select()} />
           </Field>
         </div>
       ) : (
         <div className="stack gap-4">
           <p className="muted text-sm">
-            Approving creates the institution and provisions its first Institution Admin.
+            {tr("adminRegistrations.approvingCreatesTheInstitutionAnd")}
           </p>
-          <Field label="Admin email">
-            <Input type="email" value={adminEmail} onChange={(e) => setAdminEmail(e.target.value)} aria-label="Admin email" />
+          <Field label={tr("adminRegistrations.adminEmail")}>
+            <Input type="email" value={adminEmail} onChange={(e) => setAdminEmail(e.target.value)} aria-label={tr("adminRegistrations.adminEmail")} />
           </Field>
-          <Field label="Admin full name">
-            <Input value={adminName} onChange={(e) => setAdminName(e.target.value)} aria-label="Admin full name" />
+          <Field label={tr("adminRegistrations.adminFullName")}>
+            <Input value={adminName} onChange={(e) => setAdminName(e.target.value)} aria-label={tr("adminRegistrations.adminFullName")} />
           </Field>
           {error && <Alert tone="error">{error}</Alert>}
         </div>
@@ -244,7 +245,7 @@ function RejectDialog({
       setReason("");
       onDone();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Reject failed.");
+      setError(err instanceof Error ? err.message : tr("adminRegistrations.rejectFailed"));
     } finally {
       setBusy(false);
     }
@@ -254,21 +255,21 @@ function RejectDialog({
     <Dialog
       open={!!reg}
       onClose={onClose}
-      title={reg ? `Reject ${reg.institution_name}` : ""}
+      title={reg ? tr("adminRegistrations.reject2", { institution_name: reg.institution_name }) : ""}
       actions={
         <>
           <Button variant="secondary" onClick={onClose} disabled={busy}>
-            Cancel
+            {tr("adminRegistrations.cancel")}
           </Button>
           <Button variant="danger" onClick={reject} loading={busy} disabled={!reason.trim()}>
-            Reject request
+            {tr("adminRegistrations.rejectRequest")}
           </Button>
         </>
       }
     >
       <div className="stack gap-4">
-        <Field label="Reason" hint="Recorded in the audit log and may be shared with the requester.">
-          <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Duplicate institution code" aria-label="Rejection reason" />
+        <Field label={tr("adminRegistrations.reason")} hint={tr("adminRegistrations.recordedInTheAuditLog")}>
+          <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={tr("adminRegistrations.eGDuplicateInstitutionCode")} aria-label={tr("adminRegistrations.rejectionReason")} />
         </Field>
         {error && <Alert tone="error">{error}</Alert>}
       </div>

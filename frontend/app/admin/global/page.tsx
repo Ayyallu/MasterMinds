@@ -22,6 +22,7 @@ import {
   useToast,
 } from "@/components/ui";
 import { hasRole } from "@/lib/session";
+import { tr } from "@/lib/i18n";
 
 export default function GlobalLibraryPage() {
   const me = useMe();
@@ -62,14 +63,14 @@ export default function GlobalLibraryPage() {
     try {
       if (adopted.has(versionId)) {
         await api(`/institutions/${institutionId}/library/adopted/${versionId}`, { method: "DELETE" });
-        toast.push("Removed from your exam pool.", "info");
+        toast.push(tr("adminGlobal.removedFromYourExamPool"), "info");
       } else {
         await api(`/institutions/${institutionId}/library/adopt`, { method: "POST", body: { version_ids: [versionId] } });
-        toast.push("Added to your exam pool — no AI generation needed.", "success");
+        toast.push(tr("adminGlobal.addedToYourExamPool"), "success");
       }
       await loadAdopted();
     } catch (err) {
-      toast.push(err instanceof Error ? err.message : "Could not update your pool.", "error");
+      toast.push(err instanceof Error ? err.message : tr("adminGlobal.couldNotUpdateYourPool"), "error");
     } finally {
       setActionId(null);
     }
@@ -88,7 +89,7 @@ export default function GlobalLibraryPage() {
       };
       setResults(await api<QuestionVersion[]>("/global/library/search", { method: "POST", body }));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Search failed.");
+      setError(err instanceof Error ? err.message : tr("adminGlobal.searchFailed"));
     } finally {
       setLoading(false);
     }
@@ -98,10 +99,10 @@ export default function GlobalLibraryPage() {
     setActionId(versionId);
     try {
       await api(`/global/questions/versions/${versionId}/review?approve=${approve}`, { method: "POST" });
-      toast.push(approve ? "Approved for the global library." : "Rejected.", approve ? "success" : "info");
+      toast.push(approve ? tr("adminGlobal.approvedForTheGlobalLibrary") : tr("adminGlobal.rejected"), approve ? "success" : "info");
       await search();
     } catch (err) {
-      toast.push(err instanceof Error ? err.message : "Review failed.", "error");
+      toast.push(err instanceof Error ? err.message : tr("adminGlobal.reviewFailed"), "error");
     } finally {
       setActionId(null);
     }
@@ -110,18 +111,18 @@ export default function GlobalLibraryPage() {
   return (
     <>
       <PageHeader
-        title="Global library"
+        title={tr("adminGlobal.globalLibrary")}
         subtitle={
           institutionId
-            ? "Shared, centrally approved questions. Add the ones you want to your exam pool — only questions in your pool are used in your exams."
-            : "Shared, centrally approved questions that institutions can adopt into their own exam pools. Review candidates and generate new ones here."
+            ? tr("adminGlobal.sharedCentrallyApprovedQuestionsAdd")
+            : tr("adminGlobal.sharedCentrallyApprovedQuestionsThat")
         }
       />
 
       <Tabs
         tabs={[
-          { id: "browse", label: "Browse & review" },
-          ...(canReview ? [{ id: "generate" as const, label: "Generate" }] : []),
+          { id: "browse", label: tr("adminGlobal.browseReview") },
+          ...(canReview ? [{ id: "generate" as const, label: tr("adminGlobal.generate") }] : []),
         ]}
         value={tab}
         onChange={setTab}
@@ -131,38 +132,38 @@ export default function GlobalLibraryPage() {
         <>
           <Card style={{ marginBottom: "var(--s-6)" }}>
             <form className="filters" style={{ margin: 0 }} onSubmit={search}>
-              <Field label="Type">
-                <Select value={type} onChange={(e) => setType(e.target.value)} aria-label="Type">
-                  <option value="">All types</option>
-                  <option value="single_mcq">Single choice</option>
-                  <option value="multi_mcq">Multi select</option>
-                  <option value="true_false">True / False</option>
-                  <option value="numerical">Numerical</option>
+              <Field label={tr("adminGlobal.type")}>
+                <Select value={type} onChange={(e) => setType(e.target.value)} aria-label={tr("adminGlobal.type")}>
+                  <option value="">{tr("adminGlobal.allTypes")}</option>
+                  <option value="single_mcq">{tr("adminGlobal.singleChoice")}</option>
+                  <option value="multi_mcq">{tr("adminGlobal.multiSelect")}</option>
+                  <option value="true_false">{tr("adminGlobal.trueFalse")}</option>
+                  <option value="numerical">{tr("adminGlobal.numerical")}</option>
                 </Select>
               </Field>
-              <Field label="Difficulty">
-                <Select value={difficulty} onChange={(e) => setDifficulty(e.target.value)} aria-label="Difficulty">
-                  <option value="">Any</option>
-                  <option value="easy">Easy</option>
-                  <option value="medium">Medium</option>
-                  <option value="hard">Hard</option>
+              <Field label={tr("adminGlobal.difficulty")}>
+                <Select value={difficulty} onChange={(e) => setDifficulty(e.target.value)} aria-label={tr("adminGlobal.difficulty")}>
+                  <option value="">{tr("adminGlobal.any")}</option>
+                  <option value="easy">{tr("adminGlobal.easy")}</option>
+                  <option value="medium">{tr("adminGlobal.medium")}</option>
+                  <option value="hard">{tr("adminGlobal.hard")}</option>
                 </Select>
               </Field>
-              <Field label="Subject">
-                <Input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="e.g. Physics" aria-label="Subject" />
+              <Field label={tr("adminGlobal.subject")}>
+                <Input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder={tr("adminGlobal.eGPhysics")} aria-label={tr("adminGlobal.subject")} />
               </Field>
               {canReview && (
-                <Field label="Status">
-                  <Select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
-                    <option value="">Any status</option>
-                    <option value="in_review">In review</option>
-                    <option value="approved">Approved</option>
-                    <option value="rejected">Rejected</option>
+                <Field label={tr("adminGlobal.status")}>
+                  <Select value={status} onChange={(e) => setStatus(e.target.value)} aria-label={tr("adminGlobal.status")}>
+                    <option value="">{tr("adminGlobal.anyStatus")}</option>
+                    <option value="in_review">{tr("adminGlobal.inReview")}</option>
+                    <option value="approved">{tr("adminGlobal.approved")}</option>
+                    <option value="rejected">{tr("adminGlobal.rejected2")}</option>
                   </Select>
                 </Field>
               )}
               <Button type="submit" icon={<Icon.Search size={16} />} loading={loading}>
-                Search
+                {tr("adminGlobal.search")}
               </Button>
             </form>
           </Card>
@@ -170,16 +171,16 @@ export default function GlobalLibraryPage() {
           {error && <Alert tone="error">{error}</Alert>}
 
           {loading && results === null ? (
-            <LoadingState label="Searching the global library…" />
+            <LoadingState label={tr("adminGlobal.searchingTheGlobalLibrary")} />
           ) : results === null ? (
             <Card>
-              <EmptyState icon={<Icon.Globe size={24} />} title="Search the global library">
-                Use the filters above to browse shared, approved questions.
+              <EmptyState icon={<Icon.Globe size={24} />} title={tr("adminGlobal.searchTheGlobalLibrary")}>
+                {tr("adminGlobal.useTheFiltersAboveTo")}
               </EmptyState>
             </Card>
           ) : results.length === 0 ? (
             <Card>
-              <EmptyState icon={<Icon.Search size={24} />} title="No questions match" />
+              <EmptyState icon={<Icon.Search size={24} />} title={tr("adminGlobal.noQuestionsMatch")} />
             </Card>
           ) : (
             <div className="stack gap-4">
@@ -190,17 +191,17 @@ export default function GlobalLibraryPage() {
                     <div className="row gap-2 wrap" style={{ justifyContent: "flex-end" }}>
                       {actionId === q.version_id && <Spinner />}
                       <Button size="sm" variant="success" icon={<Icon.Check size={16} />} disabled={actionId != null} onClick={() => review(q.version_id, true)}>
-                        Approve
+                        {tr("adminGlobal.approve")}
                       </Button>
                       <Button size="sm" variant="secondary" disabled={actionId != null} onClick={() => review(q.version_id, false)}>
-                        Reject
+                        {tr("adminGlobal.reject")}
                       </Button>
                     </div>
                   )}
                   {institutionId && q.status === "approved" && (
                     <div className="row gap-2 wrap" style={{ justifyContent: "flex-end" }}>
                       {actionId === q.version_id && <Spinner />}
-                      {adopted.has(q.version_id) && <Badge tone="success">In your exam pool</Badge>}
+                      {adopted.has(q.version_id) && <Badge tone="success">{tr("adminGlobal.inYourExamPool")}</Badge>}
                       <Button
                         size="sm"
                         variant={adopted.has(q.version_id) ? "secondary" : "primary"}
@@ -208,7 +209,7 @@ export default function GlobalLibraryPage() {
                         disabled={actionId != null}
                         onClick={() => toggleAdopt(q.version_id)}
                       >
-                        {adopted.has(q.version_id) ? "Remove from pool" : "Add to my exam pool"}
+                        {adopted.has(q.version_id) ? tr("adminGlobal.removeFromPool") : tr("adminGlobal.addToMyExamPool")}
                       </Button>
                     </div>
                   )}

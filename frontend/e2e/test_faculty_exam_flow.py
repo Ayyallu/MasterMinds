@@ -171,6 +171,7 @@ def test_faculty_creates_exam_admin_schedules_and_student_can_start(page: Page) 
         "weightage": 20,
         "duration_minutes": 60,
         "attempt_limit": 1,
+        "late_entry_minutes": 0,
         "randomize": True,
         "negative_marking": False,
         "result_release_rule": "manual",
