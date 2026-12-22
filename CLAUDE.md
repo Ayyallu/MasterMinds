@@ -303,6 +303,9 @@ Multi-tenant online examination platform for schools and colleges.
 ## Out of scope (all phases)
 No in-app billing, payments, subscriptions, or payment enforcement.
 
+## Product decisions (owner, 2026-12-22)
+See `docs/PRODUCT_DECISIONS.md`. In short: no plan limits or usage display; students may see the question and their own answer after release (never the key); keep the class-group model; HoDs review questions and see department reports; re-evaluation stays offline; admin-configured languages (e.g. Spanish, Urdu RTL, Hindi); audit log kept 6 months; no ERP/LMS integration; enforce late entry.
+
 ## Layout
 ```
 backend/     FastAPI app, async DB, Alembic migrations, tests
