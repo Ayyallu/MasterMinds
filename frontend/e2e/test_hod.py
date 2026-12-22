@@ -40,6 +40,7 @@ class FakeApi:
                       {"id": ECE, "name": "ECE", "code": "ECE", "hod_user_id": None}]
         self.puts: list[tuple[str, dict]] = []
         self.posts: list[str] = []
+        self.bodies: list[dict] = []
 
     def handle(self, route) -> None:
         req = route.request
@@ -69,7 +70,15 @@ class FakeApi:
             return route.fulfill(json=[_question(901, "Paging question", True), _question(902, "Antenna question", False)])
         if path == f"/institutions/{INST}/versions/901/review" and req.method == "POST":
             self.posts.append(path + "?" + urlparse(req.url).query)
-            return route.fulfill(json={"version_id": 901, "status": "approved"})
+            self.bodies.append(json.loads(req.post_data) if req.post_data else {})
+            approved = "approve=true" in req.url
+            return route.fulfill(json={"version_id": 901, "status": "approved" if approved else "rejected"})
+        if path == f"/institutions/{INST}/exams/501/reject" and req.method == "POST":
+            self.posts.append(path)
+            self.bodies.append(json.loads(req.post_data))
+            return route.fulfill(json={**_exam(501, CSE), "status": "draft",
+                                       "rejection_reason": self.bodies[-1]["reason"],
+                                       "rejected_at": "2026-12-22T10:00:00Z"})
         if path == f"/institutions/{INST}/exams/501/approve" and req.method == "POST":
             self.posts.append(path)
             return route.fulfill(json={**_exam(501, CSE), "status": "approved"})
@@ -132,3 +141,42 @@ def test_hod_reviews_questions_of_own_department(page: Page) -> None:
     with page.expect_request(lambda r: "/versions/901/review" in r.url):
         page.get_by_role("button", name="Approve").click()
     assert api.posts == [f"/institutions/{INST}/versions/901/review?approve=true"]
+
+
+def test_send_back_asks_for_a_reason(page: Page) -> None:
+    """Gap #3: exams and questions are sent back with a reason the author sees."""
+    api = FakeApi(HOD)
+    _open(page, api, "/admin/exams/501")
+    page.get_by_role("button", name="Reject").click()
+    dialog = page.get_by_role("dialog")
+    send = dialog.get_by_role("button", name="Send back")
+    expect(send).to_be_disabled()
+    dialog.get_by_label("Reason").fill("Add questions on CO2")
+    send.click()
+    expect(page.get_by_text("Sent back: Add questions on CO2")).to_be_visible()
+    assert api.bodies == [{"reason": "Add questions on CO2"}]
+
+    page.goto(f"{BASE_URL}/admin/questions")
+    page.get_by_role("button", name="Search", exact=True).click()
+    page.get_by_role("button", name="Reject").click()
+    page.get_by_role("dialog").get_by_label("Reason").fill("Two options are correct")
+    with page.expect_request(lambda r: "/versions/901/review" in r.url):
+        page.get_by_role("dialog").get_by_role("button", name="Send back").click()
+    assert api.posts[-1].endswith("review?approve=false") and api.bodies[-1] == {"reason": "Two options are correct"}
+
+
+def test_author_sees_why_a_question_was_sent_back(page: Page) -> None:
+    api = FakeApi(HOD)
+    rejected = {**_question(903, "Clock question", False), "status": "rejected", "review_note": "Fix the units"}
+    orig = api.handle
+
+    def handle(route) -> None:
+        if urlparse(route.request.url).path.endswith("/questions/search"):
+            return route.fulfill(json=[rejected])
+        orig(route)
+
+    api.handle = handle  # type: ignore[method-assign]
+    _open(page, api, "/admin/questions")
+    page.get_by_role("button", name="Search", exact=True).click()
+    expect(page.get_by_text("Sent back: Fix the units")).to_be_visible()
+    assert_accessible(page, "question sent back note")

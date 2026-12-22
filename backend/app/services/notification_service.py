@@ -36,6 +36,7 @@ from app.models import (
     InstitutionMembership,
     InstitutionStatus,
     Notification,
+    QuestionVersion,
     Role,
     RoleName,
     User,
@@ -306,6 +307,7 @@ async def _build(session: AsyncSession, rows: list[Notification]) -> list[tuple[
             msg = email_templates.exam_decision(
                 user.email, institution_name=college.name, exam_title=exam.title,
                 exam_id=exam.id, approved=bool(row.payload.get("approved")),
+                reason=exam.rejection_reason if not row.payload.get("approved") else None,
             )
         else:
             out.append(([row.id], None, f"unknown kind {row.kind}"))
@@ -315,8 +317,17 @@ async def _build(session: AsyncSession, rows: list[Notification]) -> list[tuple[
     for (uid, iid), group in reviews.items():
         user, college = await user_of(uid), await college_of(iid)
         approved = sum(1 for r in group if r.payload.get("approved"))
+        reasons = []
+        for r in group:
+            if r.payload.get("approved"):
+                continue
+            version = await session.get(QuestionVersion, r.payload.get("version_id"))
+            if version is not None and version.review_note:
+                text = " ".join(version.text.split())
+                reasons.append((text[:80] + ("..." if len(text) > 80 else ""), version.review_note))
         msg = email_templates.questions_reviewed(
             user.email, institution_name=college.name, approved=approved, rejected=len(group) - approved,
+            reasons=reasons,
         )
         out.append(([r.id for r in group], msg, ""))
     return out

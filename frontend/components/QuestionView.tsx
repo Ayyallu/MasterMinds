@@ -1,6 +1,7 @@
 "use client";
 
-import { Badge, StatusBadge } from "./ui";
+import { useState } from "react";
+import { Alert, Badge, Button, Dialog, Field, StatusBadge, Textarea } from "./ui";
 import { Icon } from "./icons";
 import { MathText } from "./MathText";
 import { bloomLabel } from "@/lib/outcomes";
@@ -32,6 +33,8 @@ export type QuestionVersion = {
   co_id?: number | null;
   co_code?: string | null;
   course_id?: number | null;
+  /** Gap #3: the reviewer's reason when this version was sent back (staff only). */
+  review_note?: string | null;
 };
 
 const TYPE_LABEL: Record<string, string> = {
@@ -102,6 +105,13 @@ export function QuestionCard({
         )}
       </div>
 
+      {q.review_note && (q.status === "rejected" || q.status === "in_review" || q.status === "draft") && (
+        <Alert tone="warning">
+          <strong>{q.status === "rejected" ? tr("reviewReason.sentBackBecause") : tr("reviewReason.lastSentBackBecause")}</strong>{" "}
+          {q.review_note}
+        </Alert>
+      )}
+
       <p style={{ whiteSpace: "pre-wrap", lineHeight: 1.6, margin: 0 }}><MathText text={q.text} /></p>
 
       {q.type === "numerical" ? (
@@ -149,5 +159,60 @@ export function QuestionCard({
         </p>
       )}
     </div>
+  );
+}
+
+
+/** Gap #3: ask the reviewer why a question is sent back; the author sees the reason. */
+export function SendBackDialog({
+  open,
+  busy,
+  onClose,
+  onConfirm,
+}: {
+  open: boolean;
+  busy: boolean;
+  onClose: () => void;
+  onConfirm: (reason: string) => void;
+}) {
+  const [reason, setReason] = useState("");
+  const close = () => {
+    setReason("");
+    onClose();
+  };
+  return (
+    <Dialog
+      open={open}
+      onClose={close}
+      title={tr("reviewReason.sendBackQuestion")}
+      actions={
+        <>
+          <Button variant="secondary" onClick={close} disabled={busy}>
+            {tr("reviewReason.cancel")}
+          </Button>
+          <Button
+            loading={busy}
+            disabled={reason.trim().length < 3}
+            onClick={() => {
+              onConfirm(reason.trim());
+              setReason("");
+            }}
+          >
+            {tr("reviewReason.sendBack")}
+          </Button>
+        </>
+      }
+    >
+      <Field label={tr("reviewReason.reason")} hint={tr("reviewReason.shownToAuthor")} htmlFor="send-back-reason">
+        <Textarea
+          id="send-back-reason"
+          rows={3}
+          maxLength={500}
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          placeholder={tr("reviewReason.questionPlaceholder")}
+        />
+      </Field>
+    </Dialog>
   );
 }

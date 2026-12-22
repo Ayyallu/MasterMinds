@@ -226,6 +226,8 @@ async def review_version(
     version_id: int,
     reviewer_id: int,
     approve: bool,
+    *,
+    reason: str | None = None,
 ) -> QuestionVersion:
     v = await _get_version(session, institution_id, version_id)
     if v.status != QuestionStatus.in_review.value:
@@ -234,15 +236,17 @@ async def review_version(
         v.status = QuestionStatus.approved.value
         v.approved_by_user_id = reviewer_id
         v.approved_at = _utcnow()
+        v.review_note = None
     else:
         v.status = QuestionStatus.rejected.value
+        v.review_note = reason
     await record_audit(
         session,
         "question.reviewed",
         actor_user_id=reviewer_id,
         institution_id=institution_id,
         target=str(v.question_id),
-        detail={"version_id": version_id, "approved": approve},
+        detail={"version_id": version_id, "approved": approve, "reason": None if approve else reason},
     )
     await notification_service.question_reviewed(
         session, institution_id=institution_id, version_id=version_id,
@@ -283,7 +287,8 @@ async def hod_may_review(
 
 
 async def review_global_version(
-    session: AsyncSession, version_id: int, reviewer_id: int, approve: bool
+    session: AsyncSession, version_id: int, reviewer_id: int, approve: bool,
+    *, reason: str | None = None,
 ) -> QuestionVersion:
     """Central Academic Reviewer gate for the platform-global shared library."""
     v = await session.get(QuestionVersion, version_id)
@@ -298,14 +303,16 @@ async def review_global_version(
         v.status = QuestionStatus.approved.value
         v.approved_by_user_id = reviewer_id
         v.approved_at = _utcnow()
+        v.review_note = None
     else:
         v.status = QuestionStatus.rejected.value
+        v.review_note = reason
     await record_audit(
         session,
         "global_question.reviewed",
         actor_user_id=reviewer_id,
         target=str(v.question_id),
-        detail={"version_id": version_id, "approved": approve},
+        detail={"version_id": version_id, "approved": approve, "reason": None if approve else reason},
     )
     return v
 
@@ -424,6 +431,7 @@ def serialize(
         # US-43: the syllabus section an AI question came from (staff only).
         "source_document_id": getattr(version, "source_document_id", None) if include_keys else None,
         "source_section": getattr(version, "source_section", None) if include_keys else None,
+        "review_note": getattr(version, "review_note", None) if include_keys else None,
         "options": [
             {
                 "id": o.id,

@@ -165,20 +165,26 @@ def results_published(
                    _student_link(college_code), "See my result", _notice_outro(institution_name))
 
 
-def exam_decision(to: str, *, institution_name: str, exam_title: str, exam_id: int, approved: bool) -> EmailMessage:
+def exam_decision(
+    to: str, *, institution_name: str, exam_title: str, exam_id: int, approved: bool, reason: str | None = None,
+) -> EmailMessage:
     if approved:
         subject = f"Exam approved: {exam_title}"
         lines = [f"Your exam {exam_title} was approved and its questions are now fixed.",
                  "A College Admin will schedule it."]
     else:
         subject = f"Exam sent back: {exam_title}"
-        lines = [f"Your exam {exam_title} was sent back to draft.",
-                 "Check it, make any changes and submit it for approval again."]
+        lines = [f"Your exam {exam_title} was sent back to draft."]
+        if reason:
+            lines.append(f"Reason: {reason}")
+        lines.append("Make the changes and submit it for approval again.")
     return _render(to, subject, lines, f"{_base()}/admin/exams/{exam_id}", "Open the exam",
                    _notice_outro(institution_name))
 
 
-def questions_reviewed(to: str, *, institution_name: str, approved: int, rejected: int) -> EmailMessage:
+def questions_reviewed(
+    to: str, *, institution_name: str, approved: int, rejected: int, reasons: list[tuple[str, str]] | None = None,
+) -> EmailMessage:
     """One email for every review of a person's questions in the last few minutes."""
     parts = []
     if approved:
@@ -186,6 +192,10 @@ def questions_reviewed(to: str, *, institution_name: str, approved: int, rejecte
     if rejected:
         parts.append(f"{rejected} sent back")
     lines = [f"Your questions were reviewed at {institution_name}: {' and '.join(parts)}."]
+    for excerpt, why in (reasons or [])[:10]:
+        lines.append(f"Sent back: \"{excerpt}\". Reason: {why}")
+    if reasons and len(reasons) > 10:
+        lines.append(f"... and {len(reasons) - 10} more in the question bank.")
     if rejected:
         lines.append("Questions that were sent back can be edited and submitted for review again.")
     return _render(to, "Your questions were reviewed", lines, f"{_base()}/admin/questions",

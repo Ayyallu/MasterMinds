@@ -49,7 +49,7 @@ async def test_hod_approves_only_in_own_department(client, factory, sessionmaker
     r = await client.post(f"{base}/exams/{c['exams']['CSE']}/approve", headers=ih)
     assert r.status_code == 200, r.text
     assert r.json()["status"] == "approved"
-    r = await client.post(f"{base}/exams/{c['exams']['CSE2']}/reject", headers=ih)
+    r = await client.post(f"{base}/exams/{c['exams']['CSE2']}/reject", json={"reason": "Not mine"}, headers=ih)
     assert r.status_code == 200 and r.json()["status"] == "draft"
 
     r = await client.post(f"{base}/exams/{c['exams']['ECE']}/approve", headers=ih)
@@ -170,10 +170,10 @@ async def test_hod_reviews_questions_only_in_own_department(client, factory, ses
         assert ev.detail["course_department_id"] == c["ece"]
 
     rh = await _headers(client, "rao@COL1.edu")
-    r = await client.post(f"{base}/versions/{vids['ECE401']}/review?approve=false", headers=rh)
+    r = await client.post(f"{base}/versions/{vids['ECE401']}/review?approve=false", json={"reason": "Fix wording"}, headers=rh)
     assert r.status_code == 403
     # The College Admin still reviews anything.
-    r = await client.post(f"{base}/versions/{vids['ECE401']}/review?approve=false", headers=h)
+    r = await client.post(f"{base}/versions/{vids['ECE401']}/review?approve=false", json={"reason": "Fix wording"}, headers=h)
     assert r.status_code == 200 and r.json()["status"] == "rejected"
 
 

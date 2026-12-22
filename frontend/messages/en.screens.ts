@@ -1768,6 +1768,17 @@ const screens = {
   "studentForm.studentAdded": "Student added",
   "studentForm.stale": "Still registered in {n} course offering(s) of their old section. Drop them there if they should not continue.",
   "studentForm.missing": "Not yet registered in {n} course offering(s) of the new section. Use \"{button}\" on those offerings (Courses).",
+  "reviewReason.examSentBack": "Sent back:",
+  "reviewReason.sendBackExam": "Send this exam back to draft",
+  "reviewReason.sendBackQuestion": "Send this question back",
+  "reviewReason.sendBack": "Send back",
+  "reviewReason.cancel": "Cancel",
+  "reviewReason.reason": "Reason",
+  "reviewReason.shownToAuthor": "The author sees this and gets it by email.",
+  "reviewReason.examPlaceholder": "e.g. Add more questions on CO2 and reduce the duration to 60 minutes.",
+  "reviewReason.questionPlaceholder": "e.g. Options B and C are both correct.",
+  "reviewReason.sentBackBecause": "Sent back:",
+  "reviewReason.lastSentBackBecause": "Last sent back:",
 } as const;
 
 export default screens;

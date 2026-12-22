@@ -116,12 +116,13 @@ async def test_exam_sent_back_emails_the_author(client, scored_env, factory, ses
         (await s.get(Exam, eid)).created_by_user_id = teacher.id
         await s.commit()
     await client.post(f"/institutions/{inst.id}/exams/{eid}/submit", headers=admin)
-    r = await client.post(f"/institutions/{inst.id}/exams/{eid}/reject", headers=admin)
+    r = await client.post(f"/institutions/{inst.id}/exams/{eid}/reject", json={"reason": "Add CO2 questions"}, headers=admin)
     assert r.status_code == 200, r.text
 
     await scheduler_service.run_tick()
     [msg] = [m for m in outbox.sent if m.to == "sctutor@example.com"]
     assert msg.subject == "Exam sent back: T" and f"/admin/exams/{eid}" in msg.text
+    assert "Reason: Add CO2 questions" in msg.text
 
 
 async def test_question_reviews_are_combined_per_author(client, factory, sessionmaker, outbox):
@@ -133,7 +134,8 @@ async def test_question_reviews_are_combined_per_author(client, factory, session
     for approve in (True, True, False):
         vid = (await client.post(f"/institutions/{inst.id}/questions", json=_single_mcq(), headers=teacher)).json()["version_id"]
         await client.post(f"/institutions/{inst.id}/versions/{vid}/submit", headers=teacher)
-        r = await client.post(f"/institutions/{inst.id}/versions/{vid}/review?approve={str(approve).lower()}", headers=admin)
+        r = await client.post(f"/institutions/{inst.id}/versions/{vid}/review?approve={str(approve).lower()}",
+                              json=None if approve else {"reason": "Two options are correct"}, headers=admin)
         assert r.status_code == 200, r.text
 
     now = datetime.now(timezone.utc)
@@ -142,6 +144,7 @@ async def test_question_reviews_are_combined_per_author(client, factory, session
     assert sent == 1
     [msg] = outbox.sent
     assert msg.to == "nqteacher@example.com" and "2 approved and 1 sent back" in msg.text
+    assert 'Sent back: "2 + 2 = ?". Reason: Two options are correct' in msg.text
     assert all(r.status == "sent" for r in await _rows(sessionmaker, "question_reviewed"))
 
 

@@ -22,6 +22,7 @@ from app.dependencies import (
 from app.email import send_email, templates as email_templates
 from app.models import Course, CourseOffering, Document, GenerationJob, Institution, OfferingFaculty, RoleName
 from app.schemas import CurrentUser
+from app.schemas_exams import ReviewIn
 from app.schemas_ai import GenerationJobOut, GenerationRequest
 from app.schemas_questions import QuestionSearch
 from app.services import ai_budget_service, ai_usage_service, generation_mix, generation_service, outcome_service, question_service, syllabus_service
@@ -350,12 +351,16 @@ async def generate_global(
 async def review_global(
     version_id: int,
     approve: bool,
+    payload: ReviewIn | None = None,
     current: CurrentUser = Depends(require_central_reviewer()),
     session: AsyncSession = Depends(get_session),
 ):
+    reason = payload.reason if payload else None
+    if not approve and reason is None:
+        raise HTTPException(status_code=422, detail="A reason is required")
     try:
         v = await question_service.review_global_version(
-            session, version_id, current.id, approve
+            session, version_id, current.id, approve, reason=reason
         )
     except AuthError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message)

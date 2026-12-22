@@ -4,7 +4,7 @@ import { useCallback, useState } from "react";
 import { api } from "@/lib/api";
 import { useMe } from "@/components/SessionProvider";
 import { Icon } from "@/components/icons";
-import { QuestionCard, type QuestionVersion } from "@/components/QuestionView";
+import { QuestionCard, SendBackDialog, type QuestionVersion } from "@/components/QuestionView";
 import {
   Alert,
   Button,
@@ -89,10 +89,13 @@ export default function QuestionBankPage() {
     }
   }
 
-  async function review(versionId: number, approve: boolean) {
+  const [sendingBack, setSendingBack] = useState<number | null>(null);
+
+  async function review(versionId: number, approve: boolean, reason?: string) {
     setActionId(versionId);
     try {
-      await api(`/institutions/${institutionId}/versions/${versionId}/review?approve=${approve}`, { method: "POST" });
+      await api(`/institutions/${institutionId}/versions/${versionId}/review?approve=${approve}`, { method: "POST", body: approve ? undefined : { reason } });
+      setSendingBack(null);
       toast.push(approve ? tr("adminQuestions.versionApproved") : tr("adminQuestions.versionRejected"), approve ? "success" : "info");
       await search();
     } catch (err) {
@@ -266,7 +269,7 @@ export default function QuestionBankPage() {
                     <Button size="sm" variant="success" icon={<Icon.Check size={16} />} disabled={actionId != null} onClick={() => review(q.version_id, true)}>
                       {tr("adminQuestions.approve")}
                     </Button>
-                    <Button size="sm" variant="secondary" disabled={actionId != null} onClick={() => review(q.version_id, false)}>
+                    <Button size="sm" variant="secondary" disabled={actionId != null} onClick={() => setSendingBack(q.version_id)}>
                       {tr("adminQuestions.reject")}
                     </Button>
                   </>
@@ -350,6 +353,12 @@ export default function QuestionBankPage() {
           }}
         />
       )}
+      <SendBackDialog
+        open={sendingBack != null}
+        busy={actionId != null}
+        onClose={() => setSendingBack(null)}
+        onConfirm={(reason) => sendingBack != null && void review(sendingBack, false, reason)}
+      />
     </>
   );
 }

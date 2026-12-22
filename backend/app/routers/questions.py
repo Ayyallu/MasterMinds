@@ -21,6 +21,7 @@ from app.dependencies import (
 )
 from app.models import Course, GradeLevel, LearningObjective, RoleName, SyllabusTopic, Term
 from app.schemas import CurrentUser
+from app.schemas_exams import ReviewIn
 from app.schemas_questions import (
     ObjectiveCreate,
     QuestionCreate,
@@ -147,9 +148,13 @@ async def review_version(
     institution_id: int,
     version_id: int,
     approve: bool,
+    payload: ReviewIn | None = None,
     current: CurrentUser = Depends(require_exam_approver()),
     session: AsyncSession = Depends(get_session),
 ):
+    reason = payload.reason if payload else None
+    if not approve and reason is None:
+        raise HTTPException(status_code=422, detail="A reason is required")
     # College Admins review any question; an HoD only questions of courses in
     # a department they head (owner decision 2026-12-22).
     if not current.is_super_admin and RoleName.institution_admin.value not in current.roles:
@@ -167,7 +172,7 @@ async def review_version(
             )
     try:
         v = await question_service.review_version(
-            session, institution_id, version_id, current.id, approve
+            session, institution_id, version_id, current.id, approve, reason=reason
         )
     except AuthError as exc:
         raise _err(exc)

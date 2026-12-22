@@ -1070,6 +1070,8 @@ class QuestionVersion(Base):
         ForeignKey("documents.id", ondelete="SET NULL"), nullable=True
     )
     source_section: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    # Gap #3: the reviewer's reason when this version was rejected (staff only).
+    review_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(
         String(16), default=QuestionStatus.draft.value, nullable=False, index=True
     )
@@ -1212,6 +1214,9 @@ class Exam(Base):
     distribution: Mapped[list | None] = mapped_column(JSON, nullable=True)
     randomize: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     late_entry_minutes: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    # Gap #3: why the exam was last sent back to draft; cleared on approval.
+    rejection_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    rejected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     negative_marking: Mapped[bool] = mapped_column(
         Boolean, default=False, nullable=False
     )
