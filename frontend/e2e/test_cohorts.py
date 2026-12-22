@@ -19,6 +19,7 @@ class FakeApi:
     def __init__(self) -> None:
         self.batches: list[dict] = []
         self.posts: list[tuple[str, dict]] = []
+        self.puts: list[dict] = []
 
     def handle(self, route) -> None:
         req = route.request
@@ -45,8 +46,19 @@ class FakeApi:
             frm = self.batches[0]["current_semester"]
             self.batches[0]["current_semester"] = frm + 1
             return route.fulfill(json={"batch_id": 10, "from_semester": frm, "to_semester": frm + 1, "promoted": 2, "not_moved": 0})
+        if path == f"{b}/students/options":
+            return route.fulfill(json={"programmes": [{"id": 1, "code": "BTCSE", "name": "B.Tech CSE", "semesters": 8,
+                "batches": [{"id": 10, "name": "2023-27", "current_semester": 4,
+                             "sections": [{"id": 20, "name": "A"}, {"id": 21, "name": "B"}]}]}]})
+        if path == f"{b}/students" and req.method == "POST":
+            return route.fulfill(status=201, json={"user_id": 2, "full_name": body["full_name"], "roll_number": body["roll_number"],
+                                                   "institution_code": "DEMO", "email_sent": False, "token": "tok123",
+                                                   "expires_at": "2027-01-01T00:00:00Z"})
+        if path == f"{b}/students/1" and req.method == "PUT":
+            self.puts.append(body)
+            return route.fulfill(json={"user_id": 1, "stale_registrations": 1, "offerings_not_registered": 0})
         if path == f"{b}/students":
-            items = [{"user_id": 1, "roll_number": "23CS001", "full_name": "Asha Rao", "email": None, "status": "active",
+            items = [{"user_id": 1, "roll_number": "23CS001", "full_name": "Asha Rao", "email": None, "status": "active", "programme_id": 1,
                       "programme_code": "BTCSE", "programme_name": "B.Tech CSE", "batch_id": 10, "batch": "2023-27",
                       "section_id": 20, "section": "A", "current_semester": 4}]
             return route.fulfill(json={"items": items, "total": 1, "page": 1, "page_size": 50})
@@ -102,3 +114,29 @@ def test_student_import_reports_errors_and_imports_valid_rows(page: Page) -> Non
     page.get_by_role("button", name="Import 1 valid row(s)").click()
     expect(page.get_by_text("Import #3 saved.")).to_be_visible()
     assert [b["commit"] for p, b in api.posts if p.endswith("/students/import")] == [False, True]
+
+
+def test_add_and_edit_one_student(page: Page) -> None:
+    api = FakeApi()
+    _open(page, api, f"{BASE_URL}/admin/people")
+    page.get_by_role("tab", name="Student records").click()
+    page.get_by_role("button", name="Add student").click()
+    page.get_by_label("Full name").fill("Bala K")
+    page.get_by_label("Roll number").fill("23CS002")
+    page.get_by_label("Programme").select_option("1")
+    page.get_by_label("Batch", exact=True).select_option("10")
+    page.get_by_label("Section", exact=True).select_option("21")
+    page.get_by_role("button", name="Save").click()
+    expect(page.get_by_role("dialog")).to_contain_text("Student added")
+    expect(page.get_by_label("One-time link")).to_have_value(f"{BASE_URL}/reset-password?token=tok123")
+    assert api.posts[-1][1] == {"full_name": "Bala K", "roll_number": "23CS002", "email": None, "programme_id": 1,
+                                "batch_id": 10, "section_id": 21, "current_semester": None}
+    page.get_by_role("button", name="Done").click()
+
+    page.get_by_role("button", name="Edit Asha Rao").click()
+    expect(page.get_by_label("Section", exact=True)).to_have_value("20")
+    page.get_by_label("Section", exact=True).select_option("21")
+    page.get_by_label("Semester", exact=True).select_option("5")
+    page.get_by_role("button", name="Save").click()
+    expect(page.get_by_text("Still registered in 1 course offering(s) of their old section.")).to_be_visible()
+    assert api.puts[-1]["section_id"] == 21 and api.puts[-1]["current_semester"] == 5
