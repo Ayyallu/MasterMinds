@@ -11,6 +11,9 @@ import { initials } from "@/lib/session";
 
 export type InstitutionProfile = {
   id: number;
+  /** Screen languages the college has turned on, and its default. */
+  enabled_languages?: string[];
+  default_language?: string;
   name: string;
   code: string;
   status: string;

@@ -49,6 +49,7 @@ function buildNav(me: Me): NavGroup[] {
         { href: "/admin/academic", label: "Academic structure", icon: <Icon.Layers size={18} /> },
         { href: "/admin/people", label: "People", icon: <Icon.Users size={18} /> },
         { href: "/admin/ai-usage", label: "AI usage", icon: <Icon.Chart size={18} /> },
+        { href: "/admin/languages", label: "Languages", icon: <Icon.Globe size={18} /> },
         { href: "/admin/audit", label: "Audit log", icon: <Icon.Shield size={18} /> },
       ],
     });

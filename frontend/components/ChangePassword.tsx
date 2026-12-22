@@ -2,10 +2,12 @@
 
 import { useState } from "react";
 import { api } from "@/lib/api";
+import { tr, useT } from "@/lib/i18n";
 import { Alert, Button, Card, CardHeader, Field, Input, useToast } from "./ui";
 
 /** Change your own password (staff Security page and the student profile, US-52). */
 export function PasswordCard() {
+  const { t } = useT();
   const toast = useToast();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
@@ -16,7 +18,7 @@ export function PasswordCard() {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (next !== confirm) {
-      setError("New passwords do not match.");
+      setError(tr("password.mismatch"));
       return;
     }
     setBusy(true);
@@ -29,9 +31,9 @@ export function PasswordCard() {
       setCurrent("");
       setNext("");
       setConfirm("");
-      toast.push("Password updated.", "success");
+      toast.push(tr("password.updated"), "success");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not change password.");
+      setError(err instanceof Error ? err.message : tr("password.failed"));
     } finally {
       setBusy(false);
     }
@@ -39,21 +41,21 @@ export function PasswordCard() {
 
   return (
     <Card pad={false}>
-      <CardHeader title="Change password" />
+      <CardHeader title={t("password.title")} />
       <form className="card-pad stack gap-4" onSubmit={submit}>
-        <Field label="Current password">
-          <Input type="password" autoComplete="current-password" required value={current} onChange={(e) => setCurrent(e.target.value)} aria-label="Current password" />
+        <Field label={t("password.current")}>
+          <Input type="password" autoComplete="current-password" required value={current} onChange={(e) => setCurrent(e.target.value)} aria-label={t("password.current")} />
         </Field>
-        <Field label="New password" hint="At least 8 characters.">
-          <Input type="password" autoComplete="new-password" minLength={8} required value={next} onChange={(e) => setNext(e.target.value)} aria-label="New password" />
+        <Field label={t("password.new")} hint={t("password.newHint")}>
+          <Input type="password" autoComplete="new-password" minLength={8} required value={next} onChange={(e) => setNext(e.target.value)} aria-label={t("password.new")} />
         </Field>
-        <Field label="Confirm new password">
-          <Input type="password" autoComplete="new-password" minLength={8} required value={confirm} onChange={(e) => setConfirm(e.target.value)} aria-label="Confirm new password" />
+        <Field label={t("password.confirm")}>
+          <Input type="password" autoComplete="new-password" minLength={8} required value={confirm} onChange={(e) => setConfirm(e.target.value)} aria-label={t("password.confirm")} />
         </Field>
         {error && <Alert tone="error">{error}</Alert>}
         <div>
           <Button type="submit" loading={busy}>
-            Update password
+            {t("password.submit")}
           </Button>
         </div>
       </form>

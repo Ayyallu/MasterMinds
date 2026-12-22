@@ -24,7 +24,9 @@ SEARCH_MAX_PER_MINUTE = 60
 
 
 def _card(inst: Institution) -> dict:
-    return {"code": inst.code, "name": inst.name, "city": inst.city, "has_logo": inst.logo_data is not None}
+    return {"code": inst.code, "name": inst.name, "city": inst.city, "has_logo": inst.logo_data is not None,
+            "default_language": inst.default_language or "en",
+            "enabled_languages": list(inst.enabled_languages or ["en"])}
 
 
 async def _active_by_code(session: AsyncSession, code: str) -> Institution | None:

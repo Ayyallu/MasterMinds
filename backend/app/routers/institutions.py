@@ -22,6 +22,7 @@ from app.schemas_academic import (
     RegistrationReject,
 )
 from app.schemas_institution import (
+    CollegeLanguagesIn,
     InstitutionCreate,
     InstitutionProfileIn,
     InstitutionProfileOut,
@@ -285,6 +286,45 @@ async def get_institution_logo(
             "Content-Disposition": "inline",
         },
     )
+
+
+@router.put("/institutions/{institution_id}/languages", response_model=InstitutionProfileOut)
+async def set_college_languages(
+    institution_id: int,
+    payload: CollegeLanguagesIn,
+    current: CurrentUser = Depends(require_institution_admin()),
+    session: AsyncSession = Depends(get_session),
+) -> InstitutionProfileOut:
+    """Owner decision 2026-12-22: the College Admin turns languages on and picks
+    the college default; each user then chooses among the enabled ones."""
+    from app.languages import clean_list
+    from app.services.auth_service import record_audit
+
+    try:
+        enabled = clean_list(payload.enabled_languages)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    default = (payload.default_language or "").strip().lower()
+    if not enabled:
+        raise HTTPException(status_code=422, detail="Turn on at least one language")
+    if default not in enabled:
+        raise HTTPException(status_code=422, detail="The default language must be one of the languages turned on")
+    try:
+        inst = await admin_service.get_institution(session, institution_id)
+    except AuthError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message)
+    previous = {"enabled": list(inst.enabled_languages or ["en"]), "default": inst.default_language}
+    if previous != {"enabled": enabled, "default": default}:
+        inst.enabled_languages = enabled
+        inst.default_language = default
+        await record_audit(
+            session, "college.languages_changed", actor_user_id=current.id,
+            institution_id=institution_id, target=str(institution_id),
+            detail={"previous": previous, "new": {"enabled": enabled, "default": default}},
+        )
+        await session.commit()
+        await session.refresh(inst)
+    return InstitutionProfileOut.of(inst)
 
 
 @router.put("/institutions/{institution_id}/logo", response_model=InstitutionProfileOut)

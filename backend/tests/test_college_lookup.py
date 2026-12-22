@@ -26,7 +26,8 @@ async def test_college_link_shows_name_and_logo(client, factory, sessionmaker):
     await _setup(factory, sessionmaker)
     r = await client.get("/public/colleges/abc")
     assert r.status_code == 200
-    assert r.json() == {"code": "ABC", "name": "Anna Bharathi College", "city": "Coimbatore", "has_logo": True}
+    assert r.json() == {"code": "ABC", "name": "Anna Bharathi College", "city": "Coimbatore", "has_logo": True,
+                        "default_language": "en", "enabled_languages": ["en"]}
     logo = await client.get("/public/colleges/ABC/logo")
     assert logo.status_code == 200 and logo.content == PNG and logo.headers["content-type"] == "image/png"
     assert (await client.get("/public/colleges/XYZ/logo")).status_code == 404
@@ -48,7 +49,7 @@ async def test_find_your_college(client, factory, sessionmaker):
     # Wildcards are literal.
     assert (await client.get("/public/colleges", params={"q": "%%%"})).json() == []
     card = (await client.get("/public/colleges", params={"q": "anna"})).json()[0]
-    assert set(card) == {"code", "name", "city", "has_logo"}
+    assert set(card) == {"code", "name", "city", "has_logo", "default_language", "enabled_languages"}
 
 
 async def test_search_is_rate_limited(client, factory, sessionmaker):

@@ -82,6 +82,13 @@ class Institution(Base):
     postal_code: Mapped[str | None] = mapped_column(String(32), nullable=True)
     country: Mapped[str | None] = mapped_column(String(128), nullable=True)
     time_zone: Mapped[str] = mapped_column(String(64), default="UTC", nullable=False)
+    # Owner decision 2026-12-22: languages the college turns on, and its default.
+    enabled_languages: Mapped[list] = mapped_column(
+        JSON, default=lambda: ["en"], server_default='["en"]', nullable=False
+    )
+    default_language: Mapped[str] = mapped_column(
+        String(8), default="en", server_default="en", nullable=False
+    )
     # Small raster logo kept in the DB (no filesystem dependency); served only
     # to members of the institution and Super Admins.
     logo_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
@@ -115,6 +122,8 @@ class User(Base):
     )
     mfa_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     totp_secret: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # The user's own screen language; None follows the college default.
+    language: Mapped[str | None] = mapped_column(String(8), nullable=True)
     # US-49: the college the user last worked in (opened on sign-in).
     last_institution_id: Mapped[int | None] = mapped_column(
         ForeignKey("institutions.id", ondelete="SET NULL"), nullable=True

@@ -22,6 +22,8 @@ export type Me = {
   hod_by_institution?: Record<string, number[]>;
   platform_roles?: string[];
   last_institution_id?: number | null;
+  /** The user's own screen language; null follows the college default. */
+  language?: string | null;
   colleges?: CollegeRef[];
   /** US-33: departments this user heads (may approve/reject their exams). */
   hod_department_ids?: number[];

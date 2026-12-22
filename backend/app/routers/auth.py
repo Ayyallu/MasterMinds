@@ -19,6 +19,7 @@ from app.dependencies import (
 from app.models import Institution, User
 from app.schemas import (
     ActiveCollegeIn,
+    LanguageIn,
     CollegeRef,
     CurrentUser,
     MeOut,
@@ -226,6 +227,27 @@ async def set_active_college(
         user.last_institution_id = payload.institution_id
         await session.commit()
     out = current.model_copy(update={"last_institution_id": payload.institution_id})
+    return MeOut(**out.model_dump(), colleges=await _colleges(session, current.institution_ids))
+
+
+@router.put("/me/language", response_model=MeOut)
+async def set_language(
+    payload: LanguageIn,
+    current: CurrentUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> MeOut:
+    """The user's screen language. Any supported language may be saved; the
+    screens use it only where the college has it turned on."""
+    from app.languages import SUPPORTED
+
+    lang = (payload.language or "").strip().lower() or None
+    if lang is not None and lang not in SUPPORTED:
+        raise HTTPException(status_code=422, detail="Choose a supported language")
+    user = await session.get(User, current.id)
+    if user.language != lang:
+        user.language = lang
+        await session.commit()
+    out = current.model_copy(update={"language": lang})
     return MeOut(**out.model_dump(), colleges=await _colleges(session, current.institution_ids))
 
 

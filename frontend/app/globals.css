@@ -451,7 +451,7 @@ a:hover {
   position: absolute;
   width: 160px;
   height: 160px;
-  right: -60px;
+  inset-inline-end: -60px;
   top: -70px;
   border-radius: 50%;
   background: radial-gradient(circle, rgba(139, 92, 246, 0.14), transparent 70%);
@@ -674,8 +674,10 @@ a:hover {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236366f1' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right var(--s-4) center;
-  padding-right: var(--s-10);
+  padding-inline-end: var(--s-10);
 }
+/* Right-to-left (Urdu): the select arrow sits on the left. */
+[dir="rtl"] .select { background-position: left var(--s-4) center; }
 input[type="checkbox"],
 input[type="radio"] {
   accent-color: var(--brand-600);
@@ -697,7 +699,7 @@ input[type="radio"] {
   font-size: var(--text-base);
 }
 .table th {
-  text-align: left;
+  text-align: start;
   font-size: 0.6875rem;
   font-weight: 700;
   text-transform: uppercase;
@@ -725,7 +727,7 @@ input[type="radio"] {
 .table th:last-child {
   white-space: nowrap;
   position: sticky;
-  right: 0;
+  inset-inline-end: 0;
   z-index: 1;
 }
 .table td:last-child { background: var(--bg-surface); box-shadow: -10px 0 10px -10px rgba(15, 23, 40, 0.18); }
@@ -856,7 +858,7 @@ input[type="radio"] {
 .toast-region {
   position: fixed;
   bottom: var(--s-6);
-  right: var(--s-6);
+  inset-inline-end: var(--s-6);
   display: flex;
   flex-direction: column;
   gap: var(--s-3);
@@ -1027,7 +1029,7 @@ input[type="radio"] {
 .nav-link.active::before {
   content: "";
   position: absolute;
-  left: -16px;
+  inset-inline-start: -16px;
   top: 8px;
   bottom: 8px;
   width: 4px;
@@ -1378,7 +1380,7 @@ input[type="radio"] {
   }
   .sidebar {
     position: fixed;
-    left: 0;
+    inset-inline-start: 0;
     top: 0;
     width: var(--sidebar-w);
     z-index: 60;
@@ -1389,6 +1391,7 @@ input[type="radio"] {
   .sidebar.open {
     transform: translateX(0);
   }
+  [dir="rtl"] .sidebar:not(.open) { transform: translateX(100%); }
   .topbar { padding: 0 var(--s-4); }
   .topbar-mobile-btn {
     display: inline-grid;
@@ -1436,14 +1439,14 @@ input[type="radio"] {
 .college-switcher { flex: none; min-width: 0; }
 .college-switcher .select { width: auto; max-width: 240px; padding-top: 6px; padding-bottom: 6px; font-size: var(--text-sm); }
 @media (max-width: 700px) {
-  .college-switcher .select { max-width: 120px; padding-left: 10px; padding-right: 26px; }
+  .college-switcher .select { max-width: 120px; padding-inline-start: 10px; padding-inline-end: 26px; }
 }
 .theme-select { width: auto; min-width: 0; padding-top: 6px; padding-bottom: 6px; font-size: var(--text-sm); }
 /* Phones: the student header keeps logo, college, theme and Sign out. */
 @media (max-width: 700px) {
   .topbar .brand-text,
   .student-user { display: none; }
-  .theme-select { max-width: 96px; padding-left: 10px; padding-right: 26px; }
+  .theme-select { max-width: 96px; padding-inline-start: 10px; padding-inline-end: 26px; }
   .topbar .btn-label { display: none; }
   .student-inst { justify-content: flex-start; }
 }

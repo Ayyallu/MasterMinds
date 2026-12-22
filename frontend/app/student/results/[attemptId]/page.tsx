@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import { StudentShell } from "@/components/StudentShell";
 import { Icon } from "@/components/icons";
 import { MathText } from "@/components/MathText";
+import { tr, useT } from "@/lib/i18n";
 import { Alert, Badge, Card, LoadingState } from "@/components/ui";
 
 type Result = {
@@ -33,6 +34,7 @@ type ResultQuestion = {
 };
 
 export default function StudentResultPage() {
+  const { t } = useT();
   const params = useParams<{ attemptId: string }>();
   const [result, setResult] = useState<Result | null>(null);
   const [loading, setLoading] = useState(true);
@@ -41,13 +43,13 @@ export default function StudentResultPage() {
   useEffect(() => {
     api<Result>(`/attempts/${params.attemptId}/result`)
       .then(setResult)
-      .catch((err) => setError(err instanceof Error ? err.message : "Could not load result."))
+      .catch((err) => setError(err instanceof Error ? err.message : tr("result.loadFailed")))
       .finally(() => setLoading(false));
   }, [params.attemptId]);
 
   const right = (
     <Link href="/student" className="btn btn-secondary btn-sm">
-      <Icon.ChevronLeft size={16} /> Dashboard
+      <Icon.ChevronLeft size={16} /> {t("common.dashboard")}
     </Link>
   );
 
@@ -56,13 +58,13 @@ export default function StudentResultPage() {
   return (
     <StudentShell right={right} maxWidth={820}>
       <div style={{ marginBottom: "var(--s-6)" }}>
-        <span className="badge badge-accent">Exam result</span>
+        <span className="badge badge-accent">{t("result.badge")}</span>
         <h1 className="page-title" style={{ marginTop: "var(--s-3)" }}>
-          Your result
+          {t("result.title")}
         </h1>
       </div>
 
-      {loading && <LoadingState label="Loading result…" />}
+      {loading && <LoadingState label={t("result.loading")} />}
       {error && <Alert tone="error">{error}</Alert>}
 
       {result && (
@@ -70,14 +72,14 @@ export default function StudentResultPage() {
           <Card className="row between wrap gap-4" style={{ alignItems: "center" }}>
             <div>
               <p className="muted text-sm">
-                {result.exam_title ?? "Exam"}
-                {result.attempt_no ? ` · Attempt ${result.attempt_no}` : ""}
+                {result.exam_title ?? t("result.exam")}
+                {result.attempt_no ? t("result.attemptN", { n: result.attempt_no }) : ""}
               </p>
               <div style={{ fontSize: "var(--text-3xl)", fontWeight: 750, marginTop: "var(--s-2)" }}>
                 {result.awarded_marks}
                 <span className="muted" style={{ fontSize: "var(--text-lg)", fontWeight: 500 }}>
                   {" "}
-                  / {result.total_marks} marks
+                  {t("result.marksOf", { total: result.total_marks })}
                 </span>
               </div>
             </div>
@@ -99,18 +101,18 @@ export default function StudentResultPage() {
             )}
           </Card>
 
-          <section className="stack gap-4" aria-label="Your answers">
-            <h2 className="card-title" style={{ margin: 0 }}>Your answers</h2>
+          <section className="stack gap-4" aria-label={t("result.yourAnswers")}>
+            <h2 className="card-title" style={{ margin: 0 }}>{t("result.yourAnswers")}</h2>
             {result.questions.map((question, index) => (
               <Card key={question.version_id} className="stack gap-3">
                 <div className="row between wrap gap-2" style={{ alignItems: "center" }}>
-                  <span className="muted text-sm">Question {index + 1}</span>
+                  <span className="muted text-sm">{t("result.questionN", { n: index + 1 })}</span>
                   <div className="row gap-2" style={{ alignItems: "center" }}>
                     <span className="tabular" style={{ fontWeight: 700 }}>
                       {question.awarded} / {question.marks}
                     </span>
                     <Badge tone={question.correct === null ? "neutral" : question.correct ? "success" : "danger"} dot>
-                      {question.correct === null ? "Reviewed" : question.correct ? "Correct" : "Incorrect"}
+                      {question.correct === null ? t("result.reviewed") : question.correct ? t("result.correct") : t("result.incorrect")}
                     </Badge>
                   </div>
                 </div>
@@ -136,32 +138,31 @@ export default function StudentResultPage() {
                         <span style={{ flex: 1, overflowWrap: "anywhere" }}>
                           <MathText text={option.text} />
                         </span>
-                        {option.selected && <Badge tone="neutral">Your answer</Badge>}
+                        {option.selected && <Badge tone="neutral">{t("result.yourAnswer")}</Badge>}
                       </li>
                     ))}
                   </ul>
                 )}
                 {question.type === "numerical" && (
                   <p style={{ margin: 0 }}>
-                    <span className="muted">Your answer: </span>
-                    <span className="tabular">{question.your_answer ?? "Not answered"}</span>
+                    <span className="muted">{t("result.yourAnswerIs")}</span>
+                    <span className="tabular">{question.your_answer ?? t("result.notAnswered")}</span>
                   </p>
                 )}
                 {question.answered === false && question.type !== "numerical" && (
-                  <p className="muted text-sm" style={{ margin: 0 }}>Not answered</p>
+                  <p className="muted text-sm" style={{ margin: 0 }}>{t("result.notAnswered")}</p>
                 )}
               </Card>
             ))}
           </section>
 
           <Alert tone="info">
-            Correct answers and explanations are not shown. For questions or grading concerns,
-            contact your institution.
+            {t("result.noKeyNote")}
           </Alert>
 
           <div>
             <Link href="/student" className="btn btn-primary">
-              Back to dashboard
+              {t("common.backToDashboard")}
             </Link>
           </div>
         </div>
