@@ -5,6 +5,7 @@ import { API_BASE_URL, api, getToken } from "@/lib/api";
 import { useMe } from "@/components/SessionProvider";
 import { Icon } from "@/components/icons";
 import { ReportView, type ExamReport, type ReportRow } from "@/components/ReportView";
+import { ANALYSABLE, ItemAnalysis } from "@/components/ItemAnalysis";
 import { CorrectScoreDialog, ScoreHistoryDialog } from "@/components/ScoreCorrection";
 import {
   Alert,
@@ -213,6 +214,10 @@ export default function ResultsPage() {
           onHistory={setHistoryFor}
         />
       ) : null}
+
+      {report && ANALYSABLE.includes(status) && (
+        <ItemAnalysis base={base} title={selected?.title ?? report.exam_title ?? ""} />
+      )}
 
       {isAdmin && <CensusCard institutionId={institutionId} />}
 
