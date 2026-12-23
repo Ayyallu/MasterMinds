@@ -158,6 +158,13 @@ export default function ResultsPage() {
               </Button>
             </div>
           )}
+          {report && (
+            <div style={{ alignSelf: "flex-end" }}>
+              <a className="btn btn-secondary" href={`/admin/results/marksheet?exam=${Number(examId)}`}>
+                {tr("marksheet.open")}
+              </a>
+            </div>
+          )}
           {error && (
             <div style={{ flexBasis: "100%" }}>
               <Alert tone="error">{error}</Alert>

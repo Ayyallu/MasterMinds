@@ -14,7 +14,14 @@ export type ExamReport = {
   /** Awarded marks of each scored attempt. */
   score_distribution: number[];
   rows: ReportRow[];
+  /** Gap #8: true once the exam has closed (absentees are then "absent"). */
+  held?: boolean;
+  /** Students the exam is aimed at, including those who never started. */
+  expected?: number;
+  absentees?: Absentee[];
 };
+
+export type Absentee = { student_user_id: number; student_name?: string | null; register_number?: string | null };
 
 export type ReportRow = {
     attempt_id?: number;
@@ -64,6 +71,14 @@ export function ReportView({
       <div className="grid grid-stats">
         <Stat label={tr("reportView.participants")} value={report.participants} icon={<Icon.Users size={18} />} />
         <Stat label={tr("reportView.completed")} value={report.completed} icon={<Icon.ClipboardCheck size={18} />} foot={tr("reportView.completion", { completionRate })} />
+        {report.absentees && (
+          <Stat
+            label={report.held ? tr("reportView.absent") : tr("reportView.notStarted")}
+            value={report.absentees.length}
+            icon={<Icon.Users size={18} />}
+            foot={tr("reportView.ofExpected", { n: report.expected ?? report.participants })}
+          />
+        )}
         <Stat label={tr("reportView.averageScore")} value={average != null ? `${average}%` : "—"} icon={<Icon.Chart size={18} />} foot={tr("reportView.scored", { length: scored.length })} />
       </div>
 
@@ -178,6 +193,25 @@ export function ReportView({
           </Table>
         )}
       </Card>
+
+      {report.absentees && report.absentees.length > 0 && (
+        <Card pad={false}>
+          <div className="card-header">
+            <span className="card-title">
+              {report.held ? tr("reportView.absentStudents") : tr("reportView.notStartedStudents")}
+            </span>
+            <Badge tone={report.held ? "danger" : "neutral"}>{report.absentees.length}</Badge>
+          </div>
+          <Table columns={[tr("reportView.student"), tr("reportView.registerNo")]}>
+            {report.absentees.map((a) => (
+              <tr key={a.student_user_id}>
+                <td className="strong">{a.student_name ?? tr("reportView.student2", { student_user_id: a.student_user_id })}</td>
+                <td className="mono">{a.register_number ?? "—"}</td>
+              </tr>
+            ))}
+          </Table>
+        </Card>
+      )}
     </div>
   );
 }
