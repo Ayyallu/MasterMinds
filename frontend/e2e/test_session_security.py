@@ -114,3 +114,38 @@ def test_expired_access_token_is_renewed_from_cookie_then_sign_out_revokes(page:
     logout = [c for c in api.calls if c[1] == "/auth/logout"]
     assert logout and f"mm_refresh={SECRET}" in logout[0][2]
     assert not [c for c in context.cookies() if c["name"] == "mm_refresh"]
+
+
+def _expired_notice(page: Page) -> None:
+    expect(page.get_by_text("Your session has expired. Sign in again to continue where you left off.")).to_be_visible()
+
+
+def test_stale_session_goes_to_sign_in_with_a_notice(page: Page) -> None:
+    api = FakeApi()  # no refresh cookie: the server refuses to renew the session
+    page.add_init_script("localStorage.setItem('mm_access_token', 'stale-access-token');")
+    page.route(f"{API_ORIGIN}/**", api.handle)
+    page.goto(f"{BASE_URL}/admin/audit")
+    page.wait_for_url("**/login?expired=1&next=%2Fadmin%2Faudit")
+    _expired_notice(page)
+    assert page.evaluate("() => localStorage.getItem('mm_access_token')") is None
+
+    # Signing in again returns to the page the user was on.
+    page.get_by_label("Email or roll number").fill("admin@demo.example.com")
+    page.get_by_label("Password").fill("Password123!")
+    page.get_by_role("button", name="Sign in").click()
+    page.wait_for_url("**/admin/audit")
+
+
+def test_session_expiring_on_an_open_page_redirects(page: Page) -> None:
+    api = FakeApi()
+    page.add_init_script("localStorage.setItem('mm_access_token', 'fresh-access-token');")
+    page.route(f"{API_ORIGIN}/**", api.handle)
+    page.goto(f"{BASE_URL}/admin")
+    expect(page.get_by_role("button", name="Sign out")).to_be_visible()
+    page.wait_for_load_state("networkidle")
+
+    # Long idle: the access token and the refresh session both run out.
+    api.valid_access = "token-issued-later"
+    page.get_by_role("link", name="Audit log").first.click()
+    page.wait_for_url("**/login?expired=1&next=%2Fadmin%2Faudit")
+    _expired_notice(page)

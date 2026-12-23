@@ -38,6 +38,11 @@ export function LoginForm({
   const [recovery, setRecovery] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [expired, setExpired] = useState(false);
+
+  useEffect(() => {
+    setExpired(new URLSearchParams(window.location.search).get("expired") === "1");
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -220,6 +225,7 @@ export function LoginForm({
             {useRecovery ? t("login.useApp") : t("login.useRecovery")}
           </button>
         )}
+        {expired && !error && <Alert tone="info">{t("login.sessionExpired")}</Alert>}
         {error && <Alert tone={mfaNeeded ? "info" : "error"}>{error}</Alert>}
         <Button type="submit" block loading={busy} size="lg">
           {t("login.submit")}

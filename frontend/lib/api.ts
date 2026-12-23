@@ -11,7 +11,16 @@ const TOKEN_KEY = "mm_access_token";
 const LEGACY_REFRESH_KEY = "mm_refresh_token";
 /** Asks the API to set the refresh token as a cookie instead of returning it. */
 const COOKIE_HEADER = { "X-Refresh-Cookie": "1" };
-let refreshInFlight: Promise<boolean> | null = null;
+let refreshInFlight: Promise<RefreshResult> | null = null;
+let expiredRedirectStarted = false;
+
+/** True once the session-expired redirect has started (other redirects stand down). */
+export function sessionExpiredRedirecting(): boolean {
+  return expiredRedirectStarted;
+}
+
+/** ok: new access token; rejected: the server ended the session; offline: try again later. */
+type RefreshResult = "ok" | "rejected" | "offline";
 
 try {
   if (typeof window !== "undefined") localStorage.removeItem(LEGACY_REFRESH_KEY);
@@ -66,7 +75,23 @@ export async function signOutSession(): Promise<void> {
   }
 }
 
-async function refreshSession(): Promise<boolean> {
+/**
+ * The session is over (the refresh cookie was refused): forget the access token
+ * and send the user to sign in again, back to this page afterwards. The sign-in
+ * page says the session expired. Unsaved exam answers stay on the device.
+ */
+export function handleSessionExpired(): void {
+  clearTokens();
+  if (typeof window === "undefined" || expiredRedirectStarted) return;
+  const { pathname, search } = window.location;
+  if (pathname.startsWith("/login")) return;
+  expiredRedirectStarted = true;
+  const params = new URLSearchParams({ expired: "1" });
+  if (pathname !== "/") params.set("next", pathname + search);
+  window.location.replace(`/login?${params.toString()}`);
+}
+
+async function refreshSession(): Promise<RefreshResult> {
   if (refreshInFlight) return refreshInFlight;
   refreshInFlight = (async () => {
     try {
@@ -76,15 +101,16 @@ async function refreshSession(): Promise<boolean> {
         headers: COOKIE_HEADER,
         credentials: "same-origin",
       });
-      if (!response.ok) {
+      if (response.status === 401 || response.status === 403) {
         clearTokens();
-        return false;
+        return "rejected";
       }
+      if (!response.ok) return "offline"; // server starting or failing: keep the session
       const data = (await response.json()) as { access_token: string };
       setToken(data.access_token);
-      return true;
+      return "ok";
     } catch {
-      return false;
+      return "offline";
     } finally {
       refreshInFlight = null;
     }
@@ -99,10 +125,8 @@ async function request<T>(
 ): Promise<T> {
   const { method = "GET", body, auth = true } = options;
   const headers: Record<string, string> = { "Content-Type": "application/json", ...COOKIE_HEADER };
-  if (auth) {
-    const token = getToken();
-    if (token) headers.Authorization = `Bearer ${token}`;
-  }
+  const token = auth ? getToken() : null;
+  if (token) headers.Authorization = `Bearer ${token}`;
   let resp: Response;
   try {
     resp = await fetch(`${API_BASE_URL}${path}`, {
@@ -114,8 +138,10 @@ async function request<T>(
   } catch {
     throw new ApiError("Cannot reach the server. Please try again in a moment.", 0);
   }
-  if (resp.status === 401 && auth && retry && await refreshSession()) {
-    return request<T>(path, options, false);
+  if (resp.status === 401 && token && retry) {
+    const refreshed = await refreshSession();
+    if (refreshed === "ok") return request<T>(path, options, false);
+    if (refreshed === "rejected") handleSessionExpired();
   }
   const text = await resp.text();
   let data: unknown = null;
@@ -153,8 +179,10 @@ async function rawFetch(path: string, init: RequestInit, retry = true): Promise<
   const token = getToken();
   if (token) headers.set("Authorization", `Bearer ${token}`);
   const resp = await fetch(`${API_BASE_URL}${path}`, { ...init, headers });
-  if (resp.status === 401 && retry && (await refreshSession())) {
-    return rawFetch(path, init, false);
+  if (resp.status === 401 && token && retry) {
+    const refreshed = await refreshSession();
+    if (refreshed === "ok") return rawFetch(path, init, false);
+    if (refreshed === "rejected") handleSessionExpired();
   }
   return resp;
 }
