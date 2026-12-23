@@ -7,6 +7,7 @@ import { Icon } from "@/components/icons";
 import { ReportView, type ExamReport, type ReportRow } from "@/components/ReportView";
 import { ANALYSABLE, ItemAnalysis } from "@/components/ItemAnalysis";
 import { CorrectScoreDialog, ScoreHistoryDialog } from "@/components/ScoreCorrection";
+import { IntegrityTimeline } from "@/components/IntegrityTimeline";
 import {
   Alert,
   AsyncView,
@@ -50,6 +51,7 @@ export default function ResultsPage() {
   const [confirm, setConfirm] = useState<"publish" | "close" | null>(null);
   const [correcting, setCorrecting] = useState<ReportRow | null>(null);
   const [historyFor, setHistoryFor] = useState<ReportRow | null>(null);
+  const [integrityFor, setIntegrityFor] = useState<ReportRow | null>(null);
 
   // Deep link from an exam page: /admin/results?exam=12
   useEffect(() => {
@@ -219,6 +221,7 @@ export default function ResultsPage() {
           report={report}
           onCorrect={isAdmin ? setCorrecting : undefined}
           onHistory={setHistoryFor}
+          onIntegrity={isAdmin ? setIntegrityFor : undefined}
         />
       ) : null}
 
@@ -238,6 +241,9 @@ export default function ResultsPage() {
             void loadReport();
           }}
         />
+      )}
+      {integrityFor?.attempt_id != null && institutionId && (
+        <IntegrityTimeline institutionId={institutionId} attemptId={integrityFor.attempt_id} onClose={() => setIntegrityFor(null)} />
       )}
       {historyFor?.attempt_id != null && (
         <ScoreHistoryDialog

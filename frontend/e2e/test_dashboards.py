@@ -115,6 +115,8 @@ def test_student_dashboard(page: Page) -> None:
     expect(page.locator(".dash-course").filter(has_text="CS351 Machine Learning")).to_contain_text("ML Quiz 1")
     expect(os_card.get_by_role("button", name="Start OS CIA-1")).to_be_visible()
     expect(page.get_by_text("Not open yet")).to_be_visible()
+    # US-18: students are told that leaving the exam tab is recorded.
+    expect(page.get_by_test_id("integrity-notice")).to_contain_text("leaving the exam tab for more than 3 seconds is recorded")
     results = page.locator("section", has=page.get_by_role("heading", name="Released results"))
     expect(results).to_contain_text("OS Quiz 1")
     expect(results).to_contain_text("17/20")

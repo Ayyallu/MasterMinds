@@ -1648,3 +1648,39 @@ Index(
     func.coalesce(StudentAccommodation.exam_id, 0),
     unique=True,
 )
+
+
+class AttemptIntegrityEvent(Base):
+    """US-18 (gap #10): evidence for human review, never an automatic penalty.
+
+    kind "device": the IP and browser an attempt was started or resumed from
+    (server-recorded). kind "left_tab": the student left the exam tab for
+    `duration_seconds` (browser-reported, deduplicated by client_event_id).
+    """
+
+    __tablename__ = "attempt_integrity_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    attempt_id: Mapped[int] = mapped_column(
+        ForeignKey("exam_attempts.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    institution_id: Mapped[int] = mapped_column(
+        ForeignKey("institutions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    duration_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    user_agent: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    client_event_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
+    )
+
+
+Index(
+    "uq_integrity_client_event",
+    AttemptIntegrityEvent.attempt_id,
+    AttemptIntegrityEvent.client_event_id,
+    unique=True,
+)

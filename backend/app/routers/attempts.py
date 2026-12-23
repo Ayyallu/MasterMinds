@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,8 +13,9 @@ from app.models import (
     Institution, InstitutionMembership, Role, RoleName, UserRole, UserStatus,
 )
 from app.schemas import CurrentUser
-from app.schemas_attempts import AnswerIn, AnswerSaved
-from app.services import attempt_service, scoring_service
+from app.net import client_ip
+from app.schemas_attempts import AnswerIn, AnswerSaved, IntegrityEventsIn
+from app.services import attempt_service, integrity_service, scoring_service
 from app.services.auth_service import AuthError
 from app.services.exam_audience import student_can_take
 
@@ -33,6 +34,7 @@ def _require_student(current: CurrentUser) -> None:
 @router.post("/exams/{exam_id}/attempts/start")
 async def start_attempt(
     exam_id: int,
+    request: Request,
     current: CurrentUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ):
@@ -41,6 +43,9 @@ async def start_attempt(
         attempt = await attempt_service.start_or_resume(session, current, exam_id)
     except AuthError as exc:
         raise _err(exc)
+    if attempt.status == "in_progress":
+        # US-18: where the attempt was started or resumed from (College Admins only see it).
+        await integrity_service.record_device(session, attempt, client_ip(request), request.headers.get("user-agent"))
     out = await attempt_service.build_output(session, attempt)
     await session.commit()
     return out
@@ -81,6 +86,23 @@ async def save_answer(
     return AnswerSaved(
         question_version_id=question_version_id, answer_version=row.answer_version
     )
+
+
+@router.post("/attempts/{attempt_id}/integrity-events")
+async def report_integrity_events(
+    attempt_id: int,
+    payload: IntegrityEventsIn,
+    current: CurrentUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    """US-18: the browser reports periods when the student left the exam tab."""
+    _require_student(current)
+    try:
+        added = await integrity_service.record_client_events(session, current.id, attempt_id, payload.events)
+    except AuthError as exc:
+        raise _err(exc)
+    await session.commit()
+    return {"accepted": added}
 
 
 @router.post("/attempts/{attempt_id}/submit")

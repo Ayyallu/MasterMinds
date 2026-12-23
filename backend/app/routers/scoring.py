@@ -19,7 +19,7 @@ from app.models import Department, Exam, RoleName
 from app.services.exam_audience import faculty_teaches
 from app.schemas import CurrentUser
 from app.schemas_scoring import CorrectionIn
-from app.services import exam_service, item_analysis_service, scoring_service
+from app.services import exam_service, integrity_service, item_analysis_service, scoring_service
 from app.services.auth_service import AuthError, record_audit
 
 router = APIRouter(prefix="/institutions/{institution_id}", tags=["scoring"])
@@ -132,8 +132,28 @@ async def exam_report(
         report = await scoring_service.exam_report(session, institution_id, exam_id)
     except AuthError as exc:
         raise _err(exc)
+    if current.is_super_admin or RoleName.institution_admin.value in current.roles:
+        # US-18: integrity signal counts, for College Admins only.
+        counts = await integrity_service.counts_for_exam(session, exam_id)
+        for row in report["rows"]:
+            row["integrity_events"] = counts.get(row["attempt_id"], 0)
+        report["integrity_visible"] = True
     await session.commit()  # persist clock-driven status and any auto-release
     return report
+
+
+@router.get("/attempts/{attempt_id}/integrity")
+async def attempt_integrity(
+    institution_id: int,
+    attempt_id: int,
+    _: CurrentUser = Depends(require_institution_admin()),
+    session: AsyncSession = Depends(get_session),
+):
+    """US-18: timeline of integrity signals for one attempt (College Admin only)."""
+    try:
+        return await integrity_service.timeline(session, institution_id, attempt_id)
+    except AuthError as exc:
+        raise _err(exc)
 
 
 async def _analysis(session, current, institution_id: int, exam_id: int, target: int) -> dict:
