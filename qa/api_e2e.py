@@ -382,7 +382,7 @@ try:
         check(f"E07.{k}", f"Admin approves {k}", r.status_code == 200 and r.json()["status"] == "approved", j(r))
     rq = c.post(f"{base}/questions", json={**Q["single"], "text": f"To reject [{RUN}]"}, headers=hT).json()
     c.post(f"{base}/versions/{rq['version_id']}/submit", headers=hT)
-    r = c.post(f"{base}/versions/{rq['version_id']}/review?approve=false", headers=hA)
+    r = c.post(f"{base}/versions/{rq['version_id']}/review?approve=false", json={"reason": "QA reject"}, headers=hA)
     check("E08", "Admin rejects a question", r.status_code == 200 and r.json()["status"] == "rejected", j(r))
     x = c.post(f"{base}/versions/{S['q']['single']['version_id']}/submit", headers=hT)
     check("E09", "An approved version cannot be re-submitted / changed in place", x.status_code in (400, 409), (x.status_code, j(x)))
@@ -471,7 +471,7 @@ try:
     c.post(f"{base}/exams/{big['id']}/submit", headers=hT)
     x = c.post(f"{base}/exams/{big['id']}/approve", headers=hA)
     check("F10", "Approval blocked when the approved question pool is too small", x.status_code in (400, 409, 422), (x.status_code, j(x)))
-    x = c.post(f"{base}/exams/{big['id']}/reject", headers=hA)
+    x = c.post(f"{base}/exams/{big['id']}/reject", json={"reason": "QA reject"}, headers=hA)
     check("F11", "Admin rejects (sends back) an exam", x.status_code == 200 and x.json()["status"] == "draft", j(x))
 
     apx = c.post(f"{base}/exams/{S['exam']}/approve", headers=hA)

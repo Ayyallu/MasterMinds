@@ -55,6 +55,9 @@ jobs:
       - name: Typecheck
         working-directory: frontend
         run: npm run typecheck
+      - name: Check translations
+        working-directory: frontend
+        run: npm run check:messages
       - name: Lint
         working-directory: frontend
         run: npm run lint

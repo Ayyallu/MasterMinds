@@ -38,7 +38,7 @@ export function CourseSyllabus({ institutionId, courseId }: { institutionId: num
       const doc = await apiUpload<Syllabus>(base, form, "POST");
       toast.push(
         doc.text_status === "ready"
-          ? tr("courseSyllabus.uploadedReadyForAiGeneration", { title: doc.title, length: doc.sections.length, v: doc.sections.length === 1 ? "section" : "sections" })
+          ? tr("courseSyllabus.uploadedReadyForAiGeneration", { title: doc.title, length: doc.sections.length })
           : tr("courseSyllabus.uploadedButNoTextCould", { title: doc.title }),
         doc.text_status === "ready" ? "success" : "info",
       );
@@ -106,7 +106,7 @@ export function CourseSyllabus({ institutionId, courseId }: { institutionId: num
                 <td>
                   {d.text_status === "ready" ? (
                     <span className="text-sm">
-                      {d.sections.length} {d.sections.length === 1 ? tr("courseSyllabus.section") : tr("courseSyllabus.sections")}{" "}{tr("courseSyllabus.characters", { total_chars: d.total_chars.toLocaleString("en-IN") })}
+                      {tr("courseSyllabus.sectionCount", { n: d.sections.length })}{" "}{tr("courseSyllabus.characters", { total_chars: d.total_chars.toLocaleString("en-IN") })}
                     </span>
                   ) : (
                     <Badge tone="warning">{tr("courseSyllabus.noTextFound")}</Badge>

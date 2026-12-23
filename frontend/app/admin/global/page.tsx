@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { useMe } from "@/components/SessionProvider";
 import { Icon } from "@/components/icons";
-import { QuestionCard, type QuestionVersion } from "@/components/QuestionView";
+import { QuestionCard, SendBackDialog, type QuestionVersion } from "@/components/QuestionView";
 import { GenerateForm, JobResult, type Job } from "@/components/AiGenerate";
 import {
   Alert,
@@ -95,10 +95,13 @@ export default function GlobalLibraryPage() {
     }
   }
 
-  async function review(versionId: number, approve: boolean) {
+  const [sendingBack, setSendingBack] = useState<number | null>(null);
+
+  async function review(versionId: number, approve: boolean, reason?: string) {
     setActionId(versionId);
     try {
-      await api(`/global/questions/versions/${versionId}/review?approve=${approve}`, { method: "POST" });
+      await api(`/global/questions/versions/${versionId}/review?approve=${approve}`, { method: "POST", body: approve ? undefined : { reason } });
+      setSendingBack(null);
       toast.push(approve ? tr("adminGlobal.approvedForTheGlobalLibrary") : tr("adminGlobal.rejected"), approve ? "success" : "info");
       await search();
     } catch (err) {
@@ -193,7 +196,7 @@ export default function GlobalLibraryPage() {
                       <Button size="sm" variant="success" icon={<Icon.Check size={16} />} disabled={actionId != null} onClick={() => review(q.version_id, true)}>
                         {tr("adminGlobal.approve")}
                       </Button>
-                      <Button size="sm" variant="secondary" disabled={actionId != null} onClick={() => review(q.version_id, false)}>
+                      <Button size="sm" variant="secondary" disabled={actionId != null} onClick={() => setSendingBack(q.version_id)}>
                         {tr("adminGlobal.reject")}
                       </Button>
                     </div>
@@ -224,6 +227,12 @@ export default function GlobalLibraryPage() {
           {job && <JobResult job={job} reviewHref="#" />}
         </div>
       )}
+      <SendBackDialog
+        open={sendingBack != null}
+        busy={actionId != null}
+        onClose={() => setSendingBack(null)}
+        onConfirm={(reason) => sendingBack != null && void review(sendingBack, false, reason)}
+      />
     </>
   );
 }

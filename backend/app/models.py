@@ -1070,6 +1070,8 @@ class QuestionVersion(Base):
         ForeignKey("documents.id", ondelete="SET NULL"), nullable=True
     )
     source_section: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    # Gap #3: the reviewer's reason when this version was rejected (staff only).
+    review_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(
         String(16), default=QuestionStatus.draft.value, nullable=False, index=True
     )
@@ -1212,6 +1214,9 @@ class Exam(Base):
     distribution: Mapped[list | None] = mapped_column(JSON, nullable=True)
     randomize: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     late_entry_minutes: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    # Gap #3: why the exam was last sent back to draft; cleared on approval.
+    rejection_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    rejected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     negative_marking: Mapped[bool] = mapped_column(
         Boolean, default=False, nullable=False
     )
@@ -1566,3 +1571,116 @@ class AuditEvent(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, nullable=False
     )
+
+
+class Notification(Base):
+    """Email outbox (gap #1, 2026-12-22): one row per person per event.
+
+    Rows are written in the same transaction as the event (so a rolled-back
+    change sends nothing) and delivered by the scheduler tick. The payload holds
+    ids only; names and addresses are read when the email is built.
+    """
+
+    __tablename__ = "notifications"
+    __table_args__ = (
+        UniqueConstraint("dedupe_key", name="uq_notifications_dedupe"),
+        Index("ix_notifications_due", "status", "not_before"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    institution_id: Mapped[int | None] = mapped_column(
+        ForeignKey("institutions.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    kind: Mapped[str] = mapped_column(String(40), nullable=False)
+    payload: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    dedupe_key: Mapped[str] = mapped_column(String(200), nullable=False)
+    # pending -> sending -> sent | skipped | failed (pending again after a retryable failure)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    not_before: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
+    )
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
+    )
+
+
+class StudentAccommodation(Base):
+    """Extra time for one student (US-17, gap #7): for one exam, or for every
+    exam of the college when exam_id is NULL (an exam-specific row wins).
+    Applied when an attempt starts. College Admins only; faculty never see it."""
+
+    __tablename__ = "student_accommodations"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    institution_id: Mapped[int] = mapped_column(
+        ForeignKey("institutions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    student_user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    exam_id: Mapped[int | None] = mapped_column(
+        ForeignKey("exams.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    extra_percent: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_by_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False
+    )
+
+
+# One row per student per exam, and one "all exams" row (exam_id NULL). Migration 0032.
+Index(
+    "uq_student_accommodation",
+    StudentAccommodation.institution_id,
+    StudentAccommodation.student_user_id,
+    func.coalesce(StudentAccommodation.exam_id, 0),
+    unique=True,
+)
+
+
+class AttemptIntegrityEvent(Base):
+    """US-18 (gap #10): evidence for human review, never an automatic penalty.
+
+    kind "device": the IP and browser an attempt was started or resumed from
+    (server-recorded). kind "left_tab": the student left the exam tab for
+    `duration_seconds` (browser-reported, deduplicated by client_event_id).
+    """
+
+    __tablename__ = "attempt_integrity_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    attempt_id: Mapped[int] = mapped_column(
+        ForeignKey("exam_attempts.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    institution_id: Mapped[int] = mapped_column(
+        ForeignKey("institutions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    duration_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    user_agent: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    client_event_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
+    )
+
+
+Index(
+    "uq_integrity_client_event",
+    AttemptIntegrityEvent.attempt_id,
+    AttemptIntegrityEvent.client_event_id,
+    unique=True,
+)

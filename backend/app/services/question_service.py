@@ -13,7 +13,7 @@ from app.models import (
     QuestionType,
     QuestionVersion,
 )
-from app.services import outcome_service, tenant_refs
+from app.services import notification_service, outcome_service, tenant_refs
 from app.services.auth_service import AuthError, record_audit
 
 # Upper bound on rows returned by a single search call (hardening).
@@ -142,6 +142,29 @@ async def create_question(
     return version
 
 
+RETIRED_LOCKED = "This question is retired. Restore it before changing it."
+
+
+async def set_retired(
+    session: AsyncSession, institution_id: int, question_id: int, actor_id: int, retired: bool
+) -> tuple[Question, bool]:
+    """US-13: retire or restore a private question. Retired questions are left
+    out of the default search and of future exam pools; exams that already
+    pinned a version keep it. Idempotent: returns (question, changed)."""
+    q = await _load_question(session, institution_id, question_id)
+    if q.withdrawn == retired:
+        return q, False
+    q.withdrawn = retired
+    await record_audit(
+        session,
+        "question.retired" if retired else "question.restored",
+        actor_user_id=actor_id,
+        institution_id=institution_id,
+        target=str(q.id),
+    )
+    return q, True
+
+
 async def _load_question(
     session: AsyncSession, institution_id: int, question_id: int
 ) -> Question:
@@ -155,7 +178,9 @@ async def add_version(
     session: AsyncSession, institution_id: int, question_id: int, actor_id: int, data
 ) -> QuestionVersion:
     """Editing creates a new immutable version; prior versions are untouched."""
-    await _load_question(session, institution_id, question_id)
+    q = await _load_question(session, institution_id, question_id)
+    if q.withdrawn:
+        raise AuthError(RETIRED_LOCKED, 409)
     await tenant_refs.check_same_college(session, institution_id, tenant_refs.question_refs(data))
     res = await session.execute(
         select(QuestionVersion)
@@ -214,6 +239,9 @@ async def submit_for_review(
     session: AsyncSession, institution_id: int, version_id: int, actor_id: int
 ) -> QuestionVersion:
     v = await _get_version(session, institution_id, version_id)
+    q = await session.get(Question, v.question_id)
+    if q is not None and q.withdrawn:
+        raise AuthError(RETIRED_LOCKED, 409)
     if v.status not in (QuestionStatus.draft.value, QuestionStatus.rejected.value):
         raise AuthError("Only draft/rejected versions can be submitted", 400)
     v.status = QuestionStatus.in_review.value
@@ -226,6 +254,8 @@ async def review_version(
     version_id: int,
     reviewer_id: int,
     approve: bool,
+    *,
+    reason: str | None = None,
 ) -> QuestionVersion:
     v = await _get_version(session, institution_id, version_id)
     if v.status != QuestionStatus.in_review.value:
@@ -234,15 +264,21 @@ async def review_version(
         v.status = QuestionStatus.approved.value
         v.approved_by_user_id = reviewer_id
         v.approved_at = _utcnow()
+        v.review_note = None
     else:
         v.status = QuestionStatus.rejected.value
+        v.review_note = reason
     await record_audit(
         session,
         "question.reviewed",
         actor_user_id=reviewer_id,
         institution_id=institution_id,
         target=str(v.question_id),
-        detail={"version_id": version_id, "approved": approve},
+        detail={"version_id": version_id, "approved": approve, "reason": None if approve else reason},
+    )
+    await notification_service.question_reviewed(
+        session, institution_id=institution_id, version_id=version_id,
+        author_id=v.created_by_user_id, approved=approve, reviewer_id=reviewer_id,
     )
     return v
 
@@ -279,7 +315,8 @@ async def hod_may_review(
 
 
 async def review_global_version(
-    session: AsyncSession, version_id: int, reviewer_id: int, approve: bool
+    session: AsyncSession, version_id: int, reviewer_id: int, approve: bool,
+    *, reason: str | None = None,
 ) -> QuestionVersion:
     """Central Academic Reviewer gate for the platform-global shared library."""
     v = await session.get(QuestionVersion, version_id)
@@ -294,14 +331,16 @@ async def review_global_version(
         v.status = QuestionStatus.approved.value
         v.approved_by_user_id = reviewer_id
         v.approved_at = _utcnow()
+        v.review_note = None
     else:
         v.status = QuestionStatus.rejected.value
+        v.review_note = reason
     await record_audit(
         session,
         "global_question.reviewed",
         actor_user_id=reviewer_id,
         target=str(v.question_id),
-        detail={"version_id": version_id, "approved": approve},
+        detail={"version_id": version_id, "approved": approve, "reason": None if approve else reason},
     )
     return v
 
@@ -359,7 +398,11 @@ async def search(
     stmt = (
         select(QuestionVersion)
         .join(Question, Question.id == QuestionVersion.question_id)
-        .where(Question.institution_id == institution_id, Question.withdrawn.is_(False))
+        .where(
+            Question.institution_id == institution_id,
+            # US-13: retired questions only when asked for, and then only them.
+            Question.withdrawn.is_(bool(getattr(filters, "retired", False))),
+        )
     )
     if filters.course_id is not None:
         stmt = stmt.where(QuestionVersion.course_id == filters.course_id)
@@ -420,6 +463,7 @@ def serialize(
         # US-43: the syllabus section an AI question came from (staff only).
         "source_document_id": getattr(version, "source_document_id", None) if include_keys else None,
         "source_section": getattr(version, "source_section", None) if include_keys else None,
+        "review_note": getattr(version, "review_note", None) if include_keys else None,
         "options": [
             {
                 "id": o.id,

@@ -1509,3 +1509,25 @@ a.dash-tile:hover { border-color: var(--brand-500); }
 .meter > span { display: block; height: 100%; background: var(--grad-brand); }
 .meter.warn > span { background: var(--warning-500); }
 .meter.danger > span { background: var(--danger-500); }
+
+/* Gap #8: printable mark sheet. */
+.marksheet-sheet { background: var(--bg-surface); color: var(--text); padding: var(--s-6); border: 1px solid var(--border); border-radius: var(--r-md); max-width: 900px; }
+.marksheet-college { font-size: 1.4rem; margin: 0; text-align: center; }
+.marksheet-title { font-size: 1.1rem; margin: var(--s-2) 0 var(--s-5); text-align: center; }
+.marksheet-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--s-2) var(--s-5); margin: 0 0 var(--s-5); }
+.marksheet-meta dt { font-size: 0.8rem; color: var(--text-muted); }
+.marksheet-meta dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.marksheet-table { width: 100%; border-collapse: collapse; }
+.marksheet-table th, .marksheet-table td { border: 1px solid var(--border); padding: 6px 8px; text-align: start; }
+.marksheet-summary { margin: var(--s-4) 0 0; }
+.marksheet-signs { display: flex; justify-content: space-between; gap: var(--s-6); margin-top: 64px; flex-wrap: wrap; }
+.marksheet-signs span { border-top: 1px solid var(--text); padding-top: 4px; min-width: 200px; }
+@media print {
+  .sidebar, .sidebar-backdrop, .topbar, .no-print { display: none !important; }
+  .shell { display: block; }
+  .content { padding: 0 !important; }
+  body { background: #fff !important; }
+  .marksheet-sheet { border: 0; padding: 0; max-width: none; background: #fff; color: #000; }
+  .marksheet-table th, .marksheet-table td { border-color: #000; }
+  .marksheet-table tr { break-inside: avoid; }
+}

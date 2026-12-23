@@ -243,7 +243,7 @@ function StudentsTab({ institutionId, myId }: { institutionId: number; myId: num
     <div className="stack gap-4">
       {pending > 0 && filter !== "pending" && (
         <Alert tone="warning">
-          {tr("adminPeople.studentRegistration", { pending })}{pending === 1 ? tr("adminPeople.is") : tr("adminPeople.sAre")}{" "}{tr("adminPeople.waitingForApproval")}{" "}
+          {tr("adminPeople.studentRegistration", { pending })}{" "}
           <button type="button" className="link-button" onClick={() => setFilter("pending")}>{tr("adminPeople.showPending")}</button>
         </Alert>
       )}
@@ -552,8 +552,113 @@ function StaffTab({ institutionId, myId }: { institutionId: number; myId: number
   );
 }
 
+type InvitationRow = {
+  id: number; email: string | null; role: string; register_number: string | null;
+  status: "pending" | "accepted" | "revoked" | "expired"; expires_at: string; created_at: string;
+  created_by_name: string | null;
+};
+
+/** US-22 (gap #9): every invitation with its status; revoke or re-send. */
+function InvitationList({ institutionId, reloadKey, onLink }: { institutionId: number; reloadKey: number; onLink: (link: string) => void }) {
+  const toast = useToast();
+  const base = `/institutions/${institutionId}/invitations`;
+  const [filter, setFilter] = useState("");
+  const list = useAsync<InvitationRow[]>(() => api(filter ? `${base}?status=${filter}` : base), [base, filter, reloadKey]);
+  const [revoking, setRevoking] = useState<InvitationRow | null>(null);
+  const [busy, setBusy] = useState<number | null>(null);
+  const who = (r: InvitationRow) => r.email ?? r.register_number ?? tr("invitations.noEmail");
+
+  async function revoke() {
+    if (!revoking) return;
+    setBusy(revoking.id);
+    try {
+      await api(`${base}/${revoking.id}/revoke`, { method: "POST" });
+      toast.push(tr("invitations.revoked"), "success");
+      setRevoking(null);
+      await list.reload();
+    } catch (err) {
+      toast.push(errorText(err, tr("invitations.failed")), "error");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function resend(r: InvitationRow) {
+    setBusy(r.id);
+    try {
+      const res = await api<{ invitation_token?: string; email_sent?: boolean }>(`${base}/${r.id}/resend`, { method: "POST" });
+      if (res.email_sent) toast.push(tr("invitations.resentTo", { email: r.email ?? "" }), "success");
+      else if (res.invitation_token) onLink(tokenLink("/invite", res.invitation_token));
+      await list.reload();
+    } catch (err) {
+      toast.push(errorText(err, tr("invitations.failed")), "error");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <Card pad={false} style={{ gridColumn: "1 / -1" }}>
+      <CardHeader
+        title={tr("invitations.title")}
+        action={
+          <Select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label={tr("invitations.filter")}>
+            <option value="">{tr("invitations.all")}</option>
+            <option value="pending">{tr("invitations.pending")}</option>
+            <option value="expired">{tr("invitations.expired")}</option>
+            <option value="accepted">{tr("invitations.accepted")}</option>
+            <option value="revoked">{tr("invitations.revokedFilter")}</option>
+          </Select>
+        }
+      />
+      <AsyncView state={list}>
+        {(rows) => rows.length === 0 ? (
+          <p className="muted text-sm card-pad">{tr("invitations.none")}</p>
+        ) : (
+          <Table columns={[tr("invitations.who"), tr("adminPeople.role"), tr("invitations.status"), tr("invitations.expires"), tr("invitations.sentBy"), ""]}>
+            {rows.map((r) => (
+              <tr key={r.id}>
+                <td className="strong">{who(r)}</td>
+                <td>{r.role === "teacher" ? tr("adminPeople.faculty") : tr("adminPeople.student")}</td>
+                <td><StatusBadge status={r.status} /></td>
+                <td className="tabular">{new Date(r.expires_at).toLocaleDateString()}</td>
+                <td>{r.created_by_name ?? "—"}</td>
+                <td style={{ whiteSpace: "nowrap" }}>
+                  {(r.status === "pending" || r.status === "expired") && (
+                    <div className="row gap-2">
+                      <Button size="sm" variant="secondary" loading={busy === r.id} onClick={() => void resend(r)}
+                        aria-label={tr("invitations.resendFor", { who: who(r) })}>
+                        {tr("invitations.resend")}
+                      </Button>
+                      <Button size="sm" variant="ghost" disabled={busy === r.id} onClick={() => setRevoking(r)}
+                        aria-label={tr("invitations.revokeFor", { who: who(r) })}>
+                        {tr("invitations.revoke")}
+                      </Button>
+                    </div>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </Table>
+        )}
+      </AsyncView>
+      <ConfirmDialog
+        open={revoking !== null}
+        onClose={() => setRevoking(null)}
+        onConfirm={revoke}
+        title={tr("invitations.revokeTitle")}
+        message={revoking ? tr("invitations.revokeMessage", { who: who(revoking) }) : ""}
+        confirmLabel={tr("invitations.revoke")}
+        tone="danger"
+        loading={busy !== null}
+      />
+    </Card>
+  );
+}
+
 function InviteTab({ institutionId }: { institutionId: number }) {
   const toast = useToast();
+  const [reloadKey, setReloadKey] = useState(0);
   const [role, setRole] = useState("teacher");
   const [email, setEmail] = useState("");
   const [registerNumber, setRegisterNumber] = useState("");
@@ -581,6 +686,7 @@ function InviteTab({ institutionId }: { institutionId: number }) {
         toast.push(tr("adminPeople.invitationCreated"), "success");
         if (res.invitation_token) setLink(tokenLink("/invite", res.invitation_token));
       }
+      setReloadKey((k) => k + 1);
       setEmail("");
       setRegisterNumber("");
     } catch (err) {
@@ -623,6 +729,7 @@ function InviteTab({ institutionId }: { institutionId: number }) {
           </p>
         </div>
       </Card>
+      <InvitationList institutionId={institutionId} reloadKey={reloadKey} onLink={setLink} />
       {link && (
         <LinkDialog
           title={tr("adminPeople.invitationLink")}

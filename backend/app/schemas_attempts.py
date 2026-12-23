@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -36,3 +37,16 @@ class AttemptOut(BaseModel):
     submitted_at: datetime | None
     seconds_remaining: int
     questions: list[AttemptQuestionOut]
+
+
+class IntegrityEventIn(BaseModel):
+    """US-18: one "left exam tab" period reported by the browser."""
+
+    client_event_id: str = Field(pattern=r"^[A-Za-z0-9_-]{8,64}$")
+    kind: Literal["left_tab"] = "left_tab"
+    started_at: datetime
+    duration_seconds: int = Field(ge=0, le=86400)
+
+
+class IntegrityEventsIn(BaseModel):
+    events: list[IntegrityEventIn] = Field(min_length=1, max_length=50)

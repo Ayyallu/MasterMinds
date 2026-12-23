@@ -41,6 +41,8 @@ type Exam = EditableExam & {
   class_group_name: string | null;
   offering_name: string | null;
   results_published: boolean;
+  rejection_reason: string | null;
+  rejected_at: string | null;
 };
 
 const CANCELLABLE = ["draft", "awaiting_approval", "approved", "scheduled"];
@@ -65,6 +67,8 @@ export default function ExamDetailPage() {
   const [confirmClose, setConfirmClose] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
+  const [rejecting, setRejecting] = useState(false);
+  const [rejectReason, setRejectReason] = useState("");
   const [confirmArchive, setConfirmArchive] = useState(false);
 
   const base = `/institutions/${institutionId}/exams/${examId}`;
@@ -161,7 +165,10 @@ export default function ExamDetailPage() {
             {s === "awaiting_approval" && canDecide && (
               <>
                 <Button variant="success" icon={<Icon.Check size={16} />} disabled={acting} onClick={() => act(tr("adminExamsExamId.approve2"), tr("adminExamsExamId.examApproved"))}>{tr("adminExamsExamId.approve")}</Button>
-                <Button variant="secondary" disabled={acting} onClick={() => act(tr("adminExamsExamId.reject2"), tr("adminExamsExamId.examRejected"))}>{tr("adminExamsExamId.reject")}</Button>
+                <Button variant="secondary" disabled={acting} onClick={() => {
+                  setRejectReason("");
+                  setRejecting(true);
+                }}>{tr("adminExamsExamId.reject")}</Button>
               </>
             )}
             {s === "approved" && isAdmin && <Button disabled={acting} icon={<Icon.Calendar size={16} />} onClick={() => setScheduling(true)}>{tr("adminExamsExamId.schedule")}</Button>}
@@ -190,6 +197,17 @@ export default function ExamDetailPage() {
           </div>
         }
       />
+
+      {exam.rejection_reason && ["draft", "awaiting_approval"].includes(s) && (
+        <div style={{ marginBottom: "var(--s-6)" }}>
+          <Alert tone="warning">
+            <strong>{tr("reviewReason.examSentBack")}</strong> {exam.rejection_reason}
+            {exam.rejected_at && (
+              <div className="faint text-sm">{formatInZone(exam.rejected_at, exam.timezone)}</div>
+            )}
+          </Alert>
+        </div>
+      )}
 
       <div className="grid grid-stats" style={{ marginBottom: "var(--s-6)" }}>
         <Stat label={tr("adminExamsExamId.questions")} value={exam.num_questions} icon={<Icon.FileText size={18} />} />
@@ -293,6 +311,38 @@ export default function ExamDetailPage() {
         tone="danger"
         loading={acting}
       />
+
+      <Dialog
+        open={rejecting}
+        onClose={() => setRejecting(false)}
+        title={tr("reviewReason.sendBackExam")}
+        actions={
+          <>
+            <Button variant="secondary" onClick={() => setRejecting(false)} disabled={acting}>{tr("reviewReason.cancel")}</Button>
+            <Button
+              loading={acting}
+              disabled={rejectReason.trim().length < 3}
+              onClick={async () => {
+                await act(tr("adminExamsExamId.reject2"), tr("adminExamsExamId.examRejected"), { reason: rejectReason.trim() });
+                setRejecting(false);
+              }}
+            >
+              {tr("reviewReason.sendBack")}
+            </Button>
+          </>
+        }
+      >
+        <Field label={tr("reviewReason.reason")} hint={tr("reviewReason.shownToAuthor")} htmlFor="reject-reason">
+          <Textarea
+            id="reject-reason"
+            rows={3}
+            maxLength={500}
+            value={rejectReason}
+            onChange={(e) => setRejectReason(e.target.value)}
+            placeholder={tr("reviewReason.examPlaceholder")}
+          />
+        </Field>
+      </Dialog>
 
       <Dialog
         open={cancelling}

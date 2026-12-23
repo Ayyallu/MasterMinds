@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { redirectToLogin } from "@/lib/loginRedirect";
+import { watchTabLeaving } from "@/lib/integrity";
 import { ApiError, api, clearTokens, getToken } from "@/lib/api";
 import {
   backoffMs,
@@ -250,6 +251,13 @@ export default function StudentAttemptPage() {
   useEffect(() => {
     flushRef.current = flush;
   }, [flush]);
+
+  // US-18: record leaving the exam tab (3+ seconds) while the attempt is open.
+  const attemptStatus = attempt?.status;
+  useEffect(() => {
+    if (attemptStatus !== "in_progress") return;
+    return watchTabLeaving(attemptId);
+  }, [attemptStatus, attemptId]);
 
   // Retry at once when the connection or the tab comes back.
   useEffect(() => {

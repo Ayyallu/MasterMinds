@@ -599,3 +599,131 @@ async def _finish(session, institution_id, actor_id, commit, total, valid, error
         "updated": updated,
         "errors": errors,
     }
+
+
+# --- One student at a time (gap #2, 2026-12-22) ---
+EMAIL_LOCKED = "This student already has an email. Ask the Super Admin to change it."
+
+
+async def _roll_taken(session, institution_id: int, roll: str, exclude_user_id: int | None = None) -> bool:
+    q = select(InstitutionMembership.id).where(
+        InstitutionMembership.institution_id == institution_id,
+        func.upper(InstitutionMembership.register_number) == roll.upper(),
+    )
+    if exclude_user_id is not None:
+        q = q.where(InstitutionMembership.user_id != exclude_user_id)
+    return (await session.scalar(q.limit(1))) is not None
+
+
+async def _registration_check(session, institution_id: int, user_id: int, section_id: int) -> dict:
+    """Course registrations are never changed here; tell the admin what to look at.
+
+    `stale`: active registrations in section-mode offerings that do not include
+    the student's section. `missing`: section-mode offerings of the section the
+    student is not registered in (the offering's "Register new section members"
+    fixes those).
+    """
+    from app.models import CourseOffering, CourseRegistration
+
+    sec_mode = (CourseOffering.institution_id == institution_id) & (CourseOffering.registration_mode == "section")
+    in_section = select(OfferingSection.offering_id).where(OfferingSection.section_id == section_id)
+    stale = await session.scalar(
+        select(func.count(CourseRegistration.id))
+        .join(CourseOffering, CourseOffering.id == CourseRegistration.offering_id)
+        .where(sec_mode, CourseRegistration.student_user_id == user_id,
+               CourseRegistration.status == "active", CourseRegistration.offering_id.not_in(in_section))
+    )
+    registered = select(CourseRegistration.offering_id).where(
+        CourseRegistration.student_user_id == user_id, CourseRegistration.status == "active")
+    missing = await session.scalar(
+        select(func.count(CourseOffering.id)).where(
+            sec_mode, CourseOffering.id.in_(in_section), CourseOffering.id.not_in(registered))
+    )
+    return {"stale_registrations": stale or 0, "offerings_not_registered": missing or 0}
+
+
+async def create_student(session: AsyncSession, institution_id: int, data, actor_id: int):
+    """Add one student with a placement; returns (user, raw set-password token, expiry)."""
+    from app.models import PasswordResetToken
+    from app.security import hash_token
+    from app.services.platform_user_service import SET_PASSWORD_TTL, _student_placement
+
+    prog, batch, sec, semester = await _student_placement(session, institution_id, data)
+    if await _roll_taken(session, institution_id, data.roll_number):
+        raise AuthError("This roll number is already used in this college", 409)
+    if data.email and await provisioning.get_user_by_email(session, data.email) is not None:
+        raise AuthError("An account with this email already exists", 409)
+    user = await provisioning.create_user(
+        session, email=data.email, full_name=data.full_name,
+        password=generate_opaque_token(), status=UserStatus.active.value,
+    )
+    await provisioning.grant_role(session, user.id, RoleName.student, institution_id)
+    await provisioning.ensure_membership(
+        session, user.id, institution_id, register_number=data.roll_number, status=UserStatus.active.value,
+    )
+    session.add(StudentProfile(
+        institution_id=institution_id, user_id=user.id, programme_id=prog.id, batch_id=batch.id,
+        section_id=sec.id, current_semester=semester, legacy_derived=False,
+    ))
+    raw = generate_opaque_token()
+    expires_at = datetime.now(timezone.utc) + SET_PASSWORD_TTL
+    session.add(PasswordResetToken(user_id=user.id, token_hash=hash_token(raw), expires_at=expires_at))
+    await record_audit(
+        session, "student.created", actor_user_id=actor_id, institution_id=institution_id,
+        target=str(user.id),
+        detail={"programme_id": prog.id, "batch_id": batch.id, "section_id": sec.id,
+                "current_semester": semester, "has_email": data.email is not None},
+    )
+    await session.flush()
+    return user, raw, expires_at
+
+
+async def update_student(session: AsyncSession, institution_id: int, user_id: int, data, actor_id: int) -> dict:
+    """Correct one student's name, roll number, email (only when missing) and placement."""
+    from app.services.platform_user_service import _student_placement
+
+    membership = await session.scalar(
+        select(InstitutionMembership).where(
+            InstitutionMembership.institution_id == institution_id,
+            InstitutionMembership.user_id == user_id,
+        ).with_for_update()
+    )
+    if membership is None or not await _is_student(session, user_id, institution_id):
+        raise AuthError("Student not found", 404)
+    user = await session.get(User, user_id)
+    prog, batch, sec, semester = await _student_placement(session, institution_id, data)
+    if await _roll_taken(session, institution_id, data.roll_number, exclude_user_id=user_id):
+        raise AuthError("This roll number is already used in this college", 409)
+    if data.email and data.email != user.email:
+        if user.email:
+            raise AuthError(EMAIL_LOCKED, 409)
+        if await provisioning.get_user_by_email(session, data.email) is not None:
+            raise AuthError("An account with this email already exists", 409)
+    profile = await session.scalar(
+        select(StudentProfile).where(StudentProfile.institution_id == institution_id,
+                                     StudentProfile.user_id == user_id)
+    )
+    if profile is None:
+        profile = StudentProfile(institution_id=institution_id, user_id=user_id)
+        session.add(profile)
+    previous = {
+        "roll_number_changed": membership.register_number != data.roll_number,
+        "programme_id": profile.programme_id, "batch_id": profile.batch_id,
+        "section_id": profile.section_id, "current_semester": profile.current_semester,
+    }
+    user.full_name = data.full_name
+    if data.email and not user.email:
+        user.email = data.email
+    membership.register_number = data.roll_number
+    profile.programme_id, profile.batch_id, profile.section_id = prog.id, batch.id, sec.id
+    profile.current_semester = semester
+    profile.legacy_derived = False
+    await record_audit(
+        session, "student.updated", actor_user_id=actor_id, institution_id=institution_id,
+        target=str(user_id),
+        detail={"previous": previous,
+                "new": {"programme_id": prog.id, "batch_id": batch.id, "section_id": sec.id,
+                        "current_semester": semester}},
+    )
+    await session.flush()
+    return await _registration_check(session, institution_id, user_id, sec.id)

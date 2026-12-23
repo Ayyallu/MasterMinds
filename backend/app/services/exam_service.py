@@ -27,7 +27,7 @@ from app.models import (
 )
 from app.schemas import CurrentUser
 from app.services.auth_service import AuthError, record_audit
-from app.services import tenant_refs
+from app.services import notification_service, tenant_refs
 from app.services.exam_audience import faculty_exam_filter, faculty_teaches
 
 # Server-enforced lifecycle transitions.
@@ -604,6 +604,8 @@ async def approve(
     exam.status = ExamStatus.approved.value
     exam.frozen = True
     exam.approved_by_user_id = admin.id
+    exam.rejection_reason = None
+    exam.rejected_at = None
     exam.approved_at = _utcnow()
     exam.frozen_snapshot = {
         "title": exam.title,
@@ -621,19 +623,23 @@ async def approve(
         institution_id=institution_id, target=str(exam_id),
         detail={"num_questions": len(selected), "total_marks": total_marks},
     )
+    await notification_service.exam_decided(session, exam, approved=True, actor_id=admin.id)
     return exam
 
 
 async def reject(
-    session: AsyncSession, institution_id: int, exam_id: int, admin: CurrentUser
+    session: AsyncSession, institution_id: int, exam_id: int, admin: CurrentUser, reason: str
 ) -> Exam:
     exam = await _load_exam(session, institution_id, exam_id)
     _require_transition(exam, ExamStatus.draft.value)
     exam.status = ExamStatus.draft.value
+    exam.rejection_reason = reason
+    exam.rejected_at = datetime.now(timezone.utc)
     await record_audit(
         session, "exam.rejected", actor_user_id=admin.id,
-        institution_id=institution_id, target=str(exam_id),
+        institution_id=institution_id, target=str(exam_id), detail={"reason": reason},
     )
+    await notification_service.exam_decided(session, exam, approved=False, actor_id=admin.id)
     return exam
 
 
@@ -651,6 +657,7 @@ async def schedule(
         session, "exam.scheduled", actor_user_id=admin.id,
         institution_id=institution_id, target=str(exam_id),
     )
+    await notification_service.exam_scheduled(session, exam)
     return exam
 
 

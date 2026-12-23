@@ -1,6 +1,7 @@
 "use client";
 
-import { Badge, StatusBadge } from "./ui";
+import { useState } from "react";
+import { Alert, Badge, Button, Dialog, Field, StatusBadge, Textarea } from "./ui";
 import { Icon } from "./icons";
 import { MathText } from "./MathText";
 import { bloomLabel } from "@/lib/outcomes";
@@ -10,6 +11,8 @@ export type QuestionOption = { id: number; text: string; order_index?: number; i
 export type QuestionVersion = {
   /** From question search: whether this user may approve/reject it (admin, or HoD of its course's department). */
   can_review?: boolean;
+  /** US-13: the question is retired (left out of search and new exam pools). */
+  retired?: boolean;
   question_id: number;
   version_id: number;
   version_no: number;
@@ -32,6 +35,8 @@ export type QuestionVersion = {
   co_id?: number | null;
   co_code?: string | null;
   course_id?: number | null;
+  /** Gap #3: the reviewer's reason when this version was sent back (staff only). */
+  review_note?: string | null;
 };
 
 const TYPE_LABEL: Record<string, string> = {
@@ -82,7 +87,7 @@ export function QuestionCard({
           {index != null && <Badge tone="neutral">Q{index + 1}</Badge>}
           <Badge tone="accent">{TYPE_LABEL[q.type] ?? q.type}</Badge>
           <Badge tone={DIFF_TONE[q.difficulty] ?? "neutral"}>{q.difficulty}</Badge>
-          <Badge tone="neutral">{tr("questionView.mark", { marks: q.marks, v: q.marks === 1 ? "" : "s" })}</Badge>
+          <Badge tone="neutral">{tr("questionView.mark", { marks: q.marks })}</Badge>
           <Badge tone="neutral">v{q.version_no}</Badge>
           <StatusBadge status={q.status} />
           {q.subject && <Badge tone="neutral">{q.subject}</Badge>}
@@ -101,6 +106,13 @@ export function QuestionCard({
           </label>
         )}
       </div>
+
+      {q.review_note && (q.status === "rejected" || q.status === "in_review" || q.status === "draft") && (
+        <Alert tone="warning">
+          <strong>{q.status === "rejected" ? tr("reviewReason.sentBackBecause") : tr("reviewReason.lastSentBackBecause")}</strong>{" "}
+          {q.review_note}
+        </Alert>
+      )}
 
       <p style={{ whiteSpace: "pre-wrap", lineHeight: 1.6, margin: 0 }}><MathText text={q.text} /></p>
 
@@ -149,5 +161,60 @@ export function QuestionCard({
         </p>
       )}
     </div>
+  );
+}
+
+
+/** Gap #3: ask the reviewer why a question is sent back; the author sees the reason. */
+export function SendBackDialog({
+  open,
+  busy,
+  onClose,
+  onConfirm,
+}: {
+  open: boolean;
+  busy: boolean;
+  onClose: () => void;
+  onConfirm: (reason: string) => void;
+}) {
+  const [reason, setReason] = useState("");
+  const close = () => {
+    setReason("");
+    onClose();
+  };
+  return (
+    <Dialog
+      open={open}
+      onClose={close}
+      title={tr("reviewReason.sendBackQuestion")}
+      actions={
+        <>
+          <Button variant="secondary" onClick={close} disabled={busy}>
+            {tr("reviewReason.cancel")}
+          </Button>
+          <Button
+            loading={busy}
+            disabled={reason.trim().length < 3}
+            onClick={() => {
+              onConfirm(reason.trim());
+              setReason("");
+            }}
+          >
+            {tr("reviewReason.sendBack")}
+          </Button>
+        </>
+      }
+    >
+      <Field label={tr("reviewReason.reason")} hint={tr("reviewReason.shownToAuthor")} htmlFor="send-back-reason">
+        <Textarea
+          id="send-back-reason"
+          rows={3}
+          maxLength={500}
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          placeholder={tr("reviewReason.questionPlaceholder")}
+        />
+      </Field>
+    </Dialog>
   );
 }

@@ -7,8 +7,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db import get_session
 from app.dependencies import require_institution_admin, require_institution_staff
 from app.schemas import CurrentUser
-from app.schemas_academic import BatchIn, BatchPromote, BatchUpdate, SectionIn, StudentImportRequest
-from app.services import cohort_service
+from sqlalchemy.exc import IntegrityError
+
+from app.email import send_email, templates as email_templates
+from app.models import Institution
+from app.schemas_academic import BatchIn, BatchPromote, BatchUpdate, SectionIn, StudentImportRequest, StudentIn
+from app.services import cohort_service, platform_user_service
 from app.services.auth_service import AuthError
 
 router = APIRouter(prefix="/institutions/{institution_id}", tags=["cohorts"])
@@ -153,6 +157,68 @@ async def list_students(
         session, institution_id, programme_id=programme_id, batch_id=batch_id,
         section_id=section_id, semester=semester, q=q, page=page,
     )
+
+
+@router.get("/students/options")
+async def student_options(
+    institution_id: int,
+    _: CurrentUser = Depends(require_institution_admin()),
+    session: AsyncSession = Depends(get_session),
+):
+    """Programme -> batch -> section choices for the add/edit form."""
+    out = await platform_user_service.user_options(session, institution_id)
+    return {"programmes": out["programmes"]}
+
+
+@router.post("/students", status_code=201)
+async def create_student(
+    institution_id: int,
+    payload: StudentIn,
+    current: CurrentUser = Depends(require_institution_admin()),
+    session: AsyncSession = Depends(get_session),
+):
+    """Add one student. A set-password link is emailed, or returned once when not sent."""
+    try:
+        user, raw, expires_at = await cohort_service.create_student(session, institution_id, payload, current.id)
+        await session.commit()
+    except AuthError as exc:
+        await session.rollback()
+        raise _err(exc)
+    except IntegrityError:
+        await session.rollback()
+        raise HTTPException(status_code=409, detail="This roll number or email is already in use")
+    inst = await session.get(Institution, institution_id)
+    sent = False
+    if user.email:
+        sent = await send_email(email_templates.account_created(user.email, raw, inst.name),
+                                kind="account_created")
+    result: dict = {"user_id": user.id, "full_name": user.full_name, "roll_number": payload.roll_number,
+                    "institution_code": inst.code, "expires_at": expires_at.isoformat(), "email_sent": sent}
+    if sent:
+        result["sent_to"] = user.email
+    else:
+        result["token"] = raw
+    return result
+
+
+@router.put("/students/{user_id}")
+async def update_student(
+    institution_id: int,
+    user_id: int,
+    payload: StudentIn,
+    current: CurrentUser = Depends(require_institution_admin()),
+    session: AsyncSession = Depends(get_session),
+):
+    try:
+        check = await cohort_service.update_student(session, institution_id, user_id, payload, current.id)
+        await session.commit()
+    except AuthError as exc:
+        await session.rollback()
+        raise _err(exc)
+    except IntegrityError:
+        await session.rollback()
+        raise HTTPException(status_code=409, detail="This roll number or email is already in use")
+    return {"user_id": user_id, **check}
 
 
 @router.post("/students/import")

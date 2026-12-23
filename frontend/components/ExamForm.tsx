@@ -205,7 +205,7 @@ export function ExamForm({
               <option key={o.id} value={o.id}>
                 {o.name}
                 {o.sections.length ? ` · ${o.sections.map((s) => s.label).join(", ")}` : ""}
-                {tr("examForm.student", { registered_count: o.registered_count, v: o.registered_count === 1 ? "" : "s" })}
+                {tr("examForm.student", { registered_count: o.registered_count })}
               </option>
             ))}
           </Select>
@@ -258,7 +258,7 @@ export function ExamForm({
           </Field>
         </div>
 
-        <Field label={tr("examForm.blueprintQuestion", { totalQuestions, v: totalQuestions === 1 ? "" : "s" })} hint={tr("examForm.eachRuleDrawsApprovedQuestions")}>
+        <Field label={tr("examForm.blueprintQuestion", { totalQuestions })} hint={tr("examForm.eachRuleDrawsApprovedQuestions")}>
           <div className="stack gap-2">
             {rules.map((r, i) => (
               <div key={i} className="row gap-2 wrap">

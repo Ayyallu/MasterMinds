@@ -206,6 +206,11 @@ export default function StudentHome() {
         <div className="stack gap-6">
           <section className="stack gap-3" aria-labelledby="upcoming-h">
             <h2 id="upcoming-h" className="dash-h">{t("student.upcomingTitle")}</h2>
+            {byCourse.length > 0 && (
+              <p className="muted text-sm row gap-2" style={{ margin: 0 }} data-testid="integrity-notice">
+                <Icon.Info size={14} /> {t("student.integrityNotice")}
+              </p>
+            )}
             {byCourse.length === 0 ? (
               <Card>
                 <EmptyState icon={<Icon.Calendar size={24} />} title={t("student.noUpcoming")}>

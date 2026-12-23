@@ -279,7 +279,7 @@ export default function UsersPage() {
           </Table>
           <div className="card-pad row between gap-3 wrap">
             <span className="muted text-sm" data-testid="users-total">
-              {tr("adminUsers.userPageOf50Per", { total: data.total, v: data.total === 1 ? "" : "s", page: data.page, pages: data.pages })}
+              {tr("adminUsers.userPageOf50Per", { total: data.total, page: data.page, pages: data.pages })}
             </span>
             <div className="row gap-2">
               <Button variant="secondary" size="sm" disabled={data.page <= 1} onClick={() => setPage(data.page - 1)} icon={<Icon.ChevronLeft size={14} />}>

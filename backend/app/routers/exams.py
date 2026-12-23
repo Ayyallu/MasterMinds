@@ -8,7 +8,7 @@ from app.db import get_session
 from app.dependencies import require_exam_approver, require_institution_admin, require_institution_staff
 from app.models import Exam
 from app.schemas import CurrentUser
-from app.schemas_exams import CancelIn, ExamCreate, ExamOut, ScheduleIn
+from app.schemas_exams import CancelIn, ExamCreate, ExamOut, RejectIn, ScheduleIn
 from app.services import exam_service
 from app.services.auth_service import AuthError
 
@@ -37,6 +37,8 @@ def _out(
         duration_minutes=exam.duration_minutes,
         attempt_limit=exam.attempt_limit,
         late_entry_minutes=exam.late_entry_minutes or 0,
+        rejection_reason=exam.rejection_reason,
+        rejected_at=exam.rejected_at,
         randomize=exam.randomize,
         result_release_rule=exam.result_release_rule,
         frozen=exam.frozen,
@@ -201,12 +203,13 @@ async def approve(
 async def reject(
     institution_id: int,
     exam_id: int,
+    payload: RejectIn,
     current: CurrentUser = Depends(require_exam_approver()),
     session: AsyncSession = Depends(get_session),
 ) -> ExamOut:
     await _check_hod(session, institution_id, exam_id, current, "reject")
     try:
-        exam = await exam_service.reject(session, institution_id, exam_id, current)
+        exam = await exam_service.reject(session, institution_id, exam_id, current, payload.reason)
     except AuthError as exc:
         raise _err(exc)
     await session.commit()

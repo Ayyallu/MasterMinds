@@ -87,6 +87,47 @@ class ExamCreate(BaseModel):
         return self
 
 
+class RejectIn(BaseModel):
+    """Gap #3: why an exam or question is sent back; shown to its author."""
+
+    reason: str = Field(max_length=500)
+
+    @field_validator("reason")
+    @classmethod
+    def _strip(cls, value: str) -> str:
+        value = " ".join(value.split())
+        if len(value) < 3:
+            raise ValueError("A reason is required")
+        return value
+
+
+class AccommodationIn(BaseModel):
+    """US-17: extra time for one student, for one exam or (exam_id null) all exams."""
+
+    student_user_id: int
+    exam_id: int | None = None
+    extra_percent: int
+
+    @field_validator("extra_percent")
+    @classmethod
+    def _range(cls, value: int) -> int:
+        if not 1 <= value <= 200:
+            raise ValueError("Enter extra time between 1 and 200 percent")
+        return value
+
+
+class ReviewIn(BaseModel):
+    """Optional body of a question review; a reason is required to reject."""
+
+    reason: str | None = Field(default=None, max_length=500)
+
+    @field_validator("reason")
+    @classmethod
+    def _strip(cls, value: str | None) -> str | None:
+        value = " ".join((value or "").split())
+        return value or None
+
+
 class CancelIn(BaseModel):
     """Why an exam is being called off; kept in the audit log."""
 
@@ -128,6 +169,8 @@ class ExamOut(BaseModel):
     duration_minutes: int
     attempt_limit: int
     late_entry_minutes: int = 0
+    rejection_reason: str | None = None
+    rejected_at: datetime | None = None
     randomize: bool
     result_release_rule: str
     frozen: bool

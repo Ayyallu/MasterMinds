@@ -236,7 +236,7 @@ export function GenerateForm({
     } else if (job.stored_count === 0) {
       toast.push(tr("aiGenerate.noUsableQuestionsWereProduced"), "info");
     } else {
-      toast.push(tr("aiGenerate.generatedCandidate", { stored_count: job.stored_count, v: job.stored_count === 1 ? "" : "s" }), "success");
+      toast.push(tr("aiGenerate.generatedCandidate", { stored_count: job.stored_count }), "success");
     }
   }
 
@@ -293,7 +293,7 @@ export function GenerateForm({
         body: { version_ids: picked.map((q) => q.version_id) },
       });
       onReused?.(res.adopted);
-      toast.push(tr("aiGenerate.addedQuestionFromTheShared", { length: picked.length, v: picked.length === 1 ? "" : "s" }), "success");
+      toast.push(tr("aiGenerate.addedQuestionFromTheShared", { length: picked.length }), "success");
       setOffer(null);
       if (generateRest && rest > 0) await generate(rest);
     });
@@ -550,11 +550,11 @@ function LibraryOfferPanel({
   return (
     <div className="stack gap-3" role="region" aria-label={tr("aiGenerate.sharedLibraryMatches")}>
       <Alert tone="success">
-        <strong>{offer.available}</strong>{" "}{tr("aiGenerate.approvedQuestionForThisSubject", { v: offer.available === 1 ? "" : "s" })}{" "}
+        {tr("aiGenerate.approvedQuestionForThisSubject", { n: offer.available })}{" "}
         {rest === 0
           ? tr("aiGenerate.allCanComeFromThe", { count })
           : tr("aiGenerate.useFromTheLibraryAnd", { k, rest })}
-        {offer.already_adopted > 0 && tr("aiGenerate.matchingQuestionAlreadyInYour", { already_adopted: offer.already_adopted, v: offer.already_adopted === 1 ? " is" : "s are" })}
+        {offer.already_adopted > 0 && tr("aiGenerate.matchingQuestionAlreadyInYour", { already_adopted: offer.already_adopted })}
       </Alert>
       <ul className="text-sm muted" style={{ margin: 0, paddingLeft: "1.2em" }}>
         {offer.questions.slice(0, 5).map((q) => (

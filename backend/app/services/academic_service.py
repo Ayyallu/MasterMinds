@@ -28,7 +28,7 @@ from app.models import (
     UserStatus,
 )
 from app.security import generate_opaque_token, hash_token
-from app.services import provisioning
+from app.services import notification_service, provisioning
 from app.services.auth_service import AuthError, record_audit
 
 VALID_INVITE_ROLES = {RoleName.teacher.value, RoleName.student.value}
@@ -285,11 +285,87 @@ async def create_invitation(
     return inv, raw
 
 
+INVITATION_REVOKED = "This invitation is no longer valid"
+INVITATION_TTL = timedelta(days=14)
+
+
+def invitation_status(inv: Invitation) -> str:
+    """A pending invitation past its expiry reads as expired."""
+    if inv.status == InvitationStatus.pending.value and _aware(inv.expires_at) < _utcnow():
+        return InvitationStatus.expired.value
+    return inv.status
+
+
+def _invitation_out(inv: Invitation, created_by: str | None = None) -> dict:
+    return {
+        "id": inv.id, "email": inv.email, "role": inv.role, "register_number": inv.register_number,
+        "status": invitation_status(inv), "expires_at": inv.expires_at.isoformat(),
+        "created_at": inv.created_at.isoformat(), "created_by_name": created_by,
+    }
+
+
+async def list_invitations(session: AsyncSession, institution_id: int, status: str | None = None) -> list[dict]:
+    """US-22: the college's invitations, newest first (at most 500)."""
+    res = await session.execute(
+        select(Invitation, User.full_name)
+        .outerjoin(User, User.id == Invitation.created_by_user_id)
+        .where(Invitation.institution_id == institution_id)
+        .order_by(Invitation.created_at.desc(), Invitation.id.desc())
+        .limit(500)
+    )
+    rows = [_invitation_out(inv, name) for inv, name in res.all()]
+    return [r for r in rows if status is None or r["status"] == status]
+
+
+async def _own_invitation(session: AsyncSession, institution_id: int, invitation_id: int) -> Invitation:
+    inv = await session.get(Invitation, invitation_id)
+    if inv is None or inv.institution_id != institution_id:
+        raise AuthError("Invitation not found", 404)
+    return inv
+
+
+async def revoke_invitation(
+    session: AsyncSession, institution_id: int, invitation_id: int, actor_id: int
+) -> tuple[dict, bool]:
+    """Pending (or expired) invitations become revoked; repeating is a no-op."""
+    inv = await _own_invitation(session, institution_id, invitation_id)
+    if inv.status == InvitationStatus.revoked.value:
+        return _invitation_out(inv), False
+    if inv.status == InvitationStatus.accepted.value:
+        raise AuthError("This invitation has already been accepted", 409)
+    inv.status = InvitationStatus.revoked.value
+    await record_audit(session, "account.invitation_revoked", actor_user_id=actor_id,
+                       institution_id=institution_id, detail={"invitation_id": inv.id, "role": inv.role})
+    await session.flush()
+    return _invitation_out(inv), True
+
+
+async def resend_invitation(
+    session: AsyncSession, institution_id: int, invitation_id: int, actor_id: int
+) -> tuple[Invitation, str]:
+    """A pending or expired invitation gets a new token and a fresh 14 days; the old link stops working."""
+    inv = await _own_invitation(session, institution_id, invitation_id)
+    if inv.status == InvitationStatus.accepted.value:
+        raise AuthError("This invitation has already been accepted", 409)
+    if inv.status == InvitationStatus.revoked.value:
+        raise AuthError("This invitation was revoked. Create a new one instead.", 409)
+    raw = generate_opaque_token()
+    inv.token_hash = hash_token(raw)
+    inv.status = InvitationStatus.pending.value
+    inv.expires_at = _utcnow() + INVITATION_TTL
+    await record_audit(session, "account.invitation_resent", actor_user_id=actor_id,
+                       institution_id=institution_id, detail={"invitation_id": inv.id, "role": inv.role})
+    await session.flush()
+    return inv, raw
+
+
 async def accept_invitation(session: AsyncSession, data) -> User:
     res = await session.execute(
         select(Invitation).where(Invitation.token_hash == hash_token(data.token))
     )
     inv = res.scalar_one_or_none()
+    if inv is not None and inv.status == InvitationStatus.revoked.value:
+        raise AuthError(INVITATION_REVOKED, 400)
     if inv is None or inv.status != InvitationStatus.pending.value:
         raise AuthError("Invalid or used invitation", 400)
     inst = await session.get(Institution, inv.institution_id)
@@ -408,6 +484,7 @@ async def approve_membership(
     membership = res.scalar_one_or_none()
     if membership is None:
         raise AuthError("Membership not found", 404)
+    was_pending = membership.status == UserStatus.pending.value
     membership.status = UserStatus.active.value
     # Activate the account too, so an approved student can authenticate.
     student = await session.get(User, user_id)
@@ -420,6 +497,10 @@ async def approve_membership(
         institution_id=institution_id,
         target=str(user_id),
     )
+    if was_pending:
+        await notification_service.registration_decided(
+            session, institution_id=institution_id, user_id=user_id, approved=True
+        )
     return membership
 
 

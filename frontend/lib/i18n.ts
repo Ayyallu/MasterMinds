@@ -96,9 +96,32 @@ export function effectiveLanguage(
   return "en";
 }
 
-/** Look up a message and fill {placeholders}. */
+const PLURAL = /\{(\w+), plural,((?:\s*(?:zero|one|two|few|many|other) \{[^{}]*\})+)\s*\}/g;
+const PLURAL_CASE = /(zero|one|two|few|many|other) \{([^{}]*)\}/g;
+
+/** `{n, plural, one {# file} other {# files}}`: picks the form for this language; `#` is the number. */
+function plurals(lang: LangCode, text: string, vars?: MessageVars): string {
+  if (!text.includes(", plural,")) return text;
+  return text.replace(PLURAL, (whole, name: string, body: string) => {
+    const raw = vars?.[name];
+    const n = typeof raw === "number" ? raw : Number(raw);
+    if (!Number.isFinite(n)) return whole;
+    const forms: Record<string, string> = {};
+    for (const m of body.matchAll(PLURAL_CASE)) forms[m[1]] = m[2];
+    let cat = "other";
+    try {
+      cat = new Intl.PluralRules(lang).select(n);
+    } catch {
+      cat = n === 1 ? "one" : "other";
+    }
+    const form = forms[cat] ?? forms.other ?? "";
+    return form.split("#").join(String(raw));
+  });
+}
+
+/** Look up a message and fill {placeholders} (and plural forms). */
 export function translate(lang: LangCode, key: MessageKey, vars?: MessageVars): string {
-  let text = CATALOGUES[lang][key] ?? en[key];
+  let text = plurals(lang, CATALOGUES[lang][key] ?? en[key], vars);
   if (vars)
     for (const [k, v] of Object.entries(vars))
       text = text.split(`{${k}}`).join(v === null || v === undefined || typeof v === "boolean" ? "" : String(v));

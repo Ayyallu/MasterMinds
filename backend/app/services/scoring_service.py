@@ -25,6 +25,7 @@ from app.models import (
     ScoreHistory,
     User,
 )
+from app.services import notification_service
 from app.services.auth_service import AuthError, record_audit
 
 
@@ -192,6 +193,10 @@ async def release_if_due(
         for attempt in res.scalars().all():
             _finalize_if_expired(attempt, now)
             if attempt.status == AttemptStatus.in_progress.value:
+                if _aware(attempt.deadline_at) > now:
+                    # US-17: a student with extra time keeps writing until their
+                    # own deadline; the scheduler submits it then.
+                    continue
                 attempt.status = AttemptStatus.submitted.value
                 attempt.auto_submitted = True
                 attempt.submitted_at = now
@@ -211,6 +216,10 @@ async def release_if_due(
         select(ExamAttempt).where(ExamAttempt.exam_id == exam.id).with_for_update()
     )
     attempts = list(res.scalars().all())
+    for attempt in attempts:
+        _finalize_if_expired(attempt, now)
+    if any(a.status == AttemptStatus.in_progress.value and _aware(a.deadline_at) > now for a in attempts):
+        return False  # US-17: wait for students still writing with extra time
     corrected = await corrected_attempt_ids(session, [a.id for a in attempts])
     scored = 0
     for attempt in attempts:
@@ -237,6 +246,7 @@ async def release_if_due(
         institution_id=exam.institution_id, target=str(exam.id),
         detail={"automatic": True, "rule": "after_close", "scored_attempts": scored},
     )
+    await notification_service.results_published(session, exam)
     return True
 
 
@@ -278,6 +288,25 @@ async def score_exam(
     return {"scored_attempts": len(attempts) - len(corrected), "kept_corrections": len(corrected)}
 
 
+STILL_WRITING = (
+    "Some students are still writing with extra time. "
+    "Publish the results once their attempts end."
+)
+
+
+async def extended_attempts_open(session: AsyncSession, exam: Exam) -> int:
+    """US-17: in-progress attempts still inside their own (extended) deadline."""
+    from app.services.attempt_service import _finalize_if_expired
+
+    now = _utcnow()
+    rows = (await session.scalars(select(ExamAttempt).where(
+        ExamAttempt.exam_id == exam.id, ExamAttempt.status == AttemptStatus.in_progress.value,
+    ))).all()
+    for a in rows:
+        _finalize_if_expired(a, now)
+    return sum(1 for a in rows if a.status == AttemptStatus.in_progress.value)
+
+
 async def publish_results(
     session: AsyncSession, institution_id: int, exam_id: int, actor_id: int
 ) -> Exam:
@@ -295,6 +324,8 @@ async def publish_results(
             "Wait for the end time or close the exam first.",
             409,
         )
+    if await extended_attempts_open(session, exam):
+        raise AuthError(STILL_WRITING, 409)
     exam.status = ExamStatus.published.value
     exam.results_published = True
     exam.results_published_by_user_id = actor_id
@@ -303,6 +334,7 @@ async def publish_results(
         session, "results.published", actor_user_id=actor_id,
         institution_id=institution_id, target=str(exam_id),
     )
+    await notification_service.results_published(session, exam)
     return exam
 
 
@@ -515,6 +547,8 @@ async def exam_report(
         if a.status in (AttemptStatus.submitted.value, AttemptStatus.expired.value)
     )
     distribution = [r["awarded_marks"] for r in rows if r["awarded_marks"] is not None]
+    absentees = await _absentees(session, exam, {a.student_user_id for a in attempts})
+    held = exam.status in HELD_STATUSES
     return {
         "exam_id": exam_id,
         "exam_title": exam.title,
@@ -524,6 +558,83 @@ async def exam_report(
         "completed": completed,
         "score_distribution": distribution,
         "rows": rows,
+        # Gap #8: students the exam is aimed at who never started it. Before the
+        # exam is held they are "not started yet", afterwards "absent".
+        "held": held,
+        "expected": len({a.student_user_id for a in attempts}) + len(absentees),
+        "absentees": absentees,
+        "marksheet": await _marksheet(session, exam, rows, absentees),
+    }
+
+
+HELD_STATUSES = (
+    ExamStatus.closed.value,
+    ExamStatus.results_pending.value,
+    ExamStatus.published.value,
+    ExamStatus.archived.value,
+)
+
+
+async def _absentees(session: AsyncSession, exam: Exam, attempted: set[int]) -> list[dict]:
+    """Students the exam is aimed at (same rule as the scheduled-exam email) with no attempt."""
+    missing = await notification_service.exam_student_ids(session, exam) - attempted
+    if not missing:
+        return []
+    res = await session.execute(
+        select(User.id, User.full_name, InstitutionMembership.register_number)
+        .outerjoin(
+            InstitutionMembership,
+            (InstitutionMembership.user_id == User.id)
+            & (InstitutionMembership.institution_id == exam.institution_id),
+        )
+        .where(User.id.in_(missing))
+    )
+    out = [{"student_user_id": uid, "student_name": name, "register_number": roll} for uid, name, roll in res.all()]
+    return sorted(out, key=lambda r: ((r["register_number"] or "").lower(), (r["student_name"] or "").lower()))
+
+
+async def _marksheet(session: AsyncSession, exam: Exam, rows: list[dict], absentees: list[dict]) -> dict:
+    """Gap #8: one line per student (best scored attempt, ties to the latest), by roll number."""
+    from app.models import Course, CourseOffering
+
+    offering = await session.get(CourseOffering, exam.course_offering_id) if exam.course_offering_id else None
+    course_id = (offering.course_id if offering else None) or getattr(exam, "course_id", None)
+    course = await session.get(Course, course_id) if course_id else None
+    college = await session.get(Institution, exam.institution_id)
+    best: dict[int, dict] = {}
+    for r in rows:
+        cur = best.get(r["student_user_id"])
+        if cur is None:
+            best[r["student_user_id"]] = r
+            continue
+        if r["awarded_marks"] is not None and (
+            cur["awarded_marks"] is None or r["awarded_marks"] >= cur["awarded_marks"]
+        ):
+            best[r["student_user_id"]] = r
+    lines = []
+    for r in best.values():
+        if r["awarded_marks"] is not None:
+            status = "present"
+        elif r["status"] == AttemptStatus.in_progress.value:
+            status = "writing"
+        else:
+            status = "not_scored"
+        lines.append({"student_user_id": r["student_user_id"], "student_name": r["student_name"],
+                      "register_number": r["register_number"], "awarded_marks": r["awarded_marks"],
+                      "status": status})
+    lines += [{**a, "awarded_marks": None, "status": "absent"} for a in absentees]
+    lines.sort(key=lambda r: ((r["register_number"] or "").lower(), (r["student_name"] or "").lower()))
+    total = (exam.frozen_snapshot or {}).get("total_marks")
+    return {
+        "college_name": college.name if college else None,
+        "course_code": course.code if course else None,
+        "course_name": course.name if course else None,
+        "offering_name": offering.name if offering else None,
+        "exam_type": exam.exam_type,
+        "start_at": exam.start_at.isoformat() if exam.start_at else None,
+        "time_zone": exam.timezone,
+        "total_marks": total,
+        "rows": lines,
     }
 
 
@@ -542,6 +653,12 @@ def report_to_csv(report: dict) -> str:
         writer.writerow(
             [_cell(r["student_name"]), _cell(r["register_number"]), r["attempt_no"], _cell(r["status"]),
              r["awarded_marks"], r["total_marks"], r["student_user_id"]]
+        )
+    # Gap #8: students who never started are listed too.
+    label = "absent" if report.get("held") else "not_started"
+    for a in report.get("absentees", []):
+        writer.writerow(
+            [_cell(a["student_name"]), _cell(a["register_number"]), "", label, "", "", a["student_user_id"]]
         )
     return buf.getvalue()
 

@@ -219,8 +219,7 @@ function CollegeView({ institutionId }: { institutionId: number }) {
               </div>
               {u.unpriced_jobs > 0 && (
                 <p className="muted text-sm">
-                  {tr("adminAiUsage.jobRanOnAModel", { unpriced_jobs: u.unpriced_jobs, v: u.unpriced_jobs === 1 ? "" : "s" })}
-                  {u.unpriced_jobs === 1 ? tr("adminAiUsage.its") : tr("adminAiUsage.their")}{" "}{tr("adminAiUsage.costIsNotIncluded")}
+                  {tr("adminAiUsage.jobRanOnAModel", { unpriced_jobs: u.unpriced_jobs })}
                 </p>
               )}
             </Card>

@@ -5,7 +5,9 @@ import { API_BASE_URL, api, getToken } from "@/lib/api";
 import { useMe } from "@/components/SessionProvider";
 import { Icon } from "@/components/icons";
 import { ReportView, type ExamReport, type ReportRow } from "@/components/ReportView";
+import { ANALYSABLE, ItemAnalysis } from "@/components/ItemAnalysis";
 import { CorrectScoreDialog, ScoreHistoryDialog } from "@/components/ScoreCorrection";
+import { IntegrityTimeline } from "@/components/IntegrityTimeline";
 import {
   Alert,
   AsyncView,
@@ -49,6 +51,7 @@ export default function ResultsPage() {
   const [confirm, setConfirm] = useState<"publish" | "close" | null>(null);
   const [correcting, setCorrecting] = useState<ReportRow | null>(null);
   const [historyFor, setHistoryFor] = useState<ReportRow | null>(null);
+  const [integrityFor, setIntegrityFor] = useState<ReportRow | null>(null);
 
   // Deep link from an exam page: /admin/results?exam=12
   useEffect(() => {
@@ -85,7 +88,7 @@ export default function ResultsPage() {
       const res = await api<{ kept_corrections?: number } | null>(`${base}${path}`, { method: "POST" });
       const kept = res?.kept_corrections ?? 0;
       toast.push(
-        kept > 0 ? tr("adminResults.manuallyCorrectedScoreKept", { label, kept, v: kept === 1 ? " was" : "s were" }) : label,
+        kept > 0 ? tr("adminResults.manuallyCorrectedScoreKept", { label, kept }) : label,
         "success",
       );
       await Promise.all([loadReport(), exams.reload()]);
@@ -157,6 +160,13 @@ export default function ResultsPage() {
               </Button>
             </div>
           )}
+          {report && (
+            <div style={{ alignSelf: "flex-end" }}>
+              <a className="btn btn-secondary" href={`/admin/results/marksheet?exam=${Number(examId)}`}>
+                {tr("marksheet.open")}
+              </a>
+            </div>
+          )}
           {error && (
             <div style={{ flexBasis: "100%" }}>
               <Alert tone="error">{error}</Alert>
@@ -211,8 +221,13 @@ export default function ResultsPage() {
           report={report}
           onCorrect={isAdmin ? setCorrecting : undefined}
           onHistory={setHistoryFor}
+          onIntegrity={isAdmin ? setIntegrityFor : undefined}
         />
       ) : null}
+
+      {report && ANALYSABLE.includes(status) && (
+        <ItemAnalysis base={base} title={selected?.title ?? report.exam_title ?? ""} />
+      )}
 
       {isAdmin && <CensusCard institutionId={institutionId} />}
 
@@ -226,6 +241,9 @@ export default function ResultsPage() {
             void loadReport();
           }}
         />
+      )}
+      {integrityFor?.attempt_id != null && institutionId && (
+        <IntegrityTimeline institutionId={institutionId} attemptId={integrityFor.attempt_id} onClose={() => setIntegrityFor(null)} />
       )}
       {historyFor?.attempt_id != null && (
         <ScoreHistoryDialog

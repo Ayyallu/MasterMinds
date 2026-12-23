@@ -317,6 +317,42 @@ class StudentImportRequest(BaseModel):
     commit: bool = False
 
 
+class StudentIn(BaseModel):
+    """Gap #2: a College Admin adds one student or corrects one student's record."""
+
+    full_name: str = Field(min_length=1, max_length=255)
+    email: EmailStr | None = None
+    roll_number: str = Field(min_length=1, max_length=64)
+    programme_id: int
+    batch_id: int
+    section_id: int
+    current_semester: int | None = Field(default=None, ge=1, le=12)
+
+    @field_validator("full_name")
+    @classmethod
+    def _name(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if not v:
+            raise ValueError("Enter the student's name")
+        return v
+
+    @field_validator("roll_number")
+    @classmethod
+    def _roll(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("Enter a roll number")
+        return v
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def _email(cls, v):
+        if isinstance(v, str):
+            v = v.strip().lower()
+            return v or None
+        return v
+
+
 # --- Course offerings and registrations (US-31) ---
 class OfferingIn(BaseModel):
     course_id: int

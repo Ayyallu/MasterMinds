@@ -123,3 +123,94 @@ def ai_budget_warning(to: str, institution_name: str, spent: str, budget: str, m
         "Open AI questions",
         ["You get this email once a month per college."],
     )
+
+
+# --- Notices (gap #1, 2026-12-22): exams, results, reviews, registrations ---
+# Links send people to sign in first; a student link names the college so the
+# roll-number sign-in form opens on it.
+
+def _base() -> str:
+    return get_settings().app_public_url.rstrip("/")
+
+
+def _student_link(college_code: str | None) -> str:
+    query = f"?college={quote(college_code, safe='')}&next=%2Fstudent" if college_code else "?next=%2Fstudent"
+    return f"{_base()}/login{query}"
+
+
+def _notice_outro(institution_name: str) -> list[str]:
+    return [f"You get this email because you have an account at {institution_name} on {PRODUCT}."]
+
+
+def exam_scheduled(
+    to: str, *, institution_name: str, college_code: str | None, exam_title: str,
+    course: str | None, opens: str, closes: str, duration_minutes: int, late_entry_minutes: int,
+) -> EmailMessage:
+    what = f"{exam_title} ({course})" if course else exam_title
+    lines = [f"{what} is scheduled at {institution_name}.",
+             f"It opens {opens} and closes {closes}. You have {duration_minutes} minutes once you start."]
+    if late_entry_minutes:
+        lines.append(f"You can start up to {late_entry_minutes} minutes after it opens.")
+    return _render(to, f"Exam scheduled: {exam_title}", lines, _student_link(college_code),
+                   "Open my exams", _notice_outro(institution_name))
+
+
+def results_published(
+    to: str, *, institution_name: str, college_code: str | None, exam_title: str, course: str | None,
+) -> EmailMessage:
+    what = f"{exam_title} ({course})" if course else exam_title
+    return _render(to, f"Results released: {exam_title}",
+                   [f"Your result for {what} is now available.",
+                    "Sign in to see your score and your answers."],
+                   _student_link(college_code), "See my result", _notice_outro(institution_name))
+
+
+def exam_decision(
+    to: str, *, institution_name: str, exam_title: str, exam_id: int, approved: bool, reason: str | None = None,
+) -> EmailMessage:
+    if approved:
+        subject = f"Exam approved: {exam_title}"
+        lines = [f"Your exam {exam_title} was approved and its questions are now fixed.",
+                 "A College Admin will schedule it."]
+    else:
+        subject = f"Exam sent back: {exam_title}"
+        lines = [f"Your exam {exam_title} was sent back to draft."]
+        if reason:
+            lines.append(f"Reason: {reason}")
+        lines.append("Make the changes and submit it for approval again.")
+    return _render(to, subject, lines, f"{_base()}/admin/exams/{exam_id}", "Open the exam",
+                   _notice_outro(institution_name))
+
+
+def questions_reviewed(
+    to: str, *, institution_name: str, approved: int, rejected: int, reasons: list[tuple[str, str]] | None = None,
+) -> EmailMessage:
+    """One email for every review of a person's questions in the last few minutes."""
+    parts = []
+    if approved:
+        parts.append(f"{approved} approved")
+    if rejected:
+        parts.append(f"{rejected} sent back")
+    lines = [f"Your questions were reviewed at {institution_name}: {' and '.join(parts)}."]
+    for excerpt, why in (reasons or [])[:10]:
+        lines.append(f"Sent back: \"{excerpt}\". Reason: {why}")
+    if reasons and len(reasons) > 10:
+        lines.append(f"... and {len(reasons) - 10} more in the question bank.")
+    if rejected:
+        lines.append("Questions that were sent back can be edited and submitted for review again.")
+    return _render(to, "Your questions were reviewed", lines, f"{_base()}/admin/questions",
+                   "Open the question bank", _notice_outro(institution_name))
+
+
+def registration_decision(
+    to: str, *, institution_name: str, college_code: str | None, approved: bool,
+) -> EmailMessage:
+    if approved:
+        return _render(to, f"Your registration at {institution_name} is approved",
+                       [f"{institution_name} approved your registration on {PRODUCT}.",
+                        "You can now sign in with the password you chose."],
+                       _student_link(college_code), "Sign in", _notice_outro(institution_name))
+    return _render(to, f"Your registration at {institution_name} was not approved",
+                   [f"{institution_name} did not approve your registration on {PRODUCT}.",
+                    "If you think this is a mistake, contact your college."],
+                   f"{_base()}/", "Open " + PRODUCT, [_IGNORE])

@@ -19,7 +19,7 @@ from app.models import Department, Exam, RoleName
 from app.services.exam_audience import faculty_teaches
 from app.schemas import CurrentUser
 from app.schemas_scoring import CorrectionIn
-from app.services import exam_service, scoring_service
+from app.services import exam_service, integrity_service, item_analysis_service, scoring_service
 from app.services.auth_service import AuthError, record_audit
 
 router = APIRouter(prefix="/institutions/{institution_id}", tags=["scoring"])
@@ -132,8 +132,69 @@ async def exam_report(
         report = await scoring_service.exam_report(session, institution_id, exam_id)
     except AuthError as exc:
         raise _err(exc)
+    if current.is_super_admin or RoleName.institution_admin.value in current.roles:
+        # US-18: integrity signal counts, for College Admins only.
+        counts = await integrity_service.counts_for_exam(session, exam_id)
+        for row in report["rows"]:
+            row["integrity_events"] = counts.get(row["attempt_id"], 0)
+        report["integrity_visible"] = True
     await session.commit()  # persist clock-driven status and any auto-release
     return report
+
+
+@router.get("/attempts/{attempt_id}/integrity")
+async def attempt_integrity(
+    institution_id: int,
+    attempt_id: int,
+    _: CurrentUser = Depends(require_institution_admin()),
+    session: AsyncSession = Depends(get_session),
+):
+    """US-18: timeline of integrity signals for one attempt (College Admin only)."""
+    try:
+        return await integrity_service.timeline(session, institution_id, attempt_id)
+    except AuthError as exc:
+        raise _err(exc)
+
+
+async def _analysis(session, current, institution_id: int, exam_id: int, target: int) -> dict:
+    await _teacher_report_scope(session, current, institution_id, exam_id)
+    exam = await scoring_service._load_exam(session, institution_id, exam_id)  # syncs clock status
+    return await item_analysis_service.exam_analysis(session, institution_id, exam, target)
+
+
+@router.get("/exams/{exam_id}/analysis")
+async def exam_analysis(
+    institution_id: int,
+    exam_id: int,
+    target: int = Query(default=60, ge=1, le=100),
+    current: CurrentUser = Depends(require_institution_staff()),
+    session: AsyncSession = Depends(get_session),
+):
+    """Gap #4: item analysis and CO / Bloom's attainment (staff with report access)."""
+    try:
+        report = await _analysis(session, current, institution_id, exam_id, target)
+    except AuthError as exc:
+        await session.commit()
+        raise _err(exc)
+    await session.commit()
+    return report
+
+
+@router.get("/exams/{exam_id}/analysis.csv", response_class=PlainTextResponse)
+async def exam_analysis_csv(
+    institution_id: int,
+    exam_id: int,
+    target: int = Query(default=60, ge=1, le=100),
+    current: CurrentUser = Depends(require_institution_staff()),
+    session: AsyncSession = Depends(get_session),
+):
+    try:
+        report = await _analysis(session, current, institution_id, exam_id, target)
+    except AuthError as exc:
+        await session.commit()
+        raise _err(exc)
+    await session.commit()
+    return PlainTextResponse(item_analysis_service.analysis_to_csv(report), media_type="text/csv")
 
 
 @router.get("/exams/{exam_id}/report.csv", response_class=PlainTextResponse)

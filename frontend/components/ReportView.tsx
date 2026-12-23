@@ -14,7 +14,16 @@ export type ExamReport = {
   /** Awarded marks of each scored attempt. */
   score_distribution: number[];
   rows: ReportRow[];
+  /** US-18: present (with per-row counts) only for College Admins. */
+  integrity_visible?: boolean;
+  /** Gap #8: true once the exam has closed (absentees are then "absent"). */
+  held?: boolean;
+  /** Students the exam is aimed at, including those who never started. */
+  expected?: number;
+  absentees?: Absentee[];
 };
+
+export type Absentee = { student_user_id: number; student_name?: string | null; register_number?: string | null };
 
 export type ReportRow = {
     attempt_id?: number;
@@ -27,6 +36,8 @@ export type ReportRow = {
     status: string;
     awarded_marks: number | null;
     total_marks: number | null;
+    /** US-18: tab-leaving events on this attempt (College Admins only). */
+    integrity_events?: number;
 };
 
 const BANDS = ["0–19%", "20–39%", "40–59%", "60–79%", "80–100%"];
@@ -36,13 +47,17 @@ export function ReportView({
   report,
   onCorrect,
   onHistory,
+  onIntegrity,
 }: {
   report: ExamReport;
   /** Shown only to Institution Admins: opens the score correction dialog for a scored row. */
   onCorrect?: (row: ReportRow) => void;
   /** Opens the score history for a scored row. */
   onHistory?: (row: ReportRow) => void;
+  /** Opens the integrity timeline for an attempt (College Admins). */
+  onIntegrity?: (row: ReportRow) => void;
 }) {
+  const showIntegrity = Boolean(report.integrity_visible && onIntegrity);
   const hasActions = Boolean(onCorrect || onHistory);
   const scored = report.rows.filter((r) => r.awarded_marks != null && r.total_marks);
   const bands = BANDS.map(() => 0);
@@ -64,6 +79,14 @@ export function ReportView({
       <div className="grid grid-stats">
         <Stat label={tr("reportView.participants")} value={report.participants} icon={<Icon.Users size={18} />} />
         <Stat label={tr("reportView.completed")} value={report.completed} icon={<Icon.ClipboardCheck size={18} />} foot={tr("reportView.completion", { completionRate })} />
+        {report.absentees && (
+          <Stat
+            label={report.held ? tr("reportView.absent") : tr("reportView.notStarted")}
+            value={report.absentees.length}
+            icon={<Icon.Users size={18} />}
+            foot={tr("reportView.ofExpected", { n: report.expected ?? report.participants })}
+          />
+        )}
         <Stat label={tr("reportView.averageScore")} value={average != null ? `${average}%` : "—"} icon={<Icon.Chart size={18} />} foot={tr("reportView.scored", { length: scored.length })} />
       </div>
 
@@ -118,6 +141,7 @@ export function ReportView({
               tr("reportView.awarded"),
               tr("reportView.total"),
               "%",
+              ...(showIntegrity ? [tr("reportView.integrity")] : []),
               ...(hasActions ? [tr("reportView.actions")] : []),
             ]}
           >
@@ -144,6 +168,22 @@ export function ReportView({
                   </td>
                   <td className="tabular">{r.total_marks ?? "—"}</td>
                   <td className="tabular">{pct != null ? `${pct}%` : "—"}</td>
+                  {showIntegrity && (
+                    <td>
+                      {r.attempt_id != null && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => onIntegrity!(r)}
+                          aria-label={tr("reportView.integrityFor", { v: r.student_name ?? `student ${r.student_user_id}` })}
+                        >
+                          {(r.integrity_events ?? 0) > 0
+                            ? <Badge tone="warning">{tr("reportView.integrityCount", { n: r.integrity_events ?? 0 })}</Badge>
+                            : tr("reportView.integrityNone")}
+                        </Button>
+                      )}
+                    </td>
+                  )}
                   {hasActions && (
                     <td style={{ whiteSpace: "nowrap" }}>
                       {r.attempt_id != null && r.awarded_marks != null && (
@@ -178,6 +218,25 @@ export function ReportView({
           </Table>
         )}
       </Card>
+
+      {report.absentees && report.absentees.length > 0 && (
+        <Card pad={false}>
+          <div className="card-header">
+            <span className="card-title">
+              {report.held ? tr("reportView.absentStudents") : tr("reportView.notStartedStudents")}
+            </span>
+            <Badge tone={report.held ? "danger" : "neutral"}>{report.absentees.length}</Badge>
+          </div>
+          <Table columns={[tr("reportView.student"), tr("reportView.registerNo")]}>
+            {report.absentees.map((a) => (
+              <tr key={a.student_user_id}>
+                <td className="strong">{a.student_name ?? tr("reportView.student2", { student_user_id: a.student_user_id })}</td>
+                <td className="mono">{a.register_number ?? "—"}</td>
+              </tr>
+            ))}
+          </Table>
+        </Card>
+      )}
     </div>
   );
 }

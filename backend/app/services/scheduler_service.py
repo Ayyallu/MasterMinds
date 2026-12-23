@@ -19,7 +19,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models import AttemptStatus, Exam, ExamAttempt, ExamStatus, ResultReleaseRule
-from app.services import ai_budget_service, audit_service
+from app.services import ai_budget_service, audit_service, notification_service
 
 logger = logging.getLogger("masterminds.scheduler")
 
@@ -151,6 +151,12 @@ async def run_tick(
         logger.exception("scheduler: purging old audit events failed")
     if purged:
         logger.info("scheduler: %d audit event(s) older than the retention window deleted", purged)
+    try:
+        # Notices queued by this tick are stamped after `now`, so send with the later clock.
+        emailed = await notification_service.deliver_pending(maker, max(now, datetime.now(timezone.utc)))
+    except Exception:  # email must never stop exam processing
+        emailed = 0
+        logger.exception("scheduler: sending notifications failed")
     if changed or attempts or failed or released:
         logger.info(
             "scheduler: %d exam(s) advanced, %d attempt(s) submitted, %d failed, "
@@ -163,6 +169,7 @@ async def run_tick(
         "exams_failed": failed,
         "ai_reservations_released": released,
         "audit_events_purged": purged,
+        "notifications_sent": emailed,
     }
 
 
