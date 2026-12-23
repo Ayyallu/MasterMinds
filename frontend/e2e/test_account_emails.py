@@ -29,6 +29,8 @@ class FakeApi:
     def __init__(self, email_works: bool) -> None:
         self.email_works = email_works
         self.invites: list[dict] = []
+        self.rows: list[dict] = []
+        self.actions: list[str] = []
 
     def handle(self, route) -> None:
         req = route.request
@@ -47,6 +49,17 @@ class FakeApi:
             return self._ok(route, rows)
         if path in (f"{base}/teacher-assignments", f"{base}/class-groups"):
             return self._ok(route, [])
+        if path == f"{base}/invitations" and method == "GET":
+            return self._ok(route, self.rows)
+        if path.startswith(f"{base}/invitations/") and method == "POST":
+            rid, action = path.rsplit("/", 2)[1:]
+            self.actions.append(f"{action}:{rid}")
+            row = next(r for r in self.rows if r["id"] == int(rid))
+            row["status"] = "revoked" if action == "revoke" else "pending"
+            res = {**row, "changed": True}
+            if action == "resend":
+                res.update(email_sent=False, invitation_token="new-token-789")
+            return self._ok(route, res)
         if path == f"{base}/invitations" and method == "POST":
             body = req.post_data_json
             self.invites.append(body)
@@ -105,3 +118,31 @@ def test_links_shown_once_when_email_not_configured(page: Page) -> None:
     page.get_by_role("tab", name="Faculty & assignments").click()
     page.get_by_role("button", name="Password link").click()
     expect(page.get_by_role("dialog").locator("input")).to_have_value(f"{BASE_URL}/reset-password?token=reset-token-456")
+
+
+def test_admin_revokes_and_resends_invitations(page: Page) -> None:
+    """US-22 (gap #9): the Invitations tab lists invitations with Revoke and Re-send."""
+    api = FakeApi(email_works=False)
+    api.rows = [
+        {"id": 7, "email": "lost@demo.example.com", "role": "teacher", "register_number": None, "status": "expired",
+         "expires_at": "2026-12-01T00:00:00Z", "created_at": "2026-11-17T00:00:00Z", "created_by_name": "Automation Admin"},
+        {"id": 8, "email": "wrong@demo.example.com", "role": "student", "register_number": "23CS009", "status": "pending",
+         "expires_at": "2027-01-05T00:00:00Z", "created_at": "2026-12-22T00:00:00Z", "created_by_name": "Automation Admin"},
+        {"id": 9, "email": "done@demo.example.com", "role": "teacher", "register_number": None, "status": "accepted",
+         "expires_at": "2026-12-30T00:00:00Z", "created_at": "2026-12-16T00:00:00Z", "created_by_name": None},
+    ]
+    _open_people(page, api)
+    page.get_by_role("tab", name="Invitations").click()
+    accepted = page.get_by_role("row").filter(has_text="done@demo.example.com")
+    expect(accepted).to_contain_text("Accepted")
+    expect(accepted.get_by_role("button")).to_have_count(0)
+
+    page.get_by_role("button", name="Revoke invitation for wrong@demo.example.com").click()
+    page.get_by_role("dialog").get_by_role("button", name="Revoke").click()
+    expect(page.get_by_role("row").filter(has_text="wrong@demo.example.com")).to_contain_text("Revoked")
+
+    page.get_by_role("button", name="Re-send invitation for lost@demo.example.com").click()
+    expect(page.get_by_role("dialog").locator("input")).to_have_value(f"{BASE_URL}/invite?token=new-token-789")
+    page.get_by_role("dialog").get_by_role("button", name="Done").click()
+    expect(page.get_by_role("row").filter(has_text="lost@demo.example.com")).to_contain_text("Pending")
+    assert api.actions == ["revoke:8", "resend:7"]

@@ -1,7 +1,7 @@
 """Institution-Admin academic administration + public provisioning endpoints."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -145,7 +145,12 @@ async def create_invitation(
     except AuthError as exc:
         raise _err(exc)
     await session.commit()
-    result: dict = {"id": inv.id, "role": inv.role, "status": inv.status, "email": inv.email}
+    return await _deliver_invitation(session, institution_id, inv, raw)
+
+
+async def _deliver_invitation(session: AsyncSession, institution_id: int, inv, raw: str) -> dict:
+    result: dict = {"id": inv.id, "role": inv.role, "status": inv.status, "email": inv.email,
+                    "expires_at": inv.expires_at.isoformat()}
     sent = False
     if inv.email:
         institution = await session.get(Institution, institution_id)
@@ -159,6 +164,47 @@ async def create_invitation(
     if not sent:
         result["invitation_token"] = raw
     return result
+
+
+@router.get("/invitations")
+async def list_invitations(
+    institution_id: int,
+    status_filter: str | None = Query(default=None, alias="status"),
+    _: CurrentUser = Depends(require_institution_admin()),
+    session: AsyncSession = Depends(get_session),
+):
+    """US-22: invitations with their effective status (pending, accepted, revoked, expired)."""
+    return await academic_service.list_invitations(session, institution_id, status_filter)
+
+
+@router.post("/invitations/{invitation_id}/revoke")
+async def revoke_invitation(
+    institution_id: int,
+    invitation_id: int,
+    current: CurrentUser = Depends(require_institution_admin()),
+    session: AsyncSession = Depends(get_session),
+):
+    try:
+        out, changed = await academic_service.revoke_invitation(session, institution_id, invitation_id, current.id)
+    except AuthError as exc:
+        raise _err(exc)
+    await session.commit()
+    return {**out, "changed": changed}
+
+
+@router.post("/invitations/{invitation_id}/resend")
+async def resend_invitation(
+    institution_id: int,
+    invitation_id: int,
+    current: CurrentUser = Depends(require_institution_admin()),
+    session: AsyncSession = Depends(get_session),
+):
+    try:
+        inv, raw = await academic_service.resend_invitation(session, institution_id, invitation_id, current.id)
+    except AuthError as exc:
+        raise _err(exc)
+    await session.commit()
+    return await _deliver_invitation(session, institution_id, inv, raw)
 
 
 @router.post("/memberships/approve", status_code=200)
