@@ -45,6 +45,7 @@ const messages: Partial<Record<MessageKey, string>> = {
   "login.failed": "No se pudo iniciar sesión.",
   "login.submit": "Iniciar sesión",
   "login.linkUnknown": "No reconocemos este enlace de institución. Busca tu institución abajo.",
+  "login.sessionExpired": "Tu sesión ha caducado. Vuelve a iniciar sesión para continuar donde lo dejaste.",
   "login.chooseCollege": "Primero elige tu institución.",
   "login.incorrect": "El correo/número de matrícula o la contraseña no son correctos",
   "picker.yourCollege": "Tu institución",

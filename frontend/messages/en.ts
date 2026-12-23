@@ -57,6 +57,7 @@ const en = {
   "login.failed": "Sign in failed.",
   "login.submit": "Sign in",
   "login.linkUnknown": "This college link isn't recognised. Find your college below.",
+  "login.sessionExpired": "Your session has expired. Sign in again to continue where you left off.",
   "login.chooseCollege": "Choose your college first.",
   "login.incorrect": "Email/roll number or password is incorrect",
   "picker.yourCollege": "Your college",

@@ -1,4 +1,5 @@
 /** Where sign-in sends people, and how signed-out pages get there (US-47). */
+import { sessionExpiredRedirecting } from "./api";
 
 /** Only same-origin paths inside the app; anything else falls back to the role default. */
 export function safeNext(raw: string | null | undefined): string | null {
@@ -16,7 +17,8 @@ export function homeFor(me: { roles: string[]; is_super_admin: boolean }): strin
 
 /** Send a signed-out visitor to /login, returning to the current page afterwards. */
 export function redirectToLogin(): void {
-  if (typeof window === "undefined") return;
+  // The API client is already sending the user to sign in with a "session expired" note.
+  if (typeof window === "undefined" || sessionExpiredRedirecting()) return;
   const here = window.location.pathname + window.location.search;
   window.location.replace(`/login?next=${encodeURIComponent(here)}`);
 }

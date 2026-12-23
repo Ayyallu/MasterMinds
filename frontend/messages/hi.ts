@@ -45,6 +45,7 @@ const messages: Partial<Record<MessageKey, string>> = {
   "login.failed": "साइन इन नहीं हो सका।",
   "login.submit": "साइन इन करें",
   "login.linkUnknown": "यह कॉलेज लिंक पहचाना नहीं गया। नीचे अपना कॉलेज खोजें।",
+  "login.sessionExpired": "आपका सत्र समाप्त हो गया है। जहाँ छोड़ा था वहीं से जारी रखने के लिए फिर से साइन इन करें।",
   "login.chooseCollege": "पहले अपना कॉलेज चुनें।",
   "login.incorrect": "ईमेल/रोल नंबर या पासवर्ड गलत है",
   "picker.yourCollege": "आपका कॉलेज",
