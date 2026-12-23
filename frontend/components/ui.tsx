@@ -229,7 +229,7 @@ export function Table({ columns, children }: { columns: ReactNode[]; children: R
         <thead>
           <tr>
             {columns.map((c, i) => (
-              <th key={i}>{c}</th>
+              <th key={i} scope="col">{c}</th>
             ))}
           </tr>
         </thead>
