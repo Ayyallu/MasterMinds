@@ -292,7 +292,7 @@ function AdminBody({ d }: { d: CollegeDashboard }) {
             <Card>
               <div className="row between">
                 <span>
-                  <span className="strong">{d.pending_registrations}</span>{" "}{tr("admin.studentRegistrationWaiting", { v: d.pending_registrations === 1 ? "" : "s" })}
+                  <span className="strong">{tr("admin.studentRegistrationWaiting", { n: d.pending_registrations })}</span>
                 </span>
                 <Link href="/admin/people">{tr("admin.review")}</Link>
               </div>
@@ -353,7 +353,7 @@ function FacultyBody({ d }: { d: CollegeDashboard }) {
           <div className="card-pad stack gap-2">
             <span className="dash-tile-value">₹{d.ai_usage.spent_inr}</span>
             <span className="muted text-sm">
-              {tr("admin.jobQuestionGeneratedForYour", { jobs: d.ai_usage.jobs, v: d.ai_usage.jobs === 1 ? "" : "s", questions: d.ai_usage.questions, v2: d.ai_usage.questions === 1 ? "" : "s" })}
+              {tr("admin.jobQuestionGeneratedForYour", { jobs: d.ai_usage.jobs, questions: d.ai_usage.questions })}
             </span>
             {d.ai_usage.unpriced_jobs > 0 && (
               <span className="muted text-sm">{tr("admin.jobSOnAModel", { unpriced_jobs: d.ai_usage.unpriced_jobs })}</span>

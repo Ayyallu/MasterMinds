@@ -88,7 +88,7 @@ export default function ResultsPage() {
       const res = await api<{ kept_corrections?: number } | null>(`${base}${path}`, { method: "POST" });
       const kept = res?.kept_corrections ?? 0;
       toast.push(
-        kept > 0 ? tr("adminResults.manuallyCorrectedScoreKept", { label, kept, v: kept === 1 ? " was" : "s were" }) : label,
+        kept > 0 ? tr("adminResults.manuallyCorrectedScoreKept", { label, kept }) : label,
         "success",
       );
       await Promise.all([loadReport(), exams.reload()]);

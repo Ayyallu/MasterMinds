@@ -172,7 +172,7 @@ export default function AuditLogPage() {
 
       <Card pad={false}>
         <CardHeader
-          title={data ? tr("adminAudit.event", { total: data.total.toLocaleString(), v: data.total === 1 ? "" : "s" }) : tr("adminAudit.events")}
+          title={data ? tr("adminAudit.event", { total: data.total }) : tr("adminAudit.events")}
           action={
             <div className="row gap-2 wrap">
               {platform && (

@@ -138,7 +138,7 @@ export default function InstitutionsPage() {
                           size="sm"
                           variant={r.status === "active" ? "ghost" : "success"}
                           onClick={() => setToggling(r)}
-                          aria-label={tr("adminInstitutions.text", { v: r.status === "active" ? "Disable" : "Enable", name: r.name })}
+                          aria-label={r.status === "active" ? tr("adminInstitutions.disableName", { name: r.name }) : tr("adminInstitutions.enableName", { name: r.name })}
                         >
                           {r.status === "active" ? tr("adminInstitutions.disable") : tr("adminInstitutions.enable")}
                         </Button>

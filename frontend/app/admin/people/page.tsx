@@ -243,7 +243,7 @@ function StudentsTab({ institutionId, myId }: { institutionId: number; myId: num
     <div className="stack gap-4">
       {pending > 0 && filter !== "pending" && (
         <Alert tone="warning">
-          {tr("adminPeople.studentRegistration", { pending })}{pending === 1 ? tr("adminPeople.is") : tr("adminPeople.sAre")}{" "}{tr("adminPeople.waitingForApproval")}{" "}
+          {tr("adminPeople.studentRegistration", { pending })}{" "}
           <button type="button" className="link-button" onClick={() => setFilter("pending")}>{tr("adminPeople.showPending")}</button>
         </Alert>
       )}

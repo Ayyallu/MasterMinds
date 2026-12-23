@@ -87,7 +87,7 @@ export function QuestionCard({
           {index != null && <Badge tone="neutral">Q{index + 1}</Badge>}
           <Badge tone="accent">{TYPE_LABEL[q.type] ?? q.type}</Badge>
           <Badge tone={DIFF_TONE[q.difficulty] ?? "neutral"}>{q.difficulty}</Badge>
-          <Badge tone="neutral">{tr("questionView.mark", { marks: q.marks, v: q.marks === 1 ? "" : "s" })}</Badge>
+          <Badge tone="neutral">{tr("questionView.mark", { marks: q.marks })}</Badge>
           <Badge tone="neutral">v{q.version_no}</Badge>
           <StatusBadge status={q.status} />
           {q.subject && <Badge tone="neutral">{q.subject}</Badge>}
