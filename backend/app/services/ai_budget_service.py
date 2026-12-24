@@ -374,6 +374,14 @@ async def price_for(session: AsyncSession, provider: str, model: str | None) -> 
     )
 
 
+def unpriced_jobs():
+    """SQL count of jobs whose model had no price. A job on the college's own
+    key has no platform cost to report, so it is not one of them."""
+    return func.count(GenerationJob.id).filter(
+        GenerationJob.cost_inr.is_(None), GenerationJob.own_key.is_(False)
+    )
+
+
 # --- Charging a job ---------------------------------------------------------
 
 
@@ -484,8 +492,8 @@ async def reserve(
     provider that costs nothing. The caller commits promptly to release the
     lock before calling the provider.
     """
-    if not provider.billable:
-        return None
+    if not provider.billable or provider.own_key:
+        return None  # free, or paid by the college on its own key (US-59)
     estimate = await estimate_cost(session, provider, count, extra_input_tokens)
     if estimate is None:
         raise AuthError(MODEL_NOT_PRICED, 503)
@@ -530,7 +538,7 @@ async def charge_job(session: AsyncSession, job: GenerationJob, usage: dict | No
     """
     job.input_tokens = _tokens(usage, "prompt_tokens", "input_tokens")
     job.output_tokens = _tokens(usage, "completion_tokens", "output_tokens")
-    price = await price_for(session, job.provider, job.model)
+    price = None if job.own_key else await price_for(session, job.provider, job.model)
     job.cost_inr = cost_of(price, job.input_tokens, job.output_tokens) if price else None
     if job.institution_id is None or job.is_global:
         # Global library jobs are reported against the platform budget (US-39)
@@ -546,6 +554,9 @@ async def charge_job(session: AsyncSession, job: GenerationJob, usage: dict | No
     row = await _drop_reservation(session, job)
     row.spent_inr = (row.spent_inr or _ZERO) + (job.cost_inr or _ZERO)
     row.job_count = (row.job_count or 0) + 1
+    if job.own_key:
+        await session.flush()
+        return False  # counted, but nothing was spent from the platform budget
     # US-38: the job that brings this month to 80% triggers the one warning.
     crossed = False
     if row.warned_at is None and row.spent_inr > _ZERO:
@@ -574,7 +585,8 @@ async def release_stale_reservations(
                     select(GenerationJob.id).where(
                         GenerationJob.status == GenerationStatus.running.value,
                         GenerationJob.created_at < cutoff,
-                        GenerationJob.reserved_inr.is_not(None),
+                        # Own-key jobs hold nothing but can be cut off the same way.
+                        GenerationJob.reserved_inr.is_not(None) | GenerationJob.own_key.is_(True),
                     )
                 )
             ).scalars()
@@ -586,7 +598,10 @@ async def release_stale_reservations(
             if job is None or job.status != GenerationStatus.running.value:
                 continue
             job.status = GenerationStatus.failed.value
-            job.error = "The job did not finish; its budget reservation was released."
+            job.error = (
+                "The job did not finish." if job.own_key
+                else "The job did not finish; its budget reservation was released."
+            )
             job.finished_at = _utcnow()
             await release(session, job)
             await record_audit(
@@ -594,7 +609,7 @@ async def release_stale_reservations(
                 "ai.reservation_released",
                 institution_id=job.institution_id,
                 target=f"generation_job:{job.id}",
-                detail={"reserved_inr": str(job.reserved_inr), "automatic": True},
+                detail={"reserved_inr": _money(job.reserved_inr or _ZERO), "automatic": True},
             )
             await session.commit()
             released += 1

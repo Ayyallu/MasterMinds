@@ -103,7 +103,7 @@ async def _ai_for_courses(session: AsyncSession, institution: Institution, cours
             func.count(GenerationJob.id),
             func.coalesce(func.sum(GenerationJob.stored_count), 0),
             func.coalesce(func.sum(GenerationJob.cost_inr), 0),
-            func.count(GenerationJob.id) - func.count(GenerationJob.cost_inr),
+            ai_budget_service.unpriced_jobs(),
         )
         .where(
             GenerationJob.institution_id == institution.id,

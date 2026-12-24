@@ -18,6 +18,7 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
+    text,
     UniqueConstraint,
     false,
     func,
@@ -101,6 +102,10 @@ class Institution(Base):
     # college is created; NULL (older rows only) falls back to that default.
     ai_monthly_budget_inr: Mapped[Decimal | None] = mapped_column(
         Numeric(12, 2), nullable=True
+    )
+    # US-59: whether this college may use its own AI provider key.
+    ai_own_key_allowed: Mapped[bool] = mapped_column(
+        Boolean, default=True, nullable=False, server_default=text("true")
     )
 
 
@@ -1476,6 +1481,10 @@ class GenerationJob(Base):
     # US-37: estimate held against the budget while the job runs. It stays on
     # the job afterwards as a record; the job status says whether it is live.
     reserved_inr: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True)
+    # US-59: made with the college's own provider key, so it has no platform cost.
+    own_key: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False, server_default=text("false")
+    )
     # US-39: the catalogue course the questions are for (optional), for usage by course.
     course_id: Mapped[int | None] = mapped_column(
         ForeignKey("courses.id", ondelete="SET NULL"), nullable=True
@@ -1500,6 +1509,37 @@ class AiPlatformSettings(Base):
     # Shown against global spend; not enforced yet.
     global_monthly_budget_inr: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_by_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+
+
+class AiProviderKey(Base):
+    """An AI provider key saved in the portal (US-59). NULL institution = the
+    platform's key. Only the encrypted key and its last 4 characters are kept."""
+
+    __tablename__ = "ai_provider_keys"
+    __table_args__ = (
+        Index("uq_ai_provider_key_owner", text("coalesce(institution_id, 0)"), "provider", unique=True),
+        # At most one key in use per owner.
+        Index(
+            "uq_ai_provider_key_in_use", text("coalesce(institution_id, 0)"), unique=True,
+            postgresql_where=text("in_use"), sqlite_where=text("in_use"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    institution_id: Mapped[int | None] = mapped_column(
+        ForeignKey("institutions.id", ondelete="CASCADE"), nullable=True
+    )
+    provider: Mapped[str] = mapped_column(String(32), nullable=False)
+    encrypted_key: Mapped[str] = mapped_column(Text, nullable=False)
+    last4: Mapped[str] = mapped_column(String(4), nullable=False)
+    model: Mapped[str] = mapped_column(String(128), nullable=False)
+    in_use: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, server_default=text("false"))
+    tested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    test_ok: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_by_user_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )

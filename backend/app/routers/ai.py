@@ -9,11 +9,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import rate_limit
-from app.ai.base import GenerationSpec, ProviderNotConfigured
+from app.ai.base import GenerationSpec, ProviderNotConfigured, QuestionProvider
 from app.ai.factory import get_provider
 from app.config import get_settings
 from app.db import get_session
 from app.dependencies import (
+    enforce_tenant_scope,
     require_institution_admin,
     require_central_reviewer,
     require_institution_staff,
@@ -25,7 +26,7 @@ from app.schemas import CurrentUser
 from app.schemas_exams import ReviewIn
 from app.schemas_ai import GenerationJobOut, GenerationRequest
 from app.schemas_questions import QuestionSearch
-from app.services import ai_budget_service, ai_usage_service, generation_mix, generation_service, outcome_service, question_service, syllabus_service
+from app.services import ai_budget_service, ai_key_service, ai_usage_service, generation_mix, generation_service, outcome_service, question_service, syllabus_service
 from app.services.auth_service import AuthError
 
 settings = get_settings()
@@ -168,24 +169,29 @@ status_router = APIRouter(tags=["ai"])
 
 @status_router.get("/ai/status")
 async def ai_status(
-    _: CurrentUser = Depends(
+    institution_id: int | None = None,
+    current: CurrentUser = Depends(
         require_roles(
             RoleName.institution_admin,
             RoleName.teacher,
             RoleName.central_academic_reviewer,
         )
     ),
+    session: AsyncSession = Depends(get_session),
 ) -> dict:
-    """Which provider/model is active and whether it is configured.
-    Never returns the key itself."""
-    s = get_settings()
-    provider = s.ai_provider
-    configured = provider == "mock" or (provider == "nvidia" and bool(s.nvidia_api_key.strip()))
-    return {
-        "provider": provider,
-        "model": s.nvidia_model if provider == "nvidia" else "mock-1",
-        "configured": configured,
-    }
+    """Which provider/model is active and whether it is configured, for one
+    college (its own key may apply) or the platform. Never returns the key."""
+    if institution_id is not None:
+        enforce_tenant_scope(current, institution_id)
+    return await ai_key_service.active(session, institution_id)
+
+
+async def _choose_provider(session: AsyncSession, institution_id: int | None) -> QuestionProvider:
+    """US-59: the college's own key, else the platform's, else the server's."""
+    try:
+        return await ai_key_service.resolve(session, institution_id) or get_provider()
+    except ProviderNotConfigured as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
 
 
 # --- Institution-private generation ---
@@ -226,10 +232,7 @@ async def generate_private(
     whole.outcomes = list(outcome_map.values())
     parts, mix = _parts(payload, whole)
     await _rate_check(current.id)
-    try:
-        provider = get_provider()
-    except ProviderNotConfigured as exc:
-        raise HTTPException(status_code=503, detail=str(exc))
+    provider = await _choose_provider(session, institution_id)
     try:
         job = await generation_service.run_generation(
             session,
@@ -278,7 +281,8 @@ async def college_ai_budget(
     inst = await session.get(Institution, institution_id)
     if inst is None:
         raise HTTPException(status_code=404, detail="College not found")
-    return await ai_budget_service.college_status(session, inst)
+    source = (await ai_key_service.active(session, institution_id))["source"]
+    return {**await ai_budget_service.college_status(session, inst), "own_key": source == "college"}
 
 
 @inst_router.get("/ai/usage")
@@ -326,10 +330,7 @@ async def generate_global(
         # US-43: a college's syllabus never feeds the shared library.
         raise HTTPException(status_code=422, detail="A syllabus can only be used for your college's own questions")
     await _rate_check(current.id)
-    try:
-        provider = get_provider()
-    except ProviderNotConfigured as exc:
-        raise HTTPException(status_code=503, detail=str(exc))
+    provider = await _choose_provider(session, None)
     whole = _spec(payload)
     parts, mix = _parts(payload, whole)
     job = await generation_service.run_generation(

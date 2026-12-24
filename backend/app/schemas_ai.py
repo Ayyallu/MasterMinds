@@ -172,6 +172,25 @@ class ModelPriceIn(BaseModel):
         return _amount(v, "0.0001", MAX_PRICE_INR, PRICE_MSG)
 
 
+# --- US-59: AI provider keys ---
+
+
+class AiKeyIn(BaseModel):
+    # Checked in ai_key_service, so that a refused key is never echoed back
+    # inside a validation error.
+    api_key: str | None = None  # None keeps the saved key
+    model: str
+    in_use: bool = True
+
+
+class AiModelsIn(BaseModel):
+    api_key: str | None = None  # None uses the saved key
+
+
+class OwnKeyAllowedIn(BaseModel):
+    allowed: bool
+
+
 # --- US-38: one-off top-up for the current month ---
 
 TOPUP_MSG = "Enter a top-up between 0.01 and 10000000 rupees"
