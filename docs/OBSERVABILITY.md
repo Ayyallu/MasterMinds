@@ -52,4 +52,5 @@ logs for it.
 Environment variables on `masterminds-api`: `LOG_FORMAT=json`,
 `ERROR_TRACKER=sentry`, `SENTRY_DSN` (from a Sentry project), `RELEASE_VERSION`,
 `METRICS_TOKEN` (only if something will scrape it), `ALERT_OWNER_EMAIL` and/or
-`ALERT_WEBHOOK_URL`. Run `alembic upgrade head` (0025) before deploying.
+`ALERT_WEBHOOK_URL`. Migrations run by themselves when `RUN_MIGRATIONS=true`; otherwise run
+`alembic upgrade head` before deploying.

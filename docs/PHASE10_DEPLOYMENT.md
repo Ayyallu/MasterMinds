@@ -120,7 +120,13 @@ provision anything until the provider, region, and budget are approved.
 
 ## 6. Database migrations as a release step
 
-- Migrations are **never** run at app startup. The release pipeline runs
+- **Hosts without a release step (staging on Render's free plan):** set
+  `RUN_MIGRATIONS=true`. The backend image then runs `python -m app.migrate`
+  once before the server starts. If a migration fails the server does not
+  start. A database newer than the image (after a rollback) is left alone. The
+  database role in `DATABASE_URL` needs rights to change tables. The rest of
+  this section is the setup for production.
+- Migrations are **never** run by the API process itself. The release pipeline runs
   `alembic upgrade head` as an explicit, gated step **before** rolling out new app
   images, using a migration identity with DDL rights (separate from the runtime role).
 - Roll forward with a new migration rather than editing a released one. Each migration

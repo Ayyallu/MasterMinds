@@ -448,7 +448,7 @@ docker-compose.yml   local Postgres
 ```
 
 ## Conventions / guardrails
-- Use SQLAlchemy 2.x async consistently. Never create/alter schema at app startup — use Alembic.
+- Use SQLAlchemy 2.x async consistently. Never create/alter schema in the API process; use Alembic. The backend image runs `python -m app.migrate` before the server starts, which upgrades the database only when `RUN_MIGRATIONS=true` (owner decision 2026-12-24, for Render; tests `tests/test_migrate.py`).
 - Store timestamps in UTC; display in institution-configured time zones (later phases).
 - Keep secrets in environment config only. Never commit `.env`; `.env.example` holds placeholders.
 - CORS: explicit frontend origin only; never wildcard origins with `allow_credentials=True`.
