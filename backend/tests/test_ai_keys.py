@@ -389,6 +389,7 @@ async def test_claude_unfinished_answers_are_discarded(monkeypatch, stop, kind):
 
 @pytest.mark.parametrize("status,kind,needle", [
     (401, ProviderAuthError, "rejected the API key"), (404, ProviderAuthError, "not available"),
+    (403, ProviderAuthError, "refused the request for model 'claude-test' (HTTP 403: bad [key])"),
     (429, ProviderError, "rate limit"), (529, ProviderError, "server error"), (400, ProviderAuthError, "was rejected"),
 ])
 async def test_claude_errors_are_clear_and_hide_the_key(monkeypatch, status, kind, needle):

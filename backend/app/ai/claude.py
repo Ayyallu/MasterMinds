@@ -86,7 +86,8 @@ class ClaudeProvider(BatchedProvider):
                 f"{self.label} did not respond within {self._settings.ai_request_timeout_seconds:.0f}s"
             )
         if isinstance(exc, (anthropic.AuthenticationError, anthropic.PermissionDeniedError)):
-            return self._bad_key(exc.status_code)
+            error = exc.body.get("error") if isinstance(exc.body, dict) else None
+            return self._bad_key(exc.status_code, error.get("message") if isinstance(error, dict) else "")
         if isinstance(exc, anthropic.NotFoundError):
             return self._no_model(exc.status_code)
         if isinstance(exc, anthropic.RateLimitError):
