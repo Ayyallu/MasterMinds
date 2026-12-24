@@ -8,6 +8,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
+from app.schemas import NEW_PASSWORD_MAX
+
 InstitutionType = Literal["school", "college", "university", "other"]
 
 _CODE_RE = re.compile(r"^[A-Z0-9][A-Z0-9_-]{1,63}$")
@@ -94,7 +96,7 @@ class InstitutionCreate(InstitutionProfileIn):
     code: str = Field(min_length=2, max_length=64)
     admin_full_name: str = Field(min_length=1, max_length=255)
     admin_email: EmailStr
-    admin_password: str | None = Field(default=None, min_length=8)
+    admin_password: str | None = Field(default=None, min_length=8, max_length=NEW_PASSWORD_MAX)
 
     @field_validator("code", mode="before")
     @classmethod

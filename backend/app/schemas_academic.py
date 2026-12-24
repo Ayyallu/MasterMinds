@@ -7,6 +7,8 @@ from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
+from app.schemas import NEW_PASSWORD_MAX
+
 
 # --- Institution onboarding ---
 class RegistrationCreate(BaseModel):
@@ -28,7 +30,7 @@ class RegistrationOut(BaseModel):
 class RegistrationApprove(BaseModel):
     admin_email: EmailStr
     admin_full_name: str = Field(min_length=1, max_length=255)
-    admin_password: str | None = Field(default=None, min_length=8)
+    admin_password: str | None = Field(default=None, min_length=8, max_length=NEW_PASSWORD_MAX)
 
 
 class RegistrationReject(BaseModel):
@@ -151,14 +153,14 @@ class InvitationOut(BaseModel):
 class InvitationAccept(BaseModel):
     token: str = Field(min_length=1)
     full_name: str = Field(min_length=1, max_length=255)
-    password: str = Field(min_length=8)
+    password: str = Field(min_length=8, max_length=NEW_PASSWORD_MAX)
 
 
 class StudentSelfRegister(BaseModel):
     institution_code: str = Field(min_length=1)
     register_number: str = Field(min_length=1, max_length=64)
     full_name: str = Field(min_length=1, max_length=255)
-    password: str = Field(min_length=8)
+    password: str = Field(min_length=8, max_length=NEW_PASSWORD_MAX)
     email: EmailStr | None = None
 
 

@@ -285,6 +285,15 @@ Multi-tenant online examination platform for schools and colleges.
 - College Admins (and the Super Admin) only: the exam report adds `integrity_visible` and per-row `integrity_events` (left-tab count); `GET /institutions/{id}/attempts/{aid}/integrity` (`require_institution_admin`) returns the timeline (events with time, duration, IP, browser; totals; device count). Faculty and HoDs see neither.
 - Frontend: `lib/integrity.ts` (`watchTabLeaving`, queued in `localStorage` `mm_integrity_{attemptId}`, retried on reconnect, dropped on 404/409/422) runs on the exam screen while the attempt is in progress; the student dashboard shows a notice that tab switches and the device are recorded (logging is always on). Results screen: "Integrity" column and `components/IntegrityTimeline.tsx` dialog. Tests: `tests/test_integrity_events.py`, `frontend/e2e/test_integrity.py`, `frontend/e2e/test_dashboards.py`.
 
+## Security review (2026-12-24)
+- Set-password links: `auth_service._revoke_all_user_tokens` (password reset, change, account disable, MFA reset) also ends the user's other open links. Reset confirm and invitation accept lock the token row, so a link works once even under concurrent requests.
+- MFA: a TOTP code signs in only once (`totp-used|user|step` in the rate-limit store); wrong second-factor codes are limited to 10 per 15 minutes per account from any address (counted only after a correct password; also on `/auth/mfa/recovery-codes`). `/auth/password/change` allows 10 wrong current passwords per 15 minutes. All → 429.
+- Request size: `main.BodySizeLimitMiddleware` counts bytes as they arrive, so chunked requests without a Content-Length get 413 too. New passwords max 128 characters (`schemas.NEW_PASSWORD_MAX`), sign-in input max 1024.
+- `REFRESH_COOKIE_SECURE=false` is refused outside development; a `PROXY_SHARED_SECRET` under 32 characters logs a warning.
+- Student record search escapes LIKE wildcards.
+- Packages: FastAPI 0.168.4 (Starlette 1.x), PyJWT 2.15.1, python-multipart 0.0.37, Next 15.5.31, ESLint 9.39.5; npm `overrides` pin patched `postcss` and `terser` (drop them once Next and OpenNext ship patched versions).
+- Tests: `tests/test_security_review.py`. No migration.
+
 ## Audit log viewer (US-08)
 - `app/services/audit_service.py` + `app/routers/audit.py`. Institution scope (`require_institution_admin`): `GET /institutions/{id}/audit-events` (filters `action` exact or `prefix.`, `actor_user_id`, `date_from`/`date_to` as dates in the institution's time zone, `page`; 50 per page, newest first), `…/audit-events.csv` (max 10,000 rows), `…/audit-events/filters`. Platform (`require_super_admin`): same under `/admin/audit-events` with optional `institution_id` (dates in UTC unless an institution is chosen).
 - `detail` passes through `redact()` (keys like password/token/secret/hash/otp/recovery/answer → `[redacted]`); CSV cells starting with `= + - @` are prefixed with `'`. Super Admin views (`audit.viewed`) and all exports (`audit.exported`) are themselves audited. Migration `0013_audit_log_indexes` adds `(institution_id, created_at)` and `(created_at)` indexes.

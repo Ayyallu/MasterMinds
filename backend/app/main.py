@@ -6,6 +6,7 @@ from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
 from sqlalchemy import text
+from starlette.datastructures import Headers
 
 from app.config import get_settings
 from app.db import engine
@@ -110,17 +111,45 @@ app.add_middleware(
 MAX_BODY_BYTES = settings.upload_max_bytes + 1024 * 1024
 
 
-@app.middleware("http")
-async def _limit_body_size(request, call_next):
-    length = request.headers.get("content-length")
-    if length is not None:
-        try:
-            too_big = int(length) > MAX_BODY_BYTES
-        except ValueError:
-            return JSONResponse({"detail": "Invalid Content-Length"}, status_code=400)
-        if too_big:
-            return JSONResponse({"detail": "The request is too large"}, status_code=413)
-    return await call_next(request)
+class BodySizeLimitMiddleware:
+    """Checks the declared length first, then counts bytes as they arrive, so
+    a chunked request without a Content-Length is held to the same limit."""
+
+    def __init__(self, app) -> None:
+        self.app = app
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        length = Headers(scope=scope).get("content-length")
+        if length is not None:
+            if not (length.isascii() and length.isdigit()):
+                refusal = JSONResponse({"detail": "Invalid Content-Length"}, status_code=400)
+                await refusal(scope, receive, send)
+                return
+            if len(length) > 18 or int(length) > MAX_BODY_BYTES:
+                refusal = JSONResponse({"detail": "The request is too large"}, status_code=413)
+                await refusal(scope, receive, send)
+                return
+
+        received = 0
+
+        async def counted_receive():
+            nonlocal received
+            message = await receive()
+            if message["type"] == "http.request":
+                received += len(message.get("body", b""))
+                if received > MAX_BODY_BYTES:
+                    # Raised while the route reads its body, so the normal
+                    # exception handler turns it into the response.
+                    raise HTTPException(status_code=413, detail="The request is too large")
+            return message
+
+        await self.app(scope, counted_receive, send)
+
+
+app.add_middleware(BodySizeLimitMiddleware)
 
 
 # Browser hardening for every API response (US-06). The API only serves JSON,

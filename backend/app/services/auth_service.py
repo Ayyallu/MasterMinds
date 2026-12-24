@@ -4,9 +4,10 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import rate_limit
 from app.config import get_settings
 from app.models import (
     AuditEvent,
@@ -32,10 +33,16 @@ from app.security import (
     hash_token,
     verify_password_async,
     verify_password_dummy,
-    verify_totp,
+    totp_timestep,
 )
 
 _settings = get_settings()
+
+
+# Wrong second-factor codes / current passwords allowed per account.
+MFA_MAX_ATTEMPTS = 10
+PASSWORD_CHANGE_MAX_ATTEMPTS = 10
+CODE_WINDOW_SECONDS = 900
 
 
 class AuthError(Exception):
@@ -253,15 +260,40 @@ async def authenticate(
         raise AuthError("Your institution's access has been disabled", status_code=403)
 
     if user.mfa_enabled:
+        if recovery_code or totp_code:
+            await reserve_mfa_attempt(user.id)
         if recovery_code:
             if not await _use_recovery_code(session, user, recovery_code):
                 raise AuthError("Invalid or already used recovery code", status_code=401)
         elif not totp_code:
             raise AuthError("MFA code required", status_code=401)
-        elif not verify_totp(user.totp_secret or "", totp_code):
-            raise AuthError("Invalid MFA code", status_code=401)
+        else:
+            step = totp_timestep(user.totp_secret or "", totp_code)
+            if step is None:
+                raise AuthError("Invalid MFA code", status_code=401)
+            # One sign-in per code: a code seen by someone else is useless.
+            if await rate_limit.is_limited(f"totp-used|{user.id}|{step}", 1, 300):
+                raise AuthError(
+                    "This code has already been used. Wait for the next one.", status_code=401
+                )
+        await clear_mfa_attempts(user.id)
 
     return user
+
+
+def _mfa_key(user_id: int) -> str:
+    return f"mfa|{user_id}"
+
+
+async def reserve_mfa_attempt(user_id: int) -> None:
+    """Limit wrong second-factor codes per account, from any address. Only
+    someone who already has the password (or a session) can use these up."""
+    if await rate_limit.is_limited(_mfa_key(user_id), MFA_MAX_ATTEMPTS, CODE_WINDOW_SECONDS):
+        raise AuthError("Too many incorrect codes; try again later.", status_code=429)
+
+
+async def clear_mfa_attempts(user_id: int) -> None:
+    await rate_limit.reset(_mfa_key(user_id))
 
 
 async def _use_recovery_code(session: AsyncSession, user: User, code: str) -> bool:
@@ -449,9 +481,9 @@ async def confirm_password_reset(
     session: AsyncSession, raw_token: str, new_password: str
 ) -> None:
     res = await session.execute(
-        select(PasswordResetToken).where(
-            PasswordResetToken.token_hash == hash_token(raw_token)
-        )
+        select(PasswordResetToken)
+        .where(PasswordResetToken.token_hash == hash_token(raw_token))
+        .with_for_update()  # single use, even for two requests at once
     )
     token = res.scalar_one_or_none()
     if token is None or token.used_at is not None:
@@ -469,13 +501,24 @@ async def confirm_password_reset(
 async def change_password(
     session: AsyncSession, user: User, current: str, new_password: str
 ) -> None:
+    # A stolen access token must not allow unlimited guesses at the password.
+    key = f"password-change|{user.id}"
+    if await rate_limit.is_limited(key, PASSWORD_CHANGE_MAX_ATTEMPTS, CODE_WINDOW_SECONDS):
+        raise AuthError("Too many attempts; try again later.", status_code=429)
     if not await verify_password_async(current, user.hashed_password):
         raise AuthError("Current password is incorrect", status_code=400)
+    await rate_limit.reset(key)
     user.hashed_password = await hash_password_async(new_password)
     await _revoke_all_user_tokens(session, user.id)
 
 
 async def _revoke_all_user_tokens(session: AsyncSession, user_id: int) -> None:
+    """Sign the user out everywhere and end their open set-password links."""
+    await session.execute(
+        update(PasswordResetToken)
+        .where(PasswordResetToken.user_id == user_id, PasswordResetToken.used_at.is_(None))
+        .values(used_at=_utcnow())
+    )
     rows = await session.execute(
         select(RefreshToken).where(
             RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None)

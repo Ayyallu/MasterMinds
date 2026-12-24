@@ -3,15 +3,20 @@ from __future__ import annotations
 
 from pydantic import BaseModel, EmailStr, Field, model_validator
 
+# Bounds stop oversized values from being hashed. New passwords have a tighter
+# limit; the looser one still accepts any password set before it existed.
+NEW_PASSWORD_MAX = 128
+PASSWORD_INPUT_MAX = 1024
+
 
 class LoginRequest(BaseModel):
     """Login with either an email or an institution-scoped register number."""
 
-    password: str = Field(min_length=1)
+    password: str = Field(min_length=1, max_length=PASSWORD_INPUT_MAX)
     email: EmailStr | None = None
-    institution_code: str | None = None
-    register_number: str | None = None
-    totp_code: str | None = None
+    institution_code: str | None = Field(default=None, max_length=100)
+    register_number: str | None = Field(default=None, max_length=100)
+    totp_code: str | None = Field(default=None, max_length=16)
     # Single-use code for when the authenticator is unavailable (US-05).
     recovery_code: str | None = Field(default=None, max_length=32)
 
@@ -53,12 +58,12 @@ class PasswordResetRequest(BaseModel):
 
 class PasswordResetConfirm(BaseModel):
     token: str = Field(min_length=1)
-    new_password: str = Field(min_length=8)
+    new_password: str = Field(min_length=8, max_length=NEW_PASSWORD_MAX)
 
 
 class PasswordChangeRequest(BaseModel):
-    current_password: str = Field(min_length=1)
-    new_password: str = Field(min_length=8)
+    current_password: str = Field(min_length=1, max_length=PASSWORD_INPUT_MAX)
+    new_password: str = Field(min_length=8, max_length=NEW_PASSWORD_MAX)
 
 
 class CurrentUser(BaseModel):
