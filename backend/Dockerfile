@@ -29,6 +29,7 @@ USER appuser
 
 EXPOSE 8000
 
-# Migrations are a controlled release step (run `alembic upgrade head`
-# separately), NOT an application-startup action.
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2", "--no-access-log"]
+# Migrations are a release step. With RUN_MIGRATIONS=true they run here, once,
+# before the server starts (for hosts without a release step); a failure stops
+# the start. Otherwise this does nothing: run `alembic upgrade head` separately.
+CMD ["sh", "-c", "python -m app.migrate && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2 --no-access-log"]
