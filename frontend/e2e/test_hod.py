@@ -138,7 +138,7 @@ def test_hod_reviews_questions_of_own_department(page: Page) -> None:
     expect(page.get_by_text("Antenna question")).to_be_visible()
     # Only the question of the HoD's own department offers Approve.
     expect(page.get_by_role("button", name="Approve")).to_have_count(1)
-    with page.expect_request(lambda r: "/versions/901/review" in r.url):
+    with page.expect_response(lambda r: "/versions/901/review" in r.url):
         page.get_by_role("button", name="Approve").click()
     assert api.posts == [f"/institutions/{INST}/versions/901/review?approve=true"]
 
@@ -160,7 +160,7 @@ def test_send_back_asks_for_a_reason(page: Page) -> None:
     page.get_by_role("button", name="Search", exact=True).click()
     page.get_by_role("button", name="Reject").click()
     page.get_by_role("dialog").get_by_label("Reason").fill("Two options are correct")
-    with page.expect_request(lambda r: "/versions/901/review" in r.url):
+    with page.expect_response(lambda r: "/versions/901/review" in r.url):
         page.get_by_role("dialog").get_by_role("button", name="Send back").click()
     assert api.posts[-1].endswith("review?approve=false") and api.bodies[-1] == {"reason": "Two options are correct"}
 
