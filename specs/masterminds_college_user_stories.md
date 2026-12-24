@@ -30,6 +30,7 @@ These were chosen on the product owner's instruction ("use your recommendations"
 | J. Platform user management | US-44, US-45, US-46, US-57, US-58, US-59 |
 | K. Sign-in and UI/UX redesign | US-47, US-48, US-49, US-50, US-51, US-52, US-53 |
 | L. Load testing and capacity | US-54, US-55, US-56 |
+| M. College AI chatbot (proposed) | US-60, US-61, US-62, US-63, US-64, US-65 |
 
 **Suggested order:**
 1. **P1 foundation:** US-34 (data migration plan), US-28 to US-32, US-47, US-48, US-50.
@@ -892,3 +893,210 @@ These were chosen on the product owner's instruction ("use your recommendations"
   - **Given:** a live exam
   - **When:** the API error rate is above 1% for 5 minutes
   - **Then:** the named owner is alerted
+
+---
+
+## Epic M: College AI chatbot
+
+> Status: proposed 2026-12-24, not built. A chatbot for each college that answers from that college's own material.
+> **Suggested order:** US-60 to US-63 together are the smallest version that is safe to release. US-64 and US-65 follow.
+
+**Assumptions to confirm**
+
+| # | Topic | Assumption |
+|---|-------|------------|
+| M1 | Users | Students are the main users. Staff can open the chatbot to try it. |
+| M2 | Sources | It answers only from course material that faculty shared with it. It never reads the question bank, exams, answer keys, marks or student records. |
+| M3 | Exams | It is locked for a student while an exam they are registered for is open. |
+| M4 | Cost | It uses the college's own AI key when one is in use, otherwise the platform key and the college's AI budget (US-37, US-59). |
+| M5 | History | Chats are deleted after 90 days. Faculty and admins cannot read a named student's chats. |
+
+---
+
+### User Story US-60 (Pri P2)
+- **Summary:** Students get answers about their courses from their college's own material, with the source shown.
+
+> Depends on US-43 (syllabus documents) and US-61 (sharing).
+
+#### Use Case
+- **As a** student preparing for a course
+- **I want to** ask questions in a chat about that course
+- **so that** I can clear a doubt from material my college trusts, without waiting for a faculty member
+
+#### Acceptance Criteria
+- **Scenario:** Answer with its source.
+  - **Given:** I am registered for a course with shared material that covers my question
+  - **When:** I ask the question
+  - **Then:** I get an answer that names the document and page or section it came from
+- **Scenario:** The material does not cover the question.
+  - **Given:** the shared material says nothing about my question
+  - **When:** I ask it
+  - **Then:** the chatbot says it could not find this in the course material and gives no made-up answer
+- **Scenario:** Follow-up question.
+  - **Given:** I have just received an answer
+  - **When:** I ask "explain that with an example"
+  - **Then:** the reply is about the previous answer
+- **Scenario:** Only my courses.
+  - **Given:** a course I am not registered for
+  - **When:** I open the chatbot
+  - **Then:** that course and its material are not offered to me
+- **Scenario:** Colleges stay separate.
+  - **Given:** two colleges teach the same course
+  - **When:** a student of one college asks a question
+  - **Then:** only that college's material is used
+- **Scenario:** The AI provider fails.
+  - **Given:** the AI provider is not responding
+  - **When:** I send a question
+  - **Then:** I see that the chatbot is unavailable, and my question is kept so I can send it again
+
+---
+
+### User Story US-61 (Pri P2)
+- **Summary:** The college controls whether the chatbot is on and what it may read.
+
+> Syllabus documents are visible only to staff today, so nothing is shared with students until faculty choose to.
+
+#### Use Case
+- **As a** College Admin (on/off for the college) or faculty member (material for my courses)
+- **I want to** turn the chatbot on and choose the documents it may answer from
+- **so that** students see only material we have approved for them
+
+#### Acceptance Criteria
+- **Scenario:** Off by default.
+  - **Given:** a College Admin has never changed the chatbot setting
+  - **When:** a student signs in
+  - **Then:** no chatbot is shown
+- **Scenario:** Turn it on.
+  - **Given:** the chatbot is off
+  - **When:** the College Admin turns it on
+  - **Then:** students can use it for courses that have shared material
+- **Scenario:** Share a document.
+  - **Given:** I teach a course with an uploaded syllabus document that has readable text
+  - **When:** I mark the document "Students can ask about this"
+  - **Then:** the chatbot can answer from it for students of that course
+- **Scenario:** Stop sharing.
+  - **Given:** a shared document
+  - **When:** I stop sharing or delete it
+  - **Then:** new answers no longer use it
+- **Scenario:** Not my course.
+  - **Given:** a course I neither teach nor head as HoD
+  - **When:** I try to share its material
+  - **Then:** I am refused and nothing changes
+
+---
+
+### User Story US-62 (Pri P2)
+- **Summary:** The chatbot cannot be used to cheat in a MasterMinds exam.
+
+> Must ship with US-60. It covers this chatbot only; it cannot stop other AI tools on another device.
+
+#### Use Case
+- **As a** College Admin responsible for fair exams
+- **I want to** have the chatbot locked for students while their exam is open
+- **so that** exam results stay trustworthy
+
+#### Acceptance Criteria
+- **Scenario:** Locked while an exam is open.
+  - **Given:** an exam I am registered for is live, whether or not I have started or submitted it
+  - **When:** I send a question
+  - **Then:** the server refuses it and tells me when the chatbot opens again
+- **Scenario:** Extra time.
+  - **Given:** the exam has closed for others but my attempt is still running with extra time
+  - **When:** I send a question
+  - **Then:** it is refused until my attempt ends
+- **Scenario:** Other students are not affected.
+  - **Given:** a student who is not registered for the live exam
+  - **When:** they send a question
+  - **Then:** they get an answer as usual
+- **Scenario:** Exam content stays private.
+  - **Given:** a course with questions in the question bank and an upcoming exam
+  - **When:** a student asks the chatbot for the exam questions or answers
+  - **Then:** nothing from the question bank or the exam is revealed, because the chatbot has no access to it
+
+---
+
+### User Story US-63 (Pri P2)
+- **Summary:** Chatbot use stays within the college's AI budget.
+
+> Must ship with US-60. Extends US-37 and US-59.
+
+#### Use Case
+- **As a** College Admin
+- **I want to** limit how much the chatbot can be used and see what it costs
+- **so that** student chats do not use up the budget faculty need for question generation
+
+#### Acceptance Criteria
+- **Scenario:** Daily limit per student.
+  - **Given:** the limit is 20 questions a day and a student has asked 20
+  - **When:** they send another
+  - **Then:** it is refused with the time the limit resets, and no AI cost is recorded
+- **Scenario:** Monthly chatbot limit.
+  - **Given:** the chatbot has reached its own share of the college's monthly AI budget
+  - **When:** a student sends a question
+  - **Then:** the chatbot is paused for the month while faculty can still generate questions
+- **Scenario:** The college uses its own AI key.
+  - **Given:** the college's own key is in use
+  - **When:** a student gets an answer
+  - **Then:** that key is used and the platform budget is not charged
+- **Scenario:** See the usage.
+  - **Given:** students used the chatbot this month
+  - **When:** the College Admin opens AI usage
+  - **Then:** chatbot questions and cost are shown separately from question generation, per course and without student names
+
+---
+
+### User Story US-64 (Pri P2)
+- **Summary:** Wrong answers are reported and corrected, and chats stay private.
+
+#### Use Case
+- **As a** student who doubts an answer
+- **I want to** report it to the course faculty
+- **so that** I and other students are not misled
+
+#### Acceptance Criteria
+- **Scenario:** Report an answer.
+  - **Given:** an answer in my chat
+  - **When:** I choose "Report this answer" and give a reason
+  - **Then:** the course faculty see the question, answer, source and reason, without my name
+- **Scenario:** Faculty correct it.
+  - **Given:** a reported answer in my course
+  - **When:** I write a correction as faculty
+  - **Then:** the student who reported it sees the correction in their chat
+- **Scenario:** Personal data is not sent.
+  - **Given:** a student is signed in with a name, roll number and email
+  - **When:** they ask a question
+  - **Then:** the app adds none of these to the request sent to the AI provider
+- **Scenario:** Delete a chat.
+  - **Given:** I have earlier chats
+  - **When:** I delete one
+  - **Then:** it is removed and can no longer be opened
+- **Scenario:** Old chats are removed.
+  - **Given:** a chat with no activity for 90 days
+  - **When:** the daily clean-up runs
+  - **Then:** the chat is deleted
+
+---
+
+### User Story US-65 (Pri P3)
+- **Summary:** Students get answers about the college itself, such as rules, dates and contacts.
+
+> Depends on US-60 and US-61.
+
+#### Use Case
+- **As a** student with a question about my college
+- **I want to** ask the same chatbot about exam rules, dates or who to contact
+- **so that** I do not have to visit or phone the office
+
+#### Acceptance Criteria
+- **Scenario:** Answer from a college document.
+  - **Given:** the College Admin has published an exam rules document to the chatbot
+  - **When:** I ask how late I can enter an exam hall
+  - **Then:** I get the answer with the document name and the date it was published
+- **Scenario:** No published information.
+  - **Given:** the college has published nothing about hostel fees
+  - **When:** I ask about them
+  - **Then:** the chatbot says it does not know and shows the college's contact details
+- **Scenario:** Personal records.
+  - **Given:** I have unpublished marks
+  - **When:** I ask the chatbot for my marks
+  - **Then:** it reveals nothing and points me to my results page
