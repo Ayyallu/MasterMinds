@@ -1,5 +1,9 @@
 # College AI chatbot: story review and design
 
+> US-61 built 2026-12-24 (switch, sharing, search column), hidden by `CHAT_ENABLED=false`.
+> "Try it" moved to step 2 because it needs the US-63 limits. The limit columns of
+> `chat_settings` come with US-63.
+>
 > Status: **step 0 built** 2026-12-24 (answering engine and test set, not yet run
 > with a real AI). No screen, endpoint or table exists yet. Covers US-60 to US-65 in
 > `specs/masterminds_college_user_stories.md` (Epic M).

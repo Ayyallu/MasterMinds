@@ -965,13 +965,41 @@ class Document(Base):
     # none (not a syllabus) | ready | no_text (e.g. a scanned PDF)
     text_status: Mapped[str] = mapped_column(String(16), default="none", nullable=False)
     page_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # US-61: the chatbot may answer students of this course from this document.
+    shared_with_students: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false(), nullable=False
+    )
+    shared_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    shared_by_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, nullable=False
     )
 
 
+class ChatSettings(Base):
+    """US-61: a college's chatbot switch. No row = off."""
+
+    __tablename__ = "chat_settings"
+
+    institution_id: Mapped[int] = mapped_column(
+        ForeignKey("institutions.id", ondelete="CASCADE"), primary_key=True
+    )
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
+    )
+    updated_by_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+
+
 class DocumentSection(Base):
-    """US-43: one page or heading-delimited section of a syllabus's text."""
+    """US-43: one page or heading-delimited section of a syllabus's text.
+
+    On PostgreSQL the table also has a generated ``search`` column (migration
+    0036, see chat_search.SEARCH_COLUMN), which the ORM does not know about."""
 
     __tablename__ = "document_sections"
     __table_args__ = (UniqueConstraint("document_id", "position", name="uq_document_section_position"),)

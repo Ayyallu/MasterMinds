@@ -7,7 +7,8 @@ import { useRef, useState } from "react";
 import { api, apiBlob, apiUpload } from "@/lib/api";
 import { useSyllabi, type Syllabus } from "@/lib/syllabus";
 import { Icon } from "@/components/icons";
-import { Alert, Badge, Button, Card, CardHeader, ConfirmDialog, Field, Input, Spinner, Table, useToast } from "@/components/ui";
+import { useMe } from "@/components/SessionProvider";
+import { Alert, Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, Field, Input, Spinner, Table, useToast } from "@/components/ui";
 import { tr } from "@/lib/i18n";
 
 const msg = (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback);
@@ -26,6 +27,11 @@ export function CourseSyllabus({ institutionId, courseId }: { institutionId: num
   const [busy, setBusy] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<Syllabus | null>(null);
+  // US-61: sharing with the chatbot needs an explicit confirmation.
+  const chat = useMe().chat_available ?? false;
+  const [sharing, setSharing] = useState<Syllabus | null>(null);
+  const [confirmed, setConfirmed] = useState(false);
+  const [shareError, setShareError] = useState<string | null>(null);
   const base = `/institutions/${institutionId}/courses/${courseId}/syllabus`;
 
   async function upload(file: File) {
@@ -79,6 +85,23 @@ export function CourseSyllabus({ institutionId, courseId }: { institutionId: num
     }
   }
 
+  async function setShared(doc: Syllabus, shared: boolean) {
+    setBusy(true);
+    setShareError(null);
+    try {
+      await api(`${base}/${doc.id}/sharing`, { method: "PUT", body: { shared, no_exam_questions: shared && confirmed } });
+      toast.push(tr(shared ? "courseSyllabus.sharedToast" : "courseSyllabus.unsharedToast", { title: doc.title }), "success");
+      setSharing(null);
+      reload();
+    } catch (err) {
+      const text = msg(err, tr("courseSyllabus.couldNotShare"));
+      if (shared) setShareError(text);
+      else toast.push(text, "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const canManage = data?.can_manage ?? false;
   const maxMb = data ? Math.floor(data.max_bytes / (1024 * 1024)) : 10;
   return (
@@ -102,6 +125,7 @@ export function CourseSyllabus({ institutionId, courseId }: { institutionId: num
                     {d.filename} · {size(d.size_bytes)}
                     {d.page_count ? ` · ${d.page_count} ${d.page_count === 1 ? "page" : "pages"}` : ""}
                   </div>
+                  {chat && d.shared_with_students && <Badge tone="info">{tr("courseSyllabus.studentsCanAsk")}</Badge>}
                 </td>
                 <td>
                   {d.text_status === "ready" ? (
@@ -118,6 +142,25 @@ export function CourseSyllabus({ institutionId, courseId }: { institutionId: num
                     <Button size="sm" variant="ghost" onClick={() => void download(d)} aria-label={tr("courseSyllabus.download2", { title: d.title })}>
                       {tr("courseSyllabus.download")}
                     </Button>
+                    {chat && canManage && d.shared_with_students && (
+                      <Button size="sm" variant="ghost" disabled={busy} onClick={() => void setShared(d, false)} aria-label={tr("courseSyllabus.stopSharing2", { title: d.title })}>
+                        {tr("courseSyllabus.stopSharing")}
+                      </Button>
+                    )}
+                    {chat && canManage && !d.shared_with_students && d.text_status === "ready" && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          setConfirmed(false);
+                          setShareError(null);
+                          setSharing(d);
+                        }}
+                        aria-label={tr("courseSyllabus.share2", { title: d.title })}
+                      >
+                        {tr("courseSyllabus.share")}
+                      </Button>
+                    )}
                     {canManage && (
                       <Button size="sm" variant="ghost" onClick={() => setDeleting(d)} aria-label={tr("courseSyllabus.delete2", { title: d.title })}>
                         {tr("courseSyllabus.delete")}
@@ -154,6 +197,30 @@ export function CourseSyllabus({ institutionId, courseId }: { institutionId: num
           </div>
         )}
       </div>
+      {sharing && (
+        <Dialog
+          open
+          onClose={() => setSharing(null)}
+          title={tr("courseSyllabus.shareTitle", { title: sharing.title })}
+          actions={
+            <>
+              <Button variant="ghost" onClick={() => setSharing(null)}>{tr("ui.cancel")}</Button>
+              <Button loading={busy} disabled={!confirmed} onClick={() => void setShared(sharing, true)}>
+                {tr("courseSyllabus.share")}
+              </Button>
+            </>
+          }
+        >
+          <div className="stack gap-3">
+            <p style={{ margin: 0 }}>{tr("courseSyllabus.shareHelp")}</p>
+            <label className="row gap-2">
+              <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
+              <span>{tr("courseSyllabus.noExamQuestions")}</span>
+            </label>
+            {shareError && <Alert tone="error">{shareError}</Alert>}
+          </div>
+        </Dialog>
+      )}
       {deleting && (
         <ConfirmDialog
           open

@@ -32,7 +32,7 @@ Multi-tenant online examination platform for schools and colleges.
 
 - **Phase 11 (cross-institution question reuse):** implemented — reduces AI usage by reusing approved questions across institutions. Question versions carry an institution-independent classification (`subject`, `grade_label`, `topics_key`, normalized lower-case). Institution Admin may **opt in per question** to share an **approved, AI-generated** private question: an **anonymous, detached copy** goes to the global library as `in_review` and needs **Central Academic Reviewer** approval (blocked while the question is in an approved/scheduled/live exam; identical text not duplicated). Before generating, staff get a **library-first** check (`/library/matches`) and can **adopt** matching approved global questions so only the shortfall is generated. **Only adopted global questions are eligible for an institution's exam pools** (previously any approved global question could fill a pool regardless of subject); adoptions may map onto the adopter's own topic. Migration `0010_library_reuse`.
 
-- **Latest migration:** `0035_ai_provider_keys` (AI keys saved in the portal).
+- **Latest migration:** `0036_chat_sharing` (chatbot switch, shared documents, search column).
 
 **All phases (1 → 11) are implemented and verified.**
 
@@ -184,11 +184,18 @@ Multi-tenant online examination platform for schools and colleges.
 - UI: `/admin/ai-keys` (`components/AiKeys.tsx`; nav Platform / Institution -> AI keys). Tests: `tests/test_ai_keys.py`, `frontend/e2e/test_ai_keys.py`.
 
 ## College chatbot, step 0 (US-60 to US-65, in progress)
-- Design `docs/design/college-ai-chatbot.md`, ADR-0005 to ADR-0007. Built so far: the answering engine and its test only. No endpoint, table, migration or screen.
+- Design `docs/design/college-ai-chatbot.md`, ADR-0005 to ADR-0007. Built so far: the answering engine and its test only. US-61 (below) adds the switch and sharing; no student can ask yet.
 - `app/ai/answering.py` `answer_question`: AI call for search words -> caller's `search` -> AI call that answers from those pages only. Returns `Answer.status` answered / not_found / distress / declined; an answer that cites no page it was given is `not_found`. 45 s in total. No student identity in requests; question and answer text is never logged. `whole=` skips the search for small courses.
-- `app/services/chat_search.find_pages`: PostgreSQL full-text search over the given `document_ids` only (the caller checks access); terms are bound values. Needs the stored column `SEARCH_COLUMN` on `document_sections`, which the step 1 migration must add.
+- `app/services/chat_search.find_pages`: PostgreSQL full-text search over the given `document_ids` only (the caller checks access); terms are bound values. Uses the stored column `search` (`SEARCH_COLUMN`, migration 0036).
 - Providers gained `ask_json(client, system, user, schema, max_tokens)`; `ProviderRefused` is a safety refusal. Claude Haiku is called without `fallbacks` (not supported there).
-- Test: `python -m scripts.eval_chatbot` (`--search-only` is free; otherwise paid, asks first). Data `evals/chatbot.json`. **Do not start step 1 until a model meets the targets.** Tests: `tests/test_chatbot_answering.py`, `tests/test_ai_keys.py`.
+- Test: `python -m scripts.eval_chatbot` (`--search-only` is free; otherwise paid, asks first). Data `evals/chatbot.json`. **Do not let students use the chatbot until a model meets the targets.** Tests: `tests/test_chatbot_answering.py`, `tests/test_ai_keys.py`.
+
+## Chatbot switch and shared documents (US-61)
+- Two switches: `CHAT_ENABLED` on the server (default false; hides every chatbot control and returns 404 on changes; `/auth/me` returns `chat_available`) and each college's own (`chat_settings`, no row = off). **Keep `CHAT_ENABLED` false in deployments until US-60, US-62 and US-63 are released.**
+- `app/services/chat_service.py` + `app/routers/chat.py`: `GET/PUT /institutions/{id}/chat/settings` `{enabled}` (College Admin; audit `chat.turned_on/off`; lists courses with shared documents). `GET /student/chat?institution_id=` (student role there): `enabled` and the courses the student is actively registered for that have shared material. `shared_document_ids(institution, course)` is the only list the chatbot may search.
+- `PUT /institutions/{id}/courses/{cid}/syllabus/{did}/sharing` `{shared, no_exam_questions}`: same people as upload (College Admin, HoD, faculty of the course). Needs readable text (409) and the "no exam questions" confirmation (422). Audit `syllabus.shared/unshared`. Lists return `shared_with_students`.
+- Migration `0036_chat_sharing`: `chat_settings`, `documents.shared_*`, and the generated `document_sections.search` column (PostgreSQL only, not in the ORM; must equal `chat_search.SEARCH_COLUMN`). Adding it rewrites that table once.
+- Not built here: "Try it" and all limits (US-63). UI: `/admin/chatbot`, sharing in `components/CourseSyllabus.tsx`. Tests: `tests/test_chat_sharing.py`, `frontend/e2e/test_chatbot_settings.py`.
 
 ## College switcher and per-college roles (US-49)
 - Roles now count only in the college they were granted in. `CurrentUser` adds `roles_by_institution`, `hod_by_institution`, `platform_roles` (super admin, central reviewer) and `last_institution_id`; `roles`/`hod_department_ids` stay the union for unscoped endpoints. `dependencies.scope_to_institution` narrows them to the route's college and `require_institution_admin` / `require_institution_staff` / `require_exam_approver` use it, so a College Admin of ABC who is Faculty in XYZ is only Faculty in XYZ, and a student in one college is not staff there. A college role granted with no college (old data) applies in each of the user's colleges. Starting an attempt also needs the student role in the exam's college.

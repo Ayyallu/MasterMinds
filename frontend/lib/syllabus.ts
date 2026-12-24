@@ -26,6 +26,8 @@ export type Syllabus = {
   created_at: string;
   questions: number;
   total_chars: number;
+  /** US-61: the chatbot may answer students from this document. */
+  shared_with_students?: boolean;
   sections: SyllabusSection[];
 };
 

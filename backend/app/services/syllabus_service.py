@@ -14,6 +14,7 @@ import hashlib
 import io
 import logging
 import re
+from datetime import datetime, timezone
 
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -185,6 +186,7 @@ def document_out(doc: Document, sections: list[DocumentSection], used: int = 0) 
         "text_status": doc.text_status,
         "created_at": doc.created_at,
         "questions": used,
+        "shared_with_students": bool(doc.shared_with_students),
         "total_chars": sum(s.char_count for s in sections),
         "sections": [
             {
@@ -324,6 +326,32 @@ async def get_section(session: AsyncSession, institution_id: int, document_id: i
     if sec is None or sec.document_id != document_id:
         raise AuthError("Section not found", 404)
     return sec
+
+
+async def set_shared(
+    session: AsyncSession, current: CurrentUser, institution_id: int, document_id: int,
+    *, shared: bool, no_exam_questions: bool,
+) -> Document:
+    """US-61: let the chatbot answer students of the course from this document,
+    or stop it. Repeating the same choice changes nothing."""
+    doc = await get_syllabus(session, institution_id, document_id)
+    await _managed(session, current, institution_id, doc.course_id)
+    await session.refresh(doc, with_for_update=True)
+    if shared:
+        if doc.text_status != "ready":
+            raise AuthError("This file has no readable text, so the chatbot cannot use it", 409)
+        if not no_exam_questions:
+            raise AuthError("Confirm that this file has no exam questions or answers", 422)
+    if doc.shared_with_students != shared:
+        doc.shared_with_students = shared
+        doc.shared_at = datetime.now(timezone.utc) if shared else None
+        doc.shared_by_user_id = current.id if shared else None
+        await record_audit(
+            session, "syllabus.shared" if shared else "syllabus.unshared", actor_user_id=current.id,
+            institution_id=institution_id, target=str(doc.id), detail={"course_id": doc.course_id},
+        )
+        await session.flush()
+    return doc
 
 
 async def delete_syllabus(

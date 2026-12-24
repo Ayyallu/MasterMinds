@@ -170,6 +170,10 @@ class Settings(BaseSettings):
     # need pages or sections picked first.
     ai_source_max_chars: int = 12000
 
+    # --- College chatbot (US-60 to US-65) ---
+    # Off for every college until this is true, whatever their own setting is.
+    chat_enabled: bool = False
+
     _DEV_SECRET_DEFAULTS = frozenset({
         "dev-insecure-change-me", "", "changeme", "REPLACE_WITH_STRONG_RANDOM_SECRET",
     })
