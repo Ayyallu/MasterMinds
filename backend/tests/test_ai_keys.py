@@ -11,7 +11,9 @@ from sqlalchemy import select, update
 
 from app import ai_key_crypto
 from app.ai import batched, claude
-from app.ai.base import GenerationResult, GenerationSpec, ProviderAuthError, ProviderError, QuestionProvider
+from app.ai.base import (
+    GenerationResult, GenerationSpec, ProviderAuthError, ProviderError, ProviderRefused, QuestionProvider,
+)
 from app.ai.factory import build_provider
 from app.config import get_settings
 from app.models import (
@@ -377,7 +379,7 @@ async def test_claude_counts_every_attempt_when_a_fallback_answers(monkeypatch):
 
 
 @pytest.mark.parametrize("stop,kind", [
-    ("refusal", ProviderAuthError), ("max_tokens", ProviderError), ("schema_enforcement_failed", ProviderError),
+    ("refusal", ProviderRefused), ("max_tokens", ProviderError), ("schema_enforcement_failed", ProviderError),
 ])
 async def test_claude_unfinished_answers_are_discarded(monkeypatch, stop, kind):
     with pytest.raises(kind) as exc:
@@ -414,3 +416,67 @@ async def test_claude_lists_models(monkeypatch):
 def test_all_providers_share_the_batching():
     for name in ("nvidia", "openai", "claude"):
         assert isinstance(build_provider(name, PLATFORM_KEY, "m"), batched.BatchedProvider)
+
+
+# --- One question to the model (chatbot, US-60) ---
+
+SCHEMA = {"type": "object", "properties": {"found": {"type": "boolean"}}, "required": ["found"], "additionalProperties": False}
+
+
+async def _ask(provider):
+    async with provider._client() as client:
+        return await provider.ask_json(client, system="Rules", user="Question", schema=SCHEMA, max_tokens=900)
+
+
+async def test_claude_ask_json(monkeypatch):
+    seen = []
+
+    def handler(req):
+        seen.append((json.loads(req.content), req.headers.get("anthropic-beta", "")))
+        return _message(text='{"found": true}', stop="end_turn" if len(seen) == 1 else "refusal")
+
+    provider = _claude(monkeypatch, handler)
+    reply, usage = await _ask(provider)
+    body, _ = seen[0]
+    assert reply == {"found": True} and usage["completion_tokens"] == 22
+    assert (body["system"], body["max_tokens"], body["output_config"]["effort"]) == ("Rules", 900, "low")
+    assert body["output_config"]["format"]["schema"] == SCHEMA and body["fallbacks"] == "default"
+    with pytest.raises(ProviderRefused):
+        await _ask(provider)
+
+
+async def test_haiku_is_called_without_a_fallback(monkeypatch):
+    seen = []
+
+    def handler(req):
+        seen.append((json.loads(req.content), req.headers.get("anthropic-beta", "")))
+        return _message(text='{"found": true}')
+
+    provider = _claude(monkeypatch, handler)
+    provider.model = "claude-haiku-5-5"
+    await _ask(provider)
+    body, beta = seen[0]
+    assert "fallbacks" not in body and "fallback" not in beta
+
+
+@pytest.mark.parametrize("name", ["openai", "nvidia"])
+async def test_chat_completions_ask_json(monkeypatch, name):
+    seen = []
+
+    def handler(req):
+        body = json.loads(req.content)
+        seen.append(body)
+        if "response_format" in body:  # a model without JSON mode
+            return httpx.Response(400, json={"error": {"message": "response_format is not supported"}})
+        content = 'Sure: ```json\n{"found": false}\n```' if len(seen) == 2 else "no idea"
+        return httpx.Response(200, json={"choices": [{"message": {"content": content}}],
+                                         "usage": {"prompt_tokens": 3, "completion_tokens": 4}})
+
+    _openai(monkeypatch, handler)
+    provider = build_provider(name, PLATFORM_KEY, "m")
+    reply, usage = await _ask(provider)
+    assert reply == {"found": False} and usage["prompt_tokens"] == 3 and len(seen) == 2
+    assert [m["role"] for m in seen[1]["messages"]] == ["system", "user"]
+    assert seen[1].get("temperature") == (0.2 if name == "nvidia" else None)
+    with pytest.raises(ProviderError, match="not valid JSON"):
+        await _ask(provider)

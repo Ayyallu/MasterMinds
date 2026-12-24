@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import anthropic
 
-from app.ai.base import GenerationSpec, ProviderAuthError, ProviderError, ProviderTimeout
+from app.ai.base import GenerationSpec, ProviderAuthError, ProviderError, ProviderRefused, ProviderTimeout
 from app.ai.batched import BatchedProvider
 
 _TEXT = {"type": "string"}
@@ -100,15 +100,12 @@ class ClaudeProvider(BatchedProvider):
         return ProviderError(f"Could not reach {self.label} ({type(exc).__name__})")
 
     async def _create(self, client: anthropic.AsyncAnthropic, **kwargs):
+        if "haiku" not in self.model:
+            # If a safety check declines the request, the API retries it on
+            # another Claude model inside the same call. Haiku has no fallback.
+            kwargs |= {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}
         try:
-            return await client.beta.messages.create(
-                model=self.model,
-                # If a safety check declines the request, the API retries it on
-                # another Claude model inside the same call.
-                betas=["server-side-fallback-2026-07-01"],
-                fallbacks="default",
-                **kwargs,
-            )
+            return await client.beta.messages.create(model=self.model, **kwargs)
         except anthropic.AnthropicError as exc:
             raise self._error(exc) from exc
 
@@ -124,12 +121,25 @@ class ClaudeProvider(BatchedProvider):
                 "format": {"type": "json_schema", "schema": question_schema(spec)},
             },
         )
+        text = self._text(message, "to write these questions. Change the topic or instructions.")
+        return self._candidates(text, spec, count), _usage(message)
+
+    def _text(self, message, declined: str) -> str:
         if message.stop_reason == "refusal":
-            raise ProviderAuthError(f"{self.label} declined to write these questions. Change the topic or instructions.")
+            raise ProviderRefused(f"{self.label} declined {declined}")
         if message.stop_reason != "end_turn":
             raise ProviderError(f"{self.label} did not finish its answer ({message.stop_reason}). Try again.")
-        text = next((b.text for b in reversed(message.content) if b.type == "text"), "")
-        return self._candidates(text, spec, count), _usage(message)
+        return next((b.text for b in reversed(message.content) if b.type == "text"), "")
+
+    async def ask_json(self, client, *, system: str, user: str, schema: dict, max_tokens: int) -> tuple[dict, dict]:
+        message = await self._create(
+            client,
+            max_tokens=max_tokens,
+            system=system,
+            messages=[{"role": "user", "content": user}],
+            output_config={"effort": "low", "format": {"type": "json_schema", "schema": schema}},
+        )
+        return self._object(self._text(message, "to answer this question.")), _usage(message)
 
     async def check(self) -> None:
         async with self._client() as client:

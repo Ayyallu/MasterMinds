@@ -97,6 +97,11 @@ class BatchedProvider(QuestionProvider):
         """One call: (candidates, usage)."""
 
     @abc.abstractmethod
+    async def ask_json(self, client, *, system: str, user: str, schema: dict, max_tokens: int) -> tuple[dict, dict]:
+        """One question to the model: (JSON object, usage). ``schema`` is
+        enforced where the provider supports it, so callers still validate."""
+
+    @abc.abstractmethod
     async def check(self) -> None:
         """A tiny real request that proves the key and the model work together.
         Raises ProviderError with a message that is safe to show."""
@@ -122,6 +127,12 @@ class BatchedProvider(QuestionProvider):
         if items is None:
             raise ProviderError(f"{self.label} returned text that is not valid question JSON")
         return [normalize_candidate(i, spec) for i in items if isinstance(i, dict)][:count]
+
+    def _object(self, content: str) -> dict:
+        obj = extract_object(content)
+        if obj is None:
+            raise ProviderError(f"{self.label} returned text that is not valid JSON. Try again.")
+        return obj
 
     # ------------------------------------------------------------------ prompt
     def _messages(self, spec: GenerationSpec, count: int, batch_no: int, batches: int) -> list[dict]:
@@ -212,8 +223,8 @@ class BatchedProvider(QuestionProvider):
 _FENCE = re.compile(r"```(?:json)?\s*(.*?)```", re.S | re.I)
 
 
-def _extract_questions(content: str) -> list | None:
-    """Pull the question list out of model text, tolerating fences/prose."""
+def _parsed(content: str):
+    """Every JSON value found in model text, tolerating fences/prose."""
     candidates = [content.strip()]
     candidates += [m.strip() for m in _FENCE.findall(content)]
     for open_ch, close_ch in (("{", "}"), ("[", "]")):
@@ -222,9 +233,19 @@ def _extract_questions(content: str) -> list | None:
             candidates.append(content[start : end + 1])
     for text in candidates:
         try:
-            parsed = json.loads(text)
+            yield json.loads(text)
         except (json.JSONDecodeError, ValueError):
             continue
+
+
+def extract_object(content: str) -> dict | None:
+    """The first JSON object in model text."""
+    return next((p for p in _parsed(content) if isinstance(p, dict)), None)
+
+
+def _extract_questions(content: str) -> list | None:
+    """Pull the question list out of model text."""
+    for parsed in _parsed(content):
         if isinstance(parsed, list):
             return parsed
         if isinstance(parsed, dict):
@@ -236,7 +257,7 @@ def _extract_questions(content: str) -> list | None:
     return None
 
 
-def _truthy(v) -> bool:
+def truthy(v) -> bool:
     if isinstance(v, bool):
         return v
     if isinstance(v, (int, float)):
@@ -300,10 +321,10 @@ def normalize_candidate(raw: dict, spec: GenerationSpec) -> dict:
         truth = None
         if isinstance(opts, list):
             for o in opts:
-                if isinstance(o, dict) and _truthy(o.get("is_correct", o.get("correct", False))):
+                if isinstance(o, dict) and truthy(o.get("is_correct", o.get("correct", False))):
                     truth = str(o.get("text", o.get("option", ""))).strip().lower() == "true"
         if truth is None and answer is not None:
-            truth = _truthy(answer)
+            truth = truthy(answer)
         if truth is not None:
             out["options"] = [
                 {"text": "True", "is_correct": truth},
@@ -332,6 +353,6 @@ def normalize_candidate(raw: dict, spec: GenerationSpec) -> dict:
         # Strip "A) " / "B. " prefixes some models add.
         otext = re.sub(r"^[A-Ha-h][\).:]\s+", "", otext)
         if otext:
-            options.append({"text": otext, "is_correct": _truthy(correct)})
+            options.append({"text": otext, "is_correct": truthy(correct)})
     out["options"] = options
     return out

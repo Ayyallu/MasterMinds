@@ -898,7 +898,7 @@ These were chosen on the product owner's instruction ("use your recommendations"
 
 ## Epic M: College AI chatbot
 
-> Status: proposed 2026-12-24, not built. A chatbot for each college that answers from that college's own material.
+> Status: proposed 2026-12-24. Step 0 of the design (answering engine and its test) is built; the stories are not. A chatbot for each college that answers from that college's own material.
 > Design and review: `docs/design/college-ai-chatbot.md`, ADR-0005 to ADR-0007. The stories were corrected on 2026-12-24 after that review.
 > **Suggested order:** US-60 to US-63 together are the smallest version that is safe to release. US-64 and US-65 follow.
 

@@ -82,24 +82,36 @@ class ChatCompletionsProvider(BatchedProvider):
             f"{self.label} request was rejected (HTTP {status}{': ' + detail if detail else ''})"
         )
 
-    async def _complete(self, client, messages: list[dict], json_mode: bool) -> dict:
-        payload = {"model": self.model, "messages": messages, **self._options(6000)}
-        if json_mode:
-            payload["response_format"] = {"type": "json_object"}
-        return await self._send(client, "POST", "/chat/completions", payload)
-
-    async def _batch(self, client, spec: GenerationSpec, count: int, batch_no: int, batches: int):
-        messages = self._messages(spec, count, batch_no, batches)
+    async def _complete(self, client, messages: list[dict], options: dict) -> tuple[str, dict]:
+        """One JSON-mode completion: (text, usage)."""
+        payload = {"model": self.model, "messages": messages, **options}
         try:
-            data = await self._complete(client, messages, json_mode=True)
+            data = await self._send(
+                client, "POST", "/chat/completions", {**payload, "response_format": {"type": "json_object"}}
+            )
         except _JsonModeUnsupported:
             # Some models reject response_format; the prompt already demands JSON.
-            data = await self._complete(client, messages, json_mode=False)
+            data = await self._send(client, "POST", "/chat/completions", payload)
         try:
             content = data["choices"][0]["message"].get("content") or ""
         except (KeyError, IndexError, TypeError, AttributeError) as exc:
             raise ProviderError(f"{self.label} returned an unexpected response shape") from exc
-        return self._candidates(content, spec, count), data.get("usage") or {}
+        return content, data.get("usage") or {}
+
+    async def _batch(self, client, spec: GenerationSpec, count: int, batch_no: int, batches: int):
+        content, usage = await self._complete(
+            client, self._messages(spec, count, batch_no, batches), self._options(6000)
+        )
+        return self._candidates(content, spec, count), usage
+
+    async def ask_json(self, client, *, system: str, user: str, schema: dict, max_tokens: int) -> tuple[dict, dict]:
+        options = self._options(max_tokens)
+        if "temperature" in options:
+            options["temperature"] = 0.2  # facts, not variety
+        content, usage = await self._complete(
+            client, [{"role": "system", "content": system}, {"role": "user", "content": user}], options
+        )
+        return self._object(content), usage
 
     async def check(self) -> None:
         async with self._client() as client:

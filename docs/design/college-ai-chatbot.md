@@ -1,6 +1,7 @@
 # College AI chatbot: story review and design
 
-> Status: **proposed** 2026-12-24, nothing built. Covers US-60 to US-65 in
+> Status: **step 0 built** 2026-12-24 (answering engine and test set, not yet run
+> with a real AI). No screen, endpoint or table exists yet. Covers US-60 to US-65 in
 > `specs/masterminds_college_user_stories.md` (Epic M).
 > Decisions: ADR-0005 (answers and search), ADR-0006 (exam lock), ADR-0007 (cost).
 
@@ -203,6 +204,29 @@ protection law before release.
 Must have tests: isolation in both directions, the lock (own attempt, extra
 time, second college, exam starting mid-answer, old chats), parallel questions
 against the last rupee of budget, double send, and no personal data in the AI request.
+
+### Running step 0
+
+The test set is `backend/evals/chatbot.json`: 28 pages of synthetic notes and 50
+questions (36 answerable, 14 not; 6 are in Hindi, Urdu or Spanish and 3 are
+follow-ups). It needs a PostgreSQL database but only uses temporary tables. From `backend/`:
+
+```bash
+python -m scripts.eval_chatbot --search-only
+```
+
+```bash
+python -m scripts.eval_chatbot --provider claude --model claude-haiku-5-5 --input-price 0.10 --output-price 0.50
+```
+
+The second command makes up to 100 paid requests and asks for the key at a
+hidden prompt. Results with every answer go to `backend/var/evals/` (not committed).
+
+| Date | Test | Right page | Declined | Result |
+|---|---|---|---|---|
+| 2026-12-24 | Search only, no AI | 75% | - | Misses other languages, follow-ups and everyday wording, as expected |
+
+28 pages is a small library. Repeat the test on a real course before the pilot.
 
 ## 11. Risks
 

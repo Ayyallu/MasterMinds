@@ -58,6 +58,10 @@ class ProviderAuthError(ProviderError):
     Retrying cannot help, so callers fail fast and surface the message."""
 
 
+class ProviderRefused(ProviderAuthError):
+    """The provider's own safety check declined this request."""
+
+
 class QuestionProvider(abc.ABC):
     name: str = "base"
     # The model the next call will use, so its cost can be estimated first.
