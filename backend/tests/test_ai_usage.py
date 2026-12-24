@@ -88,7 +88,7 @@ async def test_college_view_by_faculty_course_and_month(client, factory, session
     assert body["current"]["spent_inr"] == "105.00" and body["current"]["effective_budget_inr"] == "1000.00"
     assert [h["month"] for h in body["history"]] == [m.isoformat() for m in history_months(current)]
     assert body["history"][-1]["spent_inr"] == "105.00" and body["history"][-1]["job_count"] == 3
-    assert body["history"][2] == {"month": earlier.isoformat(), "spent_inr": "42.50", "topup_inr": "100.00",
+    assert body["history"][2] == {"month": earlier.isoformat(), "spent_inr": "42.50", "topup_inr": "100.00", "chat_inr": "0.00",
                                   "job_count": 2}
     assert body["month"] == current.isoformat()
     assert [(f["spent_inr"], f["job_count"], f["questions"]) for f in body["by_faculty"]] == [

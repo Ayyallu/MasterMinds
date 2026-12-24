@@ -1,6 +1,9 @@
 """Deterministic mock provider for tests and local demos (no API cost)."""
 from __future__ import annotations
 
+import contextlib
+import re
+
 from app.ai.base import GenerationResult, GenerationSpec, QuestionProvider
 
 
@@ -10,7 +13,27 @@ _BLOOM = ["Remember", "Understand", "Apply", "Analyze", "Evaluate", "Create"]
 class MockProvider(QuestionProvider):
     name = "mock"
     model = "mock-1"
+    label = "The demo AI"
     billable = False
+
+    # The chatbot's calls (US-63): it looks for the question's own words and
+    # quotes the first page, so the flow can be tried without an AI account.
+    @contextlib.asynccontextmanager
+    async def _client(self):
+        yield None
+
+    def output_limit(self, max_tokens: int) -> int:
+        return max_tokens
+
+    async def ask_json(self, client, *, system: str, user: str, schema: dict, max_tokens: int) -> tuple[dict, dict]:
+        usage = {"prompt_tokens": 0, "completion_tokens": 0}
+        if "terms" in schema["properties"]:
+            question = user.rsplit("Latest question:", 1)[-1]
+            words = [w for w in re.findall(r"\w+", question) if len(w) > 3]
+            return {"terms": words[:8], "distress": False}, usage
+        page = re.search(r">>>: <<<(.*?)>>>", user.split("Extracts:\n", 1)[-1], re.S)
+        quote = " ".join((page.group(1) or "").split())[:300] if page else ""
+        return {"found": bool(quote), "answer": f"[Demo] {quote}", "sources": ["S1"], "distress": False}, usage
 
     async def generate(self, spec: GenerationSpec) -> GenerationResult:
         topic = (spec.topics[0] if spec.topics else spec.subject) or "general"

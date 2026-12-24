@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from pydantic import BaseModel, EmailStr, Field, model_validator
 
+from app.config import get_settings
+
 # Bounds stop oversized values from being hashed. New passwords have a tighter
 # limit; the looser one still accepts any password set before it existed.
 NEW_PASSWORD_MAX = 128
@@ -101,6 +103,8 @@ class CollegeRef(BaseModel):
 class MeOut(CurrentUser):
     """/auth/me: the session user plus the colleges they can switch between (US-49)."""
     colleges: list[CollegeRef] = []
+    # US-61: whether this server offers the chatbot at all.
+    chat_available: bool = Field(default_factory=lambda: get_settings().chat_enabled)
 
 
 class ActiveCollegeIn(BaseModel):

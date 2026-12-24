@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
 from fastapi.responses import Response as RawResponse
+from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
@@ -11,6 +12,13 @@ from app.dependencies import require_institution_staff
 from app.schemas import CurrentUser
 from app.services import outcome_service, syllabus_service
 from app.services.auth_service import AuthError
+
+
+class SharingIn(BaseModel):
+    shared: bool
+    # The person sharing confirms the file has no exam questions or answers.
+    no_exam_questions: bool = False
+
 
 router = APIRouter(
     prefix="/institutions/{institution_id}/courses/{course_id}/syllabus",
@@ -112,6 +120,31 @@ async def download_syllabus(
         media_type=doc.content_type,
         headers={"Content-Disposition": f'attachment; filename="{safe}"', "Cache-Control": "private, no-store"},
     )
+
+
+@router.put("/{document_id}/sharing")
+async def set_sharing(
+    institution_id: int,
+    course_id: int,
+    document_id: int,
+    payload: SharingIn,
+    current: CurrentUser = Depends(require_institution_staff()),
+    session: AsyncSession = Depends(get_session),
+):
+    """US-61: College Admin, the course's HoD or its faculty."""
+    if not get_settings().chat_enabled:
+        raise HTTPException(status_code=404, detail="The chatbot is not available")
+    try:
+        await _doc_of_course(session, institution_id, course_id, document_id)
+        doc = await syllabus_service.set_shared(
+            session, current, institution_id, document_id,
+            shared=payload.shared, no_exam_questions=payload.no_exam_questions,
+        )
+    except AuthError as exc:
+        await session.rollback()
+        raise _err(exc)
+    await session.commit()
+    return {"id": doc.id, "shared_with_students": doc.shared_with_students}
 
 
 @router.delete("/{document_id}", status_code=204)

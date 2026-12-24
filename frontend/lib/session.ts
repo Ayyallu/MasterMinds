@@ -32,6 +32,8 @@ export type Me = {
   mfa_setup_required?: boolean;
   /** US-57: an administrator reset the password; a new one must be chosen first. */
   must_change_password?: boolean;
+  /** US-61: this server offers the college chatbot. */
+  chat_available?: boolean;
 };
 
 /** Roles the user holds in one college, plus platform roles. */

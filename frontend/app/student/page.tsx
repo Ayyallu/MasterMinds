@@ -303,6 +303,7 @@ export default function StudentHome() {
         </div>
 
         <aside className="stack gap-6">
+          {me.chat_available && <ChatCard institutionId={me.active_institution_id} />}
           <StudentProfileCard institutionId={me.active_institution_id} />
           <PasswordCard />
           <StudentInstitutionCard institutionId={me.active_institution_id} />
@@ -367,6 +368,27 @@ function StudentProfileCard({ institutionId }: { institutionId: number | undefin
             </dl>
           </>
         )}
+      </div>
+    </Card>
+  );
+}
+
+/** US-60: shown only when the student's college has the chatbot on. */
+function ChatCard({ institutionId }: { institutionId: number | undefined }) {
+  const { t } = useT();
+  const { data } = useAsync<{ enabled: boolean } | null>(
+    () => (institutionId ? api<{ enabled: boolean }>(`/student/chat?institution_id=${institutionId}`) : Promise.resolve(null)),
+    [institutionId],
+  );
+  if (!data?.enabled) return null;
+  return (
+    <Card pad={false}>
+      <CardHeader title={t("chat.title")} />
+      <div className="card-pad stack gap-3">
+        <span className="muted text-sm">{t("chat.card")}</span>
+        <Link href="/student/chat" className="btn btn-secondary btn-sm">
+          <Icon.Sparkles size={16} /> {t("chat.openLink")}
+        </Link>
       </div>
     </Card>
   );

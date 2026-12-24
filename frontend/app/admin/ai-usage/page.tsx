@@ -44,11 +44,17 @@ type CollegeUsage = {
   institution_id: number;
   name: string;
   current: BudgetStatus;
-  history: { month: string; spent_inr: string; topup_inr: string; job_count: number }[];
+  history: { month: string; spent_inr: string; topup_inr: string; job_count: number; chat_inr?: string }[];
   month: string;
   by_faculty: FacultyRow[];
   by_course: CourseRow[];
   unpriced_jobs: number;
+  /** US-63: missing while the server has no chatbot. */
+  chatbot?: {
+    questions: number;
+    spent_inr: string;
+    by_course: { course_id: number; code: string | null; name: string; questions: number; spent_inr: string }[];
+  } | null;
 };
 
 type PlatformCollege = {
@@ -158,6 +164,7 @@ function CollegeView({ institutionId }: { institutionId: number }) {
       {(u) => {
         const c = u.current;
         const selected = monthLabel(u.month);
+        const chat = u.chatbot;
         return (
           <div className="stack gap-6">
             {c.warning && (
@@ -192,11 +199,12 @@ function CollegeView({ institutionId }: { institutionId: number }) {
 
             <Card pad={false}>
               <CardHeader title={tr("adminAiUsage.last6Months")} />
-              <Table columns={[tr("adminAiUsage.month"), tr("adminAiUsage.spent"), tr("adminAiUsage.topUps"), tr("adminAiUsage.jobs")]}>
+              <Table columns={[tr("adminAiUsage.month"), tr("adminAiUsage.spent"), ...(chat ? [tr("adminAiUsage.ofWhichChatbot")] : []), tr("adminAiUsage.topUps"), tr("adminAiUsage.jobs")]}>
                 {[...u.history].reverse().map((h) => (
                   <tr key={h.month}>
                     <td>{monthLabel(h.month)}</td>
                     <td>{rupees(h.spent_inr)}</td>
+                    {chat && <td>{rupees(h.chat_inr ?? 0)}</td>}
                     <td>{Number(h.topup_inr) > 0 ? rupees(h.topup_inr) : tr("adminAiUsage.none")}</td>
                     <td>{h.job_count}</td>
                   </tr>
@@ -267,6 +275,32 @@ function CollegeView({ institutionId }: { institutionId: number }) {
                 </Table>
               )}
             </Card>
+
+            {chat && (
+              <Card pad={false}>
+                <CardHeader title={tr("adminAiUsage.chatbot")} action={<Icon.Sparkles size={18} />} />
+                {chat.by_course.length === 0 ? (
+                  <EmptyState icon={<Icon.Sparkles size={24} />} title={tr("adminAiUsage.noChatbot")}>
+                    {tr("adminAiUsage.noChatbotIn", { selected })}
+                  </EmptyState>
+                ) : (
+                  <Table columns={[tr("adminAiUsage.course"), tr("adminAiUsage.spent"), tr("adminAiUsage.questionsAsked")]}>
+                    {chat.by_course.map((r) => (
+                      <tr key={r.course_id}>
+                        <td><span className="mono">{r.code}</span> {r.name}</td>
+                        <td>{rupees(r.spent_inr)}</td>
+                        <td>{r.questions}</td>
+                      </tr>
+                    ))}
+                    <tr>
+                      <td className="strong">{tr("adminAiUsage.chatbotTotal")}</td>
+                      <td className="strong">{rupees(chat.spent_inr)}</td>
+                      <td className="strong">{chat.questions}</td>
+                    </tr>
+                  </Table>
+                )}
+              </Card>
+            )}
           </div>
         );
       }}

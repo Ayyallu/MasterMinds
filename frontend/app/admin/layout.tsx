@@ -53,6 +53,9 @@ function buildNav(me: Me): NavGroup[] {
         { href: "/admin/people", label: tr("adminLayout.people"), icon: <Icon.Users size={18} /> },
         { href: "/admin/ai-keys", label: tr("adminLayout.aiKeys"), icon: <Icon.Settings size={18} /> },
         { href: "/admin/ai-usage", label: tr("adminLayout.aiUsage"), icon: <Icon.Chart size={18} /> },
+        ...(me.chat_available
+          ? [{ href: "/admin/chatbot", label: tr("adminLayout.chatbot"), icon: <Icon.Sparkles size={18} /> }]
+          : []),
         { href: "/admin/languages", label: tr("adminLayout.languages"), icon: <Icon.Globe size={18} /> },
         { href: "/admin/audit", label: tr("adminLayout.auditLog"), icon: <Icon.Shield size={18} /> },
       ],

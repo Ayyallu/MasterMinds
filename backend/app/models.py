@@ -965,13 +965,129 @@ class Document(Base):
     # none (not a syllabus) | ready | no_text (e.g. a scanned PDF)
     text_status: Mapped[str] = mapped_column(String(16), default="none", nullable=False)
     page_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # US-61: the chatbot may answer students of this course from this document.
+    shared_with_students: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false(), nullable=False
+    )
+    shared_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    shared_by_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, nullable=False
     )
 
 
+class ChatSettings(Base):
+    """US-61: a college's chatbot switch, and its limits (US-63). No row = off."""
+
+    __tablename__ = "chat_settings"
+
+    institution_id: Mapped[int] = mapped_column(
+        ForeignKey("institutions.id", ondelete="CASCADE"), primary_key=True
+    )
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    # US-63: questions per student per day; the chatbot's share of the monthly AI
+    # budget; and, with the college's own AI key, questions per month instead.
+    daily_limit: Mapped[int] = mapped_column(Integer, default=20, nullable=False)
+    budget_percent: Mapped[int] = mapped_column(Integer, default=30, nullable=False)
+    monthly_questions: Mapped[int] = mapped_column(Integer, default=2000, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
+    )
+    updated_by_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+
+
+class ChatThread(Base):
+    """US-60: one student's chat about one course. Only they can read it;
+    deleted after 90 days without activity."""
+
+    __tablename__ = "chat_threads"
+    __table_args__ = (
+        Index("ix_chat_threads_owner", "user_id", "institution_id", "last_activity_at"),
+        Index("ix_chat_threads_activity", "last_activity_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    institution_id: Mapped[int] = mapped_column(ForeignKey("institutions.id", ondelete="CASCADE"), nullable=False)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    course_id: Mapped[int] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    last_activity_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class ChatTurn(Base):
+    """US-60: one question and its answer. The browser's ``client_id`` makes
+    sending the same question twice harmless."""
+
+    __tablename__ = "chat_turns"
+    __table_args__ = (
+        UniqueConstraint("user_id", "client_id", name="uq_chat_turn_client"),
+        Index("ix_chat_turns_thread", "thread_id", "id"),
+        Index("ix_chat_turns_status_created", "status", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    thread_id: Mapped[int] = mapped_column(ForeignKey("chat_threads.id", ondelete="CASCADE"), nullable=False)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    client_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    question: Mapped[str] = mapped_column(Text, nullable=False)
+    # pending, answered, not_found, distress, declined, failed
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    answer: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    sources: Mapped[list] = mapped_column(JSON, default=list, nullable=False)  # [{title, label}]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class ChatUsage(Base):
+    """US-63: chatbot questions and cost per course and month. Never says who
+    asked, and stays when chats are deleted."""
+
+    __tablename__ = "chat_usage"
+
+    institution_id: Mapped[int] = mapped_column(
+        ForeignKey("institutions.id", ondelete="CASCADE"), primary_key=True
+    )
+    month: Mapped[date] = mapped_column(Date, primary_key=True)
+    course_id: Mapped[int] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"), primary_key=True)
+    questions: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    cost_inr: Mapped[Decimal] = mapped_column(Numeric(14, 4), default=Decimal("0"), nullable=False)
+
+
+class ChatCharge(Base):
+    """US-63: one question's place in the limits: the daily count and the money
+    held while the AI answers. No question text, and deleted after a week."""
+
+    __tablename__ = "chat_charges"
+    __table_args__ = (
+        Index("ix_chat_charges_user_day", "institution_id", "user_id", "day"),
+        Index("ix_chat_charges_status_created", "status", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    institution_id: Mapped[int] = mapped_column(ForeignKey("institutions.id", ondelete="CASCADE"), nullable=False)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    course_id: Mapped[int] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"), nullable=False)
+    # Staff trying the chatbot: no daily limit, but it uses the budget.
+    trial: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    day: Mapped[date] = mapped_column(Date, nullable=False)  # both in the college's time zone
+    month: Mapped[date] = mapped_column(Date, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), default="pending", nullable=False)  # pending, done, failed
+    provider: Mapped[str] = mapped_column(String(32), nullable=False)
+    model: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    own_key: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    reserved_inr: Mapped[Decimal] = mapped_column(Numeric(12, 4), default=Decimal("0"), nullable=False)
+    cost_inr: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
 class DocumentSection(Base):
-    """US-43: one page or heading-delimited section of a syllabus's text."""
+    """US-43: one page or heading-delimited section of a syllabus's text.
+
+    On PostgreSQL the table also has a generated ``search`` column (migration
+    0036, see chat_search.SEARCH_COLUMN), which the ORM does not know about."""
 
     __tablename__ = "document_sections"
     __table_args__ = (UniqueConstraint("document_id", "position", name="uq_document_section_position"),)
@@ -1536,6 +1652,8 @@ class AiProviderKey(Base):
     encrypted_key: Mapped[str] = mapped_column(Text, nullable=False)
     last4: Mapped[str] = mapped_column(String(4), nullable=False)
     model: Mapped[str] = mapped_column(String(128), nullable=False)
+    # US-63: the chatbot's model; NULL = the same model as question generation.
+    chat_model: Mapped[str | None] = mapped_column(String(128), nullable=True)
     in_use: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, server_default=text("false"))
     tested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     test_ok: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
@@ -1583,6 +1701,13 @@ class AiMonthlySpend(Base):
     # Sum of estimates held by running jobs (US-37).
     reserved_inr: Mapped[Decimal] = mapped_column(
         Numeric(14, 4), default=Decimal("0"), nullable=False
+    )
+    # US-63: the chatbot's part of the two totals above.
+    chat_spent_inr: Mapped[Decimal] = mapped_column(
+        Numeric(14, 4), default=Decimal("0"), nullable=False, server_default="0"
+    )
+    chat_reserved_inr: Mapped[Decimal] = mapped_column(
+        Numeric(14, 4), default=Decimal("0"), nullable=False, server_default="0"
     )
     job_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     # US-38: one-off top-ups for this month (added to the college's budget).

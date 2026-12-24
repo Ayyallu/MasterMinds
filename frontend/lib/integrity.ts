@@ -30,7 +30,7 @@ function write(attemptId: string | number, list: IntegrityEvent[]): void {
   }
 }
 
-function randomId(): string {
+export function newId(): string {
   const c = globalThis.crypto;
   if (c?.randomUUID) return c.randomUUID().replace(/-/g, "");
   return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
@@ -65,7 +65,7 @@ export function watchTabLeaving(attemptId: string | number): () => void {
     const startedAt = new Date(hiddenAt).toISOString();
     hiddenAt = null;
     if (seconds < MIN_SECONDS) return;
-    write(attemptId, [...read(attemptId), { client_event_id: randomId(), started_at: startedAt, duration_seconds: seconds }]);
+    write(attemptId, [...read(attemptId), { client_event_id: newId(), started_at: startedAt, duration_seconds: seconds }]);
     void flushIntegrity(attemptId);
   };
   const onOnline = () => void flushIntegrity(attemptId);

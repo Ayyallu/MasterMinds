@@ -110,6 +110,10 @@ class BatchedProvider(QuestionProvider):
     async def list_models(self) -> list[str]:
         """Model ids this key can see."""
 
+    def output_limit(self, max_tokens: int) -> int:
+        """The most output tokens a call asking for ``max_tokens`` can use."""
+        return max_tokens
+
     def _bad_key(self, status: int) -> ProviderAuthError:
         return ProviderAuthError(f"{self.label} rejected the API key (HTTP {status}). {self.key_help}")
 

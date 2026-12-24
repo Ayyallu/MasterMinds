@@ -180,6 +180,8 @@ class AiKeyIn(BaseModel):
     # inside a validation error.
     api_key: str | None = None  # None keeps the saved key
     model: str
+    # US-63: the chatbot's model. None keeps the saved one, "" = same as model.
+    chat_model: str | None = None
     in_use: bool = True
 
 

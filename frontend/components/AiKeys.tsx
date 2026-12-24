@@ -18,6 +18,8 @@ export type ProviderKey = {
   saved: boolean;
   last4: string | null;
   model: string | null;
+  /** US-63: null = the chatbot uses the same model. */
+  chat_model?: string | null;
   in_use: boolean;
   test_ok: boolean | null;
 };
@@ -28,6 +30,8 @@ export type KeysState = {
   keys: ProviderKey[];
   allowed?: boolean;
   active_priced?: boolean;
+  chat_available?: boolean;
+  chat_priced?: boolean;
   colleges?: {
     institution_id: number; name: string; code: string; allowed: boolean; provider: string | null; model: string | null;
   }[];
@@ -115,6 +119,11 @@ export function AiKeys({ base, college, children }: {
                             : tr("aiKeys.sourceServer")}
                     </Badge>
                   </span>
+                  {s.chat_available && s.chat_priced === false && (
+                    <Alert tone="warning">
+                      {tr("aiKeys.noChatPrice")} <Link href="/admin/ai-budgets">{tr("aiKeys.addPrice")}</Link>
+                    </Alert>
+                  )}
                   {s.active_priced === false && (
                     <Alert tone="warning">
                       {tr("aiKeys.noPrice")} <Link href="/admin/ai-budgets">{tr("aiKeys.addPrice")}</Link>
@@ -144,7 +153,12 @@ export function AiKeys({ base, college, children }: {
                           <span className="muted">{tr("aiKeys.notAdded")}</span>
                         )}
                       </td>
-                      <td className="mono break-any">{k.model ?? "-"}</td>
+                      <td>
+                        <span className="mono break-any">{k.model ?? "-"}</span>
+                        {s.chat_available && k.chat_model && (
+                          <div className="muted text-sm break-any">{tr("aiKeys.chatUses", { model: k.chat_model })}</div>
+                        )}
+                      </td>
                       <td>
                         <div className="row wrap gap-2">
                           {k.saved && (
@@ -192,6 +206,7 @@ export function AiKeys({ base, college, children }: {
         <KeyDialog
           base={base}
           item={editing}
+          chat={state.data?.chat_available ?? false}
           onClose={() => setEditing(null)}
           onSaved={async () => {
             const k = editing;
@@ -218,15 +233,17 @@ export function AiKeys({ base, college, children }: {
   );
 }
 
-function KeyDialog({ base, item, onClose, onSaved }: {
+function KeyDialog({ base, item, chat, onClose, onSaved }: {
   base: string;
   item: ProviderKey;
+  chat: boolean;
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
   const id = useId();
   const [key, setKey] = useState("");
   const [model, setModel] = useState(item.model ?? item.default_model);
+  const [chatModel, setChatModel] = useState(item.chat_model ?? "");
   const [inUse, setInUse] = useState(item.saved ? item.in_use : true);
   const [models, setModels] = useState<string[] | null>(null);
   const [loading, setLoading] = useState(false);
@@ -258,7 +275,10 @@ function KeyDialog({ base, item, onClose, onSaved }: {
     try {
       await api(`${base}/${item.provider}`, {
         method: "PUT",
-        body: { api_key: key.trim() || null, model: model.trim(), in_use: inUse },
+        body: {
+          api_key: key.trim() || null, model: model.trim(), in_use: inUse,
+          ...(chat ? { chat_model: chatModel.trim() } : {}),
+        },
       });
     } catch (err) {
       setError(errorText(err));
@@ -288,6 +308,12 @@ function KeyDialog({ base, item, onClose, onSaved }: {
             {tr("aiKeys.loadModels")}
           </Button>
         </div>
+        {chat && (
+          <Field label={tr("aiKeys.chatModel")} htmlFor={`${id}-chat`} hint={tr("aiKeys.chatModelHint")}>
+            <Input id={`${id}-chat`} list={`${id}-models`} spellCheck={false} autoComplete="off" value={chatModel}
+              onChange={(e) => setChatModel(e.target.value)} />
+          </Field>
+        )}
         <label className="row gap-2" style={{ alignItems: "center" }}>
           <input type="checkbox" checked={inUse} onChange={(e) => setInUse(e.target.checked)} />
           <span>{tr("aiKeys.useIt")}</span>

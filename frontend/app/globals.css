@@ -59,6 +59,7 @@
   --danger-500: #f04438;
   --danger-50: #fef3f2;
   --danger-200: #fecdca;
+  --info-700: #175cd3;
   --info-500: #1570ef;
   --info-50: #eff8ff;
 
@@ -173,6 +174,7 @@
   --danger-700: #fda29b;
   --danger-50: rgba(240, 68, 56, 0.14);
   --danger-200: rgba(240, 68, 56, 0.4);
+  --info-700: #84caff;
   --info-500: #84caff;
   --info-50: rgba(21, 112, 239, 0.16);
 
@@ -599,7 +601,7 @@ a:hover {
 .badge-success { background: var(--success-50); color: var(--success-700); border-color: var(--success-200); }
 .badge-warning { background: var(--warning-50); color: var(--warning-700); border-color: var(--warning-200); }
 .badge-danger { background: var(--danger-50); color: var(--danger-700); border-color: var(--danger-200); }
-.badge-info { background: var(--info-50); color: var(--info-500); border-color: #b2ddff; }
+.badge-info { background: var(--info-50); color: var(--info-700); border-color: #b2ddff; }
 .badge-dot::before {
   content: "";
   width: 6px;
@@ -812,6 +814,7 @@ input[type="radio"] {
   line-height: 1.5;
 }
 .alert svg { flex: none; margin-top: 1px; }
+.alert a { text-decoration: underline; }
 .alert-error { background: var(--danger-50); border-color: var(--danger-200); color: var(--danger-700); }
 .alert-success { background: var(--success-50); border-color: var(--success-200); color: var(--success-700); }
 .alert-warning { background: var(--warning-50); border-color: var(--warning-200); color: var(--warning-700); }
