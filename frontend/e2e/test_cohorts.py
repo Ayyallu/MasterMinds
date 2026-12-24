@@ -207,3 +207,29 @@ def test_admin_gives_a_student_extra_time(page: Page) -> None:
     dialog.get_by_role("button", name="Remove extra time for All exams").click()
     expect(dialog.get_by_role("row").filter(has_text="All exams")).to_have_count(0)
     assert api.deleted == [1]
+
+
+def test_college_admin_resets_a_student_password(page: Page) -> None:
+    class ResetApi(FakeApi):
+        def handle(self, route) -> None:
+            path = urlparse(route.request.url).path.removeprefix("/api")
+            if path == f"/institutions/{INST}/students/1/reset-password":
+                body = json.loads(route.request.post_data or "{}")
+                self.posts.append((path, body))
+                if len(self.posts) == 1:
+                    return route.fulfill(status=409, json={"detail": "This student is writing an exam. Try again after it ends."})
+                return route.fulfill(json={"user_id": 1, "method": "link", "email_sent": False, "token": "rst-1",
+                                           "expires_at": "2026-12-31T10:00:00+00:00"})
+            return super().handle(route)
+
+    api = ResetApi()
+    _open(page, api, f"{BASE_URL}/admin/people")
+    page.get_by_role("tab", name="Student records").click()
+    page.get_by_role("button", name="Reset password of").first.click()
+    dialog = page.get_by_role("dialog")
+    dialog.get_by_label("Reason").fill("Forgot password")
+    dialog.get_by_role("button", name="Reset password", exact=True).click()
+    expect(dialog.get_by_text("writing an exam")).to_be_visible()
+    dialog.get_by_role("button", name="Reset password", exact=True).click()
+    expect(dialog.get_by_label("One-time link")).to_have_value(f"{BASE_URL}/reset-password?token=rst-1")
+    assert api.posts == [(f"/institutions/{INST}/students/1/reset-password", {"reason": "Forgot password"})] * 2

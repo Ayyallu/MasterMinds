@@ -5,6 +5,8 @@ from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
+from app.schemas import NEW_PASSWORD_MAX
+
 CollegeRole = Literal["institution_admin", "teacher", "student"]
 
 
@@ -70,6 +72,13 @@ class AccountReasonIn(BaseModel):
         if len(text) < 3 or len(text) > 500:
             raise ValueError(REASON_MSG)
         return text
+
+
+class PasswordResetIn(AccountReasonIn):
+    """US-57: without `new_password` the user gets a one-time link; with it,
+    the password works until their next sign-in, when they must replace it."""
+
+    new_password: str | None = Field(default=None, min_length=8, max_length=NEW_PASSWORD_MAX)
 
 
 class CollegeRolesIn(AccountReasonIn):

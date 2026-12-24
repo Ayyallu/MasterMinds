@@ -88,6 +88,8 @@ class CurrentUser(BaseModel):
     mfa_enabled: bool = False
     # A Super Admin without MFA can reach only MFA setup until it is enabled.
     mfa_setup_required: bool = False
+    # US-57: an administrator reset the password; only choosing a new one works.
+    must_change_password: bool = False
 
 
 class CollegeRef(BaseModel):

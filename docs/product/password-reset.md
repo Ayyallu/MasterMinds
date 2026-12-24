@@ -1,15 +1,15 @@
 # Capability: Super Admin password reset
 
-Stories: US-57 (one user) and US-58 (a whole college) in `specs/masterminds_college_user_stories.md`. Status: proposed 2026-12-24, not built.
+Stories: US-57 (one user) and US-58 (a whole college) in `specs/masterminds_college_user_stories.md`. US-57 was built on 2026-12-24; US-58 is proposed, not built.
 
 ## Capability
-The Super Admin can end the current password of any non-Super-Admin user, or of everyone in one college, from the Users page. The owner of the account sets a new password through a one-time link. A forgotten or leaked password stops working at once, and nobody but the owner learns the new one.
+The Super Admin can end the current password of any non-Super-Admin user, or of everyone in one college, from the Users page. The owner of the account sets a new password through a one-time link. A forgotten or leaked password stops working at once, and the password the user ends up with is known only to them.
 
 ## Constraints
 **Fixed (existing repository rules)**
-- Only a Super Admin with MFA. College Admins keep their People page for their own college.
+- The Super Admin (with MFA) for any user; a College Admin only for students who belong solely to their college (owner decision, 2026-12-24).
 - Super Admins are never reset here; they use the MFA reset by another Super Admin. Nor is the actor's own account.
-- No password is typed, shown, emailed or logged by an administrator. Links are stored only as hashes and work once.
+- An administrator may set a password (owner decision, 2026-12-24), but the user must replace it before doing anything else. It is never emailed or logged. Links are stored only as hashes and work once.
 - Audit detail holds ids, counts and the reason only.
 - An account has one password for every college it belongs to, so a reset affects all of them and is audited in each.
 - No schema change at startup; migrations only.
@@ -28,33 +28,33 @@ The Super Admin can end the current password of any non-Super-Admin user, or of 
 **Interfaces**
 | Endpoint | Input | Result |
 |---|---|---|
-| `POST /admin/users/{uid}/reset-password` | reason (3 to 500) | `email_sent`, `sent_to`, expiry; link only when not sent. 403 Super Admin, 400 self, 409 pending, disabled or writing an exam |
+| `POST /admin/users/{uid}/reset-password` | reason (3 to 500), optional `new_password` | `email_sent`, `sent_to`, expiry; link only when not sent. 403 Super Admin, 400 self, 409 pending, disabled or writing an exam |
+| `POST /institutions/{id}/students/{uid}/reset-password` | same | same; 404 not a student here, 403 account shared with another college |
 | `POST /admin/institutions/{id}/password-resets/preview` | scope: all, students, staff | counts: to reset, without email, skipped by reason, blocking exams |
 | `POST /admin/institutions/{id}/password-resets` | scope, reason, college code, TOTP code, idempotency key | reset id, counts, one-time CSV for users without email |
 | `GET /admin/institutions/{id}/password-resets/{rid}` | none | counts sent, waiting, failed |
 
 **Reuse:** `user_admin_service.issue_access_link`, `auth_service._revoke_all_user_tokens` (ends sessions and older links), `reserve_mfa_attempt`, `notification_service` outbox, the shared unusable password hash from bulk import, `audit_service._cell` for the CSV.
 
-**Data:** US-57 needs no migration. US-58 needs one table for the reset (college, scope, reason, actor, counts, idempotency key) and a new outbox kind.
+**Data:** US-57 adds `users.must_change_password`. US-58 needs one table for the reset (college, scope, reason, actor, counts, idempotency key) and a new outbox kind.
 
 **Audit:** `user.password_reset` per account (US-57); `users.password_reset_bulk` per run with scope, reason and counts (US-58).
 
 **Limits:** 200 emails per scheduler tick (`CLAIM_LIMIT`), so a large college takes several minutes or more. The email provider's daily limit may be lower and must be checked.
 
 ## Non-goals
-- An administrator choosing or seeing a password.
 - Resetting several colleges in one action.
 - Forced periodic password changes.
-- Bulk reset for College Admins.
+- Bulk reset for College Admins, or College Admins resetting staff.
 - Changing Super Admin passwords or MFA.
 
 ## Open questions
 1. "All users" is read as both: any one user (US-57) and everyone in one college (US-58). Is the bulk action wanted?
-2. Should the old password stop at once (recommended), or keep working until the link is used?
+2. Answered for US-57: the old password stops at once.
 3. For students without an email, is a one-time CSV of links acceptable? It is sensitive: anyone holding it can take over those accounts. The alternative is to skip them and list their roll numbers.
 4. Is 24 hours before an exam the right protection window for bulk resets?
 
 ## Handoff
-- **US-57:** ready for direct implementation once question 2 is confirmed.
+- **US-57:** built.
 - **US-58:** needs answers to questions 1, 3 and 4 first.
 - Next lane: `tdd-workflow`, then `verification-loop`.

@@ -5,6 +5,7 @@
    roles in a college. College Admins keep their own People screen. */
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
+import { ResetPasswordDialog } from "@/components/ResetPasswordDialog";
 import { useMe } from "@/components/SessionProvider";
 import { Icon } from "@/components/icons";
 import {
@@ -73,7 +74,7 @@ const msg = (err: unknown, fallback: string) => (err instanceof Error ? err.mess
 type Action =
   | { kind: "disable" | "enable"; user: UserRow }
   | { kind: "roles"; user: UserRow; college: College }
-  | { kind: "link"; user: UserRow };
+  | { kind: "password"; user: UserRow };
 
 export default function UsersPage() {
   const me = useMe();
@@ -262,6 +263,11 @@ export default function UsersPage() {
                           {tr("adminUsers.sendAccessLink")}
                         </Button>
                       )}
+                      {u.status === "active" && !u.is_super_admin && (
+                        <Button size="sm" variant="secondary" onClick={() => setAction({ kind: "password", user: u })} aria-label={tr("adminReset.openFor", { name: u.full_name })}>
+                          {tr("adminReset.button")}
+                        </Button>
+                      )}
                       {u.status === "disabled" ? (
                         <Button size="sm" variant="secondary" onClick={() => setAction({ kind: "enable", user: u })} aria-label={tr("adminUsers.enable2", { full_name: u.full_name })}>
                           {tr("adminUsers.enable")}
@@ -304,6 +310,9 @@ export default function UsersPage() {
             toast.push(action.kind === "disable" ? tr("adminUsers.isDisabledAndSignedOut", { full_name: u.full_name }) : tr("adminUsers.isEnabled", { full_name: u.full_name }), "success");
           }}
         />
+      )}
+      {action && action.kind === "password" && (
+        <ResetPasswordDialog path={`/admin/users/${action.user.id}/reset-password`} name={action.user.full_name} onClose={() => setAction(null)} />
       )}
       {action && action.kind === "roles" && (
         <RolesDialog

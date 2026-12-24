@@ -515,15 +515,15 @@ These were chosen on the product owner's instruction ("use your recommendations"
 ---
 
 ### User Story US-57 (Pri P1)
-- **Summary:** Let the Super Admin reset any user's password from the Users page, without ever seeing or choosing it.
+- **Summary:** Let the Super Admin reset any user's password, and a College Admin reset their students' passwords, from the portal.
 
-> Status: proposed 2026-12-24, not built. Constraints and open questions: `docs/product/password-reset.md`.
+> Status: built 2026-12-24, with the owner's scope: College Admins for students, Super Admin for any user, by link or by setting a password. Constraints and open questions: `docs/product/password-reset.md`.
 > Today's "Send access link" (US-46) leaves the current password working. A reset ends it.
 
 #### Use Case
-- **As a** Super Admin handling a forgotten or leaked password
-- **I want to** reset the password of any faculty member, College Admin, reviewer or student
-- **so that** the old password stops working and only the account's owner sets the new one
+- **As a** Super Admin (any user) or College Admin (my students) handling a forgotten or leaked password
+- **I want to** send a one-time link or set a new password
+- **so that** the old password stops working and the user can get back in
 
 #### Acceptance Criteria
 - **Scenario:** Reset a password.
@@ -550,8 +550,20 @@ These were chosen on the product owner's instruction ("use your recommendations"
   - **Given:** a completed reset
   - **When:** I open the audit log
   - **Then:** I see who reset which account, when and why, with no password, link or email address
-- **Scenario:** Other roles cannot use it.
+- **Scenario:** Set a new password.
+  - **Given:** a user who cannot use a link
+  - **When:** I set a new password of at least 8 characters
+  - **Then:** they can sign in with it, but must choose their own password before doing anything else
+- **Scenario:** College Admins reset only their own students.
   - **Given:** I am a College Admin
+  - **When:** I try to reset faculty, another admin or another college's student
+  - **Then:** it is refused
+- **Scenario:** A student account that is also used in another college.
+  - **Given:** I am a College Admin of one of the colleges
+  - **When:** I reset it
+  - **Then:** it is refused with "Ask the Super Admin to reset it"
+- **Scenario:** Faculty and students cannot use it.
+  - **Given:** I am faculty or a student
   - **When:** I call the reset
   - **Then:** it is refused with 403
 

@@ -12,7 +12,8 @@ from sqlalchemy.exc import IntegrityError
 from app.email import send_email, templates as email_templates
 from app.models import Institution
 from app.schemas_academic import BatchIn, BatchPromote, BatchUpdate, SectionIn, StudentImportRequest, StudentIn
-from app.services import cohort_service, platform_user_service
+from app.schemas_platform_users import PasswordResetIn
+from app.services import cohort_service, password_admin_service, platform_user_service
 from app.services.auth_service import AuthError
 
 router = APIRouter(prefix="/institutions/{institution_id}", tags=["cohorts"])
@@ -219,6 +220,25 @@ async def update_student(
         await session.rollback()
         raise HTTPException(status_code=409, detail="This roll number or email is already in use")
     return {"user_id": user_id, **check}
+
+
+@router.post("/students/{user_id}/reset-password")
+async def reset_student_password(
+    institution_id: int,
+    user_id: int,
+    payload: PasswordResetIn,
+    current: CurrentUser = Depends(require_institution_admin()),
+    session: AsyncSession = Depends(get_session),
+):
+    """US-57: a College Admin resets the password of one of their students."""
+    try:
+        reset = await password_admin_service.reset_student(
+            session, institution_id, current.id, user_id, payload.reason, payload.new_password
+        )
+    except AuthError as exc:
+        raise _err(exc)
+    await session.commit()
+    return await password_admin_service.deliver(reset)
 
 
 @router.post("/students/import")

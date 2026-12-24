@@ -315,13 +315,15 @@ async def reset_confirm(
 )
 async def change_password(
     payload: PasswordChangeRequest,
+    request: Request,
     current: CurrentUser = Depends(get_current_user_allow_mfa_setup),
     session: AsyncSession = Depends(get_session),
 ) -> Response:
     user = await session.get(User, current.id)
     try:
         await auth_service.change_password(
-            session, user, payload.current_password, payload.new_password
+            session, user, payload.current_password, payload.new_password,
+            keep_refresh=_presented_refresh(request, None),
         )
     except AuthError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message)

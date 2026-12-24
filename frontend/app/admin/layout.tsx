@@ -6,6 +6,7 @@ import { redirectToLogin } from "@/lib/loginRedirect";
 import { SessionProvider } from "@/components/SessionProvider";
 import { Icon } from "@/components/icons";
 import { Alert, LoadingState, PageHeader } from "@/components/ui";
+import { MustChangePassword } from "@/components/MustChangePassword";
 import { MfaCard } from "@/components/MfaSetup";
 import { hasRole, useSession, type Me } from "@/lib/session";
 import { tr, useT } from "@/lib/i18n";
@@ -111,6 +112,10 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
     // A pure student landed on the staff portal — guide them without removing access.
     if (typeof window !== "undefined") window.location.replace("/student");
     return null;
+  }
+
+  if (me.must_change_password) {
+    return <MustChangePassword onChanged={() => void reload()} onSignOut={signOut} />;
   }
 
   if (me.mfa_setup_required) {

@@ -11,8 +11,8 @@ from app.dependencies import require_super_admin
 from app.email import send_email, templates as email_templates
 from app.models import RoleName, User, UserStatus
 from app.schemas import CurrentUser
-from app.schemas_platform_users import AccountReasonIn, CollegeRolesIn
-from app.services import user_admin_service as svc
+from app.schemas_platform_users import AccountReasonIn, CollegeRolesIn, PasswordResetIn
+from app.services import password_admin_service, user_admin_service as svc
 from app.services.auth_service import AuthError, record_audit
 
 router = APIRouter(prefix="/admin/users", tags=["user-admin"])
@@ -108,6 +108,21 @@ async def access_link(user_id: int, current: SuperDep, session: DbDep) -> dict:
     else:
         result["token"] = raw
     return result
+
+
+@router.post("/{user_id}/reset-password")
+async def reset_password(
+    user_id: int, payload: PasswordResetIn, current: SuperDep, session: DbDep
+) -> dict:
+    """US-57: end the current password of any user except a Super Admin."""
+    try:
+        reset = await password_admin_service.reset_any_user(
+            session, current.id, user_id, payload.reason, payload.new_password
+        )
+    except AuthError as exc:
+        raise _err(exc)
+    await session.commit()
+    return await password_admin_service.deliver(reset)
 
 
 @router.put("/{user_id}/roles")
