@@ -23,6 +23,7 @@ class FakeChat:
         self.left = 5
         self.turns: dict[str, dict] = {}
         self.sent: list[dict] = []
+        self.college: dict | None = None
         self.next: tuple[int, dict] | None = None
         self.reply = {"status": "answered", "answer": "A deadlock needs four conditions, with $n > 1$.",
                       "sources": [{"title": "OS notes", "label": "Page 12"}]}
@@ -45,6 +46,7 @@ class FakeChat:
             return route.fulfill(json={
                 "enabled": True, "daily_limit": 5, "questions_left": self.left, "resets_at": "2026-12-24T18:30:00Z",
                 "contact": {"name": "ABC Engineering", "phone": "+91 80 0000 0000", "email": "help@example.com"},
+                "college": self.college,
                 "courses": [{"id": i, "code": c, "name": n, "locked": i in self.locked,
                              "locked_until": UNTIL if i in self.locked else None}
                             for i, c, n in ((1, "CS301", "Operating Systems"), (2, "CS351", "Machine Learning"))]})
@@ -52,12 +54,18 @@ class FakeChat:
             first = next(iter(self.turns.values()), None)
             return route.fulfill(json=[] if first is None or 1 in self.locked else [
                 {"id": 9, "course_id": 1, "course_code": "CS301", "course_name": "Operating Systems",
-                 "title": first["question"], "last_activity_at": "2026-12-24T09:00:00Z"}])
+                 "title": first["question"], "last_activity_at": "2026-12-24T09:00:00Z",
+                 "corrected": bool((first.get("report") or {}).get("correction"))}])
         if path == "/student/chat/threads/9":
             if req.method == "DELETE":
                 self.turns = {}
                 return route.fulfill(status=204, body="")
             return route.fulfill(json={"id": 9, "course_id": 1, "turns": list(self.turns.values())})
+        if path == "/student/chat/turns/1/report":
+            self.sent.append(req.post_data_json)
+            turn = next(iter(self.turns.values()))
+            turn["report"] = {"correction": None}
+            return route.fulfill(json=turn)
         if path == "/student/chat/ask":
             body = req.post_data_json
             self.sent.append(body)
@@ -154,7 +162,7 @@ def test_exam_closes_the_chat_and_hides_what_is_on_screen(page: Page) -> None:
     expect(page.get_by_label("Your question")).to_have_count(0)
     expect(page.get_by_text("No chats to show.")).to_be_visible()
     # Another course stays open.
-    page.get_by_label("Course").select_option("2")
+    page.get_by_label("Ask about").select_option("2")
     expect(page.get_by_label("Your question")).to_be_visible()
     api.locked = [1, 2]
     api.next = (409, {"detail": "The chatbot is locked while you have an exam", "locked_until": UNTIL})
@@ -196,3 +204,55 @@ def test_nothing_is_offered_when_turned_off(page: Page) -> None:
     expect(page.get_by_role("link", name="Open the chatbot")).to_have_count(0)
     page.goto(f"{BASE_URL}/student/chat")
     expect(page.get_by_text("Your college does not use the chatbot.")).to_be_visible()
+
+
+def test_report_an_answer_and_see_the_correction(page: Page) -> None:
+    api = FakeChat()
+    _open(page, api)
+    _ask(page, "What is a deadlock?")
+    log = page.get_by_role("log")
+    log.get_by_role("button", name="Report this answer").click()
+    dialog = page.get_by_role("dialog")
+    copy = dialog.get_by_role("group", name="What will be sent")
+    for part in ("What is a deadlock?", "A deadlock needs four conditions", "OS notes, Page 12"):
+        expect(copy).to_contain_text(part)
+    expect(dialog.get_by_text("Your name is not sent.")).to_be_visible()
+    send = dialog.get_by_role("button", name="Send report")
+    expect(send).to_be_disabled()
+    dialog.get_by_label("What is wrong with it?").fill("The book lists five")
+    assert_accessible(page, "report an answer")
+    send.click()
+    expect(log).to_contain_text("Reported. A correction will appear here.")
+    expect(log.get_by_role("button", name="Report this answer")).to_have_count(0)
+    assert api.sent[-1] == {"reason": "The book lists five"}
+
+    next(iter(api.turns.values()))["report"] = {"correction": "Four is right, see page 13."}
+    page.reload()
+    page.get_by_role("button", name="What is a deadlock? CS301").click()
+    expect(log).to_contain_text("Correction from the faculty")
+    expect(log).to_contain_text("Four is right, see page 13.")
+    expect(page.get_by_text("Corrected", exact=True)).to_be_visible()
+    assert_accessible(page, "corrected answer")
+
+
+def test_ask_about_the_college(page: Page) -> None:
+    api = FakeChat()
+    api.college = {"locked": False, "locked_until": None}
+    api.reply = {"status": "answered", "answer": "Up to 30 minutes late.",
+                 "sources": [{"title": "Exam rules", "label": "Part 1", "published": "2026-12-01T09:00:00Z"}]}
+    _open(page, api)
+    page.get_by_label("Ask about").select_option(label="My college")
+    log = page.get_by_role("log")
+    _ask(page, "How late can I enter an exam hall?")
+    expect(log).to_contain_text("Exam rules, Part 1, published Dec 1, 2026")
+    expect(log.get_by_role("button", name="Report this answer")).to_have_count(0)
+    api.reply = {"status": "not_found", "answer": "", "sources": []}
+    _ask(page, "What are the hostel fees?")
+    expect(log).to_contain_text("Your college has not published anything about this")
+    expect(log.get_by_role("link", name="help@example.com")).to_be_visible()
+    api.reply = {"status": "personal", "answer": "", "sources": []}
+    _ask(page, "What are my marks?")
+    expect(log).to_contain_text("I cannot see your personal records")
+    expect(log.get_by_role("link", name="See your released results")).to_have_attribute("href", "/student")
+    assert {b["course_id"] for b in api.sent} == {None}
+    assert_accessible(page, "college chat")

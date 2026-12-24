@@ -1,7 +1,8 @@
 "use client";
 
-/* US-60: a student asks about a course and gets answers from the material the
-   college shared, with the page named. Locked while an exam is open (US-62). */
+/* US-60, US-65: a student asks about a course, or the college itself, and gets
+   answers from the material the college shared, with the page named. An answer
+   can be reported to the faculty (US-64). Locked while an exam is open (US-62). */
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, getToken, isAuthFailure, signOutSession } from "@/lib/api";
@@ -14,27 +15,39 @@ import { Icon } from "@/components/icons";
 import { LanguagePicker } from "@/components/LanguagePicker";
 import { MathText } from "@/components/MathText";
 import { StudentShell } from "@/components/StudentShell";
-import { Alert, Button, Card, ConfirmDialog, EmptyState, Field, LoadingState, Select, Textarea } from "@/components/ui";
+import { Alert, Badge, Button, Card, ConfirmDialog, Dialog, EmptyState, Field, LoadingState, Select, Textarea } from "@/components/ui";
 import "./chat.css";
 
 type Course = { id: number; code: string; name: string; locked: boolean; locked_until: string | null };
+/** What a chat is about: a course's id, or the college itself. */
+type About = number | "college";
 type Info = {
   enabled: boolean;
+  college?: { locked: boolean; locked_until: string | null } | null;
   courses: Course[];
   daily_limit?: number;
   questions_left?: number;
   resets_at?: string;
   contact?: { name: string; phone: string | null; email: string | null };
 };
-type Thread = { id: number; course_id: number; course_code: string; course_name: string; title: string; last_activity_at: string };
-type Status = "pending" | "answered" | "not_found" | "distress" | "declined" | "failed";
+type Thread = {
+  id: number;
+  course_id: number | null;
+  course_code: string | null;
+  title: string;
+  last_activity_at: string;
+  corrected?: boolean;
+};
+type Status = "pending" | "answered" | "not_found" | "distress" | "declined" | "personal" | "failed";
 type Turn = {
+  id?: number;
   client_id: string;
   thread_id?: number;
   question: string;
   status: Status;
   answer: string;
-  sources: { title: string; label: string }[];
+  sources: { title: string; label: string; published?: string }[];
+  report?: { correction: string | null } | null;
   error?: string;
 };
 
@@ -71,12 +84,13 @@ function Chat({ me, institutionId }: { me: Me; institutionId: number }) {
   const { t, lang } = useT();
   const [info, setInfo] = useState<Info | null>(null);
   const [threads, setThreads] = useState<Thread[]>([]);
-  const [courseId, setCourseId] = useState<number | null>(null);
+  const [about, setAbout] = useState<About | null>(null);
   const [threadId, setThreadId] = useState<number | null>(null);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [question, setQuestion] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [reporting, setReporting] = useState<Turn | null>(null);
   const [deleting, setDeleting] = useState<Thread | null>(null);
   const end = useRef<HTMLDivElement>(null);
 
@@ -93,7 +107,7 @@ function Chat({ me, institutionId }: { me: Me; institutionId: number }) {
 
   useEffect(() => {
     refresh()
-      .then((now) => setCourseId((c) => c ?? (now.courses.find((x) => !x.locked) ?? now.courses[0])?.id ?? null))
+      .then((now) => setAbout((a) => a ?? firstChoice(now)))
       .catch(fail);
   }, [refresh, fail]);
 
@@ -111,14 +125,15 @@ function Chat({ me, institutionId }: { me: Me; institutionId: number }) {
     };
   }, [refresh]);
 
-  const course = info?.courses.find((c) => c.id === courseId) ?? null;
-  const locked = course?.locked ?? false;
+  const chosen = (about === "college" ? info?.college : info?.courses.find((c) => c.id === about)) ?? null;
+  const locked = chosen?.locked ?? false;
 
   // Locked: take old answers off the screen as well.
   useEffect(() => {
     if (locked) {
       setTurns([]);
       setThreadId(null);
+      setReporting(null);
     }
   }, [locked]);
 
@@ -128,8 +143,8 @@ function Chat({ me, institutionId }: { me: Me; institutionId: number }) {
 
   const when = (iso: string) => new Date(iso).toLocaleString(lang, { dateStyle: "medium", timeStyle: "short" });
 
-  function startNew(course: number | null) {
-    setCourseId(course);
+  function startNew(next: About | null) {
+    setAbout(next);
     setThreadId(null);
     setTurns([]);
     setError(null);
@@ -138,8 +153,8 @@ function Chat({ me, institutionId }: { me: Me; institutionId: number }) {
   async function open(thread: Thread) {
     setError(null);
     try {
-      const data = await api<{ id: number; course_id: number; turns: Turn[] }>(`/student/chat/threads/${thread.id}`);
-      setCourseId(data.course_id);
+      const data = await api<{ id: number; course_id: number | null; turns: Turn[] }>(`/student/chat/threads/${thread.id}`);
+      setAbout(data.course_id ?? "college");
       setThreadId(data.id);
       setTurns(data.turns);
     } catch (err) {
@@ -153,7 +168,7 @@ function Chat({ me, institutionId }: { me: Me; institutionId: number }) {
     setBusy(true);
     try {
       await api(`/student/chat/threads/${deleting.id}`, { method: "DELETE" });
-      if (deleting.id === threadId) startNew(courseId);
+      if (deleting.id === threadId) startNew(about);
       await refresh();
     } catch (err) {
       fail(err);
@@ -172,7 +187,7 @@ function Chat({ me, institutionId }: { me: Me; institutionId: number }) {
     try {
       const turn = await api<Turn>("/student/chat/ask", {
         method: "POST",
-        body: { institution_id: institutionId, course_id: courseId, thread_id: threadId, client_id: clientId, question: text },
+        body: { institution_id: institutionId, course_id: about === "college" ? null : about, thread_id: threadId, client_id: clientId, question: text },
       });
       setThreadId(turn.thread_id ?? null);
       replace(turn);
@@ -196,12 +211,13 @@ function Chat({ me, institutionId }: { me: Me; institutionId: number }) {
 
   function submit() {
     const text = question.trim();
-    if (!text || busy || locked || courseId === null) return;
+    if (!text || busy || locked || about === null) return;
     setQuestion("");
     void send(text, newId());
   }
 
   const left = info?.questions_left ?? 0;
+  const hasAny = info !== null && (info.courses.length > 0 || Boolean(info.college));
 
   return (
     <StudentShell
@@ -221,7 +237,7 @@ function Chat({ me, institutionId }: { me: Me; institutionId: number }) {
 
       {!info && !error && <LoadingState label={t("common.loading")} />}
       {!info && error && <Alert tone="error">{error}</Alert>}
-      {info && info.courses.length === 0 && (
+      {info && !hasAny && (
         <Card>
           <EmptyState icon={<Icon.Sparkles size={24} />} title={t(info.enabled ? "chat.noCourses" : "chat.off")}>
             {info.enabled ? t("chat.noCoursesBody") : null}
@@ -229,32 +245,37 @@ function Chat({ me, institutionId }: { me: Me; institutionId: number }) {
         </Card>
       )}
 
-      {info && info.courses.length > 0 && (
+      {info && hasAny && (
         <div className="chat-grid">
           <Card className="stack gap-4">
-            <Field label={t("chat.course")} htmlFor="chat-course">
-              <Select id="chat-course" value={courseId ?? ""} disabled={busy} onChange={(e) => startNew(Number(e.target.value))}>
+            <Field label={t("chat.about")} htmlFor="chat-course">
+              <Select id="chat-course" value={about ?? ""} disabled={busy} onChange={(e) => startNew(e.target.value === "college" ? "college" : Number(e.target.value))}>
                 {info.courses.map((c) => (
                   <option key={c.id} value={c.id}>
                     {`${c.code} ${c.name}`}{c.locked ? ` (${t("chat.lockedShort")})` : ""}
                   </option>
                 ))}
+                {info.college && (
+                  <option value="college">{t("chat.college")}{info.college.locked ? ` (${t("chat.lockedShort")})` : ""}</option>
+                )}
               </Select>
             </Field>
 
             {locked ? (
               <Alert tone="warning">
-                {course?.locked_until ? t("chat.lockedUntil", { when: when(course.locked_until) }) : t("chat.locked")}
+                {chosen?.locked_until ? t("chat.lockedUntil", { when: when(chosen.locked_until) }) : t("chat.locked")}
               </Alert>
             ) : (
               <>
                 <div role="log" aria-label={t("chat.conversation")} aria-busy={busy} className="stack gap-4">
-                  {turns.length === 0 && <p className="muted" style={{ margin: 0 }}>{t("chat.start")}</p>}
+                  {turns.length === 0 && <p className="muted" style={{ margin: 0 }}>{t(about === "college" ? "chat.startCollege" : "chat.start")}</p>}
                   {turns.map((turn) => (
                     <TurnView
                       key={turn.client_id}
                       turn={turn}
                       contact={info.contact}
+                      college={about === "college"}
+                      onReport={() => setReporting(turn)}
                       busy={busy}
                       onRetry={() => void send(turn.question, turn.client_id)}
                     />
@@ -292,7 +313,7 @@ function Chat({ me, institutionId }: { me: Me; institutionId: number }) {
                   <div className="row between wrap gap-2">
                     <Button type="submit" loading={busy} disabled={!question.trim() || left <= 0}>{t("chat.ask")}</Button>
                     {turns.length > 0 && (
-                      <Button variant="ghost" disabled={busy} onClick={() => startNew(courseId)} icon={<Icon.Plus size={16} />}>
+                      <Button variant="ghost" disabled={busy} onClick={() => startNew(about)} icon={<Icon.Plus size={16} />}>
                         {t("chat.new")}
                       </Button>
                     )}
@@ -320,7 +341,8 @@ function Chat({ me, institutionId }: { me: Me; institutionId: number }) {
                         onClick={() => void open(thread)}
                       >
                         <span className="strong">{thread.title}</span>
-                        <span className="muted text-sm">{thread.course_code} · {when(thread.last_activity_at)}</span>
+                        <span className="muted text-sm">{thread.course_code ?? t("chat.college")} · {when(thread.last_activity_at)}</span>
+                        {thread.corrected && <span><Badge tone="info">{t("chat.hasCorrection")}</Badge></span>}
                       </button>
                       <Button
                         variant="ghost"
@@ -339,6 +361,16 @@ function Chat({ me, institutionId }: { me: Me; institutionId: number }) {
         </div>
       )}
 
+      {reporting && (
+        <ReportDialog
+          turn={reporting}
+          onClose={() => setReporting(null)}
+          onDone={(saved) => {
+            setTurns((all) => all.map((x) => (x.client_id === saved.client_id ? saved : x)));
+            setReporting(null);
+          }}
+        />
+      )}
       <ConfirmDialog
         open={deleting !== null}
         onClose={() => setDeleting(null)}
@@ -353,8 +385,81 @@ function Chat({ me, institutionId }: { me: Me; institutionId: number }) {
   );
 }
 
-function TurnView({ turn, contact, busy, onRetry }: { turn: Turn; contact: Info["contact"]; busy: boolean; onRetry: () => void }) {
+function firstChoice(info: Info): About | null {
+  const open = info.courses.find((c) => !c.locked);
+  if (open) return open.id;
+  if (info.college && (!info.college.locked || info.courses.length === 0)) return "college";
+  return info.courses[0]?.id ?? null;
+}
+
+function Contact({ contact }: { contact: Info["contact"] }) {
+  if (!contact || !(contact.phone || contact.email)) return null;
+  return (
+    <p style={{ margin: "var(--s-2) 0 0" }}>
+      <strong>{contact.name}</strong>
+      {contact.phone && <> · <a href={`tel:${contact.phone.replace(/[^+\d]/g, "")}`}>{contact.phone}</a></>}
+      {contact.email && <> · <a href={`mailto:${contact.email}`}>{contact.email}</a></>}
+    </p>
+  );
+}
+
+/** US-64: shows exactly what the faculty will get, and asks why. */
+function ReportDialog({ turn, onClose, onDone }: { turn: Turn; onClose: () => void; onDone: (saved: Turn) => void }) {
   const { t } = useT();
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function send() {
+    setBusy(true);
+    setError(null);
+    try {
+      onDone(await api<Turn>(`/student/chat/turns/${turn.id}/report`, { method: "POST", body: { reason } }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("chat.failed"));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={t("chat.report")}
+      actions={
+        <>
+          <Button variant="ghost" onClick={onClose}>{tr("ui.cancel")}</Button>
+          <Button loading={busy} disabled={reason.trim().length < 3} onClick={() => void send()}>{t("chat.reportSend")}</Button>
+        </>
+      }
+    >
+      <div className="stack gap-3">
+        <p style={{ margin: 0 }}>{t("chat.reportHelp")}</p>
+        <div className="chat-copy stack gap-2" tabIndex={0} role="group" aria-label={t("chat.reportCopy")}>
+          <p className="strong chat-answer">{turn.question}</p>
+          <p className="chat-answer"><MathText text={turn.answer} /></p>
+          <p className="text-sm chat-answer">{turn.sources.map((s) => `${s.title}, ${s.label}`).join("; ")}</p>
+        </div>
+        <Field label={t("chat.reportReason")} htmlFor="chat-report-reason">
+          <Textarea id="chat-report-reason" rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+        </Field>
+        {error && <Alert tone="error">{error}</Alert>}
+      </div>
+    </Dialog>
+  );
+}
+
+function TurnView({ turn, contact, college, busy, onRetry, onReport }: {
+  turn: Turn;
+  contact: Info["contact"];
+  college: boolean;
+  busy: boolean;
+  onRetry: () => void;
+  onReport: () => void;
+}) {
+  const { t, lang } = useT();
+  const published = (iso?: string) =>
+    iso ? `, ${t("chat.published", { date: new Date(iso).toLocaleDateString(lang, { dateStyle: "medium" }) })}` : "";
   return (
     <div className="stack gap-2">
       <p className="chat-question">
@@ -367,23 +472,39 @@ function TurnView({ turn, contact, busy, onRetry }: { turn: Turn; contact: Info[
           <p className="chat-answer"><MathText text={turn.answer} /></p>
           <ul className="chat-sources" aria-label={t("chat.sources")}>
             {turn.sources.map((s, i) => (
-              <li key={i} className="badge badge-neutral">{s.title}, {s.label}</li>
+              <li key={i} className="badge badge-neutral">{s.title}, {s.label}{published(s.published)}</li>
             ))}
           </ul>
+          {turn.report?.correction && (
+            <Alert tone="success">
+              <strong>{t("chat.correction")}</strong>
+              <p className="chat-answer"><MathText text={turn.report.correction} /></p>
+            </Alert>
+          )}
+          {turn.report && !turn.report.correction && <span className="muted text-sm">{t("chat.reported")}</span>}
+          {!college && !turn.report && turn.id !== undefined && (
+            <div>
+              <Button size="sm" variant="ghost" disabled={busy} onClick={onReport}>{t("chat.report")}</Button>
+            </div>
+          )}
         </div>
       )}
-      {turn.status === "not_found" && <Alert tone="info">{t("chat.notFound")}</Alert>}
+      {turn.status === "not_found" && (
+        <Alert tone="info">
+          <p style={{ margin: 0 }}>{t(college ? "chat.notFoundCollege" : "chat.notFound")}</p>
+          {college && <Contact contact={contact} />}
+        </Alert>
+      )}
+      {turn.status === "personal" && (
+        <Alert tone="info">
+          {t("chat.personal")} <Link href="/student">{t("chat.personalLink")}</Link>
+        </Alert>
+      )}
       {turn.status === "declined" && <Alert tone="info">{t("chat.declined")}</Alert>}
       {turn.status === "distress" && (
         <Alert tone="info">
           <p style={{ margin: 0 }}>{t("chat.distress")}</p>
-          {contact && (contact.phone || contact.email) && (
-            <p style={{ margin: "var(--s-2) 0 0" }}>
-              <strong>{contact.name}</strong>
-              {contact.phone && <> · <a href={`tel:${contact.phone.replace(/[^+\d]/g, "")}`}>{contact.phone}</a></>}
-              {contact.email && <> · <a href={`mailto:${contact.email}`}>{contact.email}</a></>}
-            </p>
-          )}
+          <Contact contact={contact} />
           <p style={{ margin: "var(--s-2) 0 0" }}>{t("chat.distressUrgent")}</p>
         </Alert>
       )}

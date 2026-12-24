@@ -1,9 +1,9 @@
-"""US-60 to US-63: the chatbot's switch, limits, trying it out, and students' chats."""
+"""US-60 to US-65: the chatbot's switch, limits, trying it out, and students' chats."""
 from __future__ import annotations
 
 from datetime import datetime
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, Response, UploadFile
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, StrictInt, field_validator
@@ -16,8 +16,9 @@ from app.config import get_settings
 from app.db import get_session
 from app.dependencies import get_current_user, require_institution_admin, require_institution_staff
 from app.routers.ai import _queue_budget_warning
+from app.models import Course, Institution
 from app.schemas import CurrentUser
-from app.services import chat_answer_service, chat_budget_service, chat_lock_service, chat_service, chat_thread_service, outcome_service
+from app.services import chat_answer_service, chat_budget_service, chat_lock_service, chat_report_service, chat_service, chat_thread_service, outcome_service, syllabus_service
 from app.services.auth_service import AuthError
 
 router = APIRouter(tags=["chatbot"])
@@ -48,9 +49,25 @@ class ChatTryIn(BaseModel):
 
 class ChatAskIn(ChatTryIn):
     institution_id: int
-    course_id: int
+    course_id: int | None  # null: about the college itself (US-65)
     thread_id: int | None = None
     client_id: str = Field(pattern=r"^[A-Za-z0-9-]{8,64}$")
+
+
+class ReportIn(BaseModel):
+    model_config = {"hide_input_in_errors": True}
+
+    reason: str = Field(max_length=2000)
+
+
+class CorrectionIn(BaseModel):
+    correction: str = Field(max_length=10_000)
+
+
+class MaterialIn(BaseModel):
+    question: str = Field(max_length=2000)
+    # As when sharing a document: it holds no exam questions or answers.
+    no_exam_questions: bool = False
 
 
 def _refused(exc: AuthError) -> JSONResponse:
@@ -122,25 +139,55 @@ async def try_chat(
 ):
     """Staff ask one question, as students would. Works before the college
     turns the chatbot on. Nothing is saved; the cost counts."""
-    if not get_settings().chat_enabled:
-        raise HTTPException(status_code=404, detail="The chatbot is not available")
+    _available()
     try:
         course = await outcome_service.course_of(session, institution_id, course_id)
         if not await outcome_service.can_manage(session, current, institution_id, course):
             raise AuthError("Only the course's faculty, its Head of Department and College Admins can try this", 403)
+    except AuthError as exc:
+        return _refused(exc)
+    return await _try(session, background, current, course, payload.question)
+
+
+@router.post("/institutions/{institution_id}/chat/try")
+async def try_college_chat(
+    institution_id: int,
+    payload: ChatTryIn,
+    background: BackgroundTasks,
+    current: CurrentUser = Depends(require_institution_admin()),
+    session: AsyncSession = Depends(get_session),
+):
+    """US-65: the same, about the college's own documents."""
+    _available()
+    college = await session.get(Institution, institution_id)
+    if college is None:
+        raise HTTPException(status_code=404, detail="College not found")
+    return await _try(session, background, current, college, payload.question)
+
+
+def _available() -> None:
+    if not get_settings().chat_enabled:
+        raise HTTPException(status_code=404, detail="The chatbot is not available")
+
+
+async def _try(
+    session: AsyncSession, background: BackgroundTasks, current: CurrentUser, about: Course | Institution, question: str
+):
+    institution_id, course_id = (about.id, None) if isinstance(about, Institution) else (about.institution_id, about.id)
+    try:
         # Staff of one college can be a student with an exam in another.
-        await chat_lock_service.require_open(session, current, course.id)
-        documents = await chat_service.shared_document_ids(session, institution_id, course.id)
+        await chat_lock_service.require_open(session, current, course_id)
+        documents = await chat_service.shared_document_ids(session, institution_id, course_id)
         if not documents:
             raise AuthError("Share a document with the chatbot first", 409)
         await rate_limit.enforce(f"chat-try:{current.id}", 30, 3600, "Too many test questions. Try again later.")
         result = await chat_answer_service.ask(
-            session, course=course, user_id=current.id, question=payload.question,
+            session, course=about, user_id=current.id, question=question,
             document_ids=documents, trial=True,
         )
         if result.warning_due:
             await _queue_budget_warning(session, background, institution_id)
-        await chat_lock_service.require_open(session, current, course.id)
+        await chat_lock_service.require_open(session, current, course_id)
     except AuthError as exc:
         return _refused(exc)
     except ProviderError as exc:
@@ -149,7 +196,7 @@ async def try_chat(
     return {
         "status": answer.status,
         "answer": answer.text,
-        "sources": [{"title": s.title, "label": s.label} for s in answer.cited],
+        "sources": chat_thread_service.sources_out(answer.cited),
     }
 
 
@@ -165,10 +212,11 @@ async def student_chat(
     except AuthError as exc:
         raise _err(exc)
     if courses is None:
-        return {"enabled": False, "courses": []}
+        return {"enabled": False, "courses": [], "college": None}
     return {
         "enabled": True,
         "courses": courses,
+        "college": await chat_service.student_college(session, current, institution_id),
         **await chat_budget_service.student_status(session, institution_id, current.id),
     }
 
@@ -228,4 +276,151 @@ async def delete_thread(
     except AuthError as exc:
         raise _err(exc)
     await session.commit()
+    return Response(status_code=204)
+
+
+@router.post("/student/chat/turns/{turn_id}/report")
+async def report_answer(
+    turn_id: int,
+    payload: ReportIn,
+    current: CurrentUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    """US-64: send this answer, with a reason, to the course's faculty."""
+    try:
+        turn = await chat_thread_service.report_answer(session, current, turn_id, payload.reason)
+    except AuthError as exc:
+        return _refused(exc)
+    await session.commit()
+    return turn
+
+
+@router.get("/institutions/{institution_id}/chat/reports")
+async def list_reports(
+    institution_id: int,
+    corrected: bool = False,
+    current: CurrentUser = Depends(require_institution_staff()),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """Reports of the courses this person manages, never saying who sent them."""
+    try:
+        return await chat_report_service.list_reports(session, current, institution_id, corrected=corrected)
+    except AuthError as exc:
+        raise _err(exc)
+
+
+@router.post("/institutions/{institution_id}/chat/reports/{report_id}/correct")
+async def correct_report(
+    institution_id: int,
+    report_id: int,
+    payload: CorrectionIn,
+    current: CurrentUser = Depends(require_institution_staff()),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    try:
+        out = await chat_report_service.correct(session, current, institution_id, report_id, payload.correction)
+    except AuthError as exc:
+        raise _err(exc)
+    await session.commit()
+    return out
+
+
+@router.post("/institutions/{institution_id}/chat/reports/{report_id}/course-material")
+async def add_correction_to_material(
+    institution_id: int,
+    report_id: int,
+    payload: MaterialIn,
+    current: CurrentUser = Depends(require_institution_staff()),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    try:
+        out = await chat_report_service.add_to_material(
+            session, current, institution_id, report_id,
+            question=payload.question, no_exam_questions=payload.no_exam_questions,
+        )
+    except AuthError as exc:
+        await session.rollback()
+        raise _err(exc)
+    await session.commit()
+    return out
+
+
+class PublishIn(BaseModel):
+    published: bool
+    # As for course documents: it holds no exam questions or answers.
+    no_exam_questions: bool = False
+
+
+@router.get("/institutions/{institution_id}/chat/documents")
+async def list_college_documents(
+    institution_id: int,
+    _: CurrentUser = Depends(require_institution_admin()),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """US-65: documents about the college itself, such as exam rules."""
+    _available()
+    return {
+        "max_bytes": get_settings().upload_max_bytes,
+        "documents": await syllabus_service.list_college_documents(session, institution_id),
+    }
+
+
+@router.post("/institutions/{institution_id}/chat/documents", status_code=201)
+async def upload_college_document(
+    institution_id: int,
+    file: UploadFile = File(...),
+    title: str | None = Form(default=None),
+    current: CurrentUser = Depends(require_institution_admin()),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """Uploaded, not yet published: students get nothing from it."""
+    _available()
+    content = await file.read(get_settings().upload_max_bytes + 1)
+    try:
+        doc, _rows = await syllabus_service.upload_syllabus(
+            session, current, institution_id, None, filename=file.filename or "document", content=content, title=title,
+        )
+    except AuthError as exc:
+        await session.rollback()
+        raise _err(exc)
+    await session.commit()
+    return {"id": doc.id, "title": doc.title or doc.filename, "text_status": doc.text_status}
+
+
+@router.put("/institutions/{institution_id}/chat/documents/{document_id}")
+async def publish_college_document(
+    institution_id: int,
+    document_id: int,
+    payload: PublishIn,
+    current: CurrentUser = Depends(require_institution_admin()),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    _available()
+    try:
+        await syllabus_service.get_college_document(session, institution_id, document_id)
+        doc = await syllabus_service.set_shared(
+            session, current, institution_id, document_id,
+            shared=payload.published, no_exam_questions=payload.no_exam_questions,
+        )
+    except AuthError as exc:
+        await session.rollback()
+        raise _err(exc)
+    await session.commit()
+    return {"id": doc.id, "published_at": doc.shared_at}
+
+
+@router.delete("/institutions/{institution_id}/chat/documents/{document_id}", status_code=204)
+async def delete_college_document(
+    institution_id: int,
+    document_id: int,
+    current: CurrentUser = Depends(require_institution_admin()),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    try:
+        await syllabus_service.get_college_document(session, institution_id, document_id)
+        key = await syllabus_service.delete_syllabus(session, current, institution_id, document_id)
+    except AuthError as exc:
+        raise _err(exc)
+    await session.commit()
+    await syllabus_service.remove_file(key)
     return Response(status_code=204)

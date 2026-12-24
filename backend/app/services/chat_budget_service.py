@@ -112,7 +112,7 @@ async def _allowances(
 
 
 async def reserve(
-    session: AsyncSession, *, institution_id: int, user_id: int, course_id: int,
+    session: AsyncSession, *, institution_id: int, user_id: int, course_id: int | None,
     provider: QuestionProvider, tokens: tuple[int, int], trial: bool = False,
 ) -> ChatCharge:
     """Count the question and hold its cost, or refuse: DailyLimitReached
@@ -173,10 +173,12 @@ async def settle(session: AsyncSession, charge_id: int, usage: dict | None, *, a
     row.updated_at = datetime.now(timezone.utc)
     if answered or cost:
         # The month row's lock makes this safe to read and then write.
-        key = (charge.institution_id, charge.month, charge.course_id)
-        use = await session.get(ChatUsage, key, populate_existing=True)
+        key = {"institution_id": charge.institution_id, "month": charge.month, "course_id": charge.course_id}
+        use = await session.scalar(
+            select(ChatUsage).filter_by(**key).execution_options(populate_existing=True)
+        )
         if use is None:
-            use = ChatUsage(institution_id=key[0], month=key[1], course_id=key[2], questions=0, cost_inr=_ZERO)
+            use = ChatUsage(**key, questions=0, cost_inr=_ZERO)
             session.add(use)
         use.questions += 1 if answered else 0
         use.cost_inr += cost

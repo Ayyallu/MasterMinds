@@ -27,13 +27,15 @@ class MockProvider(QuestionProvider):
 
     async def ask_json(self, client, *, system: str, user: str, schema: dict, max_tokens: int) -> tuple[dict, dict]:
         usage = {"prompt_tokens": 0, "completion_tokens": 0}
+        question = user.rsplit("Latest question:", 1)[-1]
+        personal = bool(re.search(r"\bmy (marks|results?|attendance|fees)\b", question, re.I))
         if "terms" in schema["properties"]:
-            question = user.rsplit("Latest question:", 1)[-1]
             words = [w for w in re.findall(r"\w+", question) if len(w) > 3]
-            return {"terms": words[:8], "distress": False}, usage
+            return {"terms": words[:8], "distress": False, "personal": personal}, usage
         page = re.search(r">>>: <<<(.*?)>>>", user.split("Extracts:\n", 1)[-1], re.S)
         quote = " ".join((page.group(1) or "").split())[:300] if page else ""
-        return {"found": bool(quote), "answer": f"[Demo] {quote}", "sources": ["S1"], "distress": False}, usage
+        return {"found": bool(quote), "answer": f"[Demo] {quote}", "sources": ["S1"], "distress": False,
+                "personal": personal}, usage
 
     async def generate(self, spec: GenerationSpec) -> GenerationResult:
         topic = (spec.topics[0] if spec.topics else spec.subject) or "general"

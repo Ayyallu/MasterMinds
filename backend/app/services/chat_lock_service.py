@@ -54,8 +54,9 @@ class ChatLock:
         else:
             self.courses[course_id] = max(self.courses.get(course_id, until), until)
 
-    def of(self, course_id: int) -> tuple[bool, datetime | None]:
-        """(locked, until) for one course."""
+    def of(self, course_id: int | None) -> tuple[bool, datetime | None]:
+        """(locked, until) for one course, or with None for college information
+        (US-65), which only a lock on everything closes."""
         ends = [t for t in (self.everything, self.courses.get(course_id)) if t is not None]
         if not ends:
             return False, None
@@ -102,7 +103,7 @@ async def current_lock(session: AsyncSession, current: CurrentUser) -> ChatLock:
     return lock
 
 
-async def require_open(session: AsyncSession, current: CurrentUser, course_id: int) -> None:
+async def require_open(session: AsyncSession, current: CurrentUser, course_id: int | None) -> None:
     """Raise ChatLocked unless this student may use the chatbot for the course
     now. Needed before a question, before showing its answer, and before
     returning an old chat."""

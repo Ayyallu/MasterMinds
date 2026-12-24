@@ -1,4 +1,5 @@
-"""Course syllabus documents for grounded AI generation (US-43).
+"""Course syllabus documents for grounded AI generation (US-43), and the
+college's own documents for the chatbot (US-65, ``for_college``).
 
 A syllabus (PDF or plain text) is stored in the configured storage backend
 (object storage when deployed) and its text is extracted once into sections:
@@ -20,7 +21,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
-from app.models import Course, Document, DocumentSection, QuestionVersion
+from app.models import ChatReport, Course, Document, DocumentSection, QuestionVersion, RoleName
 from app.schemas import CurrentUser
 from app.services import outcome_service
 from app.services.auth_service import AuthError, record_audit
@@ -99,7 +100,7 @@ def sections_from_pdf(data: bytes) -> tuple[list[dict], int]:
         pages = reader.pages
         count = len(pages)
         if count > MAX_PAGES:
-            raise AuthError(f"A syllabus can have up to {MAX_PAGES} pages", 400)
+            raise AuthError(f"A file can have up to {MAX_PAGES} pages", 400)
         out: list[dict] = []
         for i, page in enumerate(pages, 1):
             text = _clean(page.extract_text() or "")
@@ -245,14 +246,17 @@ async def upload_syllabus(
     session: AsyncSession,
     current: CurrentUser,
     institution_id: int,
-    course_id: int,
+    course_id: int | None,
     *,
     filename: str,
     content: bytes,
     title: str | None,
 ) -> tuple[Document, list[DocumentSection]]:
+    """``course_id`` None: a document about the college itself; the caller has
+    checked that this is a College Admin."""
     s = get_settings()
-    course = await _managed(session, current, institution_id, course_id)
+    if course_id is not None:
+        await _managed(session, current, institution_id, course_id)
     if not content:
         raise AuthError(EMPTY_MSG, 400)
     if len(content) > s.upload_max_bytes:
@@ -265,12 +269,12 @@ async def upload_syllabus(
     exists = await session.scalar(
         select(Document.id).where(
             Document.institution_id == institution_id,
-            Document.course_id == course.id,
+            Document.for_college if course_id is None else Document.course_id == course_id,
             Document.sha256 == digest,
         ).limit(1)
     )
     if exists is not None:
-        raise AuthError(DUPLICATE_MSG, 409)
+        raise AuthError(DUPLICATE_MSG if course_id is not None else "This file is already uploaded", 409)
     ctype, parts, pages = await asyncio.to_thread(extract, content, filename)
     name = _safe_name(filename)
     clean_title = _clean(title or "")[:TITLE_MAX] or None
@@ -286,7 +290,8 @@ async def upload_syllabus(
         content_type=ctype,
         size_bytes=len(content),
         storage_key=key,
-        course_id=course.id,
+        course_id=course_id,
+        for_college=course_id is None,
         title=clean_title,
         sha256=digest,
         text_status="ready" if parts else "no_text",
@@ -305,12 +310,49 @@ async def upload_syllabus(
         rows.append(row)
     await session.flush()
     await record_audit(
-        session, "syllabus.uploaded", actor_user_id=current.id, institution_id=institution_id,
+        session, _event(doc, "uploaded"), actor_user_id=current.id, institution_id=institution_id,
         target=str(doc.id),
-        detail={"course_id": course.id, "pages": pages, "sections": len(rows),
+        detail={"course_id": course_id, "pages": pages, "sections": len(rows),
                 "chars": sum(r.char_count for r in rows), "storage": storage.name},
     )
     return doc, rows
+
+
+def _event(doc: Document, what: str) -> str:
+    return f"{'college_document' if doc.for_college else 'syllabus'}.{what}"
+
+
+async def get_college_document(session: AsyncSession, institution_id: int, document_id: int) -> Document:
+    doc = await session.get(Document, document_id)
+    if doc is None or doc.institution_id != institution_id or not doc.for_college:
+        raise AuthError("Document not found", 404)
+    return doc
+
+
+async def list_college_documents(session: AsyncSession, institution_id: int) -> list[dict]:
+    docs = list(await session.scalars(
+        select(Document).where(Document.institution_id == institution_id, Document.for_college)
+        .order_by(Document.created_at.desc(), Document.id.desc())
+    ))
+    return [
+        {"id": d.id, "title": d.title or d.filename, "filename": d.filename, "text_status": d.text_status,
+         "page_count": d.page_count, "size_bytes": d.size_bytes, "created_at": d.created_at,
+         "published_at": d.shared_at if d.shared_with_students else None}
+        for d in docs
+    ]
+
+
+async def _changeable(session: AsyncSession, current: CurrentUser, institution_id: int, document_id: int) -> Document:
+    """A course document this person manages, or a college document of a
+    College Admin."""
+    doc = await session.get(Document, document_id)
+    if doc is not None and doc.for_college:
+        if not (current.is_super_admin or RoleName.institution_admin.value in current.roles):
+            raise AuthError(NOT_FOUND_MSG, 404)
+        return await get_college_document(session, institution_id, document_id)
+    doc = await get_syllabus(session, institution_id, document_id)
+    await _managed(session, current, institution_id, doc.course_id)
+    return doc
 
 
 async def get_syllabus(session: AsyncSession, institution_id: int, document_id: int) -> Document:
@@ -332,10 +374,9 @@ async def set_shared(
     session: AsyncSession, current: CurrentUser, institution_id: int, document_id: int,
     *, shared: bool, no_exam_questions: bool,
 ) -> Document:
-    """US-61: let the chatbot answer students of the course from this document,
-    or stop it. Repeating the same choice changes nothing."""
-    doc = await get_syllabus(session, institution_id, document_id)
-    await _managed(session, current, institution_id, doc.course_id)
+    """US-61: let the chatbot answer students of the course (US-65: of the
+    college) from this document, or stop it. Repeating the same choice changes nothing."""
+    doc = await _changeable(session, current, institution_id, document_id)
     await session.refresh(doc, with_for_update=True)
     if shared:
         if doc.text_status != "ready":
@@ -347,7 +388,7 @@ async def set_shared(
         doc.shared_at = datetime.now(timezone.utc) if shared else None
         doc.shared_by_user_id = current.id if shared else None
         await record_audit(
-            session, "syllabus.shared" if shared else "syllabus.unshared", actor_user_id=current.id,
+            session, _event(doc, "shared" if shared else "unshared"), actor_user_id=current.id,
             institution_id=institution_id, target=str(doc.id), detail={"course_id": doc.course_id},
         )
         await session.flush()
@@ -359,8 +400,7 @@ async def delete_syllabus(
 ) -> str | None:
     """Delete the record (questions keep their text; their source link is cleared).
     Returns the storage key for the caller to remove after the commit."""
-    doc = await get_syllabus(session, institution_id, document_id)
-    await _managed(session, current, institution_id, doc.course_id)
+    doc = await _changeable(session, current, institution_id, document_id)
     key = doc.storage_key
     # Do not rely on the database's ON DELETE rules: clear the links ourselves.
     await session.execute(
@@ -368,9 +408,10 @@ async def delete_syllabus(
         .where(QuestionVersion.source_document_id == doc.id)
         .values(source_document_id=None)
     )
+    await session.execute(update(ChatReport).where(ChatReport.document_id == doc.id).values(document_id=None))
     await session.execute(delete(DocumentSection).where(DocumentSection.document_id == doc.id))
     await record_audit(
-        session, "syllabus.deleted", actor_user_id=current.id, institution_id=institution_id,
+        session, _event(doc, "deleted"), actor_user_id=current.id, institution_id=institution_id,
         target=str(doc.id), detail={"course_id": doc.course_id},
     )
     await session.delete(doc)

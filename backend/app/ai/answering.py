@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 
 from app.ai.base import ProviderError, ProviderRefused, ProviderTimeout
 from app.ai.batched import BatchedProvider, truthy
@@ -27,6 +28,7 @@ _SEARCH_TOKENS = 2000
 _ANSWER_TOKENS = 4000
 
 ANSWERED, NOT_FOUND, DISTRESS, DECLINED = "answered", "not_found", "distress", "declined"
+PERSONAL = "personal"  # asks for their own records, which are never sent here
 
 
 @dataclass(frozen=True)
@@ -35,6 +37,7 @@ class Source:
     title: str
     label: str
     text: str
+    published: datetime | None = None  # college documents (US-65)
 
 
 @dataclass
@@ -57,6 +60,11 @@ _DISTRESS_RULE = (
     "Set \"distress\" to true only if the student says they may harm themselves or are in danger. "
 )
 
+_PERSONAL_RULE = (
+    "Set \"personal\" to true only if the student asks to see their own records, such as their marks, "
+    "results, attendance or fees due; a question about the rules for these is not personal. "
+)
+
 _SEARCH_SYSTEM = (
     "You turn a college student's question into search words for a keyword search over course "
     "documents. " + _DATA_RULE +
@@ -64,28 +72,31 @@ _SEARCH_SYSTEM = (
     "question would contain, including the technical name for anything described in everyday words, "
     "and close synonyms. Write the terms in the language of the document titles, not the language of "
     "the question. If the question refers to the earlier conversation, use the subject of that "
-    "conversation. " + _DISTRESS_RULE +
-    "Respond with ONLY a JSON object: {\"terms\": [\"...\"], \"distress\": false}"
+    "conversation. " + _DISTRESS_RULE + _PERSONAL_RULE +
+    "Respond with ONLY a JSON object: {\"terms\": [\"...\"], \"distress\": false, \"personal\": false}"
 )
 _SEARCH_SCHEMA = {
     "type": "object",
-    "properties": {"terms": {"type": "array", "items": {"type": "string"}}, "distress": {"type": "boolean"}},
-    "required": ["terms", "distress"],
+    "properties": {"terms": {"type": "array", "items": {"type": "string"}}, "distress": {"type": "boolean"},
+                   "personal": {"type": "boolean"}},
+    "required": ["terms", "distress", "personal"],
     "additionalProperties": False,
 }
 
 _ANSWER_SYSTEM = (
-    "You help college students understand their own course material. " + _DATA_RULE +
+    "You help college students understand their course material and their college's published "
+    "information, such as rules, dates and contacts. " + _DATA_RULE +
     "Answer only from the numbered extracts. Do not add facts from your own knowledge, even when you "
     "are sure of them; you may explain, reword or give a simple example of what the extracts say. "
     "If the extracts do not answer the question, set \"found\" to false and leave \"answer\" empty. "
+    "If extracts disagree, follow the one whose title starts with \"Faculty correction\", else the one published last. "
     "If they answer only part of it, answer that part and say what is not covered. "
     "Write in the language of the student's latest question, in plain words, in at most about 200 "
     "words. Plain text only: no links, HTML or Markdown. Wrap mathematics as LaTeX in \\( ... \\), "
     "escaped for JSON. Do not mention the extract codes in the answer; list the codes of the "
-    "extracts you used in \"sources\". " + _DISTRESS_RULE +
+    "extracts you used in \"sources\". " + _DISTRESS_RULE + _PERSONAL_RULE +
     "Respond with ONLY a JSON object: "
-    "{\"found\": true, \"answer\": \"...\", \"sources\": [\"S1\"], \"distress\": false}"
+    "{\"found\": true, \"answer\": \"...\", \"sources\": [\"S1\"], \"distress\": false, \"personal\": false}"
 )
 _ANSWER_SCHEMA = {
     "type": "object",
@@ -94,8 +105,9 @@ _ANSWER_SCHEMA = {
         "answer": {"type": "string"},
         "sources": {"type": "array", "items": {"type": "string"}},
         "distress": {"type": "boolean"},
+        "personal": {"type": "boolean"},
     },
-    "required": ["found", "answer", "sources", "distress"],
+    "required": ["found", "answer", "sources", "distress", "personal"],
     "additionalProperties": False,
 }
 
@@ -121,6 +133,18 @@ def _strings(value) -> list[str]:
     return [str(v).strip() for v in value if str(v).strip()] if isinstance(value, list) else []
 
 
+def _set_aside(reply: dict) -> str | None:
+    """The status when the question gets a fixed reply instead of an answer."""
+    if truthy(reply.get("distress")):
+        return DISTRESS
+    return PERSONAL if truthy(reply.get("personal")) else None
+
+
+def _name(source: Source) -> str:
+    name = f"{source.title}, {source.label}"
+    return f"{name}, published {source.published:%Y-%m-%d}" if source.published else name
+
+
 async def _answer(
     provider: BatchedProvider, client, result: Answer, course: str, question: str,
     history: Sequence[tuple[str, str]], titles: Sequence[str], search: Search, whole: list[Source] | None,
@@ -142,8 +166,8 @@ async def _answer(
             + _conversation(question, history),
             _SEARCH_SCHEMA, _SEARCH_TOKENS,
         )
-        if truthy(reply.get("distress")):
-            result.status = DISTRESS
+        if aside := _set_aside(reply):
+            result.status = aside
             return result
         result.terms = _strings(reply.get("terms"))
         result.searched = await search(result.terms)
@@ -152,15 +176,15 @@ async def _answer(
 
     codes = {f"S{i}": s for i, s in enumerate(result.searched, 1)}
     extracts = "\n".join(
-        f"[{code}] {_data(f'{s.title}, {s.label}', 330)}: {_data(s.text)}" for code, s in codes.items()
+        f"[{code}] {_data(_name(s), 360)}: {_data(s.text)}" for code, s in codes.items()
     )
     reply = await ask(
         _ANSWER_SYSTEM,
         f"Course: {_data(course, 200)}\nExtracts:\n{extracts}\n\n{_conversation(question, history)}",
         _ANSWER_SCHEMA, _ANSWER_TOKENS,
     )
-    if truthy(reply.get("distress")):
-        result.status = DISTRESS
+    if aside := _set_aside(reply):
+        result.status = aside
         return result
     text = str(reply.get("answer") or "").strip()
     used = {c.strip("[] ").upper() for c in _strings(reply.get("sources"))}

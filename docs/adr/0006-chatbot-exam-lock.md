@@ -17,6 +17,7 @@ The server works out the lock for each request from the student's exams in
 | The student has an attempt in progress | Everything, until submitted or its deadline |
 | An exam aimed at the student is inside its window | That course, started and submitted or not |
 | The same, but the exam has no course or targets the whole college | Everything |
+| Questions about the college itself (US-65), while only a course is locked | Nothing: college information stays open |
 | Exam closed early by an admin | Unlocked, unless the student's attempt is still open |
 
 - Locked means no new questions **and** no reading of old chats.

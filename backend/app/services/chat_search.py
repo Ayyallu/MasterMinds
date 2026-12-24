@@ -37,7 +37,8 @@ async def find_pages(
     rows = await session.execute(
         text(
             f"WITH q AS (SELECT {query} AS query) "
-            "SELECT s.id, coalesce(d.title, d.filename) AS title, s.label, s.text "
+            "SELECT s.id, coalesce(d.title, d.filename) AS title, s.label, s.text, "
+            "CASE WHEN d.for_college THEN d.shared_at END AS published "
             "FROM document_sections s JOIN documents d ON d.id = s.document_id, q "
             "WHERE s.document_id = ANY(:documents) AND s.search @@ q.query "
             "ORDER BY ts_rank(s.search, q.query, 1) DESC, s.document_id, s.position LIMIT :limit"
@@ -49,5 +50,6 @@ async def find_pages(
         if found and used + len(row.text) > max_chars:
             break
         used += len(row.text)
-        found.append(Source(section_id=row.id, title=row.title, label=row.label, text=row.text[:max_chars]))
+        found.append(Source(section_id=row.id, title=row.title, label=row.label, text=row.text[:max_chars],
+                            published=row.published))
     return found

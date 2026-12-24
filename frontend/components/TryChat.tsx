@@ -1,7 +1,7 @@
 "use client";
 
-/* US-63: staff ask the course's chatbot a question, as students would. Nothing
-   is saved; the cost counts against the college's AI budget. */
+/* US-63, US-65: staff ask the chatbot of a course, or of the college,
+   a question, as students would. Nothing is saved; the cost counts against the college's AI budget. */
 import { useId, useState } from "react";
 import { api } from "@/lib/api";
 import { tr } from "@/lib/i18n";
@@ -9,7 +9,7 @@ import { MathText } from "@/components/MathText";
 import { Alert, Button, Field, Textarea } from "@/components/ui";
 
 type Reply = {
-  status: "answered" | "not_found" | "distress" | "declined";
+  status: "answered" | "not_found" | "distress" | "declined" | "personal";
   answer: string;
   sources: { title: string; label: string }[];
 };
@@ -18,9 +18,10 @@ const NO_ANSWER = {
   not_found: "tryChat.notFound",
   distress: "tryChat.distress",
   declined: "tryChat.declined",
+  personal: "tryChat.personal",
 } as const;
 
-export function TryChat({ institutionId, courseId }: { institutionId: number; courseId: number }) {
+export function TryChat({ path }: { path: string }) {
   const id = useId();
   const [question, setQuestion] = useState("");
   const [reply, setReply] = useState<Reply | null>(null);
@@ -33,7 +34,7 @@ export function TryChat({ institutionId, courseId }: { institutionId: number; co
     setError(null);
     setReply(null);
     try {
-      setReply(await api<Reply>(`/institutions/${institutionId}/courses/${courseId}/chat/try`, {
+      setReply(await api<Reply>(path, {
         method: "POST",
         body: { question: question.trim() },
       }));

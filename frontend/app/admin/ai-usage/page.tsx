@@ -53,7 +53,7 @@ type CollegeUsage = {
   chatbot?: {
     questions: number;
     spent_inr: string;
-    by_course: { course_id: number; code: string | null; name: string; questions: number; spent_inr: string }[];
+    by_course: { course_id: number | null; code: string | null; name: string | null; questions: number; spent_inr: string }[];
   } | null;
 };
 
@@ -286,8 +286,8 @@ function CollegeView({ institutionId }: { institutionId: number }) {
                 ) : (
                   <Table columns={[tr("adminAiUsage.course"), tr("adminAiUsage.spent"), tr("adminAiUsage.questionsAsked")]}>
                     {chat.by_course.map((r) => (
-                      <tr key={r.course_id}>
-                        <td><span className="mono">{r.code}</span> {r.name}</td>
+                      <tr key={r.course_id ?? "college"}>
+                        <td>{r.course_id === null ? tr("adminAiUsage.collegeInformation") : <><span className="mono">{r.code}</span> {r.name}</>}</td>
                         <td>{rupees(r.spent_inr)}</td>
                         <td>{r.questions}</td>
                       </tr>

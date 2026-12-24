@@ -2,7 +2,8 @@
 
 > US-61 (switch, sharing, search column), the US-62 exam lock and the US-63 limits with
 > "Try it" and the usage report built 2026-12-24, hidden by `CHAT_ENABLED=false`.
-> Step 3, the student screen (US-60), built the same day. Next: the real model test, then the pilot (step 4).
+> Step 3, the student screen (US-60), built the same day. US-64 and US-65 (steps 5 and 6)
+> built 2026-12-24 as well. Next: the real model test, then the pilot (step 4).
 >
 > Status: **step 0 built** 2026-12-24 (answering engine and test set, not yet run
 > with a real AI). Students get it only once `CHAT_ENABLED` is on. Covers US-60 to US-65 in
@@ -135,9 +136,11 @@ erDiagram
 | `chat_turns` | `thread_id`, `user_id`, `client_id` (unique per student), `question`, `status` (pending / answered / not_found / distress / declined / failed), `answer`, `sources` (title, page), `created_at`. Money is in `chat_charges` |
 | `chat_charges` | One question's place in the limits: `user_id`, `course_id`, `day`, `month`, `status` (pending / done / failed), provider, model, `reserved_inr`, `cost_inr`. No text; deleted after 7 days. `chat_turns` (US-60) does not need its own money columns. |
 | `chat_usage` | `institution_id`, `month`, `course_id`, `questions`, `cost_inr`. No student. Survives when chats are deleted. |
-| `chat_reports` (US-64) | copy of question, answer and sources, `reason`, `correction`, `in_course_material`, `status`. Reporter id is stored, never returned to staff. |
+| `chat_reports` (US-64) | copy of question, answer and sources, `reason`, `correction`, `document_id` (when added to the course material). Reporter id is stored, never returned to staff or audited. Deleted after 180 days. |
 
 Changes to existing tables:
+- `documents`: `for_college` (US-65: about the college, not a course).
+- `chat_threads`, `chat_charges`, `chat_usage`: no `course_id` means the college itself (US-65).
 - `documents`: `shared_with_students` (default false), `shared_at`, `shared_by_user_id`.
 - `document_sections`: a stored `search` column (`tsvector`), migration only.
 - `ai_monthly_spend`: `chat_spent_inr`, `chat_reserved_inr` (part of the existing totals).
@@ -155,7 +158,8 @@ Changes to existing tables:
 | `GET/PUT /institutions/{id}/chat/settings` | College Admin |
 | `PUT /institutions/{id}/courses/{cid}/syllabus/{did}/sharing` | College Admin, the course's HoD and faculty |
 | `POST /institutions/{id}/courses/{cid}/chat/try` | Same people; not saved, counted against the budget |
-| `GET /institutions/{id}/chat/reports`, `POST .../{rid}/correct` | Faculty of the course (US-64) |
+| `GET /institutions/{id}/chat/reports`, `POST .../{rid}/correct`, `POST .../{rid}/course-material` | College Admin, the course's HoD and faculty (US-64) |
+| `GET/POST /institutions/{id}/chat/documents`, `PUT/DELETE .../{did}`, `POST /institutions/{id}/chat/try` | College Admin (US-65) |
 
 Refusals: 404 for anything not yours, 409 with `locked_until` during an exam,
 429 for the daily limit, 403 for the monthly limit, 503 when the AI fails or is busy.

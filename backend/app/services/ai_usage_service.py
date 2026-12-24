@@ -175,12 +175,13 @@ async def college_usage(session: AsyncSession, institution: Institution, month_t
 
 
 async def _chatbot(session: AsyncSession, institution_id: int, month: date) -> dict | None:
-    """US-63: the chatbot's own part, per course and never per person. None
+    """US-63: the chatbot's own part, per course (no course: the college itself,
+    US-65) and never per person. None
     while the server has no chatbot and nothing was asked."""
     rows = (
         await session.execute(
             select(ChatUsage, Course.code, Course.name)
-            .join(Course, Course.id == ChatUsage.course_id)
+            .outerjoin(Course, Course.id == ChatUsage.course_id)
             .where(ChatUsage.institution_id == institution_id, ChatUsage.month == month)
             .order_by(ChatUsage.cost_inr.desc(), ChatUsage.questions.desc(), Course.code, Course.id)
         )
