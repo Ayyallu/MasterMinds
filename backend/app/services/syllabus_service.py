@@ -20,7 +20,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
-from app.models import Course, Document, DocumentSection, QuestionVersion
+from app.models import ChatReport, Course, Document, DocumentSection, QuestionVersion
 from app.schemas import CurrentUser
 from app.services import outcome_service
 from app.services.auth_service import AuthError, record_audit
@@ -368,6 +368,7 @@ async def delete_syllabus(
         .where(QuestionVersion.source_document_id == doc.id)
         .values(source_document_id=None)
     )
+    await session.execute(update(ChatReport).where(ChatReport.document_id == doc.id).values(document_id=None))
     await session.execute(delete(DocumentSection).where(DocumentSection.document_id == doc.id))
     await record_audit(
         session, "syllabus.deleted", actor_user_id=current.id, institution_id=institution_id,

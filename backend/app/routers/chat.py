@@ -1,4 +1,4 @@
-"""US-60 to US-63: the chatbot's switch, limits, trying it out, and students' chats."""
+"""US-60 to US-64: the chatbot's switch, limits, trying it out, and students' chats."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -17,7 +17,7 @@ from app.db import get_session
 from app.dependencies import get_current_user, require_institution_admin, require_institution_staff
 from app.routers.ai import _queue_budget_warning
 from app.schemas import CurrentUser
-from app.services import chat_answer_service, chat_budget_service, chat_lock_service, chat_service, chat_thread_service, outcome_service
+from app.services import chat_answer_service, chat_budget_service, chat_lock_service, chat_report_service, chat_service, chat_thread_service, outcome_service
 from app.services.auth_service import AuthError
 
 router = APIRouter(tags=["chatbot"])
@@ -51,6 +51,22 @@ class ChatAskIn(ChatTryIn):
     course_id: int
     thread_id: int | None = None
     client_id: str = Field(pattern=r"^[A-Za-z0-9-]{8,64}$")
+
+
+class ReportIn(BaseModel):
+    model_config = {"hide_input_in_errors": True}
+
+    reason: str = Field(max_length=2000)
+
+
+class CorrectionIn(BaseModel):
+    correction: str = Field(max_length=10_000)
+
+
+class MaterialIn(BaseModel):
+    question: str = Field(max_length=2000)
+    # As when sharing a document: it holds no exam questions or answers.
+    no_exam_questions: bool = False
 
 
 def _refused(exc: AuthError) -> JSONResponse:
@@ -229,3 +245,69 @@ async def delete_thread(
         raise _err(exc)
     await session.commit()
     return Response(status_code=204)
+
+
+@router.post("/student/chat/turns/{turn_id}/report")
+async def report_answer(
+    turn_id: int,
+    payload: ReportIn,
+    current: CurrentUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    """US-64: send this answer, with a reason, to the course's faculty."""
+    try:
+        turn = await chat_thread_service.report_answer(session, current, turn_id, payload.reason)
+    except AuthError as exc:
+        return _refused(exc)
+    await session.commit()
+    return turn
+
+
+@router.get("/institutions/{institution_id}/chat/reports")
+async def list_reports(
+    institution_id: int,
+    corrected: bool = False,
+    current: CurrentUser = Depends(require_institution_staff()),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """Reports of the courses this person manages, never saying who sent them."""
+    try:
+        return await chat_report_service.list_reports(session, current, institution_id, corrected=corrected)
+    except AuthError as exc:
+        raise _err(exc)
+
+
+@router.post("/institutions/{institution_id}/chat/reports/{report_id}/correct")
+async def correct_report(
+    institution_id: int,
+    report_id: int,
+    payload: CorrectionIn,
+    current: CurrentUser = Depends(require_institution_staff()),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    try:
+        out = await chat_report_service.correct(session, current, institution_id, report_id, payload.correction)
+    except AuthError as exc:
+        raise _err(exc)
+    await session.commit()
+    return out
+
+
+@router.post("/institutions/{institution_id}/chat/reports/{report_id}/course-material")
+async def add_correction_to_material(
+    institution_id: int,
+    report_id: int,
+    payload: MaterialIn,
+    current: CurrentUser = Depends(require_institution_staff()),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    try:
+        out = await chat_report_service.add_to_material(
+            session, current, institution_id, report_id,
+            question=payload.question, no_exam_questions=payload.no_exam_questions,
+        )
+    except AuthError as exc:
+        await session.rollback()
+        raise _err(exc)
+    await session.commit()
+    return out

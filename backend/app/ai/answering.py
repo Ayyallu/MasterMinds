@@ -79,6 +79,7 @@ _ANSWER_SYSTEM = (
     "Answer only from the numbered extracts. Do not add facts from your own knowledge, even when you "
     "are sure of them; you may explain, reword or give a simple example of what the extracts say. "
     "If the extracts do not answer the question, set \"found\" to false and leave \"answer\" empty. "
+    "If extracts disagree, follow the one whose title starts with \"Faculty correction\". "
     "If they answer only part of it, answer that part and say what is not covered. "
     "Write in the language of the student's latest question, in plain words, in at most about 200 "
     "words. Plain text only: no links, HTML or Markdown. Wrap mathematics as LaTeX in \\( ... \\), "

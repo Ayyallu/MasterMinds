@@ -18,9 +18,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.ai.answering import HISTORY_TURNS
-from app.models import ChatThread, ChatTurn, Course
+from app.models import ChatReport, ChatThread, ChatTurn, Course
 from app.schemas import CurrentUser
-from app.services import chat_answer_service, chat_lock_service, chat_service
+from app.services import chat_answer_service, chat_lock_service, chat_report_service, chat_service
 from app.services.auth_service import AuthError
 from app.services.chat_budget_service import STALE_AFTER
 
@@ -45,10 +45,11 @@ class Asked:
     locked: chat_lock_service.ChatLocked | None = None
 
 
-def _out(turn: ChatTurn) -> dict:
+def _out(turn: ChatTurn, report: ChatReport | None = None) -> dict:
     return {
         "id": turn.id, "thread_id": turn.thread_id, "client_id": turn.client_id, "question": turn.question,
         "status": turn.status, "answer": turn.answer, "sources": turn.sources, "created_at": turn.created_at,
+        "report": chat_report_service.student_view(report),
     }
 
 
@@ -60,8 +61,10 @@ async def _own_thread(session: AsyncSession, current: CurrentUser, thread_id: in
 
 
 async def _history(session: AsyncSession, thread_id: int) -> list[tuple[str, str]]:
+    """Earlier answers, with the faculty's correction in place of a wrong one."""
     rows = await session.execute(
-        select(ChatTurn.question, ChatTurn.answer)
+        select(ChatTurn.question, func.coalesce(ChatReport.correction, ChatTurn.answer))
+        .outerjoin(ChatReport, ChatReport.turn_id == ChatTurn.id)
         .where(ChatTurn.thread_id == thread_id, ChatTurn.status == "answered")
         .order_by(ChatTurn.id.desc()).limit(HISTORY_TURNS)
     )
@@ -103,7 +106,7 @@ async def ask(
     elif turn.status == "pending":
         raise AuthError(STILL_ANSWERING, 409)
     elif turn.status != "failed":
-        return Asked(_out(turn))
+        return Asked(_out(turn, (await chat_report_service.by_turn(session, [turn.id])).get(turn.id)))
     else:
         turn.status, turn.created_at = "pending", now
     turn_id, asked = turn.id, turn.question
@@ -153,8 +156,13 @@ async def list_threads(session: AsyncSession, current: CurrentUser, institution_
         select(func.min(ChatTurn.id)).where(ChatTurn.thread_id == ChatThread.id)
         .correlate(ChatThread).scalar_subquery()
     )
+    corrected = (
+        select(ChatReport.id).join(ChatTurn, ChatTurn.id == ChatReport.turn_id)
+        .where(ChatTurn.thread_id == ChatThread.id, ChatReport.correction.is_not(None))
+        .correlate(ChatThread).exists()
+    )
     rows = await session.execute(
-        select(ChatThread, Course.code, Course.name, ChatTurn.question)
+        select(ChatThread, Course.code, Course.name, ChatTurn.question, corrected)
         .join(Course, Course.id == ChatThread.course_id)
         .join(ChatTurn, ChatTurn.id == first)
         .where(ChatThread.user_id == current.id, ChatThread.institution_id == institution_id)
@@ -164,8 +172,8 @@ async def list_threads(session: AsyncSession, current: CurrentUser, institution_
     lock = await chat_lock_service.current_lock(session, current)
     return [
         {"id": t.id, "course_id": t.course_id, "course_code": code, "course_name": name,
-         "title": question[:TITLE_CHARS], "last_activity_at": t.last_activity_at}
-        for t, code, name, question in rows if not lock.of(t.course_id)[0]
+         "title": question[:TITLE_CHARS], "last_activity_at": t.last_activity_at, "corrected": fixed}
+        for t, code, name, question, fixed in rows if not lock.of(t.course_id)[0]
     ]
 
 
@@ -173,21 +181,31 @@ async def read_thread(session: AsyncSession, current: CurrentUser, thread_id: in
     thread = await _own_thread(session, current, thread_id)
     await chat_service.require_student(session, current, thread.institution_id)
     await chat_lock_service.require_open(session, current, thread.course_id)
-    turns = await session.scalars(select(ChatTurn).where(ChatTurn.thread_id == thread.id).order_by(ChatTurn.id))
-    return {"id": thread.id, "course_id": thread.course_id, "turns": [_out(t) for t in turns]}
+    turns = list(await session.scalars(
+        select(ChatTurn).where(ChatTurn.thread_id == thread.id).order_by(ChatTurn.id)
+    ))
+    reports = await chat_report_service.by_turn(session, [t.id for t in turns])
+    return {"id": thread.id, "course_id": thread.course_id, "turns": [_out(t, reports.get(t.id)) for t in turns]}
+
+
+async def report_answer(session: AsyncSession, current: CurrentUser, turn_id: int, reason: str) -> dict:
+    report = await chat_report_service.report(session, current, turn_id, reason)
+    return _out(await session.get(ChatTurn, turn_id), report)
 
 
 async def delete_thread(session: AsyncSession, current: CurrentUser, thread_id: int) -> None:
     """Always allowed, also during an exam: it shows nothing. The day's count
     stays (chat_charges)."""
     thread = await _own_thread(session, current, thread_id)
+    await chat_report_service.forget_turns(session, select(ChatTurn.id).where(ChatTurn.thread_id == thread.id))
     await session.execute(delete(ChatTurn).where(ChatTurn.thread_id == thread.id))
     await session.execute(delete(ChatThread).where(ChatThread.id == thread.id))
 
 
 async def sweep(maker: async_sessionmaker[AsyncSession], now: datetime | None = None) -> int:
     """Scheduler: mark questions cut off by a restart as failed, so they can be
-    sent again, and delete chats unused for 90 days. Returns chats deleted."""
+    sent again, and delete chats unused for 90 days and reports (US-64) after
+    180. Returns chats deleted."""
     now = now or datetime.now(timezone.utc)
     async with maker() as session:
         await session.execute(
@@ -195,6 +213,8 @@ async def sweep(maker: async_sessionmaker[AsyncSession], now: datetime | None = 
             .values(status="failed")
         )
         old = select(ChatThread.id).where(ChatThread.last_activity_at < now - KEEP_FOR)
+        await chat_report_service.forget_turns(session, select(ChatTurn.id).where(ChatTurn.thread_id.in_(old)))
+        await session.execute(delete(ChatReport).where(ChatReport.created_at < now - chat_report_service.KEEP_FOR))
         await session.execute(delete(ChatTurn).where(ChatTurn.thread_id.in_(old)))
         gone = await session.execute(delete(ChatThread).where(ChatThread.last_activity_at < now - KEEP_FOR))
         await session.commit()
