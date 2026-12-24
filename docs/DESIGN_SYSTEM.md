@@ -5,7 +5,7 @@ introduce raw colours, spacing or one-off controls.
 
 ## Tokens (`frontend/app/globals.css`, `:root`)
 - **Colour:** semantic tokens first: `--bg-app`, `--bg-surface`, `--bg-subtle`, `--bg-muted`, `--border`, `--border-strong`, `--text-strong`, `--text`, `--text-muted`, `--text-faint`, `--accent`, `--focus-ring`, and the status sets `--success-*`, `--warning-*`, `--danger-*`, `--info-*`. Brand gradients: `--grad-brand`, `--grad-brand-soft`.
-- **Type:** `--font-sans`, `--font-display`, `--font-mono`; sizes `--text-xs` to `--text-4xl`.
+- **Type:** `--font-sans`, `--font-display`, `--font-mono`; sizes `--text-xs` to `--text-4xl`. Font files live in `frontend/app/fonts/` (Inter, Plus Jakarta Sans); do not use `next/font/google`, which downloads at build time.
 - **Spacing:** `--s-1` (4px) to `--s-16` (64px).
 - **Radius:** `--r-xs` to `--r-xl`, `--r-full`.
 - **Elevation and motion:** `--shadow-xs` to `--shadow-lg`, `--shadow-focus`; `--ease`, `--dur-fast`, `--dur`. `prefers-reduced-motion` turns animations off.
