@@ -59,7 +59,8 @@ async def test_off_by_default_then_on_for_courses_with_shared_material(client, f
     r = await _turn(client, inst, h["admin"])
     course = {"id": course_id, "code": "CS301", "name": "Operating Systems"}
     assert r.json() == {"available": True, "enabled": True, "courses": [{**course, "documents": 1}]}
-    assert await _seen(client, inst, h["stu"]) == {"enabled": True, "courses": [course]}
+    seen = {**course, "locked": False, "locked_until": None}
+    assert await _seen(client, inst, h["stu"]) == {"enabled": True, "courses": [seen]}
 
     r = await client.put(share, json={"shared": False}, headers=h["fac"])
     assert r.json()["shared_with_students"] is False

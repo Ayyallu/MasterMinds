@@ -9,7 +9,7 @@ the same people even if the sync has not been re-run.
 """
 from __future__ import annotations
 
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
@@ -50,6 +50,23 @@ async def student_can_take(session: AsyncSession, exam: Exam, student_user_id: i
         if enr is not None:
             return True
     return False
+
+
+def student_exam_filter(student_user_id: int):
+    """``student_can_take`` as a WHERE clause on Exam; keep the two the same."""
+    registered = select(CourseRegistration.id).where(
+        CourseRegistration.offering_id == Exam.course_offering_id,
+        CourseRegistration.student_user_id == student_user_id,
+        CourseRegistration.status == ACTIVE,
+    ).exists()
+    enrolled = select(Enrollment.id).where(
+        Enrollment.student_user_id == student_user_id,
+        Enrollment.institution_id == Exam.institution_id,
+        Enrollment.class_group_id == Exam.class_group_id,
+        Enrollment.status == EnrollmentStatus.active.value,
+    ).exists()
+    college_wide = and_(Exam.course_offering_id.is_(None), Exam.class_group_id.is_(None))
+    return or_(college_wide, registered, enrolled)
 
 
 async def faculty_teaches(

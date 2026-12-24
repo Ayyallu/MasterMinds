@@ -1,7 +1,7 @@
 """US-61: is the chatbot on, and what may it read?
 
-``student_courses`` and ``shared_document_ids`` are the only way course
-material reaches a student through the chatbot (US-60 builds on them).
+``open_documents`` is the only way to get the material for a student's
+question: it checks the switch, the registration and the exam lock (US-62).
 """
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import get_settings
 from app.models import ChatSettings, Course, CourseOffering, CourseRegistration, Document, RoleName
 from app.schemas import CurrentUser
+from app.services import chat_lock_service
 from app.services.auth_service import AuthError, record_audit
 
 
@@ -98,7 +99,28 @@ async def student_courses(session: AsyncSession, current: CurrentUser, instituti
         )
         .order_by(Course.code, Course.id)
     )
-    return [{"id": i, "code": c, "name": n} for i, c, n in rows]
+    lock = await chat_lock_service.current_lock(session, current)
+    out = []
+    for i, c, n in rows:
+        locked, until = lock.of(i)
+        out.append({"id": i, "code": c, "name": n, "locked": locked, "locked_until": until})
+    return out
+
+
+async def open_documents(
+    session: AsyncSession, current: CurrentUser, institution_id: int, course_id: int
+) -> list[int]:
+    """The documents a question about this course may be answered from.
+
+    404 when the chatbot is off or the course is not one of the student's
+    courses with shared material; ChatLocked (409) during an exam. After the AI
+    has answered, call ``chat_lock_service.require_open`` again before showing
+    the answer: an exam may have started meanwhile."""
+    courses = await student_courses(session, current, institution_id)
+    if not any(c["id"] == course_id for c in courses or []):
+        raise AuthError("Course not found", 404)
+    await chat_lock_service.require_open(session, current, course_id)
+    return await shared_document_ids(session, institution_id, course_id)
 
 
 async def shared_document_ids(session: AsyncSession, institution_id: int, course_id: int) -> list[int]:

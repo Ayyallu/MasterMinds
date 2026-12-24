@@ -1,6 +1,6 @@
 # College AI chatbot: story review and design
 
-> US-61 built 2026-12-24 (switch, sharing, search column), hidden by `CHAT_ENABLED=false`.
+> US-61 (switch, sharing, search column) and the US-62 exam lock built 2026-12-24, hidden by `CHAT_ENABLED=false`.
 > "Try it" moved to step 2 because it needs the US-63 limits. The limit columns of
 > `chat_settings` come with US-63.
 >

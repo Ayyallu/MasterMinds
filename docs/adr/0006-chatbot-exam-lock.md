@@ -1,7 +1,7 @@
 # ADR-0006: The chatbot is locked by the exam clock
 
 ## Status
-Proposed (2026-12-24). Applies to US-62.
+Accepted (2026-12-24); the lock is built (US-62). US-60 applies it to questions and old chats.
 
 ## Context
 A chatbot in the same product as the exam must not help during it. Exams have a
