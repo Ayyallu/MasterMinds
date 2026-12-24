@@ -134,7 +134,7 @@ async def test_json_mode_rejection_falls_back(nim):
     assert len(result.candidates) == 1 and len(calls) == 2
 
 
-@pytest.mark.parametrize("status,needle", [(403, "rejected the API key"), (401, "rejected the API key"), (410, "not available")])
+@pytest.mark.parametrize("status,needle", [(403, "refused the request for model"), (401, "rejected the API key"), (410, "not available")])
 async def test_permanent_errors_are_clear_and_secret_free(nim, status, needle):
     state, _ = nim
     state["handler"] = lambda req, body: httpx.Response(status, json={"detail": "nope"})
@@ -142,6 +142,24 @@ async def test_permanent_errors_are_clear_and_secret_free(nim, status, needle):
         await nvidia.NvidiaNimProvider().generate(GenerationSpec(question_type="single_mcq", count=1))
     assert needle in str(exc.value)
     assert "nvapi-test" not in str(exc.value)
+
+
+async def test_403_gives_the_reason_the_model_and_hides_the_key(nim):
+    state, _ = nim
+    provider = nvidia.NvidiaNimProvider(api_key="nvapi-secret-0123456789", model="some/model")
+    state["handler"] = lambda req, body: httpx.Response(
+        403, json={"title": "Forbidden", "detail": "Key nvapi-secret-0123456789\nhas no access."})
+    with pytest.raises(ProviderAuthError) as exc:
+        await provider.check()
+    message = str(exc.value)
+    assert "model 'some/model' (HTTP 403: Key [key] has no access)." in message
+    assert "nvapi-secret" not in message and len(message) <= 500
+
+    # A gateway's HTML page is not shown as the reason.
+    state["handler"] = lambda req, body: httpx.Response(403, text="<html><body>Forbidden</body></html>")
+    with pytest.raises(ProviderAuthError) as exc:
+        await provider.check()
+    assert "(HTTP 403)." in str(exc.value) and "<" not in str(exc.value)
 
 
 async def test_garbage_output_is_provider_error(nim):
@@ -173,7 +191,7 @@ async def test_auth_failure_not_retried_and_reason_kept(nim, sessionmaker, facto
         )
         await s.commit()
     assert job.status == "failed"
-    assert "rejected the API key" in job.error
+    assert f"refused the request for model '{provider.model}' (HTTP 403: Authorization failed)" in job.error
     assert len(calls) == 1  # no pointless retries
     async with sessionmaker() as s:
         row = await s.get(AiMonthlySpend, (inst.id, job.spend_month))

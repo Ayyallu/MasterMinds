@@ -114,8 +114,16 @@ class BatchedProvider(QuestionProvider):
         """The most output tokens a call asking for ``max_tokens`` can use."""
         return max_tokens
 
-    def _bad_key(self, status: int) -> ProviderAuthError:
-        return ProviderAuthError(f"{self.label} rejected the API key (HTTP {status}). {self.key_help}")
+    def _bad_key(self, status: int, detail: object = "") -> ProviderAuthError:
+        """401: the key is wrong. 403: the key, or its access to the model."""
+        reason = self._safe(detail)
+        http = f"HTTP {status}: {reason}" if reason else f"HTTP {status}"
+        if status == 403:
+            return ProviderAuthError(
+                f"{self.label} refused the request for model '{self.model}' ({http}). The key may be revoked or "
+                f"expired, or its account may not have access to this model. {self.key_help} {self.model_help}"
+            )
+        return ProviderAuthError(f"{self.label} rejected the API key ({http}). {self.key_help}")
 
     def _no_model(self, status: int) -> ProviderAuthError:
         return ProviderAuthError(
@@ -124,7 +132,7 @@ class BatchedProvider(QuestionProvider):
 
     def _safe(self, detail: object) -> str:
         """Short provider text with the key removed, in case it is echoed."""
-        return str(detail or "").replace(self._key, "[key]")[:200]
+        return " ".join(str(detail or "").replace(self._key, "[key]").split())[:200].rstrip(" .")
 
     def _candidates(self, content: str, spec: GenerationSpec, count: int) -> list[dict]:
         items = _extract_questions(content)

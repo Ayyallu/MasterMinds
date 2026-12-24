@@ -16,7 +16,8 @@ def _error_body(resp: httpx.Response) -> tuple[str, str]:
     try:
         body = resp.json()
     except ValueError:
-        return resp.text, ""
+        text = resp.text.strip()
+        return ("" if text.startswith("<") else text), ""  # an HTML page is not a reason
     if not isinstance(body, dict):
         return "", ""
     msg = body.get("detail") or body.get("title") or body.get("error") or ""
@@ -64,7 +65,7 @@ class ChatCompletionsProvider(BatchedProvider):
         message, code = _error_body(resp)
         detail = self._safe(message)
         if status in (401, 403):
-            return self._bad_key(status)
+            return self._bad_key(status, message)
         if status in (404, 410):
             return self._no_model(status)
         lowered = detail.lower()
