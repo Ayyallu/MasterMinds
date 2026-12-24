@@ -32,7 +32,7 @@ Multi-tenant online examination platform for schools and colleges.
 
 - **Phase 11 (cross-institution question reuse):** implemented — reduces AI usage by reusing approved questions across institutions. Question versions carry an institution-independent classification (`subject`, `grade_label`, `topics_key`, normalized lower-case). Institution Admin may **opt in per question** to share an **approved, AI-generated** private question: an **anonymous, detached copy** goes to the global library as `in_review` and needs **Central Academic Reviewer** approval (blocked while the question is in an approved/scheduled/live exam; identical text not duplicated). Before generating, staff get a **library-first** check (`/library/matches`) and can **adopt** matching approved global questions so only the shortfall is generated. **Only adopted global questions are eligible for an institution's exam pools** (previously any approved global question could fill a pool regardless of subject); adoptions may map onto the adopter's own topic. Migration `0010_library_reuse`.
 
-- **Latest migration:** `0038_chat_threads` (students' chats).
+- **Latest migration:** `0040_college_documents` (college information for the chatbot).
 
 **All phases (1 → 11) are implemented and verified.**
 
@@ -183,12 +183,25 @@ Multi-tenant online examination platform for schools and colleges.
 - Providers: `app/ai/batched.py` (shared prompt, batching, parsing), `chat.py` (chat-completions shape) with `nvidia.py` and `openai.py`, and `claude.py` (official `anthropic` SDK, structured outputs, server-side refusal fallback, SDK retries off because `generation_service` retries). Base URLs are fixed; a college cannot set one.
 - UI: `/admin/ai-keys` (`components/AiKeys.tsx`; nav Platform / Institution -> AI keys). Tests: `tests/test_ai_keys.py`, `frontend/e2e/test_ai_keys.py`.
 
-## College chatbot, step 0 (US-60 to US-65, in progress)
-- Design `docs/design/college-ai-chatbot.md`, ADR-0005 to ADR-0007. This part is the answering engine and its test; US-60 to US-63 below are built, US-64 and US-65 are not.
-- `app/ai/answering.py` `answer_question`: AI call for search words -> caller's `search` -> AI call that answers from those pages only. Returns `Answer.status` answered / not_found / distress / declined; an answer that cites no page it was given is `not_found`. 45 s in total. No student identity in requests; question and answer text is never logged. `whole=` skips the search for small courses.
+## College chatbot (US-60 to US-65)
+- Design `docs/design/college-ai-chatbot.md`, ADR-0005 to ADR-0007. This part is the answering engine and its test; US-60 to US-65 below are built.
+- `app/ai/answering.py` `answer_question`: AI call for search words -> caller's `search` -> AI call that answers from those pages only. Returns `Answer.status` answered / not_found / distress / declined / personal (asks for their own records); an answer that cites no page it was given is `not_found`. 45 s in total. No student identity in requests; question and answer text is never logged. `whole=` skips the search for small courses.
 - `app/services/chat_search.find_pages`: PostgreSQL full-text search over the given `document_ids` only (the caller checks access); terms are bound values. Uses the stored column `search` (`SEARCH_COLUMN`, migration 0036).
 - Providers gained `ask_json(client, system, user, schema, max_tokens)`; `ProviderRefused` is a safety refusal. Claude Haiku is called without `fallbacks` (not supported there).
 - Test: `python -m scripts.eval_chatbot` (`--search-only` is free; otherwise paid, asks first). Data `evals/chatbot.json`. **Do not let students use the chatbot until a model meets the targets.** Tests: `tests/test_chatbot_answering.py`, `tests/test_ai_keys.py`.
+
+## Reported chatbot answers (US-64)
+- `app/services/chat_report_service.py`, table `chat_reports` (migration `0039_chat_reports`): a copy of question, answer and sources plus the reason; one per answer. `POST /student/chat/turns/{id}/report` `{reason}` (own answered turn of a course chat, not while locked). The report survives deleting the chat and goes after 180 days (scheduler).
+- **Never tell staff who reported:** no endpoint returns `user_id`, and making a report is deliberately not audited (College Admins read the audit log).
+- `GET /institutions/{id}/chat/reports?corrected=`, `POST .../{rid}/correct` `{correction}`, `POST .../{rid}/course-material` `{question, no_exam_questions}`: the people who manage the course (`outcome_service.can_manage`; `_mine` is its SQL form, keep them the same), else 404. Adding saves a normal shared syllabus document titled "Faculty correction: ..." (the answering rules prefer that title); while it exists the correction cannot be changed. Audit `chat.report_corrected`.
+- The student sees the correction under the answer, and follow-up questions use it instead of the wrong answer.
+- UI: `/admin/chat-reports` (nav Assessment -> Reported answers), report dialog in `/student/chat`. Staff get no email about reports. Tests: `tests/test_chat_reports.py`, `frontend/e2e/test_student_chat.py`, `test_chatbot_settings.py`.
+
+## College information in the chatbot (US-65)
+- `documents.for_college` marks documents about the college itself (`course_id` NULL). College Admin only: `GET/POST /institutions/{id}/chat/documents`, `PUT/DELETE .../{did}` (`{published, no_exam_questions}`), `POST /institutions/{id}/chat/try`. Uses `syllabus_service` (audit `college_document.*`); the course syllabus endpoints never return or change them.
+- A chat with `course_id` null is about the college (`chat_threads`, `chat_charges`, `chat_usage`; the last now has its own id and a unique index on college, month and coalesce(course_id, 0)). `POST /student/chat/ask` needs `course_id`, null for the college. `GET /student/chat` adds `college` (`locked`, `locked_until`; null when nothing is published). Any student of the college may ask. Only a lock on everything closes it (`ChatLock.of(None)`).
+- Sources carry `published` for college documents. Not found shows the college's contact details; status `personal` points to the results page. Reports (US-64) are for course answers only.
+- UI: `components/CollegeDocuments.tsx` on `/admin/chatbot`; "My college" in the student chat. Migration `0040_college_documents`. Tests: `tests/test_chat_college.py` (one Postgres test via `PG_TEST_DATABASE_URL`).
 
 ## Chatbot switch and shared documents (US-61)
 - Two switches: `CHAT_ENABLED` on the server (default false; hides every chatbot control and returns 404 on changes; `/auth/me` returns `chat_available`) and each college's own (`chat_settings`, no row = off). **Keep `CHAT_ENABLED` false in deployments until a real model meets the targets of the chatbot test.**

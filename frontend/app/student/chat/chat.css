@@ -47,3 +47,10 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+.chat-copy {
+  max-height: 240px;
+  overflow-y: auto;
+  padding: var(--s-3);
+  border-radius: var(--r-md);
+  background: var(--bg-muted);
+}

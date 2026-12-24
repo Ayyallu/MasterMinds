@@ -52,6 +52,8 @@ async def report(session: AsyncSession, current: CurrentUser, turn_id: int, reas
     thread = await session.get(ChatThread, turn.thread_id)
     await chat_service.require_student(session, current, thread.institution_id)
     await chat_lock_service.require_open(session, current, thread.course_id)
+    if thread.course_id is None:
+        raise AuthError("Contact your college about this answer", 409)
     if turn.status != "answered":
         raise AuthError("Only an answer can be reported", 409)
     if await by_turn(session, [turn.id]):

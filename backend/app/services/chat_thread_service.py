@@ -1,4 +1,4 @@
-"""US-60: a student's chats about their courses.
+"""US-60: a student's chats about their courses, or the college (US-65).
 
 A question is saved in the same commit that counts it (chat_budget_service),
 before the AI is called. The browser gives each question a ``client_id``, so
@@ -17,8 +17,8 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.ai.answering import HISTORY_TURNS
-from app.models import ChatReport, ChatThread, ChatTurn, Course
+from app.ai.answering import HISTORY_TURNS, Source
+from app.models import ChatReport, ChatThread, ChatTurn, Course, Institution
 from app.schemas import CurrentUser
 from app.services import chat_answer_service, chat_lock_service, chat_report_service, chat_service
 from app.services.auth_service import AuthError
@@ -43,6 +43,18 @@ class Asked:
     warning_due: bool = False
     # An exam began while the AI was answering: saved, but not to be shown yet.
     locked: chat_lock_service.ChatLocked | None = None
+
+
+def sources_out(cited: list[Source]) -> list[dict]:
+    """As saved and shown. College documents also say when they were published."""
+    return [
+        {"title": s.title, "label": s.label, **({"published": _utc(s.published).isoformat()} if s.published else {})}
+        for s in cited
+    ]
+
+
+def _utc(when: datetime) -> datetime:
+    return when if when.tzinfo else when.replace(tzinfo=timezone.utc)
 
 
 def _out(turn: ChatTurn, report: ChatReport | None = None) -> dict:
@@ -72,7 +84,7 @@ async def _history(session: AsyncSession, thread_id: int) -> list[tuple[str, str
 
 
 async def ask(
-    session: AsyncSession, current: CurrentUser, *, institution_id: int, course_id: int,
+    session: AsyncSession, current: CurrentUser, *, institution_id: int, course_id: int | None,
     question: str, client_id: str, thread_id: int | None = None,
 ) -> Asked:
     """One question, start to finish. Refused with 404 (not their course or
@@ -111,11 +123,12 @@ async def ask(
         turn.status, turn.created_at = "pending", now
     turn_id, asked = turn.id, turn.question
     history = await _history(session, thread.id)
+    about = await (session.get(Institution, institution_id) if course_id is None else session.get(Course, course_id))
 
     try:
         # Commits the question together with its place in the limits.
         result = await chat_answer_service.ask(
-            session, course=await session.get(Course, course_id), user_id=current.id, question=asked,
+            session, course=about, user_id=current.id, question=asked,
             document_ids=documents, history=history,
         )
     except AuthError:  # a limit refused it: nothing was saved
@@ -134,7 +147,7 @@ async def ask(
     saved = await session.execute(
         update(ChatTurn).where(ChatTurn.id == turn_id).values(
             status=answer.status, answer=answer.text,
-            sources=[{"title": s.title, "label": s.label} for s in answer.cited],
+            sources=sources_out(answer.cited),
         )
     )
     await session.commit()
@@ -163,7 +176,7 @@ async def list_threads(session: AsyncSession, current: CurrentUser, institution_
     )
     rows = await session.execute(
         select(ChatThread, Course.code, Course.name, ChatTurn.question, corrected)
-        .join(Course, Course.id == ChatThread.course_id)
+        .outerjoin(Course, Course.id == ChatThread.course_id)
         .join(ChatTurn, ChatTurn.id == first)
         .where(ChatThread.user_id == current.id, ChatThread.institution_id == institution_id)
         .order_by(ChatThread.last_activity_at.desc(), ChatThread.id.desc())

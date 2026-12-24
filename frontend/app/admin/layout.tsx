@@ -71,6 +71,9 @@ function buildNav(me: Me): NavGroup[] {
         { href: "/admin/ai", label: tr("adminLayout.aiGeneration"), icon: <Icon.Sparkles size={18} /> },
         { href: "/admin/exams", label: tr("adminLayout.exams"), icon: <Icon.ClipboardCheck size={18} /> },
         { href: "/admin/results", label: tr("adminLayout.resultsReports"), icon: <Icon.Chart size={18} /> },
+        ...(me.chat_available
+          ? [{ href: "/admin/chat-reports", label: tr("adminLayout.chatReports"), icon: <Icon.Inbox size={18} /> }]
+          : []),
       ],
     });
   }

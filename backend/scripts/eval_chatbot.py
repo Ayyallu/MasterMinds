@@ -109,14 +109,17 @@ def score(rows: list[Row]) -> dict:
 async def load_notes(session: AsyncSession, data: dict) -> tuple[list[int], dict[int, list]]:
     """Temporary tables with the real tables' names, so the real search runs
     unchanged. Returns (document ids, section id -> [code, page])."""
-    await session.execute(text("CREATE TEMPORARY TABLE documents (id int PRIMARY KEY, title text, filename text)"))
+    await session.execute(text(
+        "CREATE TEMPORARY TABLE documents (id int PRIMARY KEY, title text, filename text, "
+        "for_college boolean DEFAULT false, shared_at timestamptz)"
+    ))
     await session.execute(text(
         "CREATE TEMPORARY TABLE document_sections (id int PRIMARY KEY, document_id int, position int, "
         f"label text, text text, {chat_search.SEARCH_COLUMN})"
     ))
     pages: dict[int, list] = {}
     for d, doc in enumerate(data["documents"], 1):
-        await session.execute(text("INSERT INTO pg_temp.documents VALUES (:i, :t, :t)"), {"i": d, "t": doc["title"]})
+        await session.execute(text("INSERT INTO pg_temp.documents (id, title, filename) VALUES (:i, :t, :t)"), {"i": d, "t": doc["title"]})
         for n, body in enumerate(doc["pages"], 1):
             sid = len(pages) + 1
             pages[sid] = [doc["code"], n]

@@ -198,7 +198,7 @@ export function CourseSyllabus({ institutionId, courseId }: { institutionId: num
           </div>
         )}
         {chat && canManage && data?.documents.some((d) => d.shared_with_students) && (
-          <TryChat key={courseId} institutionId={institutionId} courseId={courseId} />
+          <TryChat key={courseId} path={`/institutions/${institutionId}/courses/${courseId}/chat/try`} />
         )}
       </div>
       {sharing && (

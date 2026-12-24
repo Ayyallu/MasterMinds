@@ -722,6 +722,7 @@ input[type="radio"] {
 /* Long emails/addresses wrap instead of pushing the row actions off-screen. */
 .table td:not(:last-child) { overflow-wrap: break-word; }
 /* For cells holding one long token (emails, URLs): allow breaking inside it. */
+.break-any { overflow-wrap: anywhere; }
 .table td.break-any { overflow-wrap: anywhere; min-width: 22ch; }
 /* The last column holds row actions: keep its buttons on one line and pinned
    to the right edge whenever the table still needs to scroll sideways. */

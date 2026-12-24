@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { api } from "@/lib/api";
 import { tr } from "@/lib/i18n";
+import { CollegeDocuments } from "@/components/CollegeDocuments";
 import { useMe } from "@/components/SessionProvider";
 import { Alert, Badge, Button, Card, CardHeader, Field, Input, LoadingState, PageHeader, Table, useToast } from "@/components/ui";
 
@@ -128,6 +129,7 @@ export default function ChatbotPage() {
                 </div>
               </div>
             </Card>
+            {me.active_institution_id !== undefined && <CollegeDocuments institutionId={me.active_institution_id} />}
           </>
         )}
       </div>

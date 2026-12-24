@@ -13,6 +13,8 @@ from test_syllabus import LONG, FakeApi, _open
 SETTINGS = f"/institutions/{INST}/chat/settings"
 LIMITS = f"/institutions/{INST}/chat/limits"
 TRY = f"/institutions/{INST}/courses/{COURSE}/chat/try"
+DOCS = f"/institutions/{INST}/chat/documents"
+REPORTS = f"/institutions/{INST}/chat/reports"
 SHARING = f"/institutions/{INST}/courses/{COURSE}/syllabus/61/sharing"
 
 
@@ -27,6 +29,8 @@ class ChatApi(FakeApi):
         self.reply = {"status": 200, "json": {
             "status": "answered", "answer": "All four conditions must hold, so \\(n \\ge 2\\).",
             "sources": [{"title": "CS301 syllabus", "label": "Page 3"}]}}
+        self.college: list[dict] = []
+        self.reports: list[dict] = []
         self.docs = [dict(LONG, shared_with_students=False)]
 
     def handle(self, route) -> None:
@@ -45,7 +49,32 @@ class ChatApi(FakeApi):
                 return route.fulfill(status=422, json={"detail": "Enter between 1 and 200 questions a day"})
             self.settings["limits"] = req.post_data_json
             return route.fulfill(json=self.settings)
-        if path == TRY:
+        if path == DOCS and req.method == "GET":
+            return route.fulfill(json={"max_bytes": 10 * 1024 * 1024, "documents": self.college})
+        if path == DOCS:
+            self.college.append({"id": 71, "title": "Exam rules", "filename": "rules.txt", "text_status": "ready",
+                                 "published_at": None})
+            return route.fulfill(status=201, json={"id": 71, "title": "Exam rules", "text_status": "ready"})
+        if path == f"{DOCS}/71":
+            if req.method == "DELETE":
+                self.college = []
+                return route.fulfill(status=204, body="")
+            self.calls.append(("PUT", path, req.post_data_json))
+            self.college[0]["published_at"] = "2026-12-24T09:00:00Z" if req.post_data_json["published"] else None
+            return route.fulfill(json={"id": 71})
+        if path.startswith(f"{REPORTS}?"):
+            fixed = path.endswith("true")
+            waiting = [r for r in self.reports if not r["correction"]]
+            return route.fulfill(json={"waiting": len(waiting), "reports": [r for r in self.reports if r["correction"]] if fixed else waiting})
+        if path.startswith(f"{REPORTS}/"):
+            self.calls.append(("POST", path, req.post_data_json))
+            report = self.reports[0]
+            if path.endswith("/correct"):
+                report["correction"] = req.post_data_json["correction"]
+            else:
+                report["in_course_material"] = True
+            return route.fulfill(json=report)
+        if path in (TRY, f"/institutions/{INST}/chat/try"):
             self.calls.append(("POST", path, req.post_data_json))
             return route.fulfill(**self.reply)
         if path == SHARING:
@@ -161,3 +190,60 @@ def test_faculty_try_the_chatbot_on_a_shared_course(page: Page) -> None:
     api.reply = {"status": 403, "json": {"detail": "The chatbot has reached its limit for this month."}}
     ask.click()
     expect(page.get_by_text("The chatbot has reached its limit for this month.")).to_be_visible()
+
+
+def test_college_admin_publishes_college_information(page: Page) -> None:
+    api = ChatApi(ADMIN)
+    _open(page, api, "/admin/chatbot")
+    expect(page.get_by_text("No college documents yet.")).to_be_visible()
+    page.get_by_label("College document file").set_input_files(
+        {"name": "rules.txt", "mimeType": "text/plain", "buffer": b"Enter within 30 minutes."})
+    expect(page.get_by_text("Not published")).to_be_visible()
+    expect(page.get_by_text("Try the chatbot")).to_have_count(0)
+    page.get_by_role("button", name="Publish Exam rules").click()
+    dialog = page.get_by_role("dialog")
+    send = dialog.get_by_role("button", name="Publish")
+    expect(send).to_be_disabled()
+    dialog.get_by_role("checkbox").check()
+    assert_accessible(page, "publish dialog")
+    send.click()
+    expect(page.get_by_text(re.compile("^Published .*2026"))).to_be_visible()
+    assert_accessible(page, "college information")
+    page.get_by_label("Try the chatbot").fill("How late can I enter?")
+    page.get_by_role("button", name="Ask", exact=True).click()
+    expect(page.get_by_text("From: CS301 syllabus, Page 3")).to_be_visible()
+    page.get_by_role("button", name="Stop publishing Exam rules").click()
+    expect(page.get_by_text("Not published")).to_be_visible()
+    page.get_by_role("button", name="Delete Exam rules").click()
+    page.get_by_role("dialog").get_by_role("button", name="Delete").click()
+    expect(page.get_by_text("No college documents yet.")).to_be_visible()
+    assert [c[2] for c in api.calls] == [{"published": True, "no_exam_questions": True}, {"question": "How late can I enter?"},
+                                         {"published": False, "no_exam_questions": False}]
+
+
+def test_faculty_correct_a_reported_answer(page: Page) -> None:
+    api = ChatApi(FACULTY)
+    api.reports = [{"id": 5, "course_id": COURSE, "course_code": "CS301", "course_name": "Operating Systems",
+                    "question": "I am Asha, what is a deadlock?", "answer": "It needs three conditions.",
+                    "sources": [{"title": "OS notes", "label": "Page 12"}], "reason": "The book says four",
+                    "created_at": "2026-12-24T09:00:00Z", "correction": None, "in_course_material": False}]
+    _open(page, api, "/admin")
+    page.get_by_role("link", name="Reported answers").click()
+    expect(page.get_by_text("The book says four")).to_be_visible()
+    assert_accessible(page, "reported answers")
+    page.get_by_role("button", name="Write correction").click()
+    page.get_by_role("dialog").get_by_label("Correction").fill("It needs four conditions.")
+    page.get_by_role("button", name="Save correction").click()
+    # Then it is offered to every student, with the question reworded.
+    dialog = page.get_by_role("dialog")
+    add = dialog.get_by_role("button", name="Add to course material")
+    expect(add).to_be_disabled()
+    dialog.get_by_role("textbox", name="Question").fill("What is a deadlock?")
+    dialog.get_by_role("checkbox").check()
+    assert_accessible(page, "add to course material")
+    add.click()
+    expect(page.get_by_text("No reports are waiting")).to_be_visible()
+    page.get_by_role("tab", name="Corrected").click()
+    expect(page.get_by_text("In the course material")).to_be_visible()
+    assert [c[2] for c in api.calls] == [{"correction": "It needs four conditions."},
+                                         {"question": "What is a deadlock?", "no_exam_questions": True}]

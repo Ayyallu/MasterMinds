@@ -1,4 +1,4 @@
-"""US-61: is the chatbot on, and what may it read?
+"""US-61, US-65: is the chatbot on, and what may it read?
 
 ``open_documents`` is the only way to get the material for a student's
 question: it checks the switch, the registration and the exam lock (US-62).
@@ -152,15 +152,32 @@ async def student_courses(session: AsyncSession, current: CurrentUser, instituti
     return out
 
 
+async def student_college(session: AsyncSession, current: CurrentUser, institution_id: int) -> dict | None:
+    """US-65: whether the student can ask about the college itself. None when
+    it has published nothing."""
+    if not await shared_document_ids(session, institution_id, None):
+        return None
+    locked, until = (await chat_lock_service.current_lock(session, current)).of(None)
+    return {"locked": locked, "locked_until": until}
+
+
 async def open_documents(
-    session: AsyncSession, current: CurrentUser, institution_id: int, course_id: int
+    session: AsyncSession, current: CurrentUser, institution_id: int, course_id: int | None
 ) -> list[int]:
-    """The documents a question about this course may be answered from.
+    """The documents a question about this course, or with None about the
+    college itself (US-65), may be answered from.
 
     404 when the chatbot is off or the course is not one of the student's
     courses with shared material; ChatLocked (409) during an exam. After the AI
     has answered, call ``chat_lock_service.require_open`` again before showing
     the answer: an exam may have started meanwhile."""
+    if course_id is None:
+        await require_student(session, current, institution_id)
+        documents = await shared_document_ids(session, institution_id, None)
+        if not documents:
+            raise AuthError("Your college has not published any information yet", 404)
+        await chat_lock_service.require_open(session, current, None)
+        return documents
     courses = await student_courses(session, current, institution_id)
     if not any(c["id"] == course_id for c in courses or []):
         raise AuthError("Course not found", 404)
@@ -168,7 +185,8 @@ async def open_documents(
     return await shared_document_ids(session, institution_id, course_id)
 
 
-async def shared_document_ids(session: AsyncSession, institution_id: int, course_id: int) -> list[int]:
+async def shared_document_ids(session: AsyncSession, institution_id: int, course_id: int | None) -> list[int]:
+    about = Document.for_college if course_id is None else Document.course_id == course_id
     return list(await session.scalars(
-        select(Document.id).where(Document.course_id == course_id, *_shared(institution_id)).order_by(Document.id)
+        select(Document.id).where(about, *_shared(institution_id)).order_by(Document.id)
     ))
