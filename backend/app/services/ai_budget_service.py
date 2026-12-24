@@ -411,7 +411,8 @@ async def _spend_row(session: AsyncSession, institution_id: int, month: date) ->
         .where(AiMonthlySpend.institution_id == institution_id, AiMonthlySpend.month == month)
         .with_for_update()
     )
-    row = await session.scalar(stmt)
+    # The current values, not those an earlier step of this session saw.
+    row = await session.scalar(stmt.execution_options(populate_existing=True))
     if row is not None:
         return row
     try:
@@ -557,19 +558,24 @@ async def charge_job(session: AsyncSession, job: GenerationJob, usage: dict | No
     if job.own_key:
         await session.flush()
         return False  # counted, but nothing was spent from the platform budget
-    # US-38: the job that brings this month to 80% triggers the one warning.
-    crossed = False
-    if row.warned_at is None and row.spent_inr > _ZERO:
-        effective = await college_budget(session, inst) + (row.topup_inr or _ZERO)
-        if row.spent_inr >= effective * WARN_AT:
-            row.warned_at = _utcnow()
-            crossed = True
-            await record_audit(
-                session, "ai.budget_warning", institution_id=inst.id, target=f"month:{row.month.isoformat()}",
-                detail={"spent_inr": _money(row.spent_inr), "budget_inr": _money(effective), "threshold": "80%"},
-            )
+    crossed = await _mark_warning(session, inst, row)
     await session.flush()
     return crossed
+
+
+async def _mark_warning(session: AsyncSession, inst: Institution, row: AiMonthlySpend) -> bool:
+    """US-38: True for the one charge that brings the (locked) month to 80%."""
+    if row.warned_at is not None or not row.spent_inr > _ZERO:
+        return False
+    effective = await college_budget(session, inst) + (row.topup_inr or _ZERO)
+    if row.spent_inr < effective * WARN_AT:
+        return False
+    row.warned_at = _utcnow()
+    await record_audit(
+        session, "ai.budget_warning", institution_id=inst.id, target=f"month:{row.month.isoformat()}",
+        detail={"spent_inr": _money(row.spent_inr), "budget_inr": _money(effective), "threshold": "80%"},
+    )
+    return True
 
 
 async def release_stale_reservations(

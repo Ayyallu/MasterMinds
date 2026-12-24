@@ -28,6 +28,9 @@ CURRENT = {"month": "2026-12-01", "budget_inr": "1000.00", "topup_inr": "0.00", 
            "spent_inr": "850.00", "reserved_inr": "0.00", "percent_used": 85, "warning": True, "used_up": False}
 
 
+CHATBOT: dict | None = None  # US-63: null while the server has no chatbot
+
+
 def usage(month: str) -> dict:
     if month == "2026-10-01":
         faculty = [{"user_id": 12, "name": "Ravi Kumar", "job_count": 2, "questions": 6, "spent_inr": "42.50",
@@ -47,7 +50,7 @@ def usage(month: str) -> dict:
              "spent_inr": "150.00", "unpriced_jobs": 0}]
     return {"institution_id": 7, "name": "ABC Engineering", "current": CURRENT, "history": HISTORY,
             "month": month, "by_faculty": faculty, "by_course": courses,
-            "unpriced_jobs": sum(f["unpriced_jobs"] for f in faculty)}
+            "unpriced_jobs": sum(f["unpriced_jobs"] for f in faculty), "chatbot": CHATBOT}
 
 
 class FakeApi:
@@ -195,3 +198,14 @@ def test_faculty_generates_for_a_course_with_instructions(page: Page) -> None:
         page.wait_for_timeout(100)
     assert len(posts) == 1 and posts[0]["course_id"] == 5
     assert posts[0]["instructions"] == "application-based, with short scenarios"
+
+
+def test_chatbot_use_is_shown_apart(page: Page, monkeypatch) -> None:
+    monkeypatch.setitem(globals(), "CHATBOT", {"questions": 57, "spent_inr": "91.20", "by_course": [
+        {"course_id": 5, "code": "EC301", "name": "Digital Signal Processing", "questions": 57, "spent_inr": "91.20"}]})
+    api = FakeApi(ADMIN)
+    _open(page, api)
+    expect(page.get_by_role("columnheader", name="Of which chatbot")).to_be_visible()
+    expect(page.get_by_role("row", name="EC301 Digital Signal Processing ₹91.20 57")).to_be_visible()
+    expect(page.get_by_role("row", name="All courses ₹91.20 57")).to_be_visible()
+    assert_accessible(page, "chatbot usage")

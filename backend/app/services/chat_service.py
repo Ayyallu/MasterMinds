@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import get_settings
 from app.models import ChatSettings, Course, CourseOffering, CourseRegistration, Document, RoleName
 from app.schemas import CurrentUser
-from app.services import chat_lock_service
+from app.services import chat_budget_service, chat_lock_service
 from app.services.auth_service import AuthError, record_audit
 
 
@@ -50,10 +50,12 @@ async def college_settings(session: AsyncSession, institution_id: int) -> dict:
         "available": get_settings().chat_enabled,
         "enabled": bool(enabled),
         "courses": [{"id": i, "code": c, "name": n, "documents": k} for i, c, n, k in rows],
+        "limits": await chat_budget_service.limits_of(session, institution_id),
+        "month": await chat_budget_service.month_status(session, institution_id),
     }
 
 
-async def set_enabled(session: AsyncSession, *, actor_id: int, institution_id: int, enabled: bool) -> None:
+async def _locked_row(session: AsyncSession, institution_id: int) -> ChatSettings:
     if not get_settings().chat_enabled:
         raise AuthError("The chatbot is not available", 404)
     row = await session.get(ChatSettings, institution_id, with_for_update=True)
@@ -64,6 +66,38 @@ async def set_enabled(session: AsyncSession, *, actor_id: int, institution_id: i
                 session.add(row)
         except IntegrityError:  # another request created it first
             row = await session.get(ChatSettings, institution_id, with_for_update=True, populate_existing=True)
+    return row
+
+
+LIMITS = {  # field: (lowest, highest, message)
+    "daily_limit": (1, 200, "Enter between 1 and 200 questions a day"),
+    "budget_percent": (1, 100, "Enter a share between 1 and 100 percent"),
+    "monthly_questions": (1, 1_000_000, "Enter between 1 and 1000000 questions a month"),
+}
+
+
+async def set_limits(session: AsyncSession, *, actor_id: int, institution_id: int, values: dict[str, int]) -> None:
+    """US-63: the College Admin changes how much the chatbot may be used."""
+    for name, value in values.items():
+        low, high, message = LIMITS[name]
+        if not low <= value <= high:
+            raise AuthError(message, 422)
+    row = await _locked_row(session, institution_id)
+    previous = {name: getattr(row, name) for name in values}
+    if previous == values:
+        return
+    for name, value in values.items():
+        setattr(row, name, value)
+    row.updated_at = datetime.now(timezone.utc)
+    row.updated_by_user_id = actor_id
+    await record_audit(
+        session, "chat.limits_changed", actor_user_id=actor_id, institution_id=institution_id,
+        target=str(institution_id), detail={"previous": previous, "new": values},
+    )
+
+
+async def set_enabled(session: AsyncSession, *, actor_id: int, institution_id: int, enabled: bool) -> None:
+    row = await _locked_row(session, institution_id)
     if row.enabled == enabled:
         return
     row.enabled = enabled

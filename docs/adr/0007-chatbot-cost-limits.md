@@ -1,7 +1,7 @@
 # ADR-0007: Chatbot cost limits inside the college AI budget
 
 ## Status
-Proposed (2026-12-24). Applies to US-63. Extends ADR-0002.
+Accepted (2026-12-24), built in US-63. Extends ADR-0002.
 
 ## Context
 The AI budget (US-37) was made for a few large requests by faculty. Chat is many
@@ -21,7 +21,13 @@ jobs on a college's own key have no rupee cost (US-59).
   the platform key is paused, as for question generation.
 - Counts per course and month are kept in `chat_usage` without student ids, so
   deleting chats does not change the reports.
-- Failed questions do not count against the student.
+- Failed questions do not count against the student. Tokens they had already
+  used are still charged, so the budget matches the provider's bill.
+- One short record per question (`chat_charges`: who, course, day, cost, no text)
+  carries the daily count and the held money. It is separate from the saved
+  chats, so deleting a chat does not give questions back, and it is deleted after 7 days.
+- The hold counts one token per two characters. English needs about half of that.
+- Top-ups count for the chatbot's share as well.
 
 ## Alternatives considered
 - **Store each question as a generation job:** reuses the reports, but mixes

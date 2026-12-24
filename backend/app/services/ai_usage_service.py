@@ -18,9 +18,11 @@ from decimal import Decimal
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import get_settings
 from app.models import (
     AiMonthlySpend,
     AiPlatformSettings,
+    ChatUsage,
     Course,
     GenerationJob,
     GenerationStatus,
@@ -118,6 +120,7 @@ async def college_usage(session: AsyncSession, institution: Institution, month_t
             "spent_inr": _money(by_month[m].spent_inr if m in by_month else _ZERO),
             "topup_inr": _money(by_month[m].topup_inr if m in by_month else _ZERO),
             "job_count": by_month[m].job_count if m in by_month else 0,
+            "chat_inr": _money(by_month[m].chat_spent_inr if m in by_month else _ZERO),
         }
         for m in months
     ]
@@ -167,6 +170,31 @@ async def college_usage(session: AsyncSession, institution: Institution, month_t
         "by_faculty": faculty,
         "by_course": courses,
         "unpriced_jobs": sum(r["unpriced_jobs"] for r in faculty),
+        "chatbot": await _chatbot(session, institution.id, selected),
+    }
+
+
+async def _chatbot(session: AsyncSession, institution_id: int, month: date) -> dict | None:
+    """US-63: the chatbot's own part, per course and never per person. None
+    while the server has no chatbot and nothing was asked."""
+    rows = (
+        await session.execute(
+            select(ChatUsage, Course.code, Course.name)
+            .join(Course, Course.id == ChatUsage.course_id)
+            .where(ChatUsage.institution_id == institution_id, ChatUsage.month == month)
+            .order_by(ChatUsage.cost_inr.desc(), ChatUsage.questions.desc(), Course.code, Course.id)
+        )
+    ).all()
+    if not rows and not get_settings().chat_enabled:
+        return None
+    return {
+        "questions": sum(u.questions for u, _, _ in rows),
+        "spent_inr": _money(sum((u.cost_inr for u, _, _ in rows), _ZERO)),
+        "by_course": [
+            {"course_id": u.course_id, "code": code, "name": name, "questions": u.questions,
+             "spent_inr": _money(u.cost_inr)}
+            for u, code, name in rows
+        ],
     }
 
 

@@ -15,7 +15,7 @@ import asyncio
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 
-from app.ai.base import ProviderRefused, ProviderTimeout
+from app.ai.base import ProviderError, ProviderRefused, ProviderTimeout
 from app.ai.batched import BatchedProvider, truthy
 
 QUESTION_MAX = 1000
@@ -170,12 +170,27 @@ async def _answer(
     return result
 
 
+def most_tokens(provider, page_chars: int, history: Sequence[tuple[str, str]] = ()) -> tuple[int, int]:
+    """(input, output) tokens one question may use at most, to hold its cost
+    before the AI is called. Counts a token for every two characters: English
+    needs about half of that, Indian scripts can come close to it."""
+    talk = QUESTION_MAX + sum(
+        min(len(part), HISTORY_CHARS) for turn in list(history)[-HISTORY_TURNS:] for part in turn
+    )
+    fixed = len(_SEARCH_SYSTEM) + len(_ANSWER_SYSTEM) + 6000  # titles, course, page names, wrappers
+    return (
+        (page_chars + 2 * talk + fixed) // 2,
+        provider.output_limit(_SEARCH_TOKENS) + provider.output_limit(_ANSWER_TOKENS),
+    )
+
+
 async def answer_question(
     provider: BatchedProvider, *, course: str, question: str, search: Search,
     titles: Sequence[str] = (), history: Sequence[tuple[str, str]] = (), whole: list[Source] | None = None,
 ) -> Answer:
     """``whole`` is all the shared material when it fits in one request.
-    Raises ProviderError when the AI fails; a refusal is an Answer."""
+    Raises ProviderError when the AI fails, with the tokens used so far in its
+    ``usage``; a refusal is an Answer."""
     result = Answer(status=NOT_FOUND)
     try:
         async with asyncio.timeout(TOTAL_TIMEOUT_SECONDS):
@@ -184,5 +199,10 @@ async def answer_question(
     except ProviderRefused:
         result.status = DECLINED
         return result
+    except ProviderError as exc:
+        exc.usage = result.usage
+        raise
     except TimeoutError as exc:
-        raise ProviderTimeout(f"{provider.label} did not answer within {TOTAL_TIMEOUT_SECONDS} seconds") from exc
+        late = ProviderTimeout(f"{provider.label} did not answer within {TOTAL_TIMEOUT_SECONDS} seconds")
+        late.usage = result.usage
+        raise late from exc

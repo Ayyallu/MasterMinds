@@ -7,6 +7,7 @@ import { useRef, useState } from "react";
 import { api, apiBlob, apiUpload } from "@/lib/api";
 import { useSyllabi, type Syllabus } from "@/lib/syllabus";
 import { Icon } from "@/components/icons";
+import { TryChat } from "@/components/TryChat";
 import { useMe } from "@/components/SessionProvider";
 import { Alert, Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, Field, Input, Spinner, Table, useToast } from "@/components/ui";
 import { tr } from "@/lib/i18n";
@@ -195,6 +196,9 @@ export function CourseSyllabus({ institutionId, courseId }: { institutionId: num
             </div>
             {uploadError && <Alert tone="error">{uploadError}</Alert>}
           </div>
+        )}
+        {chat && canManage && data?.documents.some((d) => d.shared_with_students) && (
+          <TryChat key={courseId} institutionId={institutionId} courseId={courseId} />
         )}
       </div>
       {sharing && (

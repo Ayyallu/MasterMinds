@@ -39,7 +39,7 @@ async def _world(client, factory, sessionmaker, code="CHA"):
 async def _seen(client, inst, h):
     r = await client.get(f"/student/chat?institution_id={inst.id}", headers=h)
     assert r.status_code == 200, r.text
-    return r.json()
+    return {k: v for k, v in r.json().items() if k in ("enabled", "courses")}  # limits: test_chat_limits
 
 
 async def _turn(client, inst, h, on=True):
@@ -58,7 +58,8 @@ async def test_off_by_default_then_on_for_courses_with_shared_material(client, f
     assert await _seen(client, inst, h["stu"]) == OFF  # shared, but the college has not turned it on
     r = await _turn(client, inst, h["admin"])
     course = {"id": course_id, "code": "CS301", "name": "Operating Systems"}
-    assert r.json() == {"available": True, "enabled": True, "courses": [{**course, "documents": 1}]}
+    out = r.json()
+    assert (out["available"], out["enabled"], out["courses"]) == (True, True, [{**course, "documents": 1}])
     seen = {**course, "locked": False, "locked_until": None}
     assert await _seen(client, inst, h["stu"]) == {"enabled": True, "courses": [seen]}
 

@@ -127,6 +127,23 @@ def test_super_admin_adds_tests_and_removes_a_key(page: Page) -> None:
     expect(row).to_contain_text("Not added")
 
 
+def test_chatbot_can_use_a_cheaper_model(page: Page) -> None:
+    api = FakeApi(super_admin=True)
+    api.keys["claude"].update(saved=True, last4="WXYZ", model="big-model", chat_model=None, in_use=True)
+    state = api.state
+    api.state = lambda: {**state(), "chat_available": True, "chat_priced": False}
+    _open(page, api)
+    expect(page.get_by_text("The chatbot's model has no price")).to_be_visible()
+    page.get_by_role("button", name="Edit key for Claude").click()
+    dialog = page.get_by_role("dialog")
+    dialog.get_by_label("Chatbot model (optional)").fill("small-model")
+    assert_accessible(page, "chatbot model")
+    dialog.get_by_role("button", name="Save and test").click()
+    expect(page.get_by_text("Claude works with this key and model.")).to_be_visible()
+    assert next(c[2] for c in api.calls if c[0] == "PUT") == {
+        "api_key": None, "model": "big-model", "chat_model": "small-model", "in_use": True}
+
+
 def test_super_admin_turns_off_a_colleges_own_key(page: Page) -> None:
     api = FakeApi(super_admin=True)
     _open(page, api)

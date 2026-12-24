@@ -1,8 +1,8 @@
 # College AI chatbot: story review and design
 
-> US-61 (switch, sharing, search column) and the US-62 exam lock built 2026-12-24, hidden by `CHAT_ENABLED=false`.
-> "Try it" moved to step 2 because it needs the US-63 limits. The limit columns of
-> `chat_settings` come with US-63.
+> US-61 (switch, sharing, search column), the US-62 exam lock and the US-63 limits with
+> "Try it" and the usage report built 2026-12-24, hidden by `CHAT_ENABLED=false`.
+> Next: step 3, the student screen (US-60).
 >
 > Status: **step 0 built** 2026-12-24 (answering engine and test set, not yet run
 > with a real AI). Students cannot ask anything yet. Covers US-60 to US-65 in
@@ -133,6 +133,7 @@ erDiagram
 | `chat_settings` (one per college) | `enabled` (default off), `daily_limit` (20), `budget_percent` (30), `monthly_questions` (own-key limit, 2,000), `updated_by` |
 | `chat_threads` | `institution_id`, `user_id`, `course_id`, `last_activity_at` |
 | `chat_turns` | `thread_id`, `client_id` (unique per thread), `question`, `status` (pending / answered / not_found / failed), `answer`, `sources` (document, page, title), provider, model, tokens, `cost_inr`, `reserved_inr`, `spend_month`, `own_key` |
+| `chat_charges` | One question's place in the limits: `user_id`, `course_id`, `day`, `month`, `status` (pending / done / failed), provider, model, `reserved_inr`, `cost_inr`. No text; deleted after 7 days. `chat_turns` (US-60) does not need its own money columns. |
 | `chat_usage` | `institution_id`, `month`, `course_id`, `questions`, `cost_inr`. No student. Survives when chats are deleted. |
 | `chat_reports` (US-64) | copy of question, answer and sources, `reason`, `correction`, `in_course_material`, `status`. Reporter id is stored, never returned to staff. |
 

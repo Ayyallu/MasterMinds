@@ -44,6 +44,9 @@ class GenerationResult:
 class ProviderError(Exception):
     """Generic provider failure (network, server, timeout)."""
 
+    # Tokens already used by a request of several calls that then failed.
+    usage: dict | None = None
+
 
 class ProviderTimeout(ProviderError):
     """The provider did not respond within the allotted time."""
