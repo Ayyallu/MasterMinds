@@ -381,8 +381,13 @@ async def regenerate_recovery_codes(
 ) -> MFAEnableResponse:
     """Replace all recovery codes; needs a current authenticator code."""
     user = await session.get(User, current.id)
+    try:
+        await auth_service.reserve_mfa_attempt(user.id)
+    except AuthError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message)
     if not verify_totp(user.totp_secret or "", payload.totp_code):
         raise HTTPException(status_code=400, detail="Invalid TOTP code")
+    await auth_service.clear_mfa_attempts(user.id)
     codes = await auth_service.issue_recovery_codes(session, user)
     await auth_service.record_audit(
         session, "auth.mfa_recovery_codes_regenerated", actor_user_id=current.id

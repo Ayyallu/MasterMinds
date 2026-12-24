@@ -361,7 +361,9 @@ async def resend_invitation(
 
 async def accept_invitation(session: AsyncSession, data) -> User:
     res = await session.execute(
-        select(Invitation).where(Invitation.token_hash == hash_token(data.token))
+        select(Invitation)
+        .where(Invitation.token_hash == hash_token(data.token))
+        .with_for_update()  # single use, even for two requests at once
     )
     inv = res.scalar_one_or_none()
     if inv is not None and inv.status == InvitationStatus.revoked.value:

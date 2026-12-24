@@ -340,11 +340,12 @@ async def list_students(
     if semester is not None:
         base = base.where(StudentProfile.current_semester == semester)
     if q:
-        like = f"%{q.strip().lower()}%"
+        esc = q.strip().lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        like = f"%{esc}%"
         base = base.where(or_(
-            func.lower(User.full_name).like(like),
-            func.lower(func.coalesce(InstitutionMembership.register_number, "")).like(like),
-            func.lower(func.coalesce(User.email, "")).like(like),
+            func.lower(User.full_name).like(like, escape="\\"),
+            func.lower(func.coalesce(InstitutionMembership.register_number, "")).like(like, escape="\\"),
+            func.lower(func.coalesce(User.email, "")).like(like, escape="\\"),
         ))
     total = await session.scalar(select(func.count()).select_from(base.subquery()))
     rows = (await session.execute(

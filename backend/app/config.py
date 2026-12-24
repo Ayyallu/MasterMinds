@@ -1,3 +1,4 @@
+import logging
 from functools import lru_cache
 
 from pydantic import field_validator
@@ -207,6 +208,17 @@ class Settings(BaseSettings):
         if not self.is_development and not self.super_admin_mfa_required:
             raise RuntimeError(
                 "super_admin_mfa_required can only be turned off in local development."
+            )
+
+        if not self.is_development and self.refresh_cookie_secure is False:
+            raise RuntimeError(
+                "refresh_cookie_secure can only be turned off in local development."
+            )
+
+        if self.proxy_shared_secret and len(self.proxy_shared_secret) < 32:
+            # Only a warning: refusing to start would break running deployments.
+            logging.getLogger("masterminds").warning(
+                "PROXY_SHARED_SECRET is shorter than 32 characters; use a longer random value."
             )
 
         if self.metrics_token and len(self.metrics_token) < 32:

@@ -5,6 +5,7 @@ import asyncio
 import hashlib
 import hmac
 import secrets
+import time
 from datetime import datetime, timedelta, timezone
 
 import jwt
@@ -129,7 +130,17 @@ def hash_recovery_code(code: str) -> str:
     return hmac.new(key, normalize_recovery_code(code).encode("utf-8"), hashlib.sha256).hexdigest()
 
 
-def verify_totp(secret: str, code: str) -> bool:
+def totp_timestep(secret: str, code: str) -> int | None:
+    """The 30-second step a currently valid code belongs to, else None."""
     if not secret or not code:
-        return False
-    return pyotp.TOTP(secret).verify(code, valid_window=1)
+        return None
+    totp = pyotp.TOTP(secret)
+    now = int(time.time()) // totp.interval
+    for step in (now, now - 1, now + 1):  # one step of clock drift either way
+        if hmac.compare_digest(totp.generate_otp(step).encode(), code.strip().encode()):
+            return step
+    return None
+
+
+def verify_totp(secret: str, code: str) -> bool:
+    return totp_timestep(secret, code) is not None
