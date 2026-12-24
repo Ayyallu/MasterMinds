@@ -7,7 +7,7 @@ import { api, clearTokens, getToken, isAuthFailure } from "@/lib/api";
 import { homeFor, safeNext } from "@/lib/loginRedirect";
 import { tr } from "@/lib/i18n";
 
-type Me = { roles: string[]; is_super_admin: boolean };
+type Me = { roles: string[]; is_super_admin: boolean; must_change_password?: boolean };
 
 /** The single sign-in page (US-47). `?next=` returns to a bookmarked page. */
 export default function LoginPage() {
@@ -17,7 +17,8 @@ export default function LoginPage() {
   const goHome = useCallback(async () => {
     const params = new URLSearchParams(window.location.search);
     const me = await api<Me>("/auth/me");
-    window.location.replace(safeNext(params.get("next")) ?? homeFor(me));
+    // After a reset the portal home asks for a new password first (US-57).
+    window.location.replace((me.must_change_password ? null : safeNext(params.get("next"))) ?? homeFor(me));
   }, []);
 
   useEffect(() => {

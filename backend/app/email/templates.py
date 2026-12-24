@@ -85,6 +85,21 @@ def platform_access_link(to: str, token: str, institution_name: str | None) -> E
     )
 
 
+def password_reset_by_admin(to: str, college: str | None) -> EmailMessage:
+    """US-57: tells the owner that an administrator set a new password. The
+    password itself is never emailed."""
+    where = f" for your {college} account" if college else ""
+    return _render(
+        to,
+        f"Your {PRODUCT} password was reset",
+        [f"An administrator set a new password{where}. Your old password no longer works.",
+         "Ask them for the new password. You will choose your own when you sign in."],
+        f"{get_settings().app_public_url.rstrip('/')}/login",
+        "Sign in",
+        ["If you did not expect this, contact your college."],
+    )
+
+
 def first_admin_welcome(to: str, token: str, institution_name: str) -> EmailMessage:
     return _render(
         to,

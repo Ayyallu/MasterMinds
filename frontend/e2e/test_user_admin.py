@@ -65,6 +65,11 @@ class FakeApi:
                 user["status"] = "active"
             elif path.endswith("/roles"):
                 user["colleges"][0]["roles"] = sorted(body["roles"])
+            elif path.endswith("/reset-password"):
+                if body.get("new_password"):
+                    return route.fulfill(json={"user_id": uid, "method": "set_by_admin", "email_sent": False})
+                sent = {"email_sent": True, "sent_to": user["email"]} if user["email"] else {"email_sent": False, "token": "rst-9"}
+                return route.fulfill(json={"user_id": uid, "method": "link", "expires_at": "2026-12-31T10:00:00+00:00", **sent})
             elif path.endswith("/access-link"):
                 if user["email"]:
                     return route.fulfill(json={"user_id": uid, "email_sent": True, "sent_to": user["email"],
@@ -136,3 +141,35 @@ def test_college_admin_does_not_get_cross_college_search(page: Page) -> None:
     expect(page.get_by_role("link", name="Users", exact=True)).to_have_count(0)
     expect(page.get_by_role("link", name="People")).to_be_visible()
     assert api.queries == []
+
+
+def test_reset_password_by_link_or_new_password(page: Page) -> None:
+    api = FakeApi(SUPER)
+    _open(page, api)
+    page.get_by_label("Name, email or roll number").fill("priya")
+    page.get_by_role("button", name="Search", exact=True).click()
+
+    # By link: a user with an email gets it by email.
+    page.get_by_role("button", name="Reset password of Priya Nair").click()
+    dialog = page.get_by_role("dialog")
+    confirm = dialog.get_by_role("button", name="Reset password", exact=True)
+    expect(confirm).to_be_disabled()
+    dialog.get_by_label("Reason").fill("Forgot password")
+    assert_accessible(page, "reset password dialog")
+    confirm.click()
+    expect(dialog.get_by_text("emailed to priya.n@demo.example.com")).to_be_visible()
+    assert api.calls[-1] == ("POST", "/admin/users/21/reset-password", {"reason": "Forgot password"})
+    dialog.get_by_role("button", name="Done").click()
+
+    # By setting a password: generated, shown once, sent to the API.
+    page.get_by_role("button", name="Reset password of Priya Kumar").click()
+    dialog.get_by_label("Set a new password now").check()
+    dialog.get_by_label("Reason").fill("No email address")
+    expect(confirm).to_be_disabled()
+    dialog.get_by_role("button", name="Generate").click()
+    value = dialog.get_by_label("New password", exact=True).input_value()
+    assert len(value) == 12
+    confirm.click()
+    expect(dialog.get_by_text("they must replace it when they sign in")).to_be_visible()
+    expect(dialog.get_by_label("New password", exact=True)).to_have_value(value)
+    assert api.calls[-1][2] == {"reason": "No email address", "new_password": value}

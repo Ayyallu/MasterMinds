@@ -28,6 +28,7 @@ import {
 } from "@/components/ui";
 import { tr } from "@/lib/i18n";
 import { ExtraTimeDialog } from "@/components/ExtraTimeDialog";
+import { ResetPasswordDialog } from "@/components/ResetPasswordDialog";
 
 type Programme = { id: number; name: string; code: string; semesters: number; is_legacy: boolean };
 type SectionRow = { id: number; name: string; student_count: number };
@@ -583,6 +584,7 @@ export function StudentRecords({ institutionId }: { institutionId: number }) {
   const students = useAsync<StudentPage>(() => api(`${base}/students?${params.toString()}`), [base, params.toString()]);
   const batch = (batches.data ?? []).find((b) => String(b.id) === filters.batch_id);
   const [editing, setEditing] = useState<Student | "new" | null>(null);
+  const [resetFor, setResetFor] = useState<Student | null>(null);
   const [extraFor, setExtraFor] = useState<Student | null>(null);
 
   const [csv, setCsv] = useState("");
@@ -621,6 +623,13 @@ export function StudentRecords({ institutionId }: { institutionId: number }) {
             </Button>
           }
         />
+        {resetFor && (
+          <ResetPasswordDialog
+            path={`/institutions/${institutionId}/students/${resetFor.user_id}/reset-password`}
+            name={resetFor.full_name}
+            onClose={() => setResetFor(null)}
+          />
+        )}
         {extraFor && (
           <ExtraTimeDialog institutionId={institutionId} student={extraFor} onClose={() => setExtraFor(null)} />
         )}
@@ -708,6 +717,9 @@ export function StudentRecords({ institutionId }: { institutionId: number }) {
                       </Button>
                       <Button size="sm" variant="ghost" onClick={() => setExtraFor(s)} aria-label={tr("extraTime.openFor", { name: s.full_name })}>
                         {tr("extraTime.button")}
+                      </Button>
+                      <Button size="sm" variant="ghost" onClick={() => setResetFor(s)} aria-label={tr("adminReset.openFor", { name: s.full_name })}>
+                        {tr("adminReset.button")}
                       </Button>
                     </td>
                   </tr>

@@ -494,25 +494,36 @@ async def confirm_password_reset(
     user_res = await session.execute(select(User).where(User.id == token.user_id))
     user = user_res.scalar_one()
     user.hashed_password = await hash_password_async(new_password)
+    user.must_change_password = False
     token.used_at = _utcnow()
     await _revoke_all_user_tokens(session, user.id)
 
 
 async def change_password(
-    session: AsyncSession, user: User, current: str, new_password: str
+    session: AsyncSession, user: User, current: str, new_password: str,
+    keep_refresh: str | None = None,
 ) -> None:
+    """Change your own password. Every other session is signed out; the one
+    holding `keep_refresh` (the browser making the change) stays signed in."""
     # A stolen access token must not allow unlimited guesses at the password.
     key = f"password-change|{user.id}"
     if await rate_limit.is_limited(key, PASSWORD_CHANGE_MAX_ATTEMPTS, CODE_WINDOW_SECONDS):
         raise AuthError("Too many attempts; try again later.", status_code=429)
     if not await verify_password_async(current, user.hashed_password):
         raise AuthError("Current password is incorrect", status_code=400)
+    if user.must_change_password and new_password == current:
+        raise AuthError("Choose a password different from the one you were given", status_code=400)
     await rate_limit.reset(key)
     user.hashed_password = await hash_password_async(new_password)
-    await _revoke_all_user_tokens(session, user.id)
+    user.must_change_password = False
+    await _revoke_all_user_tokens(
+        session, user.id, keep_hash=hash_token(keep_refresh) if keep_refresh else None
+    )
 
 
-async def _revoke_all_user_tokens(session: AsyncSession, user_id: int) -> None:
+async def _revoke_all_user_tokens(
+    session: AsyncSession, user_id: int, *, keep_hash: str | None = None
+) -> None:
     """Sign the user out everywhere and end their open set-password links."""
     await session.execute(
         update(PasswordResetToken)
@@ -525,4 +536,6 @@ async def _revoke_all_user_tokens(session: AsyncSession, user_id: int) -> None:
         )
     )
     for t in rows.scalars().all():
+        if t.token_hash == keep_hash:
+            continue
         t.revoked_at = _utcnow()

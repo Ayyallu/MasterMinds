@@ -19,11 +19,14 @@ MFA_SETUP_REQUIRED = (
 )
 
 
+PASSWORD_CHANGE_REQUIRED = "Your password was reset. Choose a new password to continue."
+
+
 async def get_current_user_allow_mfa_setup(
     authorization: str | None = Header(default=None),
     session: AsyncSession = Depends(get_session),
 ) -> CurrentUser:
-    """Resolve the caller without the Super Admin MFA gate.
+    """Resolve the caller without the MFA and new-password gates.
 
     Only for the few endpoints a Super Admin needs while enrolling: /auth/me,
     MFA setup/enable and password change. Everything else uses
@@ -86,13 +89,19 @@ async def get_current_user_allow_mfa_setup(
             and not user.mfa_enabled
             and get_settings().super_admin_mfa_required
         ),
+        must_change_password=user.must_change_password,
     )
 
 
 async def get_current_user(
     current: CurrentUser = Depends(get_current_user_allow_mfa_setup),
 ) -> CurrentUser:
-    """The caller, refused until a Super Admin has enrolled in MFA."""
+    """The caller, refused until a Super Admin has enrolled in MFA and until
+    a password reset by an administrator has been followed by a new one."""
+    if current.must_change_password:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail=PASSWORD_CHANGE_REQUIRED
+        )
     if current.mfa_setup_required:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=MFA_SETUP_REQUIRED)
     return current

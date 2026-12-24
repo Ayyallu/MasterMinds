@@ -30,6 +30,8 @@ export type Me = {
   mfa_enabled?: boolean;
   /** A Super Admin without MFA: only MFA setup is reachable until it is on. */
   mfa_setup_required?: boolean;
+  /** US-57: an administrator reset the password; a new one must be chosen first. */
+  must_change_password?: boolean;
 };
 
 /** Roles the user holds in one college, plus platform roles. */

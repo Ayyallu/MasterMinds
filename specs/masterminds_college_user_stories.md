@@ -27,7 +27,7 @@ These were chosen on the product owner's instruction ("use your recommendations"
 | G. College academic model | US-28, US-29, US-30, US-31, US-32, US-33, US-34, US-35 |
 | H. AI cost limits per college | US-36, US-37, US-38, US-39 |
 | I. Generic AI question generation | US-40, US-41, US-42, US-43 |
-| J. Platform user management | US-44, US-45, US-46 |
+| J. Platform user management | US-44, US-45, US-46, US-57, US-58 |
 | K. Sign-in and UI/UX redesign | US-47, US-48, US-49, US-50, US-51, US-52, US-53 |
 | L. Load testing and capacity | US-54, US-55, US-56 |
 
@@ -511,6 +511,107 @@ These were chosen on the product owner's instruction ("use your recommendations"
   - **Given:** I am a College Admin
   - **When:** I open People
   - **Then:** I can manage only my own college's users, as today
+
+---
+
+### User Story US-57 (Pri P1)
+- **Summary:** Let the Super Admin reset any user's password, and a College Admin reset their students' passwords, from the portal.
+
+> Status: built 2026-12-24, with the owner's scope: College Admins for students, Super Admin for any user, by link or by setting a password. Constraints and open questions: `docs/product/password-reset.md`.
+> Today's "Send access link" (US-46) leaves the current password working. A reset ends it.
+
+#### Use Case
+- **As a** Super Admin (any user) or College Admin (my students) handling a forgotten or leaked password
+- **I want to** send a one-time link or set a new password
+- **so that** the old password stops working and the user can get back in
+
+#### Acceptance Criteria
+- **Scenario:** Reset a password.
+  - **Given:** an active user with an email address
+  - **When:** I choose "Reset password" and enter a reason
+  - **Then:** the old password stops working, the user is signed out everywhere, earlier links end, and a one-time link valid for 7 days is emailed
+- **Scenario:** The user has no email address, or email cannot be sent.
+  - **Given:** an active student with only a roll number
+  - **When:** I reset their password
+  - **Then:** the one-time link is shown to me once, to pass on to the student
+- **Scenario:** A reason is needed.
+  - **Given:** the reset dialog is open
+  - **When:** I confirm with a reason shorter than 3 characters
+  - **Then:** nothing changes and I see "A reason is required"
+- **Scenario:** The student is writing an exam.
+  - **Given:** a student with an exam attempt in progress
+  - **When:** I reset their password
+  - **Then:** the reset is refused with "This student is writing an exam. Try again after it ends."
+- **Scenario:** Accounts that cannot be reset here.
+  - **Given:** my own account, another Super Admin, or a pending or disabled account
+  - **When:** I try to reset it
+  - **Then:** the reset is refused with the reason
+- **Scenario:** Resets are traceable.
+  - **Given:** a completed reset
+  - **When:** I open the audit log
+  - **Then:** I see who reset which account, when and why, with no password, link or email address
+- **Scenario:** Set a new password.
+  - **Given:** a user who cannot use a link
+  - **When:** I set a new password of at least 8 characters
+  - **Then:** they can sign in with it, but must choose their own password before doing anything else
+- **Scenario:** College Admins reset only their own students.
+  - **Given:** I am a College Admin
+  - **When:** I try to reset faculty, another admin or another college's student
+  - **Then:** it is refused
+- **Scenario:** A student account that is also used in another college.
+  - **Given:** I am a College Admin of one of the colleges
+  - **When:** I reset it
+  - **Then:** it is refused with "Ask the Super Admin to reset it"
+- **Scenario:** Faculty and students cannot use it.
+  - **Given:** I am faculty or a student
+  - **When:** I call the reset
+  - **Then:** it is refused with 403
+
+---
+
+### User Story US-58 (Pri P2)
+- **Summary:** Let the Super Admin reset passwords for all users of one college at once, for example after a leak.
+
+> Status: proposed 2026-12-24, not built. Depends on US-57. Constraints and open questions: `docs/product/password-reset.md`.
+
+#### Use Case
+- **As a** Super Admin responding to a security incident
+- **I want to** reset the passwords of everyone in a college, or only its students or staff
+- **so that** leaked passwords stop working without resetting accounts one by one
+
+#### Acceptance Criteria
+- **Scenario:** Preview before resetting.
+  - **Given:** a college with students and staff
+  - **When:** I choose the college and "All users", "Students" or "Staff"
+  - **Then:** I see how many accounts will be reset, how many have no email, and how many are skipped and why, with nothing changed
+- **Scenario:** Confirm on purpose.
+  - **Given:** the preview is shown
+  - **When:** I confirm with the college code, a reason and a current authenticator code
+  - **Then:** every listed account's old password stops working, those users are signed out, and emails are queued
+- **Scenario:** A wrong confirmation changes nothing.
+  - **Given:** the preview is shown
+  - **When:** I confirm with a wrong college code or authenticator code
+  - **Then:** the reset is refused and no account changes
+- **Scenario:** Exams are protected.
+  - **Given:** the college has an exam live now or starting within 24 hours
+  - **When:** I confirm a reset that includes students
+  - **Then:** it is refused and names the exam
+- **Scenario:** Users without an email address.
+  - **Given:** some reset accounts have no email
+  - **When:** the reset finishes
+  - **Then:** I can download one CSV, once, with their roll numbers and one-time links
+- **Scenario:** Protected accounts are skipped.
+  - **Given:** the college includes my own account, a Super Admin, or pending or disabled accounts
+  - **When:** the reset runs
+  - **Then:** those accounts are unchanged and counted as skipped
+- **Scenario:** Follow delivery.
+  - **Given:** a reset is sending emails
+  - **When:** I open it
+  - **Then:** I see how many emails were sent, are waiting or failed
+- **Scenario:** Repeating a request is safe.
+  - **Given:** a reset I already confirmed
+  - **When:** the same request is sent again
+  - **Then:** no account is reset twice and I see the first result
 
 ---
 

@@ -19,6 +19,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -122,6 +123,11 @@ class User(Base):
     )
     mfa_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     totp_secret: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # US-57: an administrator reset the password; only choosing a new one (or
+    # using the emailed link) gives access again.
+    must_change_password: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false(), nullable=False
+    )
     # The user's own screen language; None follows the college default.
     language: Mapped[str | None] = mapped_column(String(8), nullable=True)
     # US-49: the college the user last worked in (opened on sign-in).

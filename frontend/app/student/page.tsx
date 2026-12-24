@@ -6,6 +6,7 @@ import { api, clearTokens, getToken, isAuthFailure, signOutSession } from "@/lib
 import { redirectToLogin, signOutToLogin } from "@/lib/loginRedirect";
 import { AuthLayout } from "@/components/AuthLayout";
 import { PasswordCard } from "@/components/ChangePassword";
+import { MustChangePassword } from "@/components/MustChangePassword";
 import { CollegeSwitcher } from "@/components/CollegeSwitcher";
 import { StudentShell } from "@/components/StudentShell";
 import { type Me, rolesIn, scopeMe } from "@/lib/session";
@@ -63,6 +64,7 @@ export default function StudentHome() {
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState<number | null>(null);
   const [staffSession, setStaffSession] = useState(false);
+  const [mustChange, setMustChange] = useState(false);
 
   const loadDashboard = useCallback(async () => {
     if (!getToken()) {
@@ -84,6 +86,8 @@ export default function StudentHome() {
         setError(null);
         return;
       }
+      setMustChange(!!raw.must_change_password);
+      if (raw.must_change_password) return;
       const data = await api<StudentExam[]>("/student/exams");
       setStaffSession(false);
       setMe(user);
@@ -128,6 +132,10 @@ export default function StudentHome() {
         <LoadingState label={t("student.loadingPortal")} />
       </div>
     );
+  }
+
+  if (mustChange) {
+    return <MustChangePassword onChanged={() => void loadDashboard()} onSignOut={signOut} />;
   }
 
   if (!me && staffSession) {

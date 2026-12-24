@@ -6,7 +6,7 @@ import { tr, useT } from "@/lib/i18n";
 import { Alert, Button, Card, CardHeader, Field, Input, useToast } from "./ui";
 
 /** Change your own password (staff Security page and the student profile, US-52). */
-export function PasswordCard() {
+export function PasswordCard({ onChanged }: { onChanged?: () => void } = {}) {
   const { t } = useT();
   const toast = useToast();
   const [current, setCurrent] = useState("");
@@ -32,6 +32,7 @@ export function PasswordCard() {
       setNext("");
       setConfirm("");
       toast.push(tr("password.updated"), "success");
+      onChanged?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : tr("password.failed"));
     } finally {
