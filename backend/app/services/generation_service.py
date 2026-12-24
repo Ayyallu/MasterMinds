@@ -107,7 +107,7 @@ async def _existing_texts(
 def source_tokens(parts: list[GenerationSpec]) -> int:
     """US-43: syllabus text is sent with every batch of every part; about four
     characters per token, so the budget estimate covers it."""
-    from app.ai.nvidia import BATCH_SIZE
+    from app.ai.batched import BATCH_SIZE
 
     total = 0
     for part in parts:
@@ -248,15 +248,16 @@ async def run_generation(
         idempotency_key=idempotency_key,
         requested_count=spec.count,
         model=provider.model,
+        own_key=provider.own_key,
         course_id=None if is_global else course_id,
     )
     if reservation is not None:
         job.spend_month, job.reserved_inr = reservation
     session.add(job)
     await session.flush()
-    if reservation is not None:
+    if reservation is not None or provider.own_key:
         # Commit now: the reservation becomes visible to other requests and
-        # the row lock is not held while the provider works.
+        # nothing is locked while the provider works.
         await session.commit()
 
     # Call the provider for each part, with bounded retries on transient failures.

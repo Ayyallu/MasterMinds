@@ -65,6 +65,9 @@ class QuestionProvider(abc.ABC):
     # False only for providers that cost nothing (the mock); billable
     # providers must have a price before a college can use them (US-37).
     billable: bool = True
+    # True when a college pays the provider itself with its own key: its jobs
+    # are recorded but never limited by or charged to the platform budget.
+    own_key: bool = False
 
     @abc.abstractmethod
     async def generate(self, spec: GenerationSpec) -> GenerationResult:

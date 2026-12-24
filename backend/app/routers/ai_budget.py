@@ -6,12 +6,11 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import get_settings
 from app.db import get_session
 from app.dependencies import require_super_admin
 from app.schemas import CurrentUser
 from app.schemas_ai import BudgetIn, DefaultBudgetIn, GlobalBudgetIn, ModelPriceIn, TopupIn
-from app.services import ai_budget_service, ai_usage_service
+from app.services import ai_budget_service, ai_key_service, ai_usage_service
 from app.services.auth_service import AuthError
 
 router = APIRouter(prefix="/admin/ai", tags=["ai-budget"])
@@ -24,16 +23,12 @@ def _http(exc: AuthError) -> HTTPException:
     return HTTPException(status_code=exc.status_code, detail=exc.message)
 
 
-def _active_model() -> tuple[str, str]:
-    s = get_settings()
-    return s.ai_provider, (s.nvidia_model if s.ai_provider == "nvidia" else "mock-1")
-
-
 @router.get("/budgets")
 async def get_budgets(_: SuperAdmin, session: DbDep) -> dict:
     """Platform default, every college's budget and this month's spend, and
     whether the active model has a price."""
-    provider, model = _active_model()
+    now = await ai_key_service.active(session)
+    provider, model = now["provider"], now["model"]
     price = await ai_budget_service.price_for(session, provider, model)
     default = await ai_budget_service.get_default_budget(session)
     return {

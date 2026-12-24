@@ -27,7 +27,7 @@ These were chosen on the product owner's instruction ("use your recommendations"
 | G. College academic model | US-28, US-29, US-30, US-31, US-32, US-33, US-34, US-35 |
 | H. AI cost limits per college | US-36, US-37, US-38, US-39 |
 | I. Generic AI question generation | US-40, US-41, US-42, US-43 |
-| J. Platform user management | US-44, US-45, US-46, US-57, US-58 |
+| J. Platform user management | US-44, US-45, US-46, US-57, US-58, US-59 |
 | K. Sign-in and UI/UX redesign | US-47, US-48, US-49, US-50, US-51, US-52, US-53 |
 | L. Load testing and capacity | US-54, US-55, US-56 |
 
@@ -612,6 +612,34 @@ These were chosen on the product owner's instruction ("use your recommendations"
   - **Given:** a reset I already confirmed
   - **When:** the same request is sent again
   - **Then:** no account is reset twice and I see the first result
+
+### User Story US-59 (Pri P1)
+- **Summary:** Let the Super Admin add NVIDIA, OpenAI and Claude keys from the portal, and let a college use its own key.
+
+> Status: built 2026-12-24. A College Admin enters the college's own key; the Super Admin can turn this off per college but never sees the key.
+
+#### Use Case
+- **As a** Super Admin (platform keys) or College Admin (my college's own key)
+- **I want to** add, test, switch and remove AI provider keys in the portal
+- **so that** the AI provider can change without a server change, and a college with its own account can use it
+
+#### Acceptance Criteria
+- **Scenario:** Add a platform key.
+  - **Given:** the server has an encryption secret
+  - **When:** the Super Admin saves an OpenAI key and a model and chooses to use it
+  - **Then:** the key is stored encrypted, tested, shown only by its last 4 characters, and used for question generation
+- **Scenario:** A college uses its own key.
+  - **Given:** a College Admin has saved the college's key
+  - **When:** staff of that college generate questions
+  - **Then:** the college's key is used, the platform's AI budget is neither checked nor charged, and no other college or the global library uses that key
+- **Scenario:** The key stops working.
+  - **Given:** a college's own key was revoked at the provider
+  - **When:** staff generate questions
+  - **Then:** the request fails with a clear message and the platform's key is not used in its place
+- **Scenario:** The Super Admin turns off own keys for a college.
+  - **Given:** the college uses its own key
+  - **When:** the Super Admin turns it off
+  - **Then:** the platform's key and budget apply again, and the College Admin can still remove the saved key
 
 ---
 

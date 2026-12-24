@@ -85,7 +85,7 @@ provision anything until the provider, region, and budget are approved.
 
 - Frontend and backend configuration are separate. **No secrets in images, source,
   browser bundles, or logs.**
-- All secrets (DB credentials, `JWT_SECRET`, `NVIDIA_API_KEY`) come from the provider's
+- All secrets (DB credentials, `JWT_SECRET`, `NVIDIA_API_KEY`, `AI_KEYS_SECRET`) come from the provider's
   secret manager injected as env vars at runtime — never baked into an image or committed.
 - Each environment (dev/staging/prod) has its **own** secret set. Production startup
   **rejects the dev `JWT_SECRET` default** (`Settings.validate_production_secrets`).

@@ -9,6 +9,8 @@ import { Alert, Card, CardHeader, PageHeader, Stat } from "@/components/ui";
 import { tr } from "@/lib/i18n";
 
 type BudgetStatus = {
+  /** US-59: the college uses its own AI key, so the platform budget does not apply. */
+  own_key?: boolean;
   month: string;
   effective_budget_inr: string;
   topup_inr: string;
@@ -69,7 +71,7 @@ export default function AiGenerationPage() {
         title={tr("adminAi.aiGeneration")}
         subtitle={tr("adminAi.generateReviewedQuestionCandidatesBefore")}
       />
-      {budget?.warning && (
+      {budget?.warning && !budget.own_key && (
         <div style={{ marginBottom: "var(--s-6)" }}>
           <Alert tone={budget.used_up ? "error" : "warning"}>
             <strong>{budget.used_up ? tr("adminAi.thisMonthsAiBudgetIs") : tr("adminAi.n80OfThisMonthsAi")}</strong>{" "}{tr("adminAi.ofSpentIncludingRequestsIn", { rupees: rupees(budget.spent_inr), rupees2: rupees(budget.effective_budget_inr), percent_used: budget.percent_used })}
@@ -93,6 +95,7 @@ export default function AiGenerationPage() {
         <GenerateForm
           endpoint={`/institutions/${institutionId}/ai/generate`}
           libraryBase={`/institutions/${institutionId}/library`}
+          institutionId={institutionId}
           offeringsPath={`/institutions/${institutionId}/offerings`}
           onJob={(j) => {
             setJob(j);

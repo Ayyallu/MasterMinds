@@ -108,6 +108,10 @@ class Settings(BaseSettings):
     nvidia_base_url: str = "https://integrate.api.nvidia.com/v1"
     # meta/llama-3.1-8b-instruct reached end-of-life on NIM (2026-08-26).
     nvidia_model: str = "nvidia/nemotron-3-ultra-550b-a55b"
+    # Encrypts AI provider keys saved in the portal (US-59). 32+ random
+    # characters; unset = keys cannot be saved there. Changing it makes the
+    # saved keys unreadable, so they must be entered again.
+    ai_keys_secret: str = ""
     ai_max_pool_size: int = 50
     ai_retry_max: int = 2
     ai_request_timeout_seconds: float = 120.0  # per batch of up to 5 questions
@@ -220,6 +224,9 @@ class Settings(BaseSettings):
             logging.getLogger("masterminds").warning(
                 "PROXY_SHARED_SECRET is shorter than 32 characters; use a longer random value."
             )
+
+        if self.ai_keys_secret and len(self.ai_keys_secret.strip()) < 32:
+            raise RuntimeError("ai_keys_secret must be at least 32 characters (or unset).")
 
         if self.metrics_token and len(self.metrics_token) < 32:
             raise RuntimeError("metrics_token must be at least 32 characters (or unset).")

@@ -22,6 +22,7 @@ function buildNav(me: Me): NavGroup[] {
           { href: "/admin/institutions", label: tr("adminLayout.institutions"), icon: <Icon.Building size={18} /> },
           { href: "/admin/users", label: tr("adminLayout.users"), icon: <Icon.Users size={18} /> },
           { href: "/admin/ai-budgets", label: tr("adminLayout.aiBudgets"), icon: <Icon.Sparkles size={18} /> },
+          { href: "/admin/ai-keys", label: tr("adminLayout.aiKeys"), icon: <Icon.Settings size={18} /> },
           { href: "/admin/ai-usage", label: tr("adminLayout.aiUsage"), icon: <Icon.Chart size={18} /> },
           { href: "/admin/reports", label: tr("adminLayout.reports"), icon: <Icon.Chart size={18} /> },
           { href: "/admin/audit", label: tr("adminLayout.auditLog"), icon: <Icon.Shield size={18} /> },
@@ -50,6 +51,7 @@ function buildNav(me: Me): NavGroup[] {
       items: [
         { href: "/admin/academic", label: tr("adminLayout.academicStructure"), icon: <Icon.Layers size={18} /> },
         { href: "/admin/people", label: tr("adminLayout.people"), icon: <Icon.Users size={18} /> },
+        { href: "/admin/ai-keys", label: tr("adminLayout.aiKeys"), icon: <Icon.Settings size={18} /> },
         { href: "/admin/ai-usage", label: tr("adminLayout.aiUsage"), icon: <Icon.Chart size={18} /> },
         { href: "/admin/languages", label: tr("adminLayout.languages"), icon: <Icon.Globe size={18} /> },
         { href: "/admin/audit", label: tr("adminLayout.auditLog"), icon: <Icon.Shield size={18} /> },

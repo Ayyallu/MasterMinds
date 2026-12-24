@@ -34,6 +34,7 @@ from app.services.ai_budget_service import (
     budgets_overview,
     college_status,
     month_start,
+    unpriced_jobs,
 )
 from app.services.auth_service import AuthError, record_audit
 
@@ -82,7 +83,7 @@ def _jobs_in(institution_id: int, month: date):
 
 
 async def _breakdown(session: AsyncSession, institution_id: int, month: date, key, label_cols, join) -> list:
-    unpriced = func.count(GenerationJob.id) - func.count(GenerationJob.cost_inr)
+    unpriced = unpriced_jobs()
     stmt = (
         select(
             key,
@@ -221,7 +222,7 @@ async def platform_usage(session: AsyncSession) -> dict:
             select(
                 func.count(GenerationJob.id),
                 func.coalesce(func.sum(GenerationJob.cost_inr), 0),
-                func.count(GenerationJob.id) - func.count(GenerationJob.cost_inr),
+                unpriced_jobs(),
             ).where(
                 GenerationJob.is_global.is_(True),
                 GenerationJob.spend_month == month,

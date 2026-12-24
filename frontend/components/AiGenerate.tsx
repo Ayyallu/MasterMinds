@@ -22,7 +22,7 @@ import {
 } from "./ui";
 import { tr } from "@/lib/i18n";
 
-type AiStatus = { provider: string; model: string; configured: boolean };
+type AiStatus = { provider: string; model: string; configured: boolean; source?: "college" | "platform" | "server"; };
 
 /** Max pool size per request — mirrors the backend's AI_MAX_POOL_SIZE default. */
 const MAX_COUNT = 50;
@@ -87,6 +87,7 @@ export function GenerateForm({
   libraryBase,
   onReused,
   offeringsPath,
+  institutionId,
 }: {
   endpoint: string;
   global?: boolean;
@@ -95,6 +96,8 @@ export function GenerateForm({
   onReused?: (count: number) => void;
   /** US-39: offerings endpoint for the optional course picker (college generation only). */
   offeringsPath?: string;
+  /** US-59: the college whose AI key applies; omit for the global library. */
+  institutionId?: number | null;
 }) {
   const toast = useToast();
   const [questionType, setQuestionType] = useState("single_mcq");
@@ -205,8 +208,10 @@ export function GenerateForm({
   }, [offeringsPath]);
 
   useEffect(() => {
-    api<AiStatus>("/ai/status").then(setStatus).catch(() => setStatus(null));
-  }, []);
+    api<AiStatus>(institutionId ? `/ai/status?institution_id=${institutionId}` : "/ai/status")
+      .then(setStatus)
+      .catch(() => setStatus(null));
+  }, [institutionId]);
 
   function topicList(): string[] {
     return topics.split(",").map((t) => t.trim()).filter(Boolean);
@@ -487,8 +492,7 @@ export function GenerateForm({
         </Field>
         {status && status.provider === "mock" && (
           <Alert tone="warning">
-            {tr("aiGenerate.demoModeTheBuiltIn")}{" "}<strong>{tr("aiGenerate.mock")}</strong>{" "}{tr("aiGenerate.generatorIsActiveSoQuestions")}{" "}
-            <code>AI_PROVIDER=nvidia</code>{" "}{tr("aiGenerate.and")}{" "}<code>NVIDIA_API_KEY</code>{" "}{tr("aiGenerate.in")}{" "}<code>backend/.env</code>{" "}{tr("aiGenerate.andRestartTheBackendTo")}
+            {tr("aiGenerate.demoModeTheBuiltIn")}{" "}<strong>{tr("aiGenerate.mock")}</strong>{" "}{tr("aiGenerate.generatorIsActiveSoQuestions")}
           </Alert>
         )}
         {status && status.provider !== "mock" && !status.configured && (
@@ -499,6 +503,7 @@ export function GenerateForm({
         {status && status.provider !== "mock" && status.configured && (
           <p className="muted text-sm row gap-2">
             <Icon.Sparkles size={14} />{" "}{tr("aiGenerate.using")}{" "}<strong className="strong">{status.provider}</strong> · <span className="mono">{status.model}</span>
+            {status.source === "college" && <> · {tr("aiGenerate.collegeKey")}</>}
             {count > 10 && <>{" "}{tr("aiGenerate.largePoolsTakeAMinute")}</>}
           </p>
         )}
