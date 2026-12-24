@@ -5,7 +5,7 @@
 > `chat_settings` come with US-63.
 >
 > Status: **step 0 built** 2026-12-24 (answering engine and test set, not yet run
-> with a real AI). No screen, endpoint or table exists yet. Covers US-60 to US-65 in
+> with a real AI). Students cannot ask anything yet. Covers US-60 to US-65 in
 > `specs/masterminds_college_user_stories.md` (Epic M).
 > Decisions: ADR-0005 (answers and search), ADR-0006 (exam lock), ADR-0007 (cost).
 
