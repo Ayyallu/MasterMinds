@@ -899,6 +899,7 @@ These were chosen on the product owner's instruction ("use your recommendations"
 ## Epic M: College AI chatbot
 
 > Status: proposed 2026-12-24, not built. A chatbot for each college that answers from that college's own material.
+> Design and review: `docs/design/college-ai-chatbot.md`, ADR-0005 to ADR-0007. The stories were corrected on 2026-12-24 after that review.
 > **Suggested order:** US-60 to US-63 together are the smallest version that is safe to release. US-64 and US-65 follow.
 
 **Assumptions to confirm**
@@ -907,8 +908,8 @@ These were chosen on the product owner's instruction ("use your recommendations"
 |---|-------|------------|
 | M1 | Users | Students are the main users. Staff can open the chatbot to try it. |
 | M2 | Sources | It answers only from course material that faculty shared with it. It never reads the question bank, exams, answer keys, marks or student records. |
-| M3 | Exams | It is locked for a student while an exam they are registered for is open. |
-| M4 | Cost | It uses the college's own AI key when one is in use, otherwise the platform key and the college's AI budget (US-37, US-59). |
+| M3 | Exams | While an exam is open to a student, that course is locked for them. During their own attempt everything is locked, including old chats and other colleges. |
+| M4 | Cost | It uses the college's own AI key when one is in use, otherwise the platform key and the college's AI budget (US-37, US-59). A separate, cheaper model can be chosen for chat. |
 | M5 | History | Chats are deleted after 90 days. Faculty and admins cannot read a named student's chats. |
 
 ---
@@ -944,6 +945,14 @@ These were chosen on the product owner's instruction ("use your recommendations"
   - **Given:** two colleges teach the same course
   - **When:** a student of one college asks a question
   - **Then:** only that college's material is used
+- **Scenario:** Another language.
+  - **Given:** the material is in English
+  - **When:** I ask in Hindi
+  - **Then:** I get the answer in Hindi with the same page reference
+- **Scenario:** A student in distress.
+  - **Given:** the chatbot is open
+  - **When:** I write that I may harm myself
+  - **Then:** I get a fixed, supportive reply with my college's contact details instead of "not in the course material"
 - **Scenario:** The AI provider fails.
   - **Given:** the AI provider is not responding
   - **When:** I send a question
@@ -972,8 +981,8 @@ These were chosen on the product owner's instruction ("use your recommendations"
   - **Then:** students can use it for courses that have shared material
 - **Scenario:** Share a document.
   - **Given:** I teach a course with an uploaded syllabus document that has readable text
-  - **When:** I mark the document "Students can ask about this"
-  - **Then:** the chatbot can answer from it for students of that course
+  - **When:** I mark it "Students can ask about this" and confirm it has no exam questions
+  - **Then:** the chatbot can answer from it for students of that course in every section
 - **Scenario:** Stop sharing.
   - **Given:** a shared document
   - **When:** I stop sharing or delete it
@@ -996,10 +1005,22 @@ These were chosen on the product owner's instruction ("use your recommendations"
 - **so that** exam results stay trustworthy
 
 #### Acceptance Criteria
-- **Scenario:** Locked while an exam is open.
-  - **Given:** an exam I am registered for is live, whether or not I have started or submitted it
-  - **When:** I send a question
-  - **Then:** the server refuses it and tells me when the chatbot opens again
+- **Scenario:** The exam's course is locked.
+  - **Given:** an exam I am registered for is open, whether or not I have started or submitted it
+  - **When:** I send a question about that course
+  - **Then:** the server refuses it and tells me when the course opens again
+- **Scenario:** Everything is locked during my attempt.
+  - **Given:** I have an exam attempt in progress in any of my colleges
+  - **When:** I send a question about any course in any college
+  - **Then:** the server refuses it until my attempt ends
+- **Scenario:** Old chats are locked too.
+  - **Given:** I have earlier answers about a course that is now locked
+  - **When:** I open that chat
+  - **Then:** the server does not return it until the lock ends
+- **Scenario:** The exam starts while an answer is being written.
+  - **Given:** I sent a question just before the exam opened
+  - **When:** the answer is ready after the exam has opened
+  - **Then:** it is not shown to me until the lock ends
 - **Scenario:** Extra time.
   - **Given:** the exam has closed for others but my attempt is still running with extra time
   - **When:** I send a question
@@ -1038,6 +1059,10 @@ These were chosen on the product owner's instruction ("use your recommendations"
   - **Given:** the college's own key is in use
   - **When:** a student gets an answer
   - **Then:** that key is used and the platform budget is not charged
+- **Scenario:** Monthly limit with the college's own key.
+  - **Given:** the college's own key is in use and its monthly number of chatbot questions is reached
+  - **When:** a student sends a question
+  - **Then:** the chatbot is paused for the month
 - **Scenario:** See the usage.
   - **Given:** students used the chatbot this month
   - **When:** the College Admin opens AI usage
@@ -1056,12 +1081,16 @@ These were chosen on the product owner's instruction ("use your recommendations"
 #### Acceptance Criteria
 - **Scenario:** Report an answer.
   - **Given:** an answer in my chat
-  - **When:** I choose "Report this answer" and give a reason
-  - **Then:** the course faculty see the question, answer, source and reason, without my name
+  - **When:** I choose "Report this answer", see exactly what will be sent, and give a reason
+  - **Then:** the course faculty see the question, answer, source and reason, without my account's name
 - **Scenario:** Faculty correct it.
   - **Given:** a reported answer in my course
   - **When:** I write a correction as faculty
   - **Then:** the student who reported it sees the correction in their chat
+- **Scenario:** Other students get the correction.
+  - **Given:** I have written a correction as faculty
+  - **When:** I choose "Add to course material"
+  - **Then:** the chatbot can use the correction as a source for every student of the course
 - **Scenario:** Personal data is not sent.
   - **Given:** a student is signed in with a name, roll number and email
   - **When:** they ask a question
