@@ -1000,6 +1000,47 @@ class ChatSettings(Base):
     )
 
 
+class ChatThread(Base):
+    """US-60: one student's chat about one course. Only they can read it;
+    deleted after 90 days without activity."""
+
+    __tablename__ = "chat_threads"
+    __table_args__ = (
+        Index("ix_chat_threads_owner", "user_id", "institution_id", "last_activity_at"),
+        Index("ix_chat_threads_activity", "last_activity_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    institution_id: Mapped[int] = mapped_column(ForeignKey("institutions.id", ondelete="CASCADE"), nullable=False)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    course_id: Mapped[int] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    last_activity_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class ChatTurn(Base):
+    """US-60: one question and its answer. The browser's ``client_id`` makes
+    sending the same question twice harmless."""
+
+    __tablename__ = "chat_turns"
+    __table_args__ = (
+        UniqueConstraint("user_id", "client_id", name="uq_chat_turn_client"),
+        Index("ix_chat_turns_thread", "thread_id", "id"),
+        Index("ix_chat_turns_status_created", "status", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    thread_id: Mapped[int] = mapped_column(ForeignKey("chat_threads.id", ondelete="CASCADE"), nullable=False)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    client_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    question: Mapped[str] = mapped_column(Text, nullable=False)
+    # pending, answered, not_found, distress, declined, failed
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    answer: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    sources: Mapped[list] = mapped_column(JSON, default=list, nullable=False)  # [{title, label}]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
 class ChatUsage(Base):
     """US-63: chatbot questions and cost per course and month. Never says who
     asked, and stays when chats are deleted."""

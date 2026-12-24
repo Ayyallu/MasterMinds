@@ -1,7 +1,7 @@
 # ADR-0005: Chatbot answers from shared pages, found with PostgreSQL search
 
 ## Status
-Proposed (2026-12-24). Applies to US-60, US-61 and US-65.
+Accepted (2026-12-24), built in US-60. Applies to US-60, US-61 and US-65.
 
 ## Context
 Answers must come from a college's own material with the page shown. Material is

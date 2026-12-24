@@ -13,6 +13,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.answering import Answer, Source, answer_question, most_tokens
+from app.ai.base import ProviderError  # noqa: F401  (callers catch it)
 from app.models import Course, Document, DocumentSection
 from app.services import chat_budget_service, chat_search
 from app.services.auth_service import AuthError

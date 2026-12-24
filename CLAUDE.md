@@ -32,7 +32,7 @@ Multi-tenant online examination platform for schools and colleges.
 
 - **Phase 11 (cross-institution question reuse):** implemented — reduces AI usage by reusing approved questions across institutions. Question versions carry an institution-independent classification (`subject`, `grade_label`, `topics_key`, normalized lower-case). Institution Admin may **opt in per question** to share an **approved, AI-generated** private question: an **anonymous, detached copy** goes to the global library as `in_review` and needs **Central Academic Reviewer** approval (blocked while the question is in an approved/scheduled/live exam; identical text not duplicated). Before generating, staff get a **library-first** check (`/library/matches`) and can **adopt** matching approved global questions so only the shortfall is generated. **Only adopted global questions are eligible for an institution's exam pools** (previously any approved global question could fill a pool regardless of subject); adoptions may map onto the adopter's own topic. Migration `0010_library_reuse`.
 
-- **Latest migration:** `0037_chat_limits` (chatbot limits, usage per course, chat model per AI key).
+- **Latest migration:** `0038_chat_threads` (students' chats).
 
 **All phases (1 → 11) are implemented and verified.**
 
@@ -184,18 +184,25 @@ Multi-tenant online examination platform for schools and colleges.
 - UI: `/admin/ai-keys` (`components/AiKeys.tsx`; nav Platform / Institution -> AI keys). Tests: `tests/test_ai_keys.py`, `frontend/e2e/test_ai_keys.py`.
 
 ## College chatbot, step 0 (US-60 to US-65, in progress)
-- Design `docs/design/college-ai-chatbot.md`, ADR-0005 to ADR-0007. Built so far: the answering engine and its test only. US-61 (below) adds the switch and sharing; no student can ask yet.
+- Design `docs/design/college-ai-chatbot.md`, ADR-0005 to ADR-0007. This part is the answering engine and its test; US-60 to US-63 below are built, US-64 and US-65 are not.
 - `app/ai/answering.py` `answer_question`: AI call for search words -> caller's `search` -> AI call that answers from those pages only. Returns `Answer.status` answered / not_found / distress / declined; an answer that cites no page it was given is `not_found`. 45 s in total. No student identity in requests; question and answer text is never logged. `whole=` skips the search for small courses.
 - `app/services/chat_search.find_pages`: PostgreSQL full-text search over the given `document_ids` only (the caller checks access); terms are bound values. Uses the stored column `search` (`SEARCH_COLUMN`, migration 0036).
 - Providers gained `ask_json(client, system, user, schema, max_tokens)`; `ProviderRefused` is a safety refusal. Claude Haiku is called without `fallbacks` (not supported there).
 - Test: `python -m scripts.eval_chatbot` (`--search-only` is free; otherwise paid, asks first). Data `evals/chatbot.json`. **Do not let students use the chatbot until a model meets the targets.** Tests: `tests/test_chatbot_answering.py`, `tests/test_ai_keys.py`.
 
 ## Chatbot switch and shared documents (US-61)
-- Two switches: `CHAT_ENABLED` on the server (default false; hides every chatbot control and returns 404 on changes; `/auth/me` returns `chat_available`) and each college's own (`chat_settings`, no row = off). **Keep `CHAT_ENABLED` false in deployments until US-60, US-62 and US-63 are released.**
+- Two switches: `CHAT_ENABLED` on the server (default false; hides every chatbot control and returns 404 on changes; `/auth/me` returns `chat_available`) and each college's own (`chat_settings`, no row = off). **Keep `CHAT_ENABLED` false in deployments until a real model meets the targets of the chatbot test.**
 - `app/services/chat_service.py` + `app/routers/chat.py`: `GET/PUT /institutions/{id}/chat/settings` `{enabled}` (College Admin; audit `chat.turned_on/off`; lists courses with shared documents). `GET /student/chat?institution_id=` (student role there): `enabled` and the courses the student is actively registered for that have shared material. `open_documents` (US-62) is the only way to get the documents for a question.
 - `PUT /institutions/{id}/courses/{cid}/syllabus/{did}/sharing` `{shared, no_exam_questions}`: same people as upload (College Admin, HoD, faculty of the course). Needs readable text (409) and the "no exam questions" confirmation (422). Audit `syllabus.shared/unshared`. Lists return `shared_with_students`.
 - Migration `0036_chat_sharing`: `chat_settings`, `documents.shared_*`, and the generated `document_sections.search` column (PostgreSQL only, not in the ORM; must equal `chat_search.SEARCH_COLUMN`). Adding it rewrites that table once.
 - Limits and "Try it" are in US-63 below. UI: `/admin/chatbot`, sharing in `components/CourseSyllabus.tsx`. Tests: `tests/test_chat_sharing.py`, `frontend/e2e/test_chatbot_settings.py`.
+
+## Students' chats (US-60)
+- `app/services/chat_thread_service.py`: `ask` = `chat_service.open_documents` -> save the question (`pending`) -> `chat_answer_service.ask` (its commit saves the question together with its place in the limits) -> save the answer -> `require_open` again. An exam that starts meanwhile: the answer is saved but 409 is returned. The browser's `client_id` (unique per student) makes sending twice give one answer and one charge; a `failed` question can be sent again with the same id, a `pending` one is 409. A refusal by a limit saves nothing. Up to 3 earlier answered turns go along as context.
+- `POST /student/chat/ask` `{institution_id, course_id, thread_id?, client_id, question}`, `GET /student/chat/threads?institution_id=` (50 newest, locked courses left out), `GET /student/chat/threads/{id}` (409 while locked), `DELETE` (always allowed; does not give questions back). Refusals carry `locked_until` or `resets_at`. `GET /student/chat` adds `contact` (college name, phone, email) for the distress reply. Only the owner can read a chat: there is no staff endpoint, and chat text is never logged or audited.
+- Statuses: answered, not_found, distress, declined, failed; the screen has the fixed text for all but the first.
+- Tables `chat_threads`, `chat_turns` (migration `0038_chat_threads`). Scheduler `sweep`: `pending` over 5 minutes becomes `failed`; chats unused for 90 days are deleted.
+- UI: `/student/chat` (`app/student/chat/`), linked from the student dashboard when the college has it on. It checks the lock when the tab becomes visible and every minute, and clears answers from the screen when locked. Do not put `t` from `useT()` in effect dependencies: it changes on every render (use `tr`). Tests: `tests/test_chat_threads.py` (Postgres race test via `PG_TEST_DATABASE_URL`), `frontend/e2e/test_student_chat.py`.
 
 ## Chatbot exam lock (US-62, ADR-0006)
 - `app/services/chat_lock_service.py`, from the clock and the student's exams in all their colleges: an attempt in progress (until submitted or its own deadline, extra time included) locks every course; an exam aimed at the student (`exam_audience.student_exam_filter`, the SQL form of `student_can_take`; keep them the same) locks its course for the whole window, started and submitted or not; an exam with no course or for the whole college locks everything. Closing an exam early unlocks.

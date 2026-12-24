@@ -1,7 +1,11 @@
-"""US-61, US-63: the chatbot's switch, limits, and trying it out."""
+"""US-60 to US-63: the chatbot's switch, limits, trying it out, and students' chats."""
 from __future__ import annotations
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from datetime import datetime
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, StrictInt, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,7 +17,7 @@ from app.db import get_session
 from app.dependencies import get_current_user, require_institution_admin, require_institution_staff
 from app.routers.ai import _queue_budget_warning
 from app.schemas import CurrentUser
-from app.services import chat_answer_service, chat_budget_service, chat_lock_service, chat_service, outcome_service
+from app.services import chat_answer_service, chat_budget_service, chat_lock_service, chat_service, chat_thread_service, outcome_service
 from app.services.auth_service import AuthError
 
 router = APIRouter(tags=["chatbot"])
@@ -30,6 +34,8 @@ class ChatLimitsIn(BaseModel):
 
 
 class ChatTryIn(BaseModel):
+    model_config = {"hide_input_in_errors": True}
+
     question: str = Field(max_length=QUESTION_MAX)
 
     @field_validator("question")
@@ -38,6 +44,24 @@ class ChatTryIn(BaseModel):
         if not value.strip():
             raise ValueError("Type a question")
         return value.strip()
+
+
+class ChatAskIn(ChatTryIn):
+    institution_id: int
+    course_id: int
+    thread_id: int | None = None
+    client_id: str = Field(pattern=r"^[A-Za-z0-9-]{8,64}$")
+
+
+def _refused(exc: AuthError) -> JSONResponse:
+    """A refusal that also says when to come back, as UTC times. Returned, not
+    raised, so that background tasks still run."""
+    body = {"detail": exc.message}
+    for name in ("locked_until", "resets_at"):
+        if hasattr(exc, name):
+            when: datetime | None = getattr(exc, name)
+            body[name] = when
+    return JSONResponse(jsonable_encoder(body), status_code=exc.status_code)
 
 
 def _err(exc: AuthError) -> HTTPException:
@@ -95,7 +119,7 @@ async def try_chat(
     background: BackgroundTasks,
     current: CurrentUser = Depends(require_institution_staff()),
     session: AsyncSession = Depends(get_session),
-) -> dict:
+):
     """Staff ask one question, as students would. Works before the college
     turns the chatbot on. Nothing is saved; the cost counts."""
     if not get_settings().chat_enabled:
@@ -118,7 +142,7 @@ async def try_chat(
             await _queue_budget_warning(session, background, institution_id)
         await chat_lock_service.require_open(session, current, course.id)
     except AuthError as exc:
-        raise _err(exc)
+        return _refused(exc)
     except ProviderError as exc:
         raise HTTPException(status_code=503, detail=str(exc))
     answer = result.answer
@@ -147,3 +171,61 @@ async def student_chat(
         "courses": courses,
         **await chat_budget_service.student_status(session, institution_id, current.id),
     }
+
+
+@router.post("/student/chat/ask")
+async def ask(
+    payload: ChatAskIn,
+    background: BackgroundTasks,
+    current: CurrentUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    """One question. Send the same ``client_id`` again to retry it."""
+    try:
+        asked = await chat_thread_service.ask(
+            session, current, institution_id=payload.institution_id, course_id=payload.course_id,
+            thread_id=payload.thread_id, client_id=payload.client_id, question=payload.question,
+        )
+    except AuthError as exc:
+        return _refused(exc)
+    if asked.warning_due:
+        await _queue_budget_warning(session, background, payload.institution_id)
+    return _refused(asked.locked) if asked.locked else asked.turn
+
+
+@router.get("/student/chat/threads")
+async def list_threads(
+    institution_id: int = Query(...),
+    current: CurrentUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    try:
+        return await chat_thread_service.list_threads(session, current, institution_id)
+    except AuthError as exc:
+        return _refused(exc)
+
+
+@router.get("/student/chat/threads/{thread_id}")
+async def read_thread(
+    thread_id: int,
+    current: CurrentUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    try:
+        return await chat_thread_service.read_thread(session, current, thread_id)
+    except AuthError as exc:
+        return _refused(exc)
+
+
+@router.delete("/student/chat/threads/{thread_id}", status_code=204)
+async def delete_thread(
+    thread_id: int,
+    current: CurrentUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    try:
+        await chat_thread_service.delete_thread(session, current, thread_id)
+    except AuthError as exc:
+        raise _err(exc)
+    await session.commit()
+    return Response(status_code=204)

@@ -109,11 +109,22 @@ async def set_enabled(session: AsyncSession, *, actor_id: int, institution_id: i
     )
 
 
+def _check_student(current: CurrentUser, institution_id: int) -> None:
+    if RoleName.student.value not in current.roles_by_institution.get(institution_id, []):
+        raise AuthError("Student access required", 403)
+
+
+async def require_student(session: AsyncSession, current: CurrentUser, institution_id: int) -> None:
+    """A student of a college that has the chatbot on."""
+    _check_student(current, institution_id)
+    if not await is_on(session, institution_id):
+        raise AuthError("The chatbot is not available", 404)
+
+
 async def student_courses(session: AsyncSession, current: CurrentUser, institution_id: int) -> list[dict] | None:
     """Courses the student is registered for that have shared material.
     None when the chatbot is off in this college."""
-    if RoleName.student.value not in current.roles_by_institution.get(institution_id, []):
-        raise AuthError("Student access required", 403)
+    _check_student(current, institution_id)
     if not await is_on(session, institution_id):
         return None
     rows = await session.execute(

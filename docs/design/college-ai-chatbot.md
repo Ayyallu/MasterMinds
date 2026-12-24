@@ -2,10 +2,10 @@
 
 > US-61 (switch, sharing, search column), the US-62 exam lock and the US-63 limits with
 > "Try it" and the usage report built 2026-12-24, hidden by `CHAT_ENABLED=false`.
-> Next: step 3, the student screen (US-60).
+> Step 3, the student screen (US-60), built the same day. Next: the real model test, then the pilot (step 4).
 >
 > Status: **step 0 built** 2026-12-24 (answering engine and test set, not yet run
-> with a real AI). Students cannot ask anything yet. Covers US-60 to US-65 in
+> with a real AI). Students get it only once `CHAT_ENABLED` is on. Covers US-60 to US-65 in
 > `specs/masterminds_college_user_stories.md` (Epic M).
 > Decisions: ADR-0005 (answers and search), ADR-0006 (exam lock), ADR-0007 (cost).
 
@@ -132,7 +132,7 @@ erDiagram
 |-------|--------------|
 | `chat_settings` (one per college) | `enabled` (default off), `daily_limit` (20), `budget_percent` (30), `monthly_questions` (own-key limit, 2,000), `updated_by` |
 | `chat_threads` | `institution_id`, `user_id`, `course_id`, `last_activity_at` |
-| `chat_turns` | `thread_id`, `client_id` (unique per thread), `question`, `status` (pending / answered / not_found / failed), `answer`, `sources` (document, page, title), provider, model, tokens, `cost_inr`, `reserved_inr`, `spend_month`, `own_key` |
+| `chat_turns` | `thread_id`, `user_id`, `client_id` (unique per student), `question`, `status` (pending / answered / not_found / distress / declined / failed), `answer`, `sources` (title, page), `created_at`. Money is in `chat_charges` |
 | `chat_charges` | One question's place in the limits: `user_id`, `course_id`, `day`, `month`, `status` (pending / done / failed), provider, model, `reserved_inr`, `cost_inr`. No text; deleted after 7 days. `chat_turns` (US-60) does not need its own money columns. |
 | `chat_usage` | `institution_id`, `month`, `course_id`, `questions`, `cost_inr`. No student. Survives when chats are deleted. |
 | `chat_reports` (US-64) | copy of question, answer and sources, `reason`, `correction`, `in_course_material`, `status`. Reporter id is stored, never returned to staff. |
@@ -209,6 +209,21 @@ protection law before release.
 Must have tests: isolation in both directions, the lock (own attempt, extra
 time, second college, exam starting mid-answer, old chats), parallel questions
 against the last rupee of budget, double send, and no personal data in the AI request.
+
+### Exam saves while the chatbot is full (step 3)
+
+Measured 2026-12-24 on one 4-core machine (load generator included): 2 API
+processes, PostgreSQL 16, 300 students in a live exam sending 67 answers a second
+(what 1,000 students send at one save per 15 seconds), 60 other students asking
+without pause, a simulated AI that takes 6 seconds, 300 pages of material.
+
+| Exam autosave | Median | 95% | 99% | Errors |
+|---|---|---|---|---|
+| No chat | 13 ms | 15 ms | 18 ms | 0 |
+| Chat at its limit | 17 ms | 109 ms | 294 ms | 0 |
+
+Within the 300 ms target. It was a short run (18 seconds each), so repeat it on
+the real servers with US-55.
 
 ### Running step 0
 

@@ -217,7 +217,13 @@ async def student_status(session: AsyncSession, institution_id: int, user_id: in
     day, resets_at = _today(inst, datetime.now(timezone.utc))
     limit = (await limits_of(session, institution_id))["daily_limit"]
     asked = await _asked(session, institution_id, user_id, day)
-    return {"daily_limit": limit, "questions_left": max(limit - asked, 0), "resets_at": resets_at}
+    return {
+        "daily_limit": limit,
+        "questions_left": max(limit - asked, 0),
+        "resets_at": resets_at,
+        # US-60: shown to a student who may need help.
+        "contact": {"name": inst.name, "phone": inst.phone, "email": inst.email},
+    }
 
 
 async def month_status(session: AsyncSession, institution_id: int) -> dict:
