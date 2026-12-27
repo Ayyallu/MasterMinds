@@ -11,15 +11,14 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import get_settings
 from app.models import ChatSettings, Course, CourseOffering, CourseRegistration, Document, RoleName
 from app.schemas import CurrentUser
-from app.services import chat_budget_service, chat_lock_service
+from app.services import chat_budget_service, chat_lock_service, chat_switch
 from app.services.auth_service import AuthError, record_audit
 
 
 async def is_on(session: AsyncSession, institution_id: int) -> bool:
-    if not get_settings().chat_enabled:
+    if not await chat_switch.available(session, institution_id):
         return False
     return bool(await session.scalar(
         select(ChatSettings.enabled).where(ChatSettings.institution_id == institution_id)
@@ -47,7 +46,7 @@ async def college_settings(session: AsyncSession, institution_id: int) -> dict:
         .order_by(Course.code, Course.id)
     )
     return {
-        "available": get_settings().chat_enabled,
+        "available": await chat_switch.available(session, institution_id),
         "enabled": bool(enabled),
         "courses": [{"id": i, "code": c, "name": n, "documents": k} for i, c, n, k in rows],
         "limits": await chat_budget_service.limits_of(session, institution_id),
@@ -56,8 +55,7 @@ async def college_settings(session: AsyncSession, institution_id: int) -> dict:
 
 
 async def _locked_row(session: AsyncSession, institution_id: int) -> ChatSettings:
-    if not get_settings().chat_enabled:
-        raise AuthError("The chatbot is not available", 404)
+    await chat_switch.require(session, institution_id)
     row = await session.get(ChatSettings, institution_id, with_for_update=True)
     if row is None:
         row = ChatSettings(institution_id=institution_id, enabled=False)

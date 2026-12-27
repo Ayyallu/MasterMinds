@@ -197,11 +197,12 @@ async def _colleges(session: AsyncSession, ids: list[int]) -> list[CollegeRef]:
     if not ids:
         return []
     rows = await session.execute(
-        select(Institution.id, Institution.code, Institution.name)
+        select(Institution.id, Institution.code, Institution.name, Institution.chat_allowed)
         .where(Institution.id.in_(ids))
         .order_by(Institution.name, Institution.id)
     )
-    return [CollegeRef(id=i, code=c, name=n) for i, c, n in rows.all()]
+    server_on = get_settings().chat_enabled
+    return [CollegeRef(id=i, code=c, name=n, chat_available=server_on and chat) for i, c, n, chat in rows.all()]
 
 
 @router.get("/me", response_model=MeOut)

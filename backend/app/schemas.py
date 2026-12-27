@@ -1,9 +1,8 @@
 """Pydantic request/response schemas for auth endpoints."""
 from __future__ import annotations
 
-from pydantic import BaseModel, EmailStr, Field, model_validator
+from pydantic import BaseModel, EmailStr, Field, computed_field, model_validator
 
-from app.config import get_settings
 
 # Bounds stop oversized values from being hashed. New passwords have a tighter
 # limit; the looser one still accepts any password set before it existed.
@@ -98,13 +97,19 @@ class CollegeRef(BaseModel):
     id: int
     code: str
     name: str
+    # The Super Admin has made the chatbot available to this college.
+    chat_available: bool = False
 
 
 class MeOut(CurrentUser):
     """/auth/me: the session user plus the colleges they can switch between (US-49)."""
     colleges: list[CollegeRef] = []
-    # US-61: whether this server offers the chatbot at all.
-    chat_available: bool = Field(default_factory=lambda: get_settings().chat_enabled)
+
+    @computed_field
+    @property
+    def chat_available(self) -> bool:
+        """Available in any of the user's colleges; the screens use the college's own."""
+        return any(c.chat_available for c in self.colleges)
 
 
 class ActiveCollegeIn(BaseModel):

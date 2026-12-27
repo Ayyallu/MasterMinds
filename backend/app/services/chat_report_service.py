@@ -11,10 +11,9 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import false, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import get_settings
 from app.models import ChatReport, ChatThread, ChatTurn, Course, CourseOffering, OfferingFaculty, RoleName
 from app.schemas import CurrentUser
-from app.services import chat_lock_service, chat_service, outcome_service, syllabus_service
+from app.services import chat_lock_service, chat_service, chat_switch, outcome_service, syllabus_service
 from app.services.auth_service import AuthError, record_audit
 
 KEEP_FOR = timedelta(days=180)
@@ -93,13 +92,8 @@ def staff_view(row: ChatReport, code: str, name: str) -> dict:
     }
 
 
-def _need_chat() -> None:
-    if not get_settings().chat_enabled:
-        raise AuthError("The chatbot is not available", 404)
-
-
 async def list_reports(session: AsyncSession, current: CurrentUser, institution_id: int, *, corrected: bool) -> dict:
-    _need_chat()
+    await chat_switch.require(session, institution_id)
     mine = _mine(current, institution_id)
     waiting = ChatReport.correction.is_(None)
     rows = await session.execute(
@@ -114,7 +108,7 @@ async def list_reports(session: AsyncSession, current: CurrentUser, institution_
 
 
 async def _managed(session: AsyncSession, current: CurrentUser, institution_id: int, report_id: int) -> tuple[ChatReport, Course]:
-    _need_chat()
+    await chat_switch.require(session, institution_id)
     row = await session.get(ChatReport, report_id, with_for_update=True, populate_existing=True)
     course = await session.get(Course, row.course_id) if row and row.institution_id == institution_id else None
     if course is None or not await outcome_service.can_manage(session, current, institution_id, course):

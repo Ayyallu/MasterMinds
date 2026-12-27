@@ -35,8 +35,8 @@ export function StudentShell({
   const { t, lang } = useT();
   return (
     <div style={{ minHeight: "100vh" }}>
-      <header className="topbar" style={{ position: "sticky", top: 0 }}>
-        <Link href="/student" className="brand" style={{ fontSize: "var(--text-md)" }}>
+      <header className="topbar">
+        <Link href="/student" className="brand" aria-label="MasterMinds" style={{ fontSize: "var(--text-md)" }}>
           <span className="sidebar-logo">
             <Icon.GraduationCap size={18} />
           </span>

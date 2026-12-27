@@ -230,7 +230,7 @@ async def test_the_same_question_sent_at_once_is_answered_once(ai):  # noqa: F81
     maker = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
     tag = uuid.uuid4().hex[:10]
     async with maker() as s:
-        inst = Institution(name=tag, code=f"C{tag}", status="active", time_zone="Asia/Kolkata")
+        inst = Institution(name=tag, code=f"C{tag}", status="active", time_zone="Asia/Kolkata", chat_allowed=True)
         user = User(full_name="Synthetic", email=f"{tag}@example.com", hashed_password="x", status="active")
         s.add_all([inst, user])
         await s.flush()

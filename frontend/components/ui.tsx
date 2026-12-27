@@ -197,13 +197,13 @@ export function Field({
 }
 
 export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
-  return <input className={cx("input", props.className)} {...props} />;
+  return <input {...props} className={cx("input", props.className)} />;
 }
 export function Textarea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return <textarea className={cx("textarea", props.className)} {...props} />;
+  return <textarea {...props} className={cx("textarea", props.className)} />;
 }
 export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select className={cx("select", props.className)} {...props} />;
+  return <select {...props} className={cx("select", props.className)} />;
 }
 
 /* A labelled input wired together with a generated id for accessibility. */

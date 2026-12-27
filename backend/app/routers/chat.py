@@ -14,11 +14,11 @@ from app.ai.answering import QUESTION_MAX
 from app.ai.base import ProviderError
 from app.config import get_settings
 from app.db import get_session
-from app.dependencies import get_current_user, require_institution_admin, require_institution_staff
+from app.dependencies import get_current_user, require_institution_admin, require_institution_staff, require_super_admin
 from app.routers.ai import _queue_budget_warning
 from app.models import Course, Institution
 from app.schemas import CurrentUser
-from app.services import chat_answer_service, chat_budget_service, chat_lock_service, chat_report_service, chat_service, chat_thread_service, outcome_service, syllabus_service
+from app.services import chat_answer_service, chat_budget_service, chat_lock_service, chat_report_service, chat_service, chat_switch, chat_thread_service, outcome_service, syllabus_service
 from app.services.auth_service import AuthError
 
 router = APIRouter(tags=["chatbot"])
@@ -26,6 +26,10 @@ router = APIRouter(tags=["chatbot"])
 
 class ChatSettingsIn(BaseModel):
     enabled: bool
+
+
+class ChatAllowedIn(BaseModel):
+    allowed: bool
 
 
 class ChatLimitsIn(BaseModel):
@@ -85,6 +89,32 @@ def _err(exc: AuthError) -> HTTPException:
     return HTTPException(status_code=exc.status_code, detail=exc.message)
 
 
+@router.get("/admin/chat/colleges")
+async def list_chat_colleges(
+    _: CurrentUser = Depends(require_super_admin()),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    return await chat_switch.overview(session)
+
+
+@router.put("/admin/chat/colleges/{institution_id}")
+async def put_chat_allowed(
+    institution_id: int,
+    payload: ChatAllowedIn,
+    current: CurrentUser = Depends(require_super_admin()),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """The Super Admin makes the chatbot available to a college, or takes it away."""
+    try:
+        await chat_switch.set_allowed(
+            session, actor_id=current.id, institution_id=institution_id, allowed=payload.allowed
+        )
+    except AuthError as exc:
+        raise _err(exc)
+    await session.commit()
+    return {"institution_id": institution_id, "allowed": payload.allowed}
+
+
 @router.get("/institutions/{institution_id}/chat/settings")
 async def get_chat_settings(
     institution_id: int,
@@ -139,7 +169,7 @@ async def try_chat(
 ):
     """Staff ask one question, as students would. Works before the college
     turns the chatbot on. Nothing is saved; the cost counts."""
-    _available()
+    await _available(session, institution_id)
     try:
         course = await outcome_service.course_of(session, institution_id, course_id)
         if not await outcome_service.can_manage(session, current, institution_id, course):
@@ -158,16 +188,18 @@ async def try_college_chat(
     session: AsyncSession = Depends(get_session),
 ):
     """US-65: the same, about the college's own documents."""
-    _available()
+    await _available(session, institution_id)
     college = await session.get(Institution, institution_id)
     if college is None:
         raise HTTPException(status_code=404, detail="College not found")
     return await _try(session, background, current, college, payload.question)
 
 
-def _available() -> None:
-    if not get_settings().chat_enabled:
-        raise HTTPException(status_code=404, detail="The chatbot is not available")
+async def _available(session: AsyncSession, institution_id: int) -> None:
+    try:
+        await chat_switch.require(session, institution_id)
+    except AuthError as exc:
+        raise _err(exc)
 
 
 async def _try(
@@ -358,7 +390,7 @@ async def list_college_documents(
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     """US-65: documents about the college itself, such as exam rules."""
-    _available()
+    await _available(session, institution_id)
     return {
         "max_bytes": get_settings().upload_max_bytes,
         "documents": await syllabus_service.list_college_documents(session, institution_id),
@@ -374,7 +406,7 @@ async def upload_college_document(
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     """Uploaded, not yet published: students get nothing from it."""
-    _available()
+    await _available(session, institution_id)
     content = await file.read(get_settings().upload_max_bytes + 1)
     try:
         doc, _rows = await syllabus_service.upload_syllabus(
@@ -395,7 +427,7 @@ async def publish_college_document(
     current: CurrentUser = Depends(require_institution_admin()),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
-    _available()
+    await _available(session, institution_id)
     try:
         await syllabus_service.get_college_document(session, institution_id, document_id)
         doc = await syllabus_service.set_shared(

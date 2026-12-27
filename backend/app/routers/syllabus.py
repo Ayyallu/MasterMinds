@@ -10,7 +10,7 @@ from app.config import get_settings
 from app.db import get_session
 from app.dependencies import require_institution_staff
 from app.schemas import CurrentUser
-from app.services import outcome_service, syllabus_service
+from app.services import chat_switch, outcome_service, syllabus_service
 from app.services.auth_service import AuthError
 
 
@@ -132,9 +132,8 @@ async def set_sharing(
     session: AsyncSession = Depends(get_session),
 ):
     """US-61: College Admin, the course's HoD or its faculty."""
-    if not get_settings().chat_enabled:
-        raise HTTPException(status_code=404, detail="The chatbot is not available")
     try:
+        await chat_switch.require(session, institution_id)
         await _doc_of_course(session, institution_id, course_id, document_id)
         doc = await syllabus_service.set_shared(
             session, current, institution_id, document_id,

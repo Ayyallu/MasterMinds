@@ -4,19 +4,19 @@
   position: sticky;
   top: 0;
   z-index: 30;
-  background: var(--bg-glass);
-  backdrop-filter: saturate(1.6) blur(16px);
-  -webkit-backdrop-filter: saturate(1.6) blur(16px);
-  border-bottom: 1px solid var(--border);
+  padding: var(--shell-gap) var(--s-6) 0;
+  /* Only the bar itself takes clicks, not the clear strip around it. */
+  pointer-events: none;
 }
 .exam-header-inner {
-  max-width: 1120px;
+  pointer-events: auto;
+  max-width: 1072px;
   margin: 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--s-4);
-  padding: var(--s-3) var(--s-6);
+  padding: var(--s-3) var(--s-3) var(--s-3) var(--s-5);
   flex-wrap: wrap;
 }
 .exam-timer {
@@ -25,13 +25,10 @@
   gap: var(--s-2);
   font-variant-numeric: tabular-nums;
   font-size: var(--text-xl);
-  font-weight: 750;
-  letter-spacing: -0.01em;
+  font-weight: 700;
   padding: var(--s-2) var(--s-4);
   border-radius: var(--r-full);
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-sm);
+  background: color-mix(in srgb, var(--text-strong) 5%, transparent);
   font-family: var(--font-display);
   color: var(--text-strong);
 }
@@ -62,7 +59,7 @@
 
 .exam-palette {
   position: sticky;
-  top: calc(var(--s-6) + 68px);
+  top: calc(var(--s-6) + 80px);
 }
 .palette-grid {
   display: grid;
@@ -84,13 +81,11 @@
 }
 .palette-btn:hover {
   border-color: var(--brand-500);
-  transform: translateY(-1px);
 }
 .palette-btn.answered {
   background: var(--grad-brand);
   border-color: transparent;
   color: #fff;
-  box-shadow: var(--shadow-glow);
 }
 .palette-btn.current {
   border-color: var(--indigo-500);
@@ -111,9 +106,7 @@
   background: var(--bg-surface);
 }
 .exam-option:hover {
-  border-color: rgba(99, 102, 241, 0.45);
-  transform: translateY(-1px);
-  box-shadow: var(--shadow-sm);
+  border-color: rgba(99, 102, 241, 0.55);
 }
 .exam-option.selected {
   border-color: var(--brand-500);
@@ -231,7 +224,7 @@
   .exam-body {
     grid-template-columns: 1fr;
     /* room for the bottom bar */
-    padding-bottom: calc(var(--s-6) + 72px);
+    padding-bottom: calc(var(--s-6) + 88px);
   }
   .exam-palette,
   .exam-nav {
@@ -239,19 +232,21 @@
   }
   .exam-mobile-bar {
     position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
+    left: var(--shell-gap);
+    right: var(--shell-gap);
+    bottom: calc(var(--shell-gap) + env(safe-area-inset-bottom));
     z-index: 30;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: var(--s-2);
-    padding: var(--s-3) var(--s-4) calc(var(--s-3) + env(safe-area-inset-bottom));
+    padding: var(--s-2);
     background: var(--bg-glass);
-    backdrop-filter: saturate(1.6) blur(16px);
-    -webkit-backdrop-filter: saturate(1.6) blur(16px);
-    border-top: 1px solid var(--border);
+    -webkit-backdrop-filter: var(--glass-filter);
+    backdrop-filter: var(--glass-filter);
+    border: 1px solid var(--border);
+    border-radius: var(--r-full);
+    box-shadow: var(--glass-edge), var(--glass-shadow);
   }
   .exam-mobile-bar .btn {
     min-height: 44px;
@@ -265,8 +260,9 @@
   }
 }
 @media (max-width: 480px) {
+  .exam-header { padding: var(--s-2) var(--shell-gap) 0; }
   .exam-header-inner {
-    padding: var(--s-2) var(--s-4);
+    padding: var(--s-2) var(--s-2) var(--s-2) var(--s-4);
     gap: var(--s-2);
   }
   .exam-header-inner .brand .sidebar-logo,
@@ -274,7 +270,7 @@
     display: none;
   }
   .exam-body {
-    padding: var(--s-4) var(--s-4) calc(var(--s-4) + 72px);
+    padding: var(--s-4) var(--s-4) calc(var(--s-4) + 88px);
   }
   .exam-timer {
     font-size: var(--text-lg);

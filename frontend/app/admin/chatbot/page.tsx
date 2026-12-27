@@ -1,11 +1,13 @@
 "use client";
 
-/* US-61, US-63: the College Admin turns the chatbot on or off, limits its use
+/* The Super Admin turns the chatbot on or off per college (ChatColleges).
+   US-61, US-63: the College Admin turns the chatbot on or off, limits its use
    and sees which courses have shared material. Documents are shared from Courses (CourseSyllabus). */
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { api } from "@/lib/api";
 import { tr } from "@/lib/i18n";
+import { ChatColleges } from "@/components/ChatColleges";
 import { CollegeDocuments } from "@/components/CollegeDocuments";
 import { useMe } from "@/components/SessionProvider";
 import { Alert, Badge, Button, Card, CardHeader, Field, Input, LoadingState, PageHeader, Table, useToast } from "@/components/ui";
@@ -40,6 +42,19 @@ const rupees = (v: string) => inr.format(Number(v));
 const msg = (err: unknown) => (err instanceof Error ? err.message : tr("chatbot.failed"));
 
 export default function ChatbotPage() {
+  const me = useMe();
+  if (me.is_super_admin) {
+    return (
+      <>
+        <PageHeader title={tr("chatbot.title")} subtitle={tr("chatbot.subtitlePlatform")} />
+        <ChatColleges />
+      </>
+    );
+  }
+  return <CollegeChatbot />;
+}
+
+function CollegeChatbot() {
   const me = useMe();
   const toast = useToast();
   const isAdmin = me.roles.includes("institution_admin");
