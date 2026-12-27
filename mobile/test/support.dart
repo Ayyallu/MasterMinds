@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -46,20 +47,25 @@ class MemorySettings implements LocalSettings {
 }
 
 class MemoryUser extends UserStore {
-  String? text;
-  int unsaved = 0;
+  final Map<String, String> saved = {};
+  int? unsaved;
   bool full = false;
   bool deleted = false;
+
+  String? get text => saved[UserStore.userPart];
+  set text(String? value) =>
+      value == null ? saved.remove(UserStore.userPart) : saved[UserStore.userPart] = value;
+
   @override
-  Future<int> unsavedAnswers() async => unsaved;
+  Future<int> unsavedAnswers() async => unsaved ?? await super.unsavedAnswers();
   @override
-  Future<String?> readText() async => text;
+  Future<String?> readText(String part) async => saved[part];
   @override
-  Future<void> writeText(String value) async => full ? throw Exception('full') : text = value;
+  Future<void> writeText(String part, String value) async =>
+      full ? throw Exception('full') : saved[part] = value;
   @override
-  Future<void> deleteText() async {
-    text = null;
-    deleted = true;
+  Future<void> deleteText(String part) async {
+    if (saved.remove(part) != null) deleted = true;
   }
 }
 
@@ -139,6 +145,7 @@ class TestApp {
   final List<Uri> opened = [];
   bool canOpen = true;
   final MemoryUser data = MemoryUser();
+  final List<Override> overrides = [];
 
   Future<void> start(WidgetTester tester) async {
     await tester.pumpWidget(
@@ -150,6 +157,7 @@ class TestApp {
           tokenStoreProvider.overrideWithValue(tokens),
           httpClientProvider.overrideWithValue(MockClient(api.call)),
           userStoreProvider.overrideWithValue(data),
+          ...overrides,
           openUrlProvider.overrideWithValue((url) async {
             opened.add(url);
             return canOpen;

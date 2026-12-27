@@ -13,7 +13,7 @@ const languages = ['en', 'hi', 'ur', 'es'];
 const _target = 'lib/core/messages.g.dart';
 
 final _used = RegExp(
-  r"'((?:login|picker|password|mustChange|forgotPassword|resetPassword|student|theme|language|common)\.\w+)'",
+  r"'((?:login|picker|password|mustChange|forgotPassword|resetPassword|student|exam|theme|language|common)\.(?!dart')\w+)'",
 );
 final _entry = RegExp(r'^\s*("[\w.]+"):\s*("(?:[^"\\]|\\.)*")', multiLine: true);
 

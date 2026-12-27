@@ -23,6 +23,7 @@ final examsProvider = FutureProvider.autoDispose.family<ExamList, Student>((ref,
     final all = StudentExam.parseList(await ref.read(sessionApiProvider).get('/student/exams'));
     final exams = all.where((e) => e.collegeId == student.collegeId).toList();
     final now = DateTime.now();
+    store.settle(student.userId, all);
     await store.saveExams(student.userId, exams, now);
     return ExamList(exams, now);
   } on SessionEnded {

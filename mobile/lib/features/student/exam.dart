@@ -60,6 +60,22 @@ class StudentExam {
     ],
   );
 
+  StudentExam withAttempt(ExamAttempt attempt) => StudentExam(
+    id: id,
+    collegeId: collegeId,
+    title: title,
+    course: course,
+    type: type,
+    status: status,
+    startAt: startAt,
+    endAt: endAt,
+    durationMinutes: durationMinutes,
+    attemptLimit: attemptLimit,
+    published: published,
+    canStart: false,
+    attempts: [...attempts, attempt],
+  );
+
   /// The same shape as the API's, so [StudentExam.fromJson] reads it back.
   Map<String, Object?> toJson() => {
     'id': id,

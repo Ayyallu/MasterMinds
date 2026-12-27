@@ -8,6 +8,8 @@ import '../../core/strings.dart';
 import '../../core/widgets.dart';
 import '../auth/session.dart';
 import '../auth/sign_out_button.dart';
+import '../exam/exam_screen.dart' show lateNote;
+import '../exam/start_exam.dart';
 import 'exam.dart';
 import 'exams.dart';
 
@@ -143,18 +145,20 @@ class _StudentHomeState extends ConsumerState<StudentHome> {
     return [
       if (list.offline)
         Notice(context.tr('app.offline', {'when': showTime(context, list.loadedAt)}), isError: false),
+      if (ref.read(userStoreProvider).lateAnswers case final n when n > 0) Notice(lateNote(n)),
       if (running.isNotEmpty) ...[
         _Heading(context.tr('app.continue')),
-        for (final exam in running) _ExamCard(exam, offline: list.offline, showCourse: true),
+        for (final exam in running)
+          _ExamCard(exam, student: _student, offline: list.offline, showCourse: true),
       ],
       _Heading(context.tr('student.upcomingTitle')),
       if (upcoming.isEmpty && running.isEmpty)
         _Empty(context.tr('student.noUpcoming'), context.tr('student.noUpcomingBody'))
       else
-        Text(context.tr('student.integrityNotice'), style: _muted(context)),
+        Text(context.tr('app.recorded'), style: _muted(context)),
       for (final course in courses) ...[
         Text(course.isEmpty ? other : course, style: Theme.of(context).textTheme.titleSmall),
-        for (final exam in byCourse[course]!) _ExamCard(exam, offline: list.offline),
+        for (final exam in byCourse[course]!) _ExamCard(exam, student: _student, offline: list.offline),
       ],
       _Heading(context.tr('student.resultsTitle')),
       if (results.isEmpty && waiting.isEmpty) Text(context.tr('student.noResults'), style: _muted(context)),
@@ -245,8 +249,9 @@ class _Row extends StatelessWidget {
 }
 
 class _ExamCard extends ConsumerWidget {
-  const _ExamCard(this.exam, {required this.offline, this.showCourse = false});
+  const _ExamCard(this.exam, {required this.student, required this.offline, this.showCourse = false});
   final StudentExam exam;
+  final Student student;
   final bool offline;
   final bool showCourse;
 
@@ -273,41 +278,16 @@ class _ExamCard extends ConsumerWidget {
           context.tr('student.notOpen'),
       ],
       action: running != null
-          ? _button(context, ref, 'student.resume', '/student/attempts/${running.id}')
+          ? FilledButton(
+              // Offline only with the questions kept on this phone.
+              onPressed: offline && !ref.read(userStoreProvider).hasAttempt(student.userId, running.id)
+                  ? null
+                  : () => context.go('/student/attempts/${running.id}'),
+              child: Text(context.tr('student.resume')),
+            )
           : exam.canStart
-          ? _button(context, ref, 'student.start', '/student')
+          ? StartButton(exam: exam, student: student, enabled: !offline)
           : null,
     );
-  }
-
-  /// Answering in the app comes with US-74; until then exams open on the
-  /// website. Nothing starts without a connection.
-  Widget _button(BuildContext context, WidgetRef ref, String label, String path) => FilledButton(
-    onPressed: offline ? null : () => _onWebsite(context, ref, path),
-    child: Text(
-      context.tr(label),
-      semanticsLabel: label == 'student.start'
-          ? context.tr('student.startExam', {'title': exam.title})
-          : null,
-    ),
-  );
-
-  Future<void> _onWebsite(BuildContext context, WidgetRef ref, String path) async {
-    final open = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(exam.title),
-        content: Text(context.tr('app.examsOnWebsite')),
-        scrollable: true,
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(context.tr('app.cancel'))),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(context.tr('app.openWebsite')),
-          ),
-        ],
-      ),
-    );
-    if ((open ?? false) && context.mounted) await openWebsite(context, ref, path);
   }
 }

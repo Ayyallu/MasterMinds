@@ -15,7 +15,7 @@ class ApiException implements Exception {
   bool get isNetwork => status == 0;
 
   /// Worth trying again later; says nothing about the request itself.
-  bool get isTemporary => status == 0 || status == 408 || status == 429 || status >= 500;
+  bool get isTemporary => const {0, 408, 425, 429}.contains(status) || status >= 500;
 
   // The message is for people; it never contains the request or its headers.
   @override

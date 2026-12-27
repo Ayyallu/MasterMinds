@@ -124,11 +124,7 @@ void main() {
     await app.start(tester);
     expect(_y(tester, 'Running exam'), lessThan(_y(tester, 'New exam')));
     expect(find.text('Running exam'), findsOneWidget);
-    await tester.tap(find.text('Resume'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(tr('app.openWebsite')));
-    await tester.pumpAndSettle();
-    expect(app.opened.single.toString(), 'https://mm.example/student/attempts/21');
+    expect(find.widgetWithText(FilledButton, 'Resume'), findsOneWidget);
   });
 
   testWidgets('no Start when every attempt is used, and no marks before release', (tester) async {

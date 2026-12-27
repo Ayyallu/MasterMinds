@@ -9,6 +9,7 @@ import 'features/auth/login_screen.dart';
 import 'features/auth/password_screens.dart';
 import 'features/auth/session.dart';
 import 'features/auth/status_screens.dart';
+import 'features/exam/exam_screen.dart';
 import 'features/student/profile_screen.dart';
 import 'features/student/student_home.dart';
 
@@ -65,12 +66,24 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/website', builder: (_, _) => const UseWebsiteScreen()),
       GoRoute(
         path: '/student',
-        builder: (_, _) => _ForSession<SignedInStudent>((s) => StudentHome(session: s)),
+        builder: (_, _) => _ForStudent((s) => StudentHome(session: s)),
         routes: [
           GoRoute(path: 'password', builder: (_, _) => const ChangePasswordScreen()),
           GoRoute(
             path: 'profile',
-            builder: (_, _) => _ForSession<SignedInStudent>((s) => ProfileScreen(session: s)),
+            builder: (_, _) => _ForStudent((s) => ProfileScreen(session: s)),
+          ),
+          GoRoute(
+            path: 'attempts/:id',
+            redirect: (_, state) => int.tryParse(state.pathParameters['id']!) == null ? '/student' : null,
+            builder: (_, state) => _ForStudent(
+              (s) => ExamScreen(
+                examKey: (
+                  student: (userId: s.me.id, collegeId: s.college.id),
+                  attemptId: int.parse(state.pathParameters['id']!),
+                ),
+              ),
+            ),
           ),
         ],
       ),
@@ -83,17 +96,27 @@ final routerProvider = Provider<GoRouter>((ref) {
   return router;
 });
 
-/// Builds a page with the session it needs. While the page is leaving after
-/// the session changed, there is nothing of the old user left to show.
-class _ForSession<S extends Session> extends ConsumerWidget {
-  const _ForSession(this.page);
-  final Widget Function(S session) page;
+/// Builds a page for the student it was opened for. While the page is leaving
+/// after the session changed, it shows nothing of the old student, and never
+/// turns into a page of the next one.
+class _ForStudent extends ConsumerStatefulWidget {
+  const _ForStudent(this.page);
+  final Widget Function(SignedInStudent session) page;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => switch (ref.watch(sessionProvider)) {
-    final S session => page(session),
-    _ => const Scaffold(),
-  };
+  ConsumerState<_ForStudent> createState() => _ForStudentState();
+}
+
+class _ForStudentState extends ConsumerState<_ForStudent> {
+  int? _userId;
+
+  @override
+  Widget build(BuildContext context) {
+    final session = ref.watch(sessionProvider);
+    if (session is! SignedInStudent) return const Scaffold();
+    _userId ??= session.me.id;
+    return session.me.id == _userId ? widget.page(session) : const Scaffold();
+  }
 }
 
 class MasterMindsApp extends ConsumerStatefulWidget {
