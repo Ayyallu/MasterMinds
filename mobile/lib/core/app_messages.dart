@@ -220,6 +220,7 @@ const appMessages = <String, Map<String, String>>{
     'app.allShared': 'All shared questions',
     'app.addedToPool': 'Added. It can now be used in new exams of your college.',
     'app.removedFromPool': 'Removed. New exams will not use it; existing exams keep it.',
+    'app.keysNotReady': 'Keys cannot be saved yet, because the server has no secret to encrypt them with. The AI keys page on the website says what to set.',
     'app.cancel': 'Cancel',
   },
   'hi': {
@@ -439,6 +440,7 @@ const appMessages = <String, Map<String, String>>{
     'app.allShared': 'सभी साझा प्रश्न',
     'app.addedToPool': 'जोड़ा गया। अब इसे आपके कॉलेज की नई परीक्षाओं में इस्तेमाल किया जा सकता है।',
     'app.removedFromPool': 'हटाया गया। नई परीक्षाएँ इसका उपयोग नहीं करेंगी; मौजूदा परीक्षाओं में यह रहेगा।',
+    'app.keysNotReady': 'अभी कुंजियाँ सहेजी नहीं जा सकतीं, क्योंकि सर्वर पर उन्हें एन्क्रिप्ट करने का रहस्य सेट नहीं है। वेबसाइट के AI कुंजियाँ पेज पर बताया गया है कि क्या सेट करना है।',
     'app.cancel': 'रद्द करें',
   },
   'ur': {
@@ -662,6 +664,7 @@ const appMessages = <String, Map<String, String>>{
     'app.addedToPool': 'شامل کر دیا گیا۔ اب اسے آپ کے کالج کے نئے امتحانات میں استعمال کیا جا سکتا ہے۔',
     'app.removedFromPool':
         'ہٹا دیا گیا۔ نئے امتحانات اسے استعمال نہیں کریں گے؛ موجودہ امتحانات میں یہ باقی رہے گا۔',
+    'app.keysNotReady': 'ابھی کلیدیں محفوظ نہیں کی جا سکتیں، کیونکہ سرور پر انہیں انکرپٹ کرنے کا راز سیٹ نہیں ہے۔ ویب سائٹ کا AI کلیدوں کا صفحہ بتاتا ہے کہ کیا سیٹ کرنا ہے۔',
     'app.cancel': 'منسوخ کریں',
   },
   'es': {
@@ -884,6 +887,7 @@ const appMessages = <String, Map<String, String>>{
     'app.allShared': 'Todas las preguntas compartidas',
     'app.addedToPool': 'Añadida. Ya se puede usar en los nuevos exámenes de su universidad.',
     'app.removedFromPool': 'Quitada. Los nuevos exámenes no la usarán; los existentes la conservan.',
+    'app.keysNotReady': 'Aún no se pueden guardar claves porque el servidor no tiene un secreto para cifrarlas. La página de claves de IA del sitio web indica qué configurar.',
     'app.cancel': 'Cancelar',
   },
 };

@@ -676,7 +676,6 @@ const websiteMessages = <String, Map<String, String>>{
     'aiKeys.notAllowed':
         'The Super Admin has turned off own AI keys for your college. The platform\'s AI is used instead.',
     'aiKeys.notInUse': 'Not in use',
-    'aiKeys.notReady': 'Keys cannot be saved yet. Set AI_KEYS_SECRET (32 or more random characters) on the server first; it encrypts the saved keys.',
     'aiKeys.notReadyCollege': 'Keys cannot be saved yet. Ask the Super Admin to finish setting up AI keys.',
     'aiKeys.nowUsing': 'Questions are now written by',
     'aiKeys.ownKeys': 'Your college\'s keys',
@@ -2084,7 +2083,6 @@ const websiteMessages = <String, Map<String, String>>{
     'aiKeys.notAdded': 'नहीं जोड़ी गई',
     'aiKeys.notAllowed': 'सुपर एडमिन ने आपके कॉलेज के लिए अपनी AI कुंजी बंद कर दी है। इसके बजाय प्लेटफ़ॉर्म का AI उपयोग होता है।',
     'aiKeys.notInUse': 'उपयोग में नहीं',
-    'aiKeys.notReady': 'अभी कुंजियाँ सहेजी नहीं जा सकतीं। पहले सर्वर पर AI_KEYS_SECRET (32 या अधिक यादृच्छिक वर्ण) सेट करें; यह सहेजी गई कुंजियों को एन्क्रिप्ट करता है।',
     'aiKeys.notReadyCollege':
         'अभी कुंजियाँ सहेजी नहीं जा सकतीं। सुपर एडमिन से AI कुंजियों का सेटअप पूरा करने को कहें।',
     'aiKeys.nowUsing': 'अभी प्रश्न लिखता है',
@@ -3498,7 +3496,6 @@ const websiteMessages = <String, Map<String, String>>{
     'aiKeys.notAdded': 'شامل نہیں',
     'aiKeys.notAllowed': 'سپر ایڈمن نے آپ کے کالج کے لیے اپنی AI کلید بند کر دی ہے۔ اس کے بجائے پلیٹ فارم کا AI استعمال ہوتا ہے۔',
     'aiKeys.notInUse': 'استعمال میں نہیں',
-    'aiKeys.notReady': 'ابھی کلیدیں محفوظ نہیں کی جا سکتیں۔ پہلے سرور پر AI_KEYS_SECRET (32 یا زیادہ بے ترتیب حروف) سیٹ کریں؛ یہ محفوظ کلیدوں کو انکرپٹ کرتا ہے۔',
     'aiKeys.notReadyCollege':
         'ابھی کلیدیں محفوظ نہیں کی جا سکتیں۔ سپر ایڈمن سے AI کلیدوں کا سیٹ اپ مکمل کرنے کو کہیں۔',
     'aiKeys.nowUsing': 'اس وقت سوالات لکھتا ہے',
@@ -4911,7 +4908,6 @@ const websiteMessages = <String, Map<String, String>>{
     'aiKeys.notAdded': 'No añadida',
     'aiKeys.notAllowed': 'El superadministrador ha desactivado las claves de IA propias para tu institución. En su lugar se usa la IA de la plataforma.',
     'aiKeys.notInUse': 'Sin usar',
-    'aiKeys.notReady': 'Aún no se pueden guardar claves. Primero define AI_KEYS_SECRET (32 o más caracteres aleatorios) en el servidor; cifra las claves guardadas.',
     'aiKeys.notReadyCollege': 'Aún no se pueden guardar claves. Pide al superadministrador que termine de configurar las claves de IA.',
     'aiKeys.nowUsing': 'Ahora las preguntas las escribe',
     'aiKeys.ownKeys': 'Claves de tu institución',

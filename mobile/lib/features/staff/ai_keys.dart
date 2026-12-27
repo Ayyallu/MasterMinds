@@ -173,7 +173,7 @@ class _AiKeysState extends ConsumerState<AiKeys> with PageActions {
               Notice(context.tr('aiKeys.notAllowed'), isError: false)
             else if (!s.canSave)
               Notice(
-                context.tr(widget.isPlatform ? 'aiKeys.notReady' : 'aiKeys.notReadyCollege'),
+                context.tr(widget.isPlatform ? 'app.keysNotReady' : 'aiKeys.notReadyCollege'),
                 isError: false,
               ),
             InfoCard(

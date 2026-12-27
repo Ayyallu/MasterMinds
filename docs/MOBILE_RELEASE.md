@@ -85,6 +85,8 @@ Use a synthetic college, one Android phone (if possible with 3 GB of memory) and
 10. Tap the link of a password email: the app opens "Set your password" with the code filled in. In the app, "Open the website" on an exam opens the browser, not the app again.
 
 11. Messages: turn on "Results" on the profile screen, close the app and publish a result. The message comes within a minute or two, has no marks and opens the result. Publish another during an open attempt: it comes after submitting. Sign out: nothing comes any more.
+12. As a College Admin: export a result as CSV and share it, print a mark sheet (also with a name in Hindi or Urdu), upload a syllabus PDF and import a student CSV file.
+13. As a Super Admin without a second factor: "Open in the authenticator app" adds the account, and the code signs in.
 
 ## 5. What the stores ask
 
