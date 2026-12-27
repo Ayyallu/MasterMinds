@@ -15,7 +15,8 @@ val uploadKey = Properties().apply {
 
 android {
     namespace = "com.masterminds.app"
-    compileSdk = flutter.compileSdkVersion
+    // Needed by flutter_local_notifications; older phones stay supported.
+    compileSdk = maxOf(37, flutter.compileSdkVersion)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
