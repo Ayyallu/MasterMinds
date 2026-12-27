@@ -100,7 +100,7 @@ export function backoffMs(failures: number): number {
 /**
  * Whether a failed save is worth retrying automatically. Network failures,
  * timeouts, rate limits and server errors are transient; a closed attempt
- * (409), a rejected answer (422) or an expired session (401) are not.
+ * (409), a rejected answer (400, 422) or an expired session (401) are not.
  */
 export function isRetryable(err: unknown): boolean {
   if (!(err instanceof ApiError)) return true;
