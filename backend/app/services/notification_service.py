@@ -38,6 +38,7 @@ from app.models import (
     InstitutionMembership,
     InstitutionStatus,
     Notification,
+    PasswordResetToken,
     QuestionVersion,
     Role,
     RoleName,
@@ -45,6 +46,7 @@ from app.models import (
     UserRole,
     UserStatus,
 )
+from app.security import generate_opaque_token, hash_token
 from app.services import push_service
 
 log = logging.getLogger("masterminds.notifications")
@@ -56,14 +58,17 @@ EXAM_DECISION = "exam_decision"
 EXAM_WAITING = "exam_waiting"  # phones only
 QUESTION_REVIEWED = "question_reviewed"
 REGISTRATION_DECISION = "registration_decision"
+PASSWORD_RESET_BULK = "password_reset_bulk"
 
 CLAIM_LIMIT = 200          # rows per tick; the next tick takes the rest
 MAX_ATTEMPTS = 5           # then the row is marked failed
 STALE_CLAIM = timedelta(minutes=15)
 QUESTION_DELAY = timedelta(minutes=5)
 KEEP_FOR = timedelta(days=30)
+RESET_LINK_TTL = timedelta(days=7)
 PUSH_LIMIT = 500           # phones only; PUSH_AT_ONCE at the same time
 PUSH_AT_ONCE = 10
+QUEUE_ROWS = 1000          # per statement; PostgreSQL allows 32,767 values
 HOLD = timedelta(minutes=1)
 
 _last_purge: datetime | None = None
@@ -115,9 +120,11 @@ async def _queue(
         from sqlalchemy.dialects.postgresql import insert
     else:
         from sqlalchemy.dialects.sqlite import insert
-    await session.execute(
-        insert(Notification).values(rows).on_conflict_do_nothing(index_elements=["dedupe_key"])
-    )
+    for i in range(0, len(rows), QUEUE_ROWS):
+        await session.execute(
+            insert(Notification).values(rows[i:i + QUEUE_ROWS])
+            .on_conflict_do_nothing(index_elements=["dedupe_key"])
+        )
     return len(ids)
 
 
@@ -235,6 +242,16 @@ async def registration_decided(
     )
 
 
+async def password_reset_bulk(
+    session: AsyncSession, *, institution_id: int, reset_id: int, user_ids: list[int],
+) -> int:
+    """US-58: one email per person. The link is made when it is sent."""
+    return await _queue(
+        session, kind=PASSWORD_RESET_BULK, user_ids=user_ids, institution_id=institution_id,
+        payload={"reset_id": reset_id}, dedupe=f"{PASSWORD_RESET_BULK}:{reset_id}",
+    )
+
+
 # --- Delivery -----------------------------------------------------------------
 
 def exam_changed(exam: Exam, start_at: str | None) -> bool:
@@ -310,6 +327,16 @@ async def _build(session: AsyncSession, rows: list[Notification]) -> list[tuple[
             continue
         if user.status != UserStatus.active.value:
             out.append(([row.id], None, "account not active"))
+            continue
+        if row.kind == PASSWORD_RESET_BULK:
+            if not user.must_change_password or user.is_super_admin:
+                out.append(([row.id], None, "already has a new password"))
+                continue
+            raw = generate_opaque_token()
+            session.add(PasswordResetToken(
+                user_id=user.id, token_hash=hash_token(raw), expires_at=_utcnow() + RESET_LINK_TTL
+            ))
+            out.append(([row.id], email_templates.password_reset_bulk(user.email, raw, college.name), ""))
             continue
         if row.kind == QUESTION_REVIEWED:
             reviews[(row.user_id, row.institution_id)].append(row)
@@ -461,6 +488,7 @@ async def deliver_pending(maker: async_sessionmaker[AsyncSession], now: datetime
             async with maker() as s:
                 rows = list((await s.execute(select(Notification).where(Notification.id.in_(ids)))).scalars())
                 groups = await _build(s, rows)
+                await s.commit()  # new links must work before their email arrives
             for row_ids, msg, reason in groups:
                 if msg is None:
                     outcome.update({i: ("skipped", reason) for i in row_ids})

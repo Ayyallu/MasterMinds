@@ -85,6 +85,19 @@ def platform_access_link(to: str, token: str, institution_name: str | None) -> E
     )
 
 
+def password_reset_bulk(to: str, token: str, college: str) -> EmailMessage:
+    """US-58: the passwords of a whole college were reset."""
+    return _render(
+        to,
+        f"Choose a new {PRODUCT} password",
+        [f"The passwords of {college} were reset for safety. Your old password no longer works.",
+         "Choose a new one with the button below. The link works once and expires in 7 days."],
+        app_link("/reset-password", token),
+        "Choose my password",
+        ["If the link has expired, use \"Forgot password\" on the sign-in page."],
+    )
+
+
 def password_reset_by_admin(to: str, college: str | None) -> EmailMessage:
     """US-57: tells the owner that an administrator set a new password. The
     password itself is never emailed."""

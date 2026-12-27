@@ -1842,6 +1842,26 @@ class Notification(Base):
     )
 
 
+class PasswordReset(Base):
+    """US-58: one reset of a whole college's passwords (students, staff or all).
+    Holds counts and ids only. ``link_user_ids`` are the people without an
+    email, until their links are downloaded."""
+
+    __tablename__ = "password_resets"
+    __table_args__ = (UniqueConstraint("institution_id", "idempotency_key", name="uq_password_resets_key"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    institution_id: Mapped[int] = mapped_column(ForeignKey("institutions.id", ondelete="CASCADE"), nullable=False)
+    actor_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    scope: Mapped[str] = mapped_column(String(16), nullable=False)  # all | students | staff
+    reason: Mapped[str] = mapped_column(String(500), nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    counts: Mapped[dict] = mapped_column(JSON, nullable=False)
+    link_user_ids: Mapped[list] = mapped_column(JSON, nullable=False)
+    links_downloaded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
 class DeletionStatus(str, enum.Enum):
     open = "open"
     withdrawn = "withdrawn"

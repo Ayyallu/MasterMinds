@@ -134,6 +134,9 @@ export default function InstitutionsPage() {
                         <Link href={`/admin/institutions/${r.id}/import`} className="btn btn-ghost btn-sm" aria-label={tr("adminInstitutions.importUsersInto", { name: r.name })}>
                           <Icon.Upload size={14} />{" "}{tr("adminInstitutions.importUsers")}
                         </Link>
+                        <Link href={`/admin/institutions/${r.id}/password-resets`} className="btn btn-ghost btn-sm" aria-label={tr("adminInstitutions.resetPasswordsOf", { name: r.name })}>
+                          {tr("adminInstitutions.resetPasswords")}
+                        </Link>
                         <Button
                           size="sm"
                           variant={r.status === "active" ? "ghost" : "success"}

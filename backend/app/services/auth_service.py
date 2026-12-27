@@ -298,6 +298,19 @@ async def clear_mfa_attempts(user_id: int) -> None:
     await rate_limit.reset(_mfa_key(user_id))
 
 
+async def confirm_authenticator(user: User, code: str) -> None:
+    """A second check of someone signed in, before a step with wide effect."""
+    if not user.mfa_enabled or not user.totp_secret:
+        raise AuthError("Set up two-factor sign-in first", status_code=403)
+    await reserve_mfa_attempt(user.id)
+    step = totp_timestep(user.totp_secret, code)
+    if step is None:
+        raise AuthError("The authenticator code is not correct. Nothing was changed.", status_code=400)
+    if await rate_limit.is_limited(f"totp-used|{user.id}|{step}", 1, 300):
+        raise AuthError("This code has already been used. Wait for the next one.", status_code=400)
+    await clear_mfa_attempts(user.id)
+
+
 async def _use_recovery_code(session: AsyncSession, user: User, code: str) -> bool:
     """Consume one unused recovery code; audited with how many remain."""
     digest = hash_recovery_code(code)
