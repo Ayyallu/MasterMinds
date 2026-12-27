@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -8,8 +10,10 @@ import '../../core/strings.dart';
 import '../../core/widgets.dart';
 import '../auth/session.dart';
 import '../exam/math_text.dart';
+import '../student/reminders.dart' show clockProvider;
 import 'exams.dart';
 import 'labels.dart';
+import 'schedule_exam.dart';
 import 'staff.dart';
 
 /// One exam: its settings, its questions without keys, and what this person
@@ -26,6 +30,39 @@ class ExamDetailScreen extends ConsumerStatefulWidget {
 class _ExamDetailScreenState extends ConsumerState<ExamDetailScreen> {
   String? _busy;
   String? _error;
+  Timer? _timer;
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onResume: () => ref.invalidate(examDetailProvider(_key)));
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  /// Asks for the status again when the exam should start or end. The server
+  /// decides it, so with a wrong phone clock it is asked a little later again.
+  void _watchClock(ExamDetail exam) {
+    _timer?.cancel();
+    final next = switch (exam.status) {
+      'scheduled' => exam.startAt,
+      'live' => exam.endAt,
+      _ => null,
+    };
+    if (next == null) return;
+    final left = next.difference(ref.read(clockProvider)()) + const Duration(seconds: 2);
+    if (left > const Duration(days: 1)) return;
+    const soon = Duration(seconds: 30);
+    _timer = Timer(left.isNegative ? soon : left, () {
+      if (mounted) unawaited(_refresh());
+    });
+  }
 
   Staff get _staff => (userId: widget.session.me.id, collegeId: widget.session.college.id);
   ExamKey get _key => (staff: _staff, id: widget.examId);
@@ -60,14 +97,14 @@ class _ExamDetailScreenState extends ConsumerState<ExamDetailScreen> {
     await _refresh();
   }
 
-  Future<void> _do(String action, String done) async {
+  Future<void> _do(String action, String done, [Object? body]) async {
     setState(() {
       _busy = action;
       _error = null;
     });
     ApiException? error;
     try {
-      await _post(action);
+      await _post(action, body);
     } on ApiException catch (e) {
       error = e;
     }
@@ -86,10 +123,101 @@ class _ExamDetailScreenState extends ConsumerState<ExamDetailScreen> {
     if (sent != null) await _ended(sent.error, 'adminExamsExamId.examRejected');
   }
 
+  Future<void> _schedule(ExamDetail exam) async {
+    var zone = exam.zone;
+    if (exam.startAt == null) {
+      // The college's zone, as on the website.
+      setState(() => _busy = 'schedule');
+      try {
+        final profile = await ref.read(sessionApiProvider).get('/institutions/${_staff.collegeId}/profile');
+        if (profile case {'time_zone': final String own}) zone = own;
+      } on ApiException {
+        /* the exam's own zone does as well */
+      }
+      if (!mounted) return;
+      setState(() => _busy = null);
+    }
+    final sent = await showDialog<Sent>(
+      context: context,
+      builder: (_) => ScheduleDialog(exam: exam, zone: zone, send: (body) => _post('schedule', body)),
+    );
+    if (sent != null) await _ended(sent.error, 'adminExamsExamId.examScheduled');
+  }
+
+  Future<void> _reopen() async {
+    if (await askFirst(
+      context,
+      title: tr('app.reopenTitle'),
+      body: tr('app.reopenBody'),
+      confirm: tr('adminExamsExamId.reopen'),
+    )) {
+      await _do('reopen', 'adminExamsExamId.examReopened');
+    }
+  }
+
+  Future<void> _close() async {
+    if (await askFirst(
+      context,
+      title: tr('adminExamsExamId.closeThisExamNow'),
+      body: tr('adminExamsExamId.studentsCanNoLongerStart'),
+      confirm: tr('adminExamsExamId.closeExam'),
+    )) {
+      await _do('close', 'adminExamsExamId.examClosed');
+    }
+  }
+
+  Future<void> _cancel(ExamDetail exam) async {
+    if (exam.status == 'live') {
+      final close = await askFirst(
+        context,
+        title: tr('adminExamsExamId.cancelExam'),
+        body: tr('app.closeInstead'),
+        confirm: tr('adminExamsExamId.closeExamNow'),
+      );
+      if (close && mounted) await _close();
+      return;
+    }
+    final sent = await askReason(
+      context,
+      title: tr('adminExamsExamId.cancelThisExam'),
+      body: tr('adminExamsExamId.studentsWillNoLongerSee'),
+      confirm: tr('adminExamsExamId.cancelExam'),
+      example: tr('adminExamsExamId.eGExamMovedTo'),
+      helper: tr('adminExamsExamId.keptInTheAuditLog'),
+      send: (reason) => _post('cancel', {'reason': reason}),
+    );
+    if (sent != null) await _ended(sent.error, 'adminExamsExamId.examCancelled');
+  }
+
+  Future<void> _archive() async {
+    if (await askFirst(
+      context,
+      title: tr('adminExamsExamId.archiveThisExam'),
+      body: tr('adminExamsExamId.itMovesOutOfThe'),
+      confirm: tr('adminExamsExamId.archive'),
+    )) {
+      await _do('archive', 'adminExamsExamId.examArchived');
+    }
+  }
+
+  /// The rarer and heavier actions, in the menu at the top.
+  Map<String, Future<void> Function()> _more(ExamDetail exam) => !widget.session.isAdmin
+      ? const {}
+      : {
+          if (const {'approved', 'scheduled'}.contains(exam.status)) 'adminExamsExamId.reopen': _reopen,
+          if (exam.status == 'scheduled') 'adminExamsExamId.closeExamNow': _close,
+          if (const {'draft', 'awaiting_approval', 'approved', 'scheduled', 'live'}.contains(exam.status))
+            'adminExamsExamId.cancelExam': () => _cancel(exam),
+        };
+
   @override
   Widget build(BuildContext context) {
+    ref.listen(examDetailProvider(_key), (_, next) {
+      if (next.value case final exam? when !next.isLoading) _watchClock(exam);
+    });
     final state = ref.watch(examDetailProvider(_key));
     final exam = state.value;
+    final more = exam == null ? const <String, Future<void> Function()>{} : _more(exam);
     final actions = exam == null ? const <Widget>[] : _actions(context, exam);
     return Scaffold(
       appBar: AppBar(
@@ -100,6 +228,16 @@ class _ExamDetailScreenState extends ConsumerState<ExamDetailScreen> {
             icon: const Icon(Icons.open_in_new),
             onPressed: () => openWebsite(context, ref, '/admin/exams/${widget.examId}'),
           ),
+          if (more.isNotEmpty)
+            PopupMenuButton<Future<void> Function()>(
+              tooltip: context.tr('app.moreActions'),
+              enabled: _busy == null,
+              onSelected: (action) => action(),
+              itemBuilder: (context) => [
+                for (final MapEntry(:key, :value) in more.entries)
+                  PopupMenuItem(value: value, child: Text(context.tr(key))),
+              ],
+            ),
         ],
       ),
       bottomNavigationBar: actions.isEmpty ? null : ActionBar(actions),
@@ -131,12 +269,27 @@ class _ExamDetailScreenState extends ConsumerState<ExamDetailScreen> {
         onPressed: () => _do('approve', 'adminExamsExamId.examApproved'),
       ),
     ],
+    if (widget.session.isAdmin && exam.status == 'approved')
+      SubmitButton(
+        label: context.tr('adminExamsExamId.schedule'),
+        busy: _busy != null,
+        onPressed: () => _schedule(exam),
+      ),
+    if (widget.session.isAdmin && exam.status == 'live')
+      SubmitButton(
+        label: context.tr('adminExamsExamId.closeExamNow'),
+        busy: _busy != null,
+        onPressed: _close,
+      ),
+    if (widget.session.isAdmin && exam.status == 'published')
+      SubmitButton(label: context.tr('adminExamsExamId.archive'), busy: _busy != null, onPressed: _archive),
   ];
 
   List<Widget> _content(BuildContext context, ExamDetail exam) {
     String yes(bool value) => context.tr(value ? 'adminExamsExamId.yes' : 'adminExamsExamId.no');
-    String time(DateTime? value) =>
-        value == null ? context.tr('adminExamsExamId.notScheduled') : showTime(context, value);
+    String time(DateTime? value) => value == null
+        ? context.tr('adminExamsExamId.notScheduled')
+        : showTimeInZone(context, value, exam.zone);
     final notSet = context.tr('adminExamsExamId.notSet');
     final preview = ref.watch(examPreviewProvider(_key));
     return [

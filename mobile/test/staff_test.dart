@@ -2,9 +2,13 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:masterminds_app/core/dialogs.dart';
+import 'package:masterminds_app/core/format.dart';
 import 'package:masterminds_app/core/strings.dart';
 import 'package:masterminds_app/features/auth/models.dart';
+import 'package:masterminds_app/features/student/reminders.dart' show clockProvider;
 import 'package:material_ui/material_ui.dart';
+import 'package:timezone/timezone.dart' as tz;
 
 import 'support.dart';
 
@@ -532,5 +536,173 @@ void main() {
       await _tap(tester, find.text(translate('ur', 'reviewReason.sendBack')));
       expect(tester.takeException(), isNull);
     });
+  });
+
+  group('running an exam (US-85)', () {
+    const path = '$_base/exams/3';
+    final now = DateTime.utc(2026, 12, 27, 6);
+    Map<String, Object?> exam(
+      String status, {
+      String? start = '2026-12-28T04:30:00Z',
+      String? end = '2026-12-28T10:30:00Z',
+    }) => {
+      ..._exam(3, 'My test', status),
+      'start_at': start,
+      'end_at': end,
+      'department_id': 5,
+      'num_questions': 15,
+      'duration_minutes': 90,
+      'attempt_limit': 1,
+      'randomize': true,
+      'result_release_rule': 'manual',
+      'timezone': 'Asia/Kolkata',
+      'distribution': <Object>[],
+    };
+
+    late TestApp app;
+    void set(Map<String, Object?> value) => app.api.on['GET $path'] = (_) => (200, value);
+
+    Future<void> open(
+      WidgetTester tester,
+      Map<String, Object?> value, {
+      String role = 'institution_admin',
+    }) async {
+      app = _app(role)..overrides.add(clockProvider.overrideWithValue(() => now));
+      set(value);
+      app.api.on['GET $path/preview'] = (_) => (200, <Object>[]);
+      app.api.on['GET $path/coverage'] = (_) =>
+          (200, {'total_marks': 0, 'questions': 0, 'by_co': <Object>[], 'by_bloom': <Object>[]});
+      app.api.on['GET $_base/profile'] = (_) => (200, {'time_zone': 'America/New_York'});
+      await app.start(tester);
+      await app.go(tester, '/staff/exams/3');
+    }
+
+    /// Answers an action and changes the exam to [status].
+    void answer(String action, String status) => app.api.on['POST $path/$action'] = (_) {
+      set(exam(status));
+      return (200, exam(status));
+    };
+
+    Future<void> menu(WidgetTester tester, String item) async {
+      await _tap(tester, find.byTooltip('More actions'));
+      await _tap(tester, find.widgetWithText(PopupMenuItem<Future<void> Function()>, item));
+    }
+
+    Finder inDialog(String text) => find.descendant(of: find.byType(AlertDialog), matching: find.text(text));
+
+    testWidgets('schedules in the college\'s time zone', (tester) async {
+      await open(tester, exam('approved', start: null, end: null));
+      answer('schedule', 'scheduled');
+      await _tap(tester, find.text('Schedule'));
+      expect(inDialog('America/New_York'), findsOneWidget);
+      await _tap(tester, inDialog('Schedule'));
+      expect(find.text('Choose a start and an end.'), findsOneWidget);
+
+      await _tap(tester, find.widgetWithText(PickField, 'Start'));
+      await _tap(tester, find.text('30'));
+      await _tap(tester, find.text('OK'));
+      await _tap(tester, find.text('OK'));
+      // 90 minutes later, the length of the exam.
+      expect(find.textContaining('10:30'), findsOneWidget);
+      await _tap(tester, inDialog('Schedule'));
+      expect(app.api.bodyOf('POST $path/schedule'), {
+        'start_at': '2026-12-30T14:00:00.000Z',
+        'end_at': '2026-12-30T15:30:00.000Z',
+        'timezone': 'America/New_York',
+      });
+      expect(find.text('Exam scheduled.'), findsOneWidget);
+    });
+
+    testWidgets('shows the times in the exam\'s zone and in mine', (tester) async {
+      await open(tester, exam('scheduled'));
+      expect(find.textContaining(RegExp(r'10:00\sAM\nAsia/Kolkata\nYour time: ')), findsOneWidget);
+    });
+
+    testWidgets('closing warns first', (tester) async {
+      await open(tester, exam('live'));
+      answer('close', 'closed');
+      await _tap(tester, find.text('Close exam now'));
+      expect(find.textContaining('Attempts in progress are submitted'), findsOneWidget);
+      await _tap(tester, find.text('Cancel'));
+      expect(app.api.to('POST $path/close'), isEmpty);
+      await _tap(tester, find.text('Close exam now'));
+      await _tap(tester, inDialog('Close exam'));
+      expect(app.api.to('POST $path/close'), hasLength(1));
+      expect(find.text('Closed'), findsOneWidget);
+    });
+
+    testWidgets('cancelling needs a reason', (tester) async {
+      await open(tester, exam('scheduled'));
+      answer('cancel', 'cancelled');
+      await menu(tester, 'Cancel exam');
+      await _tap(tester, inDialog('Cancel exam'));
+      expect(find.text('A reason is required'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'Moved to next term');
+      await _tap(tester, inDialog('Cancel exam'));
+      expect(app.api.bodyOf('POST $path/cancel'), {'reason': 'Moved to next term'});
+      expect(find.text('Cancelled'), findsOneWidget);
+      expect(find.byTooltip('More actions'), findsNothing);
+    });
+
+    testWidgets('a live exam is closed, not cancelled', (tester) async {
+      await open(tester, exam('live'));
+      await menu(tester, 'Cancel exam');
+      expect(find.textContaining('it cannot be cancelled'), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+      await _tap(tester, inDialog('Close exam now'));
+      expect(find.text('Close this exam now?'), findsOneWidget);
+    });
+
+    testWidgets('reopen and archive', (tester) async {
+      await open(tester, exam('approved'));
+      answer('reopen', 'draft');
+      await menu(tester, 'Reopen');
+      await _tap(tester, inDialog('Reopen'));
+      expect(find.text('Draft'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await open(tester, exam('published'));
+      answer('archive', 'archived');
+      await _tap(tester, find.text('Archive'));
+      await _tap(tester, inDialog('Archive'));
+      expect(find.text('Archived'), findsOneWidget);
+    });
+
+    testWidgets('faculty have none of these', (tester) async {
+      for (final status in ['approved', 'scheduled', 'live', 'published']) {
+        await tester.pumpWidget(const SizedBox());
+        await open(tester, exam(status), role: 'teacher');
+        expect(find.byTooltip('More actions'), findsNothing);
+        expect(find.byType(FilledButton), findsNothing);
+      }
+    });
+
+    testWidgets('the status changes by itself when the time comes', (tester) async {
+      await open(tester, exam('scheduled', start: '2026-12-27T06:01:00Z'));
+      expect(find.text('Scheduled'), findsOneWidget);
+      set(exam('live'));
+      await tester.pump(const Duration(seconds: 63));
+      await tester.pumpAndSettle();
+      expect(find.text('Live'), findsOneWidget);
+      expect(find.text('Close exam now'), findsOneWidget);
+    });
+
+    testWidgets('a refusal is shown and the exam is loaded again', (tester) async {
+      await open(tester, exam('approved'));
+      app.api.on['POST $path/reopen'] = (_) =>
+          (409, {'detail': 'Only approved/scheduled exams can be reopened'});
+      set(exam('cancelled'));
+      await menu(tester, 'Reopen');
+      await _tap(tester, inDialog('Reopen'));
+      expect(find.text('Only approved/scheduled exams can be reopened'), findsOneWidget);
+      expect(find.text('Cancelled'), findsOneWidget);
+    });
+  });
+
+  test('wall-clock times survive a change to summer time', () {
+    final berlin = knownZones['Europe/Berlin']!;
+    expect(tz.TZDateTime(berlin, 2027, 3, 27, 9).toUtc().hour, 8);
+    expect(tz.TZDateTime(berlin, 2027, 3, 29, 9).toUtc().hour, 7);
+    expect(knownZones.keys, containsAll(['UTC', 'Asia/Kolkata', 'Asia/Dubai', 'America/New_York']));
   });
 }

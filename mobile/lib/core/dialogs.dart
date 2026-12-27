@@ -176,3 +176,96 @@ class _ReasonDialogState extends State<_ReasonDialog> {
     ],
   );
 }
+
+/// A field that opens a picker, such as a date or a long list.
+class PickField extends StatelessWidget {
+  const PickField({super.key, required this.label, required this.value, required this.onTap, this.icon});
+  final String label;
+  final String? value;
+  final VoidCallback? onTap;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+    child: Semantics(
+      button: true,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: InputDecorator(
+          isEmpty: value == null,
+          decoration: InputDecoration(labelText: label, suffixIcon: Icon(icon ?? Icons.arrow_drop_down)),
+          child: value == null ? null : Text(value!),
+        ),
+      ),
+    ),
+  );
+}
+
+/// One of many, with a search field. Null when closed without a choice.
+Future<T?> pickOne<T>(
+  BuildContext context, {
+  required String title,
+  required List<T> items,
+  required String Function(T) label,
+}) => showDialog<T>(
+  context: context,
+  builder: (_) => _PickDialog<T>(title: title, items: items, label: label),
+);
+
+class _PickDialog<T> extends StatefulWidget {
+  const _PickDialog({required this.title, required this.items, required this.label});
+  final String title;
+  final List<T> items;
+  final String Function(T) label;
+
+  @override
+  State<_PickDialog<T>> createState() => _PickDialogState<T>();
+}
+
+class _PickDialogState<T> extends State<_PickDialog<T>> {
+  String _search = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final found = widget.items
+        .where((item) => widget.label(item).toLowerCase().contains(_search.trim().toLowerCase()))
+        .toList();
+    return Dialog(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 480, maxHeight: 640),
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: TextField(
+                autofocus: widget.items.length > 12,
+                decoration: InputDecoration(labelText: widget.title, prefixIcon: const Icon(Icons.search)),
+                onChanged: (text) => setState(() => _search = text),
+              ),
+            ),
+            Expanded(
+              child: ListView.builder(
+                itemCount: found.length,
+                itemBuilder: (context, i) => ListTile(
+                  title: Text(widget.label(found[i])),
+                  onTap: () => Navigator.pop(context, found[i]),
+                ),
+              ),
+            ),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: Text(context.tr('app.cancel')),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
