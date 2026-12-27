@@ -23,7 +23,8 @@ abstract class UserStore {
   static const attemptsPart = 'mm_attempts';
   static const answersPart = 'mm_answers';
   static const eventsPart = 'mm_events';
-  static const parts = [userPart, attemptsPart, answersPart, eventsPart];
+  static const formsPart = 'mm_forms';
+  static const parts = [userPart, attemptsPart, answersPart, eventsPart, formsPart];
 
   Future<String?> readText(String part);
   Future<void> writeText(String part, String text);
@@ -51,7 +52,7 @@ abstract class UserStore {
         if (!mine) await deleteText(part);
       }
       _owner = me.id;
-      for (final part in [attemptsPart, answersPart, eventsPart]) {
+      for (final part in parts.skip(1)) {
         if (_data[part]!.isNotEmpty) await _write(part);
       }
     }
@@ -210,6 +211,19 @@ abstract class UserStore {
     if (_owner != userId) return;
     events.isEmpty ? _data[eventsPart]!.remove('$attemptId') : _data[eventsPart]!['$attemptId'] = events;
     unawaited(_write(eventsPart));
+  }
+
+  // ------------------------------------------------ half-filled forms (US-84)
+
+  /// What a person typed and has not saved yet, so that it is still there when
+  /// the phone closed the app. Never for forms with answer keys or passwords.
+  Map<String, Object?>? form(int userId, String name) =>
+      _owner == userId ? _data[formsPart]![name] as Map<String, Object?>? : null;
+
+  void saveForm(int userId, String name, Map<String, Object?>? entries) {
+    if (_owner != userId) return;
+    entries == null ? _data[formsPart]!.remove(name) : _data[formsPart]![name] = entries;
+    unawaited(_write(formsPart));
   }
 
   // ---------------------------------------------------------------- storage

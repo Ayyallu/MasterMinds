@@ -90,7 +90,7 @@ class _ExamDetailScreenState extends ConsumerState<ExamDetailScreen> {
       _error = error?.message;
     });
     if (error == null) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr(done))));
+      showMessage(context, tr(done));
     }
     ref
       ..invalidate(dashboardProvider(_staff))
@@ -110,6 +110,11 @@ class _ExamDetailScreenState extends ConsumerState<ExamDetailScreen> {
       error = e;
     }
     await _ended(error, done);
+  }
+
+  Future<void> _edit() async {
+    await context.push('/staff/exams/${widget.examId}/edit');
+    if (mounted) await _refresh();
   }
 
   Future<void> _sendBack() async {
@@ -250,6 +255,17 @@ class _ExamDetailScreenState extends ConsumerState<ExamDetailScreen> {
   }
 
   List<Widget> _actions(BuildContext context, ExamDetail exam) => [
+    if (exam.status == 'draft') ...[
+      OutlinedButton(
+        onPressed: _busy == null ? _edit : null,
+        child: Text(context.tr('adminExamsExamId.edit')),
+      ),
+      SubmitButton(
+        label: context.tr('adminExamsExamId.submitForApproval'),
+        busy: _busy == 'submit',
+        onPressed: () => _do('submit', 'adminExamsExamId.submittedForApproval'),
+      ),
+    ],
     if (exam.status == 'awaiting_approval' && widget.session.decidesFor(exam.departmentId)) ...[
       OutlinedButton(
         onPressed: _busy == null ? _sendBack : null,
@@ -357,30 +373,6 @@ class _ExamDetailScreenState extends ConsumerState<ExamDetailScreen> {
       },
     ];
   }
-}
-
-/// 12.5 as it is, 10.0 as 10.
-String showNumber(num value) => value == value.roundToDouble() ? '${value.round()}' : '$value';
-
-/// Buttons that stay in view; below each other when they do not fit.
-class ActionBar extends StatelessWidget {
-  const ActionBar(this.actions, {super.key});
-  final List<Widget> actions;
-
-  @override
-  Widget build(BuildContext context) => Material(
-    color: Theme.of(context).colorScheme.surface,
-    shape: Border(top: BorderSide(color: Theme.of(context).colorScheme.outlineVariant)),
-    child: SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Align(
-          heightFactor: 1,
-          child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 640), child: ButtonRow(actions)),
-        ),
-      ),
-    ),
-  );
 }
 
 /// Names and values below each other, so that long ones wrap.

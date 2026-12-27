@@ -48,3 +48,6 @@ String showTimeInZone(BuildContext context, DateTime time, String zone) {
   if (there.timeZoneOffset == time.toLocal().timeZoneOffset) return text;
   return '$text\n${context.tr('app.yourTime', {'when': showTime(context, time)})}';
 }
+
+/// 12.5 as it is, 10.0 as 10.
+String showNumber(num value) => value == value.roundToDouble() ? '${value.round()}' : '$value';

@@ -182,6 +182,38 @@ class PageList extends StatelessWidget {
   );
 }
 
+/// Buttons that stay in view; below each other when they do not fit.
+class ActionBar extends StatelessWidget {
+  const ActionBar(this.actions, {super.key, this.message});
+  final List<Widget> actions;
+
+  /// What went wrong, above the buttons.
+  final String? message;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Theme.of(context).colorScheme.surface,
+    shape: Border(top: BorderSide(color: Theme.of(context).colorScheme.outlineVariant)),
+    child: SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Align(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 12,
+              children: [if (message case final message?) Notice(message), ButtonRow(actions)],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 class PageLoading extends StatelessWidget {
   const PageLoading({super.key});
 

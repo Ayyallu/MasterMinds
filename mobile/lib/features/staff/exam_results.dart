@@ -9,7 +9,7 @@ import '../../core/format.dart';
 import '../../core/strings.dart';
 import '../../core/widgets.dart';
 import '../auth/session.dart';
-import 'exam_detail.dart' show ActionBar, FactsCard;
+import 'exam_detail.dart' show FactsCard;
 import 'exams.dart';
 import 'labels.dart';
 import 'results.dart';

@@ -140,6 +140,7 @@ class StaffExams extends ConsumerWidget {
       website: '/admin/exams',
       empty: context.tr('app.noExams'),
       row: StaffExamCard.new,
+      add: (context.tr('adminExams.createExam'), () => context.push('/staff/exams/new')),
       header: FilterChips(
         values: [null, ...statusTexts.keys],
         chosen: chosen,

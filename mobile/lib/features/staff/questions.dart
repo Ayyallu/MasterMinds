@@ -98,13 +98,32 @@ final questionsProvider = FutureProvider.autoDispose
       ),
     );
 
-/// The courses of the offerings this person sees: faculty those they teach.
-final coursesProvider = FutureProvider.autoDispose.family<List<(int, String)>, Staff>((ref, staff) async {
-  final rows = readJsonList(
+typedef Offering = ({int id, String name, int courseId, String course, String details, int students});
+
+/// The course offerings this person sees: faculty only those they teach.
+final offeringsProvider = FutureProvider.autoDispose.family<List<Offering>, Staff>(
+  (ref, staff) async => readJsonList(
     await ref.read(sessionApiProvider).get('/institutions/${staff.collegeId}/offerings'),
-    (j) => (j['course_id']! as int, [?j['course_code'] as String?, ?j['course_name'] as String?].join(' ')),
-  );
-  return {for (final row in rows) row.$1: row}.values.toList()..sort((a, b) => a.$2.compareTo(b.$2));
+    (j) => (
+      id: j['id']! as int,
+      name: j['name'] as String? ?? '',
+      courseId: j['course_id']! as int,
+      course: [?j['course_code'] as String?, ?j['course_name'] as String?].join(' '),
+      details: [
+        ?j['term_name'] as String?,
+        for (final s in j['sections'] as List<Object?>? ?? const [])
+          (s! as Map<String, Object?>)['label']! as String,
+      ].join(' · '),
+      students: j['registered_count'] as int? ?? 0,
+    ),
+  ),
+);
+
+/// The courses of those offerings.
+final coursesProvider = FutureProvider.autoDispose.family<List<(int, String)>, Staff>((ref, staff) async {
+  final rows = await ref.watch(offeringsProvider(staff).future);
+  return {for (final o in rows) o.courseId: (o.courseId, o.course)}.values.toList()
+    ..sort((a, b) => a.$2.compareTo(b.$2));
 });
 
 typedef Outcome = ({int id, String code, String description});

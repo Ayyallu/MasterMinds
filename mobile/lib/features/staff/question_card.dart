@@ -4,7 +4,6 @@ import '../../core/format.dart';
 import '../../core/strings.dart';
 import '../../core/widgets.dart';
 import '../exam/math_text.dart';
-import 'exam_detail.dart' show showNumber;
 import 'labels.dart';
 import 'questions.dart';
 
