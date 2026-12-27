@@ -31,6 +31,10 @@ class MemorySettings implements LocalSettings {
   College? lastCollege;
   bool firstRun;
   @override
+  String? chatConsent;
+  @override
+  Future<void> setChatConsent(String consent) async => chatConsent = consent;
+  @override
   int? remindersFor;
   @override
   Future<void> setRemindersFor(int? userId) async => remindersFor = userId;

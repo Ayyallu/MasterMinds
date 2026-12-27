@@ -62,6 +62,7 @@ class Me {
     this.lastCollegeId,
     this.mustChangePassword = false,
     this.language,
+    this.chatColleges = const {},
   });
 
   final int id;
@@ -73,6 +74,9 @@ class Me {
 
   /// The user's own choice; null follows the college.
   final String? language;
+
+  /// Where the Super Admin has made the chatbot available (US-80).
+  final Set<int> chatColleges;
 
   /// An answer of an unexpected shape is a server problem, not a crash.
   static Me parse(Object? json) {
@@ -97,13 +101,18 @@ class Me {
     lastCollegeId: json['last_institution_id'] as int?,
     mustChangePassword: json['must_change_password'] as bool? ?? false,
     language: json['language'] as String?,
+    chatColleges: {
+      for (final c in (json['colleges'] as List<Object?>? ?? const []).cast<Map<String, Object?>>())
+        if (c['chat_available'] == true) c['id']! as int,
+    },
   );
 
   Map<String, Object?> toJson() => {
     'id': id,
     'full_name': fullName,
     'colleges': [
-      for (final c in colleges) {'id': c.id, 'code': c.code, 'name': c.name},
+      for (final c in colleges)
+        {'id': c.id, 'code': c.code, 'name': c.name, 'chat_available': chatColleges.contains(c.id)},
     ],
     'roles_by_institution': {for (final e in rolesByCollege.entries) '${e.key}': e.value},
     'last_institution_id': lastCollegeId,

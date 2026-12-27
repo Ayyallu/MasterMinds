@@ -12,6 +12,7 @@ import '../../core/widgets.dart';
 import '../auth/session.dart';
 import '../auth/sign_out_button.dart';
 import '../exam/exam_screen.dart' show lateNote;
+import '../chat/chat.dart';
 import '../exam/start_exam.dart';
 import 'college_title.dart';
 import 'exam.dart';
@@ -61,6 +62,7 @@ class _StudentHomeState extends ConsumerState<StudentHome> {
       onResume: () {
         unawaited(ref.read(remindersProvider.notifier).check());
         ref.invalidate(examsProvider(_student));
+        ref.invalidate(chatInfoProvider(_student));
         if (ref.read(appUpdateProvider).hasError) ref.invalidate(appUpdateProvider);
       },
     );
@@ -170,6 +172,9 @@ class _StudentHomeState extends ConsumerState<StudentHome> {
           _ExamCard(exam, student: _student, offline: list.offline, showCourse: true),
       ],
       if (!tooOld) ...[
+        if (widget.session.me.chatColleges.contains(_student.collegeId) &&
+            (ref.watch(chatInfoProvider(_student)).value?.enabled ?? false))
+          const _ChatCard(),
         _Heading(context.tr('student.upcomingTitle')),
         if (upcoming.isEmpty && running.isEmpty)
           _Empty(context.tr('student.noUpcoming'), context.tr('student.noUpcomingBody'))
@@ -223,6 +228,21 @@ class _StudentHomeState extends ConsumerState<StudentHome> {
 }
 
 TextStyle _muted(BuildContext context) => TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant);
+
+class _ChatCard extends StatelessWidget {
+  const _ChatCard();
+
+  @override
+  Widget build(BuildContext context) => _Row(
+    title: context.tr('chat.title'),
+    lines: [Text(context.tr('chat.card'), style: _muted(context))],
+    action: OutlinedButton.icon(
+      icon: const Icon(Icons.auto_awesome_outlined),
+      label: Text(context.tr('chat.openLink')),
+      onPressed: () => context.go('/student/chat'),
+    ),
+  );
+}
 
 class _Heading extends StatelessWidget {
   const _Heading(this.text, {this.large = false});

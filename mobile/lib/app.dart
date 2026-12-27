@@ -12,6 +12,7 @@ import 'features/auth/login_screen.dart';
 import 'features/auth/password_screens.dart';
 import 'features/auth/session.dart';
 import 'features/auth/status_screens.dart';
+import 'features/chat/chat_screen.dart';
 import 'features/exam/exam_screen.dart';
 import 'features/exam/result_screen.dart';
 import 'features/student/profile_screen.dart';
@@ -77,6 +78,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: 'profile',
             builder: (_, _) => _ForStudent((s) => ProfileScreen(session: s)),
+          ),
+          GoRoute(
+            path: 'chat',
+            builder: (_, _) => _ForStudent((s) => ChatScreen(session: s)),
           ),
           GoRoute(
             path: 'attempts/:id',
