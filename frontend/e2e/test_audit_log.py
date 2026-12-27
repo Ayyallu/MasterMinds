@@ -93,7 +93,9 @@ def test_system_actor_and_custom_range(page: Page) -> None:
     expect(page.get_by_role("row").filter(has_text="Results published")).to_contain_text("System")
     page.get_by_label("Date filter").select_option("custom")
     page.get_by_label("From date").fill("2026-12-01")
-    page.get_by_label("To date").fill("2026-12-10")
+    # "2 events" is on screen already, so wait for the request itself.
+    with page.expect_response(lambda r: "date_to=2026-12-10" in r.url):
+        page.get_by_label("To date").fill("2026-12-10")
     expect(page.get_by_text("2 events", exact=True)).to_be_visible()
     assert api.queries[-1]["date_from"] == "2026-12-01" and api.queries[-1]["date_to"] == "2026-12-10"
 

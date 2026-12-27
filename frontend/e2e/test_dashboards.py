@@ -175,3 +175,15 @@ def test_super_admin_dashboard(page: Page) -> None:
     expect(page.get_by_text("institution.created")).to_be_visible()
     expect(page.get_by_text("Root Admin")).to_be_visible()
     assert_accessible(page, "platform dashboard")
+
+
+def test_staff_dashboard_fits_a_phone(page: Page) -> None:
+    page.set_viewport_size({"width": 360, "height": 740})
+    dash = {**COLLEGE_DASH, "role": "admin", "pending_registrations": 3, "ai_budget": BUDGET}
+    _open(page, FakeApi(_me(["institution_admin"]), dash), "/admin")
+    expect(page.get_by_text("Exams awaiting approval")).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth") <= 360
+    expect(page.get_by_role("button", name="Sign out")).to_be_in_viewport(ratio=1)
+    page.get_by_role("button", name="Toggle navigation").click()
+    page.get_by_role("link", name="Security").click()  # the last link can be scrolled to
+    expect(page).to_have_url(f"{BASE_URL}/admin/settings")

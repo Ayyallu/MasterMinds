@@ -63,8 +63,8 @@ export default function Home() {
   useT(); // redraw in the saved language after hydration
   return (
     <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", position: "relative", overflow: "hidden", isolation: "isolate" }}>
-      <span className="blob" style={{ width: 520, height: 520, background: "#818cf8", top: -200, left: "50%", marginLeft: -520 }} />
-      <span className="blob" style={{ width: 460, height: 460, background: "#e879f9", top: -120, left: "50%", marginLeft: 40, animationDelay: "-7s" }} />
+      <span className="blob" style={{ width: 520, height: 520, background: "#8b9bff", top: -200, left: "50%", marginLeft: -520 }} />
+      <span className="blob" style={{ width: 460, height: 460, background: "#7fd6ea", top: -120, left: "50%", marginLeft: 40, animationDelay: "-7s" }} />
 
       <header className="public-nav">
         <span className="brand">
@@ -110,7 +110,7 @@ export default function Home() {
 
         {/* Highlights strip */}
         <section style={{ maxWidth: "var(--maxw)", margin: "0 auto", padding: "0 var(--s-6) var(--s-10)" }}>
-          <div className="card" style={{ background: "var(--bg-glass)", backdropFilter: "blur(14px)" }}>
+          <div className="card">
             <div className="grid grid-stats card-pad" style={{ textAlign: "center" }}>
               {highlights.map((h) => (
                 <div key={h.label} className="stack gap-1">
@@ -138,7 +138,7 @@ export default function Home() {
         </section>
       </main>
 
-      <footer style={{ borderTop: "1px solid var(--border)", background: "var(--bg-glass)", backdropFilter: "blur(12px)" }}>
+      <footer style={{ borderTop: "1px solid var(--border)", background: "var(--bg-glass)" }}>
         <div
           className="row between wrap gap-3"
           style={{ maxWidth: "var(--maxw)", margin: "0 auto", padding: "var(--s-5) var(--s-6)" }}

@@ -36,7 +36,7 @@ export function AuthLayout({
     <div className="auth-split">
       <aside className="auth-aside" aria-hidden="true">
         <span className="blob" style={{ width: 360, height: 360, background: "#6366f1", top: -120, right: -100 }} />
-        <span className="blob" style={{ width: 300, height: 300, background: "#c026d3", bottom: -100, left: -80, animationDelay: "-6s" }} />
+        <span className="blob" style={{ width: 300, height: 300, background: "#1d9fc4", bottom: -100, left: -80, animationDelay: "-6s" }} />
         <Link href="/" className="brand" tabIndex={-1}>
           <span className="sidebar-logo">
             <Icon.GraduationCap size={20} />
@@ -54,7 +54,7 @@ export function AuthLayout({
             ))}
           </div>
         </div>
-        <span className="text-xs" style={{ color: "#8d93c4" }}>
+        <span className="text-xs" style={{ color: "#a3aad6" }}>
           {tr("authLayout.masterminds2", { v: new Date().getFullYear() })}
         </span>
       </aside>

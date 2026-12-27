@@ -488,7 +488,7 @@ export default function StudentAttemptPage() {
   const timerClass = remaining <= 60 ? "danger" : remaining <= 300 ? "warn" : "";
 
   return (
-    <div style={{ minHeight: "100vh", background: "var(--bg-app)" }}>
+    <div style={{ minHeight: "100vh" }}>
       <header className="exam-header">
         <div className="exam-header-inner">
           <div className="stack">

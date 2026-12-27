@@ -233,3 +233,19 @@ def test_college_admin_resets_a_student_password(page: Page) -> None:
     dialog.get_by_role("button", name="Reset password", exact=True).click()
     expect(dialog.get_by_label("One-time link")).to_have_value(f"{BASE_URL}/reset-password?token=rst-1")
     assert api.posts == [(f"/institutions/{INST}/students/1/reset-password", {"reason": "Forgot password"})] * 2
+
+
+def test_add_student_dialog_covers_the_screen(page: Page) -> None:
+    """The dialog is placed on the screen, not inside the page section, so its buttons are never cut off."""
+    page.set_viewport_size({"width": 1280, "height": 800})
+    _open(page, FakeApi(), f"{BASE_URL}/admin/people")
+    page.get_by_role("tab", name="Student records").click()
+    page.get_by_role("button", name="Add student").first.click()
+    dialog = page.get_by_role("dialog", name="Add student")
+    expect(dialog.get_by_role("button", name="Save")).to_be_in_viewport(ratio=1)
+    page.evaluate("() => Promise.all(document.getAnimations().filter((a) => a.effect.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => null)))")
+    overlay = page.locator(".dialog-overlay").bounding_box()
+    assert (overlay["x"], overlay["y"], overlay["width"], overlay["height"]) == (0, 0, 1280, 800)
+    # A field with its own class keeps the shared input style.
+    heights = {dialog.get_by_label(n).bounding_box()["height"] for n in ("Full name", "Roll number")}
+    assert len(heights) == 1

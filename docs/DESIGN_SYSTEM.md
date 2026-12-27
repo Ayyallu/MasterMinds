@@ -10,6 +10,13 @@ introduce raw colours, spacing or one-off controls.
 - **Radius:** `--r-xs` to `--r-xl`, `--r-full`.
 - **Elevation and motion:** `--shadow-xs` to `--shadow-lg`, `--shadow-focus`; `--ease`, `--dur-fast`, `--dur`. `prefers-reduced-motion` turns animations off.
 
+## Look (2026-12-27)
+- **Glass is for floating bars only:** sidebar, top bars, exam header and the exam bottom bar (`--bg-glass`, `--glass-filter`, `--glass-edge`, `--glass-shadow`; class `.glass`). Cards, tables, forms and dialogs stay solid so text is easy to read. Do not put one glass element inside another; controls inside a bar are flat.
+- Glass turns solid when the browser has no `backdrop-filter` or the device asks for less transparency.
+- **One accent:** indigo. `--grad-brand` is a single-hue top-lit fill for the main action and the current page. The backdrop tints are `--glow-1` to `--glow-3`.
+- Labels, table headers and group titles are in sentence case, not capitals.
+- Entrance animations use `backwards` fill and end at `transform: none`. A transform left on a page section traps `position: fixed`, which used to cut dialogs off.
+
 ## Themes
 - Light is the default. `:root[data-theme="dark"]` redefines the tokens only; component CSS does not change.
 - `lib/theme.ts` holds the choice per device (`localStorage` `mm_theme`: light, dark, or absent for "follow the device"). A small script in `app/layout.tsx` sets `data-theme` before first paint, so there is no flash.
