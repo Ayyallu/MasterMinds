@@ -31,6 +31,7 @@ from app.security import (
     hash_recovery_code,
     hash_password_async,
     hash_token,
+    next_refresh_token,
     verify_password_async,
     verify_password_dummy,
     totp_timestep,
@@ -362,7 +363,8 @@ async def reset_mfa(
 
 
 async def issue_tokens(
-    session: AsyncSession, user: User, *, family_id: str | None = None
+    session: AsyncSession, user: User, *, family_id: str | None = None,
+    raw_refresh: str | None = None, store: bool = True,
 ) -> tuple[str, str]:
     roles = await get_user_roles(session, user.id)
     institution_ids = await get_user_institution_ids(session, user.id)
@@ -375,15 +377,16 @@ async def issue_tokens(
         },
     )
 
-    raw_refresh = generate_opaque_token()
-    session.add(
-        RefreshToken(
-            user_id=user.id,
-            token_hash=hash_token(raw_refresh),
-            family_id=family_id or uuid.uuid4().hex,
-            expires_at=_utcnow() + timedelta(days=_settings.refresh_token_ttl_days),
+    raw_refresh = raw_refresh or generate_opaque_token()
+    if store:
+        session.add(
+            RefreshToken(
+                user_id=user.id,
+                token_hash=hash_token(raw_refresh),
+                family_id=family_id or uuid.uuid4().hex,
+                expires_at=_utcnow() + timedelta(days=_settings.refresh_token_ttl_days),
+            )
         )
-    )
     return access, raw_refresh
 
 
@@ -397,11 +400,31 @@ async def _revoke_family(session: AsyncSession, family_id: str) -> None:
         token.revoked_at = _utcnow()
 
 
+async def _reply_was_lost(session: AsyncSession, token: RefreshToken, successor: str) -> bool:
+    """A used token shown again at once, while the token that replaced it has
+    not been used: the client did not get our reply (B5). Repeating the reply
+    creates no second session, so a thief and the owner still share one token
+    and the later of the two to use it trips the replay detection."""
+    grace = timedelta(seconds=_settings.refresh_grace_seconds)
+    if token.revoked_at is not None or not grace or _utcnow() - _aware(token.used_at) > grace:
+        return False
+    res = await session.execute(
+        select(RefreshToken).where(
+            RefreshToken.token_hash == hash_token(successor),
+            RefreshToken.family_id == token.family_id,
+            RefreshToken.used_at.is_(None),
+            RefreshToken.revoked_at.is_(None),
+        )
+    )
+    return res.scalar_one_or_none() is not None
+
+
 async def rotate_refresh(
     session: AsyncSession, raw_refresh: str
 ) -> tuple[str, str]:
     # Lock the row: two concurrent refreshes with the same token must not both
-    # see used_at as NULL. The second waits, then trips replay detection.
+    # see used_at as NULL. The second waits, then gets the same new token
+    # (within the grace time) or trips replay detection.
     res = await session.execute(
         select(RefreshToken)
         .where(RefreshToken.token_hash == hash_token(raw_refresh))
@@ -411,9 +434,12 @@ async def rotate_refresh(
     if token is None:
         raise AuthError("Invalid refresh token")
 
+    successor = next_refresh_token(raw_refresh)
+    repeat = token.used_at is not None and await _reply_was_lost(session, token, successor)
+
     # Replay detection: a token presented after it was already rotated or
     # revoked means the whole family is compromised.
-    if token.revoked_at is not None or token.used_at is not None:
+    if token.revoked_at is not None or (token.used_at is not None and not repeat):
         await _revoke_family(session, token.family_id)
         await record_audit(
             session,
@@ -433,8 +459,18 @@ async def rotate_refresh(
     if await institution_access_blocked(session, user):
         raise AuthError("Your institution's access has been disabled", status_code=403)
 
-    token.used_at = _utcnow()
-    return await issue_tokens(session, user, family_id=token.family_id)
+    if repeat:
+        await record_audit(
+            session,
+            "refresh_token.reissued",
+            actor_user_id=token.user_id,
+            detail={"family_id": token.family_id},
+        )
+    else:
+        token.used_at = _utcnow()
+    return await issue_tokens(
+        session, user, family_id=token.family_id, raw_refresh=successor, store=not repeat
+    )
 
 
 async def revoke_refresh(

@@ -54,6 +54,10 @@ async def test_refresh_with_cookie_rotates_cookie(client, user):
     assert ref.json()["refresh_token"] is None
     new = ref.cookies.get("mm_refresh")
     assert new and new != old
+    _present(client, new)
+    ref = await client.post("/auth/refresh", headers=COOKIE)
+    assert ref.status_code == 200
+    new = ref.cookies.get("mm_refresh")
     # The old cookie is now a replay: refused, the family is revoked, and the
     # response tells the browser to drop the cookie.
     _present(client, old)

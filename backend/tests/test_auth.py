@@ -86,6 +86,11 @@ async def test_refresh_replay_revokes_family(client, factory):
     assert ok.status_code == 200
     new = ok.json()["refresh_token"]
 
+    # The new token is used too, so the old one is no lost reply (B5).
+    ok = await client.post("/auth/refresh", json={"refresh_token": new})
+    assert ok.status_code == 200
+    new = ok.json()["refresh_token"]
+
     # Replaying the old token must fail AND revoke the family.
     replay = await client.post("/auth/refresh", json={"refresh_token": first})
     assert replay.status_code == 401

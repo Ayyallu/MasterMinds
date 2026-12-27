@@ -24,6 +24,7 @@ from app.routers import questions as questions_router
 from app.routers import library as library_router
 from app.routers import people as people_router
 from app.routers import scheduler as scheduler_router
+from app.routers import app_version as app_version_router
 from app.routers import colleges_public as colleges_public_router
 from app.routers import ai_budget as ai_budget_router
 from app.routers import ai_keys as ai_keys_router
@@ -254,6 +255,7 @@ app.include_router(cohorts_router.router)
 app.include_router(offerings_router.router)
 app.include_router(scheduler_router.router)
 app.include_router(colleges_public_router.router)
+app.include_router(app_version_router.router)
 app.include_router(ai_budget_router.router)
 app.include_router(ai_keys_router.admin_router)
 app.include_router(ai_keys_router.college_router)

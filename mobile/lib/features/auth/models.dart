@@ -1,0 +1,125 @@
+import '../../core/api_client.dart';
+import '../../core/strings.dart';
+
+class Tokens {
+  const Tokens({required this.access, this.refresh});
+  final String access;
+  final String? refresh;
+
+  factory Tokens.fromJson(Object? json) => switch (json) {
+    {'access_token': final String access, 'refresh_token': final String refresh} => Tokens(
+      access: access,
+      refresh: refresh,
+    ),
+    _ => throw ApiException(0, tr('app.serverError')),
+  };
+}
+
+/// What the public lookup returns for an active college (US-48).
+class College {
+  const College({
+    required this.code,
+    required this.name,
+    this.city,
+    this.hasLogo = false,
+    this.defaultLanguage = 'en',
+    this.languages = const ['en'],
+  });
+
+  final String code;
+  final String name;
+  final String? city;
+  final bool hasLogo;
+  final String defaultLanguage;
+  final List<String> languages;
+
+  factory College.fromJson(Map<String, Object?> json) => College(
+    code: json['code']! as String,
+    name: json['name']! as String,
+    city: json['city'] as String?,
+    hasLogo: json['has_logo'] as bool? ?? false,
+    defaultLanguage: json['default_language'] as String? ?? 'en',
+    languages: (json['enabled_languages'] as List<Object?>?)?.cast<String>().toList() ?? const ['en'],
+  );
+
+  Map<String, Object?> toJson() => {
+    'code': code,
+    'name': name,
+    'city': city,
+    'has_logo': hasLogo,
+    'default_language': defaultLanguage,
+    'enabled_languages': languages,
+  };
+}
+
+/// The parts of `/auth/me` this version uses.
+class Me {
+  const Me({
+    required this.id,
+    required this.fullName,
+    required this.colleges,
+    required this.rolesByCollege,
+    this.lastCollegeId,
+    this.mustChangePassword = false,
+    this.language,
+  });
+
+  final int id;
+  final String fullName;
+  final List<({int id, String code, String name})> colleges;
+  final Map<int, List<String>> rolesByCollege;
+  final int? lastCollegeId;
+  final bool mustChangePassword;
+
+  /// The user's own choice; null follows the college.
+  final String? language;
+
+  /// An answer of an unexpected shape is a server problem, not a crash.
+  static Me parse(Object? json) {
+    try {
+      return Me.fromJson(json! as Map<String, Object?>);
+    } on TypeError {
+      throw ApiException(0, tr('app.serverError'));
+    }
+  }
+
+  factory Me.fromJson(Map<String, Object?> json) => Me(
+    id: json['id']! as int,
+    fullName: json['full_name']! as String,
+    colleges: [
+      for (final c in (json['colleges'] as List<Object?>? ?? const []).cast<Map<String, Object?>>())
+        (id: c['id']! as int, code: c['code']! as String, name: c['name']! as String),
+    ],
+    rolesByCollege: {
+      for (final e in (json['roles_by_institution'] as Map<String, Object?>? ?? const {}).entries)
+        int.parse(e.key): (e.value! as List<Object?>).cast<String>(),
+    },
+    lastCollegeId: json['last_institution_id'] as int?,
+    mustChangePassword: json['must_change_password'] as bool? ?? false,
+    language: json['language'] as String?,
+  );
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'full_name': fullName,
+    'colleges': [
+      for (final c in colleges) {'id': c.id, 'code': c.code, 'name': c.name},
+    ],
+    'roles_by_institution': {for (final e in rolesByCollege.entries) '${e.key}': e.value},
+    'last_institution_id': lastCollegeId,
+    'must_change_password': mustChangePassword,
+    'language': language,
+  };
+
+  /// The college to open as a student: the one just used to sign in, else the
+  /// last one used, else the first. Null when they are a student nowhere.
+  /// Only per-college roles count (US-49): staff in one college can be a
+  /// student in another.
+  ({int id, String code, String name})? studentCollege({String? preferCode}) {
+    final mine = colleges.where((c) => rolesByCollege[c.id]?.contains('student') ?? false).toList();
+    if (mine.isEmpty) return null;
+    return mine.where((c) => c.code == preferCode).firstOrNull ??
+        mine.where((c) => c.id == lastCollegeId).firstOrNull ??
+        mine.first;
+  }
+}

@@ -34,3 +34,9 @@ The college logo and name appear in the header of both shells (`InstitutionChip`
 - Browser tests run axe-core (pinned dev dependency) through `frontend/e2e/a11y.py` and fail on any serious or critical WCAG 2.1 A/AA issue, colour contrast included. They wait for entrance animations to finish first, since measuring mid-fade gives false failures.
 - Covered: sign-in (search and college card), student dashboard, exam screen, faculty dashboard, each in light and dark (`frontend/e2e/test_accessibility.py`). A planted low-contrast element proves the check fails when it should.
 - axe does not catch everything (it skipped a low-contrast focused button on the exam screen that was found by eye), so check new screens in both themes visually as well.
+
+## Mobile app
+- `mobile/lib/core/theme.dart` holds the same colours as a Material theme; screens take colours and text styles from it, never raw values.
+- Standard Material parts with solid white (dark: navy) cards, a hairline border and 16 px corners; no glass, no tinted dialogs. The system's own font.
+- Shared parts in `mobile/lib/core/widgets.dart`: `BrandMark`, `StatusPill` (the word carries the meaning, not the colour), `IconLine`, `Notice`. One filled button per card.
+- Check new screens in light, dark, Urdu and with the largest text on a 360 dp phone.

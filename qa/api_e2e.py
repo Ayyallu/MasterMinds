@@ -105,6 +105,8 @@ try:
     r = c.post("/auth/refresh", json={"refresh_token": root_refresh})
     check("A08", "Refresh token rotates (new pair issued)", r.status_code == 200 and r.json()["refresh_token"] != root_refresh, j(r))
     new_refresh = r.json().get("refresh_token")
+    r = c.post("/auth/refresh", json={"refresh_token": new_refresh})
+    new_refresh = r.json().get("refresh_token")
     replay = c.post("/auth/refresh", json={"refresh_token": root_refresh})
     check("A09", "Replaying a rotated refresh token is rejected", replay.status_code == 401, (replay.status_code, j(replay)))
     fam = c.post("/auth/refresh", json={"refresh_token": new_refresh})

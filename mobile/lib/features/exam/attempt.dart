@@ -1,0 +1,144 @@
+import 'dart:convert';
+
+import '../../core/api_client.dart';
+import '../../core/strings.dart';
+
+/// `GET /attempts/{id}`: the questions in this student's order, never keys.
+class Attempt {
+  const Attempt({
+    required this.id,
+    required this.examId,
+    required this.number,
+    required this.status,
+    required this.deadline,
+    required this.secondsLeft,
+    required this.questions,
+  });
+
+  final int id;
+  final int examId;
+  final int number;
+  final String status;
+  final DateTime? deadline;
+  final int secondsLeft;
+  final List<Question> questions;
+
+  bool get isOpen => status == 'in_progress';
+
+  factory Attempt.fromJson(Map<String, Object?> j) => Attempt(
+    id: j['id']! as int,
+    examId: j['exam_id']! as int,
+    number: j['attempt_no']! as int,
+    status: j['status']! as String,
+    deadline: DateTime.tryParse(j['deadline_at'] as String? ?? ''),
+    secondsLeft: j['seconds_remaining']! as int,
+    questions: [
+      for (final q in j['questions']! as List<Object?>) Question.fromJson(q! as Map<String, Object?>),
+    ],
+  );
+
+  /// Throws an [ApiException] when the answer has an unexpected shape.
+  static Attempt parse(Object? json) {
+    try {
+      return Attempt.fromJson(json! as Map<String, Object?>);
+    } on Object {
+      throw ApiException(0, tr('app.serverError'));
+    }
+  }
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'exam_id': examId,
+    'attempt_no': number,
+    'status': status,
+    'deadline_at': deadline?.toIso8601String(),
+    'seconds_remaining': secondsLeft,
+    'questions': [for (final q in questions) q.toJson()],
+  };
+}
+
+class Question {
+  const Question({
+    required this.id,
+    required this.type,
+    required this.text,
+    required this.marks,
+    required this.options,
+    this.answer,
+  });
+
+  /// The id of the question's version.
+  final int id;
+  final String type;
+  final String text;
+  final num marks;
+  final List<({int id, String text})> options;
+  final Answer? answer;
+
+  bool get isNumber => type == 'numerical';
+  bool get allowsSeveral => type == 'multi_mcq';
+
+  factory Question.fromJson(Map<String, Object?> j) => Question(
+    id: j['question_version_id']! as int,
+    type: j['type']! as String,
+    text: j['text']! as String,
+    marks: j['marks']! as num,
+    options: [
+      for (final o in (j['options']! as List<Object?>).cast<Map<String, Object?>>())
+        (id: o['id']! as int, text: o['text']! as String),
+    ],
+    answer: j['answer'] == null ? null : Answer.fromJson(j['answer']! as Map<String, Object?>),
+  );
+
+  Map<String, Object?> toJson() => {
+    'question_version_id': id,
+    'type': type,
+    'text': text,
+    'marks': marks,
+    'options': [
+      for (final o in options) {'id': o.id, 'text': o.text},
+    ],
+    'answer': answer?.toJson(),
+  };
+}
+
+/// Chosen options or a typed number; equal when the server would store the
+/// same.
+class Answer {
+  const Answer.options(List<int> this.options) : number = null;
+  const Answer.number(String this.number) : options = null;
+
+  final List<int>? options;
+  final String? number;
+
+  bool get isEmpty => (options?.isEmpty ?? true) && (number?.trim().isEmpty ?? true);
+
+  /// A half-typed number stays on the phone: the server would refuse it.
+  bool get isComplete => number == null || number!.trim().isEmpty || isExamNumber(number!);
+
+  factory Answer.fromJson(Map<String, Object?> j) => j['numerical_value'] is String
+      ? Answer.number(j['numerical_value']! as String)
+      : Answer.options((j['selected_option_ids'] as List<Object?>? ?? const []).cast<int>().toList());
+
+  Map<String, Object?> toJson() =>
+      number != null ? {'numerical_value': number} : {'selected_option_ids': options};
+
+  @override
+  bool operator ==(Object other) => other is Answer && jsonEncode(toJson()) == jsonEncode(other.toJson());
+
+  @override
+  int get hashCode => jsonEncode(toJson()).hashCode;
+}
+
+/// A number that the server accepts, such as "3", "-0.5" or "1e3". The limits
+/// are those of `parse_bounded` in `backend/app/numbers.py`.
+bool isExamNumber(String typed) {
+  final text = typed.trim();
+  final m = RegExp(r'^[-+]?(?:(\d+)(?:\.(\d*))?|\.(\d+))(?:[eE]([-+]?\d+))?$').firstMatch(text);
+  if (m == null || text.length > 40) return false;
+  final whole = m[1] ?? '';
+  final first = (whole + (m[2] ?? m[3] ?? '')).indexOf(RegExp('[1-9]'));
+  if (first < 0) return true; // zero
+  final power = whole.length - 1 - first + (double.parse(m[4] ?? '0'));
+  return power.abs() <= 30;
+}

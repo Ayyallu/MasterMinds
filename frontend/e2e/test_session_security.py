@@ -6,8 +6,11 @@ real same-origin proxy lives.
 from __future__ import annotations
 
 import os
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import urlparse
 
+import pytest
 from playwright.sync_api import BrowserContext, Page, expect
 
 BASE_URL = os.getenv("PLAYWRIGHT_BASE_URL", "http://127.0.0.1:3000")
@@ -149,3 +152,31 @@ def test_session_expiring_on_an_open_page_redirects(page: Page) -> None:
     page.get_by_role("link", name="Audit log").first.click()
     page.wait_for_url("**/login?expired=1&next=%2Fadmin%2Faudit")
     _expired_notice(page)
+
+
+def test_proxy_passes_on_the_device_name(page: Page) -> None:
+    """The integrity timeline shows it (US-77, B6). Other unknown headers stay out."""
+    seen: list[dict[str, str]] = []
+
+    class Api(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802
+            seen.append({k.lower(): v for k, v in self.headers.items()})
+            self.send_response(200)
+            self.send_header("content-length", "0")
+            self.end_headers()
+
+        def log_message(self, *_: object) -> None:
+            pass
+
+    try:  # where the website looks for the API when API_PROXY_TARGET is not set
+        server = HTTPServer(("127.0.0.1", 8000), Api)
+    except OSError:
+        pytest.skip("port 8000 is in use")
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        headers = {"User-Agent": "MasterMinds app/0.1.0 (android)", "X-Other": "no"}
+        assert page.request.get(f"{BASE_URL}/api/health", headers=headers).ok
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert seen[0]["user-agent"] == "MasterMinds app/0.1.0 (android)" and "x-other" not in seen[0]

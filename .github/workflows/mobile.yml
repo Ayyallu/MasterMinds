@@ -1,0 +1,72 @@
+name: Mobile app
+
+on:
+  push:
+    paths: ["mobile/**", "frontend/messages/**", ".github/workflows/mobile.yml"]
+  pull_request:
+    branches: [main]
+    paths: ["mobile/**", "frontend/messages/**", ".github/workflows/mobile.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Keep in step with mobile/README.md.
+  FLUTTER_VERSION: "3.50.4"
+  FLUTTER_COMMIT: fd84ba6db81a704a5cc59ea539c3ecc244c930b3
+  # Only for the build check; the address is never called.
+  API_BASE_URL: https://example.invalid/api
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install Flutter
+        run: |
+          git clone --quiet --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = "$FLUTTER_COMMIT"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Get packages (exactly as locked)
+        working-directory: mobile
+        run: flutter pub get --enforce-lockfile
+      - name: Format
+        working-directory: mobile
+        run: dart format --output=none --set-exit-if-changed lib test tool
+      - name: Analyse
+        working-directory: mobile
+        run: flutter analyze
+      - name: Test
+        working-directory: mobile
+        run: flutter test
+      - name: Build for Android
+        working-directory: mobile
+        run: flutter build apk --release --dart-define=API_BASE_URL="$API_BASE_URL"
+      - name: Check the finished app (permissions, backup, secrets)
+        working-directory: mobile
+        run: bash tool/check_apk.sh build/app/outputs/flutter-apk/app-release.apk
+
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Flutter
+        run: |
+          git clone --quiet --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = "$FLUTTER_COMMIT"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Build for iPhone (not signed)
+        working-directory: mobile
+        run: |
+          flutter pub get --enforce-lockfile
+          flutter build ios --release --no-codesign --dart-define=API_BASE_URL="$API_BASE_URL"

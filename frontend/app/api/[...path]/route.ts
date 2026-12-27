@@ -15,7 +15,7 @@ const REFRESH_COOKIE = "mm_refresh";
 
 // Request headers worth forwarding; everything else (cookies from other
 // apps, hop-by-hop headers, client-supplied forwarding claims) is dropped.
-const FORWARD_REQUEST = ["accept", "authorization", "content-type", "x-refresh-cookie", "if-none-match"];
+const FORWARD_REQUEST = ["accept", "authorization", "content-type", "x-refresh-cookie", "if-none-match", "user-agent"];
 // Response headers the backend controls that the browser should see.
 const DROP_RESPONSE = new Set(["content-encoding", "content-length", "transfer-encoding", "connection", "keep-alive"]);
 
