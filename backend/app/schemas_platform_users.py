@@ -81,6 +81,18 @@ class PasswordResetIn(AccountReasonIn):
     new_password: str | None = Field(default=None, min_length=8, max_length=NEW_PASSWORD_MAX)
 
 
+class BulkResetScopeIn(BaseModel):
+    scope: Literal["all", "students", "staff"]
+
+
+class BulkResetIn(BulkResetScopeIn, AccountReasonIn):
+    """US-58: confirmed with the college's code and a current authenticator code."""
+
+    college_code: str = Field(min_length=1, max_length=64)
+    totp_code: str = Field(min_length=6, max_length=10)
+    idempotency_key: str = Field(min_length=8, max_length=64)
+
+
 class CollegeRolesIn(AccountReasonIn):
     institution_id: int
     roles: list[Literal["institution_admin", "teacher"]] = Field(min_length=1, max_length=2)

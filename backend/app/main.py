@@ -28,6 +28,7 @@ from app.routers import app_version as app_version_router
 from app.routers import colleges_public as colleges_public_router
 from app.routers import ai_budget as ai_budget_router
 from app.routers import ai_keys as ai_keys_router
+from app.routers import password_bulk as password_bulk_router
 from app.routers import platform_users as platform_users_router
 from app.routers import outcomes as outcomes_router
 from app.routers import user_admin as user_admin_router
@@ -261,6 +262,7 @@ app.include_router(ai_budget_router.router)
 app.include_router(ai_keys_router.admin_router)
 app.include_router(ai_keys_router.college_router)
 app.include_router(platform_users_router.router)
+app.include_router(password_bulk_router.router)
 app.include_router(outcomes_router.router)
 app.include_router(user_admin_router.router)
 app.include_router(dashboard_router.router)

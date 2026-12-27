@@ -1,6 +1,6 @@
 # Capability: Super Admin password reset
 
-Stories: US-57 (one user) and US-58 (a whole college) in `specs/masterminds_college_user_stories.md`. US-57 was built on 2026-12-24; US-58 is proposed, not built.
+Stories: US-57 (one user) and US-58 (a whole college) in `specs/masterminds_college_user_stories.md`. US-57 was built on 2026-12-24, US-58 on 2026-12-27.
 
 ## Capability
 The Super Admin can end the current password of any non-Super-Admin user, or of everyone in one college, from the Users page. The owner of the account sets a new password through a one-time link. A forgotten or leaked password stops working at once, and the password the user ends up with is known only to them.
@@ -21,7 +21,7 @@ The Super Admin can end the current password of any non-Super-Admin user, or of 
 - Bulk is limited to one college at a time. There is no "every college" button.
 
 ## Implementation contract
-**Actors and surfaces:** Super Admin; `/admin/users` row action (US-57) and a "Reset a college's passwords" dialog (US-58).
+**Actors and surfaces:** Super Admin; `/admin/users` row action (US-57) and the page `/admin/institutions/{id}/password-resets` (US-58).
 
 **Account states:** active with password -> reset (password unusable, signed out, link open) -> active with a new password. If the link expires, the Super Admin resends it, or the user uses "Forgot password" when they have an email. Pending and disabled accounts do not change.
 
@@ -31,12 +31,13 @@ The Super Admin can end the current password of any non-Super-Admin user, or of 
 | `POST /admin/users/{uid}/reset-password` | reason (3 to 500), optional `new_password` | `email_sent`, `sent_to`, expiry; link only when not sent. 403 Super Admin, 400 self, 409 pending, disabled or writing an exam |
 | `POST /institutions/{id}/students/{uid}/reset-password` | same | same; 404 not a student here, 403 account shared with another college |
 | `POST /admin/institutions/{id}/password-resets/preview` | scope: all, students, staff | counts: to reset, without email, skipped by reason, blocking exams |
-| `POST /admin/institutions/{id}/password-resets` | scope, reason, college code, TOTP code, idempotency key | reset id, counts, one-time CSV for users without email |
-| `GET /admin/institutions/{id}/password-resets/{rid}` | none | counts sent, waiting, failed |
+| `POST /admin/institutions/{id}/password-resets` | scope, reason, college code, TOTP code, idempotency key | the reset with its counts; the same key gives the first result |
+| `GET /admin/institutions/{id}/password-resets` and `.../{rid}` | none | counts sent, waiting, failed |
+| `POST /admin/institutions/{id}/password-resets/{rid}/links` | none | one-time CSV for users without email; the links are made at this moment. 409 the second time |
 
 **Reuse:** `user_admin_service.issue_access_link`, `auth_service._revoke_all_user_tokens` (ends sessions and older links), `reserve_mfa_attempt`, `notification_service` outbox, the shared unusable password hash from bulk import, `audit_service._cell` for the CSV.
 
-**Data:** US-57 adds `users.must_change_password`. US-58 needs one table for the reset (college, scope, reason, actor, counts, idempotency key) and a new outbox kind.
+**Data:** US-57 adds `users.must_change_password`. US-58 adds the table `password_resets` (migration `0045_password_resets`) and the outbox kind `password_reset_bulk`.
 
 **Audit:** `user.password_reset` per account (US-57); `users.password_reset_bulk` per run with scope, reason and counts (US-58).
 
@@ -48,13 +49,12 @@ The Super Admin can end the current password of any non-Super-Admin user, or of 
 - Bulk reset for College Admins, or College Admins resetting staff.
 - Changing Super Admin passwords or MFA.
 
-## Open questions
-1. "All users" is read as both: any one user (US-57) and everyone in one college (US-58). Is the bulk action wanted?
+## Questions (answered by building US-58 as the story says, owner request 2026-12-27)
+1. "All users" is read as both: any one user (US-57) and everyone in one college (US-58). Yes, the bulk action is wanted.
 2. Answered for US-57: the old password stops at once.
-3. For students without an email, is a one-time CSV of links acceptable? It is sensitive: anyone holding it can take over those accounts. The alternative is to skip them and list their roll numbers.
-4. Is 24 hours before an exam the right protection window for bulk resets?
+3. Students without an email are on a one-time CSV of links. It is sensitive: anyone holding it can take over those accounts, and the page says so before the download.
+4. The protection window before an exam is 24 hours (`EXAM_WINDOW`).
 
 ## Handoff
 - **US-57:** built.
-- **US-58:** needs answers to questions 1, 3 and 4 first.
-- Next lane: `tdd-workflow`, then `verification-loop`.
+- **US-58:** built.

@@ -574,7 +574,7 @@ These were chosen on the product owner's instruction ("use your recommendations"
 ### User Story US-58 (Pri P2)
 - **Summary:** Let the Super Admin reset passwords for all users of one college at once, for example after a leak.
 
-> Status: proposed 2026-12-24, not built. Depends on US-57. Constraints and open questions: `docs/product/password-reset.md`.
+> Status: built 2026-12-27. Constraints: `docs/product/password-reset.md`.
 
 #### Use Case
 - **As a** Super Admin responding to a security incident
