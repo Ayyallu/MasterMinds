@@ -8,6 +8,7 @@ import '../../core/config.dart';
 import '../../core/preferences.dart';
 import '../../core/storage.dart';
 import '../../core/strings.dart';
+import '../student/reminders.dart';
 import '../student/user_store.dart';
 import 'auth_repository.dart';
 import 'models.dart';
@@ -82,6 +83,7 @@ class SessionController extends Notifier<Session> {
   SessionApi get _api => ref.read(sessionApiProvider);
   UserStore get _user => ref.read(userStoreProvider);
   LocalSettings get _settings => ref.read(settingsProvider);
+  Reminders get _reminders => ref.read(remindersProvider.notifier);
 
   /// Who goes back to their page after signing in or choosing a password.
   int? _returningUserId;
@@ -109,7 +111,8 @@ class SessionController extends Notifier<Session> {
     }
     _api.open(tokens);
     try {
-      await _enter(preferCode: _settings.lastCollege?.code);
+      // The college that was open on this phone, else the account's last one.
+      await _enter(preferCode: (await _user.lastUser())?.college);
     } on SessionEnded {
       /* _expired has opened the sign-in screen */
     } on ApiException catch (e) {
@@ -131,6 +134,7 @@ class SessionController extends Notifier<Session> {
       return;
     }
     await _user.openFor(last.me, college.code);
+    unawaited(_reminders.signedIn(last.me.id));
     state = SignedInStudent(me: last.me, college: college);
   }
 
@@ -165,8 +169,10 @@ class SessionController extends Notifier<Session> {
     }
   }
 
-  Future<void> _enter({String? preferCode}) async {
-    final me = Me.parse(await _api.get('/auth/me'));
+  Future<void> _enter({String? preferCode}) async =>
+      _open(Me.parse(await _api.get('/auth/me')), preferCode: preferCode);
+
+  Future<void> _open(Me me, {String? preferCode}) async {
     final college = me.studentCollege(preferCode: preferCode);
     if (college == null) {
       await _api.close();
@@ -176,6 +182,7 @@ class SessionController extends Notifier<Session> {
     // In this order: were the app killed in between, one person's tokens must
     // never be next to another's saved list.
     await _user.openFor(me, college.code);
+    unawaited(_reminders.signedIn(me.id));
     await _api.keep();
     unawaited(ref.read(languageProvider.notifier).signedIn(me, college.code));
     if (me.mustChangePassword) {
@@ -186,6 +193,30 @@ class SessionController extends Notifier<Session> {
     _returningUserId = null;
   }
 
+  /// Opens another of the student's colleges (US-71). The choice is saved on
+  /// the account. Throws an [ApiException] with the message to show.
+  Future<void> switchCollege(({int id, String code, String name}) college) async {
+    final before = state;
+    if (before is! SignedInStudent || college.id == before.college.id) return;
+    try {
+      final me = Me.parse(await _api.send('PUT', '/auth/me/college', body: {'institution_id': college.id}));
+      if (identical(state, before)) await _open(me, preferCode: college.code);
+    } on ApiException catch (e) {
+      if (e.status == 403 && identical(state, before)) await _reload(before);
+      rethrow;
+    }
+  }
+
+  /// The person's colleges or roles changed on the server.
+  Future<void> _reload(SignedInStudent before) async {
+    try {
+      final me = Me.parse(await _api.get('/auth/me'));
+      if (identical(state, before)) await _open(me, preferCode: before.college.code);
+    } on ApiException {
+      /* the refused request shows its own message */
+    }
+  }
+
   /// The server ended the session. Answers on this phone are kept: they are
   /// sent when the same student signs in again.
   void _expired() {
@@ -194,6 +225,7 @@ class SessionController extends Notifier<Session> {
   }
 
   Future<void> signOut() async {
+    unawaited(_reminders.signedOut());
     await _user.delete();
     await _api.close();
     _returningUserId = null;

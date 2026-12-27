@@ -28,7 +28,7 @@ flutter analyze && flutter test
 - Requests of a signed-in user go through `sessionApiProvider`, never straight to `ApiClient`: it refreshes the session once for all of them.
 - The app never repeats a request by itself unless its story says so.
 - Texts are the website's: use its key with `context.tr('...')` in widgets (`tr` elsewhere), then run `dart run tool/messages.dart`, which copies the texts of all languages from `frontend/messages` into `lib/core/messages.g.dart`. A test fails when that file is out of date. Texts that only the app has are in `lib/core/app_messages.dart` in four languages, and their keys start with `app.`.
-- What the phone keeps about a person goes into `UserStore` (encrypted, one person at a time, deleted at sign-out). Settings hold only the last college, language and theme.
+- What the phone keeps about a person goes into `UserStore` (encrypted, one person at a time, deleted at sign-out). Settings hold only the last college, language, theme, who chose exam reminders and who agreed to the chatbot. Chat text is never stored.
 - No new permission, crash service or secret without changing `test/privacy_test.dart` and `tool/check_apk.sh` on purpose.
 - Tests use `test/support.dart`: a fake API with synthetic data and the server's real messages.
 

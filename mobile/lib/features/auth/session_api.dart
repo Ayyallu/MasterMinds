@@ -58,6 +58,7 @@ class SessionApi {
     Map<String, String>? query,
     Object? body,
     bool keepSession = false,
+    Duration? timeout,
   }) async {
     Future<Object?> request(Tokens tokens) => _api.send(
       method,
@@ -66,6 +67,7 @@ class SessionApi {
       body: body,
       token: tokens.access,
       refreshCookie: keepSession ? tokens.refresh : null,
+      timeout: timeout,
     );
 
     final used = _tokens;

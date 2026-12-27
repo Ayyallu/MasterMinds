@@ -258,7 +258,7 @@ void main() {
       await app.start(tester);
       final exams = StudentExam.parseList([_exam(1, 'Private exam')]);
       await app.data.delete();
-      await app.data.saveExams(7, exams, DateTime.now());
+      await app.data.saveExams((userId: 7, collegeId: 1), exams, DateTime.now());
       expect(app.data.text, isNull);
     });
 

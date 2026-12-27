@@ -277,3 +277,23 @@ async def test_the_same_question_sent_at_once_is_answered_once(ai):  # noqa: F81
             await s.delete(await s.get(User, user.id))
             await s.commit()
         await engine.dispose()
+
+
+async def test_the_app_can_say_who_receives_a_question(client, factory, sessionmaker, storage_root, ai, monkeypatch):  # noqa: F811
+    """US-80 (B7): the company's name, or null; never an error or the key."""
+    inst, _, _, h, _ = await _ready(client, factory, sessionmaker)
+
+    async def named():
+        r = await client.get(f"/student/chat?institution_id={inst.id}", headers=h["stu"])
+        assert r.status_code == 200, r.text
+        return r.json()["provider"]
+
+    for name, shown in (("claude", "Anthropic"), ("openai", "OpenAI"), ("nvidia", "NVIDIA"), ("mock", None)):
+        monkeypatch.setattr(ai, "name", name, raising=False)
+        assert await named() == shown
+
+    async def no_key(*_):
+        raise AuthError("No key", 503)
+
+    monkeypatch.setattr(chat_budget_service, "provider_for", no_key)
+    assert await named() is None

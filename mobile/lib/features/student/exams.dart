@@ -7,9 +7,7 @@ import '../auth/session.dart';
 import '../auth/session_api.dart';
 import '../exam/leave_log.dart';
 import 'exam.dart';
-
-/// Whose list it is: one person's list can never be shown to another.
-typedef Student = ({int userId, int collegeId});
+import 'reminders.dart';
 
 class ExamList {
   const ExamList(this.exams, this.loadedAt, {this.offline = false});
@@ -28,12 +26,13 @@ final examsProvider = FutureProvider.autoDispose.family<ExamList, Student>((ref,
     final now = DateTime.now();
     store.settle(student.userId, all);
     unawaited(ref.read(leaveLogProvider).sendAll(student.userId));
-    await store.saveExams(student.userId, exams, now);
+    unawaited(ref.read(remindersProvider.notifier).plan(student.userId, all));
+    await store.saveExams(student, exams, now);
     return ExamList(exams, now);
   } on SessionEnded {
     rethrow;
   } on ApiException catch (e) {
-    final saved = e.isTemporary ? store.savedExams(student.userId) : null;
+    final saved = e.isTemporary ? store.savedExams(student) : null;
     if (saved == null) rethrow;
     return ExamList(saved.exams, saved.loadedAt, offline: true);
   }

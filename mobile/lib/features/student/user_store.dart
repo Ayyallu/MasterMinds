@@ -74,18 +74,21 @@ abstract class UserStore {
 
   // ------------------------------------------------------------- exam list
 
-  Future<void> saveExams(int userId, List<StudentExam> exams, DateTime loadedAt) async {
-    if (_owner != userId) return; // signed out while the list was loading
+  Future<void> saveExams(Student student, List<StudentExam> exams, DateTime loadedAt) async {
+    if (_owner != student.userId) return; // signed out while the list was loading
     _data[userPart]!.addAll({
       'exams': [for (final e in exams) e.toJson()],
+      'exams_college': student.collegeId,
       'loaded_at': loadedAt.toUtc().toIso8601String(),
     });
     await _write(userPart);
   }
 
-  SavedExams? savedExams(int userId) {
+  SavedExams? savedExams(Student student) {
     final user = _data[userPart]!;
-    if (_owner != userId || user['exams'] == null) return null;
+    if (_owner != student.userId || user['exams'] == null) return null;
+    // A list that arrived after the student had switched college.
+    if (user['exams_college'] != student.collegeId) return null;
     try {
       return (
         exams: [

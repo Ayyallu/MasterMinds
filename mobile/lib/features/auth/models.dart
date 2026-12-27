@@ -62,6 +62,7 @@ class Me {
     this.lastCollegeId,
     this.mustChangePassword = false,
     this.language,
+    this.chatColleges = const {},
   });
 
   final int id;
@@ -73,6 +74,9 @@ class Me {
 
   /// The user's own choice; null follows the college.
   final String? language;
+
+  /// Where the Super Admin has made the chatbot available (US-80).
+  final Set<int> chatColleges;
 
   /// An answer of an unexpected shape is a server problem, not a crash.
   static Me parse(Object? json) {
@@ -97,13 +101,18 @@ class Me {
     lastCollegeId: json['last_institution_id'] as int?,
     mustChangePassword: json['must_change_password'] as bool? ?? false,
     language: json['language'] as String?,
+    chatColleges: {
+      for (final c in (json['colleges'] as List<Object?>? ?? const []).cast<Map<String, Object?>>())
+        if (c['chat_available'] == true) c['id']! as int,
+    },
   );
 
   Map<String, Object?> toJson() => {
     'id': id,
     'full_name': fullName,
     'colleges': [
-      for (final c in colleges) {'id': c.id, 'code': c.code, 'name': c.name},
+      for (final c in colleges)
+        {'id': c.id, 'code': c.code, 'name': c.name, 'chat_available': chatColleges.contains(c.id)},
     ],
     'roles_by_institution': {for (final e in rolesByCollege.entries) '${e.key}': e.value},
     'last_institution_id': lastCollegeId,
@@ -111,12 +120,16 @@ class Me {
     'language': language,
   };
 
+  /// Where they are a student. Work as faculty or admin is on the website.
+  List<({int id, String code, String name})> get studentColleges =>
+      colleges.where((c) => rolesByCollege[c.id]?.contains('student') ?? false).toList();
+
   /// The college to open as a student: the one just used to sign in, else the
   /// last one used, else the first. Null when they are a student nowhere.
   /// Only per-college roles count (US-49): staff in one college can be a
   /// student in another.
   ({int id, String code, String name})? studentCollege({String? preferCode}) {
-    final mine = colleges.where((c) => rolesByCollege[c.id]?.contains('student') ?? false).toList();
+    final mine = studentColleges;
     if (mine.isEmpty) return null;
     return mine.where((c) => c.code == preferCode).firstOrNull ??
         mine.where((c) => c.id == lastCollegeId).firstOrNull ??

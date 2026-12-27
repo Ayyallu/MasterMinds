@@ -52,6 +52,20 @@ async def provider_for(session: AsyncSession, institution_id: int) -> QuestionPr
         raise AuthError(str(exc), 503) from exc
 
 
+# Who receives a question, as the app names them before the first one (US-80).
+PROVIDER_NAMES = {"nvidia": "NVIDIA", "openai": "OpenAI", "claude": "Anthropic"}
+
+
+async def provider_name(session: AsyncSession, institution_id: int) -> str | None:
+    """None when no outside company is set up; asking then fails or uses the
+    built-in test provider."""
+    try:
+        provider = await provider_for(session, institution_id)
+    except AuthError:
+        return None
+    return PROVIDER_NAMES.get(provider.name)
+
+
 async def limits_of(session: AsyncSession, institution_id: int) -> dict[str, int]:
     row = await session.get(ChatSettings, institution_id)
     return {name: getattr(row, name) for name in DEFAULTS} if row else dict(DEFAULTS)
@@ -223,6 +237,7 @@ async def student_status(session: AsyncSession, institution_id: int, user_id: in
         "daily_limit": limit,
         "questions_left": max(limit - asked, 0),
         "resets_at": resets_at,
+        "provider": await provider_name(session, institution_id),
         # US-60: shown to a student who may need help.
         "contact": {"name": inst.name, "phone": inst.phone, "email": inst.email},
     }

@@ -1,6 +1,9 @@
 import '../../core/api_client.dart';
 import '../../core/strings.dart';
 
+/// Whose list it is: one person's list can never be shown to another.
+typedef Student = ({int userId, int collegeId});
+
 /// One row of `GET /student/exams`. Only what the screens show is kept.
 class StudentExam {
   const StudentExam({
