@@ -141,6 +141,9 @@ export default function StudentAttemptPage() {
   const serverOffset = useRef(0);
   const syncId = useRef(0);
   const syncTimer = useRef<number | null>(null);
+  // Failed automatic submits, and the earliest next try (performance.now()).
+  const submitFailures = useRef(0);
+  const submitNotBefore = useRef(0);
 
   useEffect(() => {
     answersRef.current = answers;
@@ -326,6 +329,8 @@ export default function StudentAttemptPage() {
     const retryNow = () => {
       if (submittedRef.current) return;
       failures.current = 0;
+      submitFailures.current = 0;
+      submitNotBefore.current = 0;
       void flushRef.current();
       void syncClock();
     };
@@ -383,6 +388,12 @@ export default function StudentAttemptPage() {
         setSaveState("submitted");
       } catch (err) {
         submittedRef.current = false;
+        if (automatic) {
+          // Spread the retries (half to one and a half times the delay): a
+          // whole class reaches the deadline in the same second.
+          submitFailures.current += 1;
+          submitNotBefore.current = performance.now() + backoffMs(submitFailures.current) * (0.5 + Math.random());
+        }
         setError(err instanceof Error ? err.message : tr("exam.submitFailed"));
         setSaveState(retryTimer.current !== null ? "retrying" : "failed");
       } finally {
@@ -402,7 +413,7 @@ export default function StudentAttemptPage() {
       lastGap = gap;
       const seconds = Math.max(0, Math.ceil((endsAt.current - performance.now()) / 1000));
       setRemaining(seconds);
-      if (seconds <= 0) {
+      if (seconds <= 0 && performance.now() >= submitNotBefore.current) {
         window.clearInterval(timer);
         void submitAttempt(true);
       }

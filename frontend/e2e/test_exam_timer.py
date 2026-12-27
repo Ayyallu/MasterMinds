@@ -42,6 +42,8 @@ class FakeApi:
         self.failing_loads = 0
         self.closed = False
         self.submits = 0
+        self.submit_down = False
+        self.failed_submits = 0
         self.saved: list[dict] = []
         self.events: list[dict] = []
 
@@ -78,6 +80,9 @@ class FakeApi:
             self.saved.append(req.post_data_json)
             return route.fulfill(json={"question_version_id": 701, "answer_version": len(self.saved)})
         if path == "/attempts/601/submit" and req.method == "POST":
+            if self.submit_down:
+                self.failed_submits += 1
+                return route.fulfill(status=503, json={"detail": "busy"})
             self.submits += 1
             return route.fulfill(json=self.attempt())
         if path == "/attempts/601/integrity-events":
@@ -131,6 +136,22 @@ def test_submits_once_when_the_server_time_runs_out(page: Page) -> None:
     _open(page, api, -HOUR_MS)
     expect(page.get_by_text("What is 2 + 2?")).to_be_visible()
     expect(page.get_by_role("heading", name="Exam submitted")).to_be_visible(timeout=15000)
+    assert api.submits == 1
+
+
+def test_failed_submit_at_the_deadline_is_retried_with_a_delay(page: Page) -> None:
+    api = FakeApi(seconds=2)
+    api.submit_down = True
+    _open(page, api)
+    expect(page.get_by_role("timer")).to_have_text("00:00", timeout=10000)
+    page.wait_for_timeout(6000)
+    # Without a delay this is hundreds of requests a second.
+    assert 2 <= api.failed_submits <= 6
+
+    # The connection coming back submits without waiting for the delay to end.
+    api.submit_down = False
+    page.evaluate("() => window.dispatchEvent(new Event('online'))")
+    expect(page.get_by_role("heading", name="Exam submitted")).to_be_visible(timeout=2500)
     assert api.submits == 1
 
 
