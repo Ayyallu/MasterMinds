@@ -16,6 +16,7 @@ import 'features/chat/chat_screen.dart';
 import 'features/exam/exam_screen.dart';
 import 'features/exam/result_screen.dart';
 import 'features/staff/exam_detail.dart';
+import 'features/staff/exam_results.dart';
 import 'features/staff/question_bank.dart';
 import 'features/staff/staff_home.dart';
 import 'features/staff/staff_lists.dart';
@@ -99,6 +100,14 @@ final routerProvider = Provider<GoRouter>((ref) {
                 builder: (_, state) => _ForStaff(
                   (s) => ExamDetailScreen(session: s, examId: int.parse(state.pathParameters['id']!)),
                 ),
+                routes: [
+                  GoRoute(
+                    path: 'results',
+                    builder: (_, state) => _ForStaff(
+                      (s) => ExamResults(session: s, examId: int.parse(state.pathParameters['id']!)),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

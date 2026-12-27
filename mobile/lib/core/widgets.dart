@@ -220,6 +220,7 @@ class InfoCard extends StatelessWidget {
     this.strong,
     this.action,
     this.onTap,
+    this.menu,
   });
   final String title;
   final List<Widget> lines;
@@ -228,6 +229,9 @@ class InfoCard extends StatelessWidget {
   final String? strong;
   final Widget? action;
   final VoidCallback? onTap;
+
+  /// Next to the title.
+  final Widget? menu;
 
   @override
   Widget build(BuildContext context) {
@@ -244,7 +248,12 @@ class InfoCard extends StatelessWidget {
               child: Icon(icon, color: theme.colorScheme.onSurfaceVariant),
             ),
           if (pill case final pill?) Align(alignment: AlignmentDirectional.centerStart, child: pill),
-          Text(title, style: theme.textTheme.titleMedium),
+          Row(
+            children: [
+              Expanded(child: Text(title, style: theme.textTheme.titleMedium)),
+              ?menu,
+            ],
+          ),
           ...lines,
           if (strong case final strong?)
             Text(strong, style: theme.textTheme.titleLarge?.copyWith(color: theme.colorScheme.primary)),

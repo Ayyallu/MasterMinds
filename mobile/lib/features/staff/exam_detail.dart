@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_client.dart';
@@ -292,6 +293,12 @@ class _ExamDetailScreenState extends ConsumerState<ExamDetailScreen> {
       if (exam.sentBackBecause case final reason?
           when const {'draft', 'awaiting_approval'}.contains(exam.status))
         Notice('${context.tr('reviewReason.examSentBack')} $reason', isError: false),
+      if (const {'live', 'closed', 'results_pending', 'published', 'archived'}.contains(exam.status))
+        FilledButton.tonalIcon(
+          onPressed: () => context.push('/staff/exams/${exam.id}/results'),
+          icon: const Icon(Icons.bar_chart),
+          label: Text(context.tr('app.results')),
+        ),
       FactsCard({
         context.tr('adminExamsExamId.courseOffering'): exam.offering ?? context.tr('adminExamsExamId.none'),
         context.tr('adminExamsExamId.examType'): exam.type ?? notSet,

@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'api_client.dart';
@@ -300,4 +301,71 @@ class ChoiceField<T extends Object> extends StatelessWidget {
             },
     );
   }
+}
+
+/// Something that is loaded and only read, such as a history.
+class LoadedDialog<T> extends StatelessWidget {
+  const LoadedDialog({
+    super.key,
+    required this.title,
+    required this.state,
+    required this.content,
+    required this.onRetry,
+  });
+  final String title;
+  final AsyncValue<T> state;
+  final List<Widget> Function(T) content;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
+    title: Text(title),
+    content: SizedBox(
+      width: 480,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        spacing: 16,
+        children: switch (state) {
+          AsyncValue(:final error?, isLoading: false) => [
+            Notice(error is ApiException ? error.message : context.tr('app.serverError')),
+            OutlinedButton(onPressed: onRetry, child: Text(context.tr('app.retry'))),
+          ],
+          AsyncData(:final value) => content(value),
+          _ => [const PageLoading()],
+        },
+      ),
+    ),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context), child: Text(context.tr('integrity.close'))),
+    ],
+  );
+}
+
+/// One step of a history.
+class TimelineEntry extends StatelessWidget {
+  const TimelineEntry({super.key, required this.title, required this.lines});
+  final String title;
+  final List<String> lines;
+
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        border: BorderDirectional(start: BorderSide(color: Theme.of(context).colorScheme.primary, width: 3)),
+      ),
+      child: Padding(
+        padding: const EdgeInsetsDirectional.only(start: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 2,
+          children: [
+            Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+            for (final line in lines) Text(line, style: mutedText(context)),
+          ],
+        ),
+      ),
+    ),
+  );
 }

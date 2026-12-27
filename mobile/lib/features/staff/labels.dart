@@ -62,3 +62,9 @@ String questionStatusText(BuildContext context, String status) =>
 List<(String, String)> choices(BuildContext context, Map<String, String> texts) => [
   for (final MapEntry(:key, :value) in texts.entries) (key, context.tr(value)),
 ];
+
+String attemptStatusText(BuildContext context, String status) => _word(context, const {
+  'in_progress': 'app.attemptWriting',
+  'submitted': 'app.attemptSubmitted',
+  'expired': 'app.attemptExpired',
+}, status)!;
