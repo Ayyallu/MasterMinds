@@ -219,6 +219,7 @@ class InfoCard extends StatelessWidget {
     this.icon,
     this.strong,
     this.action,
+    this.onTap,
   });
   final String title;
   final List<Widget> lines;
@@ -226,31 +227,40 @@ class InfoCard extends StatelessWidget {
   final IconData? icon;
   final String? strong;
   final Widget? action;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 8,
-          children: [
-            if (icon case final icon?)
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: Icon(icon, color: theme.colorScheme.onSurfaceVariant),
-              ),
-            if (pill case final pill?) Align(alignment: AlignmentDirectional.centerStart, child: pill),
-            Text(title, style: theme.textTheme.titleMedium),
-            ...lines,
-            if (strong case final strong?)
-              Text(strong, style: theme.textTheme.titleLarge?.copyWith(color: theme.colorScheme.primary)),
-            if (action case final action?) Padding(padding: const EdgeInsets.only(top: 8), child: action),
-          ],
-        ),
+    final content = Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          if (icon case final icon?)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Icon(icon, color: theme.colorScheme.onSurfaceVariant),
+            ),
+          if (pill case final pill?) Align(alignment: AlignmentDirectional.centerStart, child: pill),
+          Text(title, style: theme.textTheme.titleMedium),
+          ...lines,
+          if (strong case final strong?)
+            Text(strong, style: theme.textTheme.titleLarge?.copyWith(color: theme.colorScheme.primary)),
+          if (action case final action?) Padding(padding: const EdgeInsets.only(top: 8), child: action),
+        ],
       ),
+    );
+    return Card(
+      child: onTap == null
+          ? content
+          : MergeSemantics(
+              child: Semantics(
+                button: true,
+                child: InkWell(onTap: onTap, child: content),
+              ),
+            ),
     );
   }
 }

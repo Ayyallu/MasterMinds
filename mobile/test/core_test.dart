@@ -119,6 +119,16 @@ void main() {
   });
 
   group('texts', () {
+    test('plural forms', () {
+      String jobs(String language, int n) =>
+          translate(language, 'examForm.blueprintQuestion', {'totalQuestions': '$n'});
+      expect(jobs('en', 1), 'Blueprint: 1 question');
+      expect(jobs('en', 15), 'Blueprint: 15 questions');
+      for (final language in languageNames.keys) {
+        expect(jobs(language, 2), allOf(contains('2'), isNot(contains('{')), isNot(contains('#'))));
+      }
+    });
+
     test('are the website\'s of today (else run: dart run tool/messages.dart)', () {
       expect(websiteMessages, tool.websiteMessages());
     });

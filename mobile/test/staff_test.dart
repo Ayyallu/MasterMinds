@@ -84,6 +84,14 @@ TestApp _app(String role, {bool hod = false, Map<String, Object?> me = const {}}
         ...me,
       },
     );
+  api.on['GET /public/colleges/ABC'] = (_) => (
+    200,
+    {
+      ...FakeApi.abc,
+      'enabled_languages': ['en', 'ur'],
+      'default_language': 'en',
+    },
+  );
   api.on['GET $_base/dashboard'] = (_) => (200, _dashboard(admin: admin, hod: hod));
   api.on['GET $_base/exams'] = (_) => (
     200,
@@ -324,6 +332,7 @@ void main() {
       }
       await tester.pumpAndSettle();
       await _menu(tester);
+      expect(find.widgetWithText(ListTile, translate(language, 'admin.questionsInReview')), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
@@ -335,5 +344,193 @@ void main() {
     await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
     await expectLater(tester, meetsGuideline(textContrastGuideline));
     handle.dispose();
+  });
+
+  group('deciding on an exam (US-83)', () {
+    const path = '$_base/exams/3';
+    Map<String, Object?> exam({String status = 'awaiting_approval', int department = 5, String? reason}) => {
+      ..._exam(3, 'Waiting test', status),
+      'department_id': department,
+      'num_questions': 15,
+      'duration_minutes': 60,
+      'attempt_limit': 1,
+      'late_entry_minutes': 10,
+      'rejection_reason': reason,
+      'randomize': true,
+      'result_release_rule': 'manual',
+      'frozen': status != 'awaiting_approval',
+      'timezone': 'Asia/Kolkata',
+      'weightage': 20.0,
+      'negative_marking': false,
+      'distribution': [
+        {'count': 10, 'type': 'single_mcq', 'difficulty': 'easy', 'bloom_level': 'apply', 'co_code': 'CO1'},
+        {'count': 5, 'type': null, 'difficulty': null},
+      ],
+    };
+
+    TestApp app(String role, {Map<String, Object?> me = const {}, bool chosen = false}) {
+      final app = _app(role, me: me);
+      app.api.on['GET $path'] = (_) => (200, exam(status: chosen ? 'approved' : 'awaiting_approval'));
+      app.api.on['GET $path/preview'] = (_) => (
+        200,
+        [
+          if (chosen)
+            {
+              'version_id': 9,
+              'text': r'What is $x^2$ for 2?',
+              'type': 'single_mcq',
+              'difficulty': 'easy',
+              'marks': 2,
+              'co_code': 'CO1',
+              'bloom_level': 'apply',
+              'options': [
+                {'id': 1, 'text': 'Four', 'is_correct': null},
+                {'id': 2, 'text': 'Five', 'is_correct': null},
+              ],
+            },
+        ],
+      );
+      app.api.on['GET $path/coverage'] = (_) => (
+        200,
+        {
+          'total_marks': chosen ? 2 : 0,
+          'questions': chosen ? 1 : 0,
+          'by_co': [
+            {'code': 'CO1', 'description': 'Schedule', 'questions': 1, 'marks': 2, 'percent': 100.0},
+            {'code': 'CO2', 'description': 'Page', 'questions': 0, 'marks': 0, 'percent': 0.0},
+          ],
+          'by_bloom': [
+            {'level': 'remember', 'label': 'Remember', 'questions': 0, 'marks': 0, 'percent': 0.0},
+            {'level': 'apply', 'label': 'Apply', 'questions': 1, 'marks': 2, 'percent': 100.0},
+          ],
+        },
+      );
+      return app;
+    }
+
+    Future<void> open(WidgetTester tester, TestApp app) async {
+      await app.start(tester);
+      await _tap(tester, _tile('Awaiting approval', 2));
+      await _tap(tester, find.text('Waiting test'));
+      expect(find.text('Exam'), findsOneWidget);
+    }
+
+    const hodMe = {
+      'hod_by_institution': {
+        '1': [5],
+      },
+    };
+
+    testWidgets('shows settings and rules, and approves', (tester) async {
+      final a = app('institution_admin');
+      await open(tester, a);
+      expect(find.text('20%'), findsOneWidget);
+      await _to(tester, find.text('10 × Single choice · Easy · Apply · CO1'));
+      expect(find.text('5 × Any type'), findsOneWidget);
+      expect(find.text('Blueprint: 15 questions'), findsOneWidget);
+
+      a.api.on['POST $path/approve'] = (_) {
+        a.api.on['GET $path'] = (_) => (200, exam(status: 'approved'));
+        return (200, exam(status: 'approved'));
+      };
+      await _tap(tester, find.text('Approve'));
+      expect(find.text('Exam approved.'), findsOneWidget);
+      expect(find.text('Approve'), findsNothing);
+      expect(a.api.to('POST $path/approve'), hasLength(1));
+    });
+
+    testWidgets('chosen questions with tags and coverage, no keys', (tester) async {
+      await open(tester, app('institution_admin', chosen: true));
+      await _to(tester, find.text('Coverage (2 marks)'));
+      await _to(tester, find.textContaining('Questions: 0'));
+      expect(find.textContaining('CO2'), findsOneWidget);
+      expect(find.textContaining('Remember'), findsNothing);
+      await _to(tester, find.textContaining('Five', findRichText: true));
+      expect(find.text('1 · Single choice · Easy · Marks: 2 · CO1 · Apply'), findsOneWidget);
+    });
+
+    testWidgets('too few questions: says which rule is short and changes nothing', (tester) async {
+      final a = app('institution_admin');
+      const message =
+          'Not enough approved questions for this exam. Easy single-answer MCQ: 4 of 10 available.';
+      a.api.on['POST $path/approve'] = (_) => (409, {'detail': message});
+      await open(tester, a);
+      await _tap(tester, find.text('Approve'));
+      expect(find.text(message), findsOneWidget);
+      expect(find.text('Approve'), findsOneWidget);
+      expect(find.text('Exam approved.'), findsNothing);
+    });
+
+    testWidgets('sending back needs a reason, which is kept when the connection fails', (tester) async {
+      final a = app('teacher', me: hodMe);
+      await open(tester, a);
+      await _tap(tester, find.text('Send back'));
+      final send = find.descendant(of: find.byType(AlertDialog), matching: find.text('Send back'));
+      await _tap(tester, send);
+      expect(find.text('A reason is required'), findsOneWidget);
+      expect(a.api.to('POST $path/reject'), isEmpty);
+
+      await tester.enterText(find.byType(TextField), '  Add   questions on CO2 ');
+      a.api.offline = true;
+      await _tap(tester, send);
+      expect(find.text(tr('app.network')), findsOneWidget);
+
+      a.api.offline = false;
+      a.api.on['POST $path/reject'] = (_) {
+        a.api.on['GET $path'] = (_) => (200, exam(status: 'draft', reason: 'Add questions on CO2'));
+        return (200, exam(status: 'draft'));
+      };
+      await _tap(tester, send);
+      expect(a.api.bodyOf('POST $path/reject'), {'reason': 'Add questions on CO2'});
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('Sent back: Add questions on CO2'), findsOneWidget);
+    });
+
+    testWidgets('no buttons for faculty or the head of another department', (tester) async {
+      for (final me in [
+        const <String, Object?>{},
+        {
+          'hod_by_institution': {
+            '1': [6],
+            '2': [5],
+          },
+        },
+      ]) {
+        await tester.pumpWidget(const SizedBox());
+        await open(tester, app('teacher', me: me));
+        expect(find.text('Approve'), findsNothing);
+        expect(find.text('Send back'), findsNothing);
+      }
+    });
+
+    testWidgets('someone was faster: the message and the new status', (tester) async {
+      final a = app('teacher', me: hodMe);
+      await open(tester, a);
+      a.api.on['POST $path/approve'] = (_) => (409, {'detail': "This action isn't available now."});
+      a.api.on['GET $path'] = (_) => (200, exam(status: 'draft', reason: 'Too long'));
+      await _tap(tester, find.text('Approve'));
+      expect(find.text("This action isn't available now."), findsOneWidget);
+      expect(find.text('Draft'), findsOneWidget);
+      expect(find.text('Approve'), findsNothing);
+    });
+
+    testWidgets('fits a small phone with large text', (tester) async {
+      tester.view.physicalSize = const Size(360, 740);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final a = app('institution_admin', me: {'language': 'ur'}, chosen: true);
+      a.api.on['GET $path'] = (_) => (200, exam());
+      await a.start(tester);
+      await a.go(tester, '/staff/exams/3');
+      for (var i = 0; i < 10; i++) {
+        await tester.drag(find.byType(ListView).last, const Offset(0, -400));
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+      }
+      await _tap(tester, find.text(translate('ur', 'reviewReason.sendBack')));
+      expect(tester.takeException(), isNull);
+    });
   });
 }

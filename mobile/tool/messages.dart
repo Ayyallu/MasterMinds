@@ -12,9 +12,7 @@ import 'dart:io';
 const languages = ['en', 'hi', 'ur', 'es'];
 const _target = 'lib/core/messages.g.dart';
 
-final _used = RegExp(
-  r"'((?:admin|adminLayout|adminUsers|questionForm|login|picker|password|mustChange|forgotPassword|resetPassword|student|exam|result|college|chat|theme|language|common)\.(?!dart')\w+)'",
-);
+final _used = RegExp(r"'([a-zA-Z]\w*\.(?!dart')\w+)'");
 final _entry = RegExp(r'^\s*("[\w.]+"):\s*("(?:[^"\\]|\\.)*")', multiLine: true);
 
 Map<String, String> _catalogue(String language) {
@@ -27,12 +25,14 @@ Map<String, String> _catalogue(String language) {
 }
 
 Map<String, Map<String, String>> websiteMessages() {
+  final english = _catalogue('en');
+  final groups = {for (final key in english.keys) key.split('.').first};
   final keys = {
     for (final file in Directory('lib').listSync(recursive: true).whereType<File>())
       if (file.path.endsWith('.dart') && !file.path.endsWith('.g.dart'))
-        for (final m in _used.allMatches(file.readAsStringSync())) m[1]!,
+        for (final m in _used.allMatches(file.readAsStringSync()))
+          if (groups.contains(m[1]!.split('.').first)) m[1]!,
   }.toList()..sort();
-  final english = _catalogue('en');
   final unknown = keys.where((k) => !english.containsKey(k)).toList();
   if (unknown.isNotEmpty) throw StateError('Not in frontend/messages/en*.ts: $unknown');
   return {

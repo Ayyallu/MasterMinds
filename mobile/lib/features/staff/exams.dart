@@ -1,0 +1,138 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/api_client.dart';
+import '../auth/session.dart';
+import 'staff.dart';
+
+/// One exam with its settings (US-83). Never kept on the phone.
+typedef ExamKey = ({Staff staff, int id});
+typedef QuestionRule = ({
+  int count,
+  String? type,
+  String? difficulty,
+  String? bloom,
+  String? outcome,
+  bool topic,
+});
+
+class ExamDetail extends StaffExam {
+  ExamDetail.fromJson(this.json)
+    : super(
+        id: json['id']! as int,
+        title: json['title']! as String,
+        status: json['status']! as String,
+        offering: json['offering_name'] as String? ?? json['class_group_name'] as String?,
+        type: json['exam_type'] as String?,
+        startAt: readTime(json['start_at']),
+        endAt: readTime(json['end_at']),
+      );
+
+  final Map<String, Object?> json;
+
+  late final int? departmentId = json['department_id'] as int?;
+  late final num? weightage = json['weightage'] as num?;
+  late final int questions = json['num_questions']! as int;
+  late final int minutes = json['duration_minutes']! as int;
+  late final int attempts = json['attempt_limit']! as int;
+  late final int lateEntry = json['late_entry_minutes'] as int? ?? 0;
+  late final bool negativeMarking = json['negative_marking'] as bool? ?? false;
+  late final bool randomize = json['randomize']! as bool;
+  late final bool releasedAfterClose = json['result_release_rule'] == 'after_close';
+  late final String zone = json['timezone']! as String;
+  late final String? sentBackBecause = json['rejection_reason'] as String?;
+  late final List<QuestionRule> rules = [
+    for (final r in (json['distribution'] as List<Object?>? ?? const []).cast<Map<String, Object?>>())
+      (
+        count: r['count']! as int,
+        type: r['type'] as String?,
+        difficulty: r['difficulty'] as String?,
+        bloom: r['bloom_level'] as String?,
+        outcome: r['co_code'] as String?,
+        topic: r['topic_id'] != null,
+      ),
+  ];
+
+  static ExamDetail parse(Object? json) => readJson(json, (j) {
+    final exam = ExamDetail.fromJson(j);
+    // Reads every value now, so that a wrong shape is an error here.
+    [
+      exam.departmentId, exam.weightage, exam.questions, exam.minutes, exam.attempts, exam.lateEntry, //
+      exam.negativeMarking, exam.randomize, exam.zone, exam.sentBackBecause, exam.rules,
+    ].length;
+    return exam;
+  });
+}
+
+String examPath(ExamKey key) => '/institutions/${key.staff.collegeId}/exams/${key.id}';
+
+final examDetailProvider = FutureProvider.autoDispose.family<ExamDetail, ExamKey>(
+  (ref, key) async => ExamDetail.parse(await ref.read(sessionApiProvider).get(examPath(key))),
+);
+
+typedef CoverageRow = ({
+  String? code,
+  String? level,
+  String? description,
+  int questions,
+  num marks,
+  num percent,
+});
+typedef Coverage = ({num marks, List<CoverageRow> outcomes, List<CoverageRow> bloom});
+typedef PreviewQuestion = ({
+  int id,
+  String text,
+  String type,
+  String? difficulty,
+  num marks,
+  String? bloom,
+  String? outcome,
+  List<String> options,
+});
+typedef ExamPreview = ({Coverage coverage, List<PreviewQuestion> questions});
+
+/// The chosen questions as students see them: the server sends no keys.
+final examPreviewProvider = FutureProvider.autoDispose.family<ExamPreview, ExamKey>((ref, key) async {
+  final api = ref.read(sessionApiProvider);
+  final (questions, coverage) = await (
+    api.get('${examPath(key)}/preview'),
+    api.get('${examPath(key)}/coverage'),
+  ).wait;
+  CoverageRow row(Object? value) {
+    final j = value! as Map<String, Object?>;
+    return (
+      code: j['code'] as String?,
+      level: j['level'] as String?,
+      description: j['description'] as String?,
+      questions: j['questions']! as int,
+      marks: j['marks']! as num,
+      percent: j['percent']! as num,
+    );
+  }
+
+  return (
+    coverage: readJson(
+      coverage,
+      (j) => (
+        marks: j['total_marks']! as num,
+        outcomes: [for (final r in j['by_co']! as List<Object?>) row(r)],
+        bloom: [for (final r in j['by_bloom']! as List<Object?>) row(r)],
+      ),
+    ),
+    questions: readJsonList(
+      questions,
+      (j) => (
+        id: j['version_id']! as int,
+        text: j['text']! as String,
+        type: j['type']! as String,
+        difficulty: j['difficulty'] as String?,
+        marks: j['marks'] as num? ?? 1,
+        bloom: j['bloom_level'] as String?,
+        outcome: j['co_code'] as String?,
+        options: [
+          for (final o in j['options'] as List<Object?>? ?? const [])
+            (o! as Map<String, Object?>)['text']! as String,
+        ],
+      ),
+    ),
+  );
+});

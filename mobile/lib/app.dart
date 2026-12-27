@@ -15,6 +15,7 @@ import 'features/auth/status_screens.dart';
 import 'features/chat/chat_screen.dart';
 import 'features/exam/exam_screen.dart';
 import 'features/exam/result_screen.dart';
+import 'features/staff/exam_detail.dart';
 import 'features/staff/staff_home.dart';
 import 'features/staff/staff_lists.dart';
 import 'features/student/profile_screen.dart';
@@ -89,6 +90,16 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: 'exams',
             builder: (_, state) =>
                 _ForStaff((s) => StaffExams(session: s, status: state.uri.queryParameters['status'])),
+            routes: [
+              GoRoute(
+                path: ':id',
+                redirect: (_, state) =>
+                    int.tryParse(state.pathParameters['id']!) == null ? '/staff/exams' : null,
+                builder: (_, state) => _ForStaff(
+                  (s) => ExamDetailScreen(session: s, examId: int.parse(state.pathParameters['id']!)),
+                ),
+              ),
+            ],
           ),
           GoRoute(
             path: 'questions',

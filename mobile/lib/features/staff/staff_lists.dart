@@ -8,29 +8,11 @@ import '../../core/strings.dart';
 import '../../core/widgets.dart';
 import '../auth/session.dart';
 import '../exam/math_text.dart';
+import 'labels.dart';
 import 'staff.dart';
 
 /// The lists behind the numbers of the home screen (US-82). They only show;
 /// deciding comes with US-83, US-85, US-86 and US-93.
-
-const _statusTexts = {
-  'draft': 'app.statusDraft',
-  'awaiting_approval': 'admin.awaitingApproval',
-  'approved': 'app.statusApproved',
-  'scheduled': 'admin.scheduled',
-  'live': 'admin.live',
-  'closed': 'app.statusClosed',
-  'results_pending': 'app.statusPending',
-  'published': 'app.statusPublished',
-  'archived': 'app.statusArchived',
-  'cancelled': 'app.statusCancelled',
-};
-
-/// A status that a newer server has is shown as it is.
-String _status(BuildContext context, String status) => switch (_statusTexts[status]) {
-  final key? => context.tr(key),
-  null => status,
-};
 
 class StaffExamCard extends StatelessWidget {
   const StaffExamCard(this.exam, {super.key});
@@ -39,7 +21,8 @@ class StaffExamCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => InfoCard(
     title: exam.title,
-    pill: StatusPill(_status(context, exam.status), live: exam.status == 'live'),
+    onTap: () => context.push('/staff/exams/${exam.id}'),
+    pill: StatusPill(statusText(context, exam.status), live: exam.status == 'live'),
     lines: [
       if (exam.offering != null || exam.type != null)
         Text(joinParts(context, [?exam.offering, ?exam.type]), style: mutedText(context)),
@@ -133,7 +116,7 @@ class StaffExams extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final provider = staffExamsProvider(_staff(session));
     final state = ref.watch(provider);
-    final chosen = _statusTexts.containsKey(status) ? status : null;
+    final chosen = statusTexts.containsKey(status) ? status : null;
     return _ListPage<StaffExam>(
       title: context.tr('adminLayout.exams'),
       state: state.whenData(
@@ -149,9 +132,9 @@ class StaffExams extends ConsumerWidget {
           spacing: 8,
           children: [
             // The chosen one first, so that it is always in view.
-            for (final value in {chosen, null, ..._statusTexts.keys})
+            for (final value in {chosen, null, ...statusTexts.keys})
               ChoiceChip(
-                label: Text(value == null ? context.tr('app.allStatuses') : _status(context, value)),
+                label: Text(value == null ? context.tr('app.allStatuses') : statusText(context, value)),
                 selected: value == chosen,
                 selectedColor: Theme.of(context).colorScheme.primaryContainer,
                 onSelected: (_) => context.go(value == null ? '/staff/exams' : '/staff/exams?status=$value'),
@@ -166,18 +149,6 @@ class StaffExams extends ConsumerWidget {
 class QuestionsInReview extends ConsumerWidget {
   const QuestionsInReview({super.key, required this.session});
   final SignedInStaff session;
-
-  static const _types = {
-    'single_mcq': 'questionForm.singleChoice',
-    'multi_mcq': 'questionForm.multiSelect',
-    'true_false': 'questionForm.trueFalse',
-    'numerical': 'questionForm.numerical',
-  };
-  static const _difficulties = {
-    'easy': 'questionForm.easy',
-    'medium': 'questionForm.medium',
-    'hard': 'questionForm.hard',
-  };
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -198,8 +169,8 @@ class QuestionsInReview extends ConsumerWidget {
               MathText(q.text, style: Theme.of(context).textTheme.bodyLarge),
               Text(
                 joinParts(context, [
-                  if (_types[q.type] case final key?) context.tr(key),
-                  if (_difficulties[q.difficulty] case final key?) context.tr(key),
+                  ?typeText(context, q.type),
+                  ?difficultyText(context, q.difficulty),
                   '${context.tr('questionForm.marks')}: ${q.marks}',
                   ?q.outcome,
                 ]),

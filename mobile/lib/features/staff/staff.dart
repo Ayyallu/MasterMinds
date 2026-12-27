@@ -32,12 +32,12 @@ class StaffExam {
     status: j['status']! as String,
     offering: j['offering_name'] as String? ?? j['class_group_name'] as String?,
     type: j['exam_type'] as String?,
-    startAt: _time(j['start_at']),
-    endAt: _time(j['end_at']),
+    startAt: readTime(j['start_at']),
+    endAt: readTime(j['end_at']),
   );
 }
 
-DateTime? _time(Object? value) => value is String ? DateTime.tryParse(value) : null;
+DateTime? readTime(Object? value) => value is String ? DateTime.tryParse(value) : null;
 
 typedef TaughtCourse = ({String title, String details, int students});
 typedef AiUse = ({int jobs, int questions, String spent, int unpriced});
@@ -164,7 +164,7 @@ final studentsWaitingProvider = FutureProvider.autoDispose.family<List<WaitingSt
       name: j['full_name']! as String,
       email: j['email'] as String?,
       rollNumber: j['register_number'] as String?,
-      registeredAt: _time(j['joined_at']),
+      registeredAt: readTime(j['joined_at']),
     ),
   ),
 );
