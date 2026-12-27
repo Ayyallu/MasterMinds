@@ -228,16 +228,7 @@ class _ExamDetailScreenState extends ConsumerState<ExamDetailScreen> {
             icon: const Icon(Icons.open_in_new),
             onPressed: () => openWebsite(context, ref, '/admin/exams/${widget.examId}'),
           ),
-          if (more.isNotEmpty)
-            PopupMenuButton<Future<void> Function()>(
-              tooltip: context.tr('app.moreActions'),
-              enabled: _busy == null,
-              onSelected: (action) => action(),
-              itemBuilder: (context) => [
-                for (final MapEntry(:key, :value) in more.entries)
-                  PopupMenuItem(value: value, child: Text(context.tr(key))),
-              ],
-            ),
+          if (more.isNotEmpty) MoreMenu(more, enabled: _busy == null),
         ],
       ),
       bottomNavigationBar: actions.isEmpty ? null : ActionBar(actions),
@@ -378,17 +369,7 @@ class ActionBar extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         child: Align(
           heightFactor: 1,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 640),
-            child: MediaQuery.textScalerOf(context).scale(16) > 22
-                ? Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: 8,
-                    children: actions,
-                  )
-                : Row(spacing: 12, children: [for (final action in actions) Expanded(child: action)]),
-          ),
+          child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 640), child: ButtonRow(actions)),
         ),
       ),
     ),

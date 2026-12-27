@@ -102,7 +102,7 @@ class _StaffHomeState extends ConsumerState<StaffHome> {
         (
           context.tr(isAdmin ? 'admin.questionsInReview' : 'admin.myQuestionsInReview'),
           d.questionsInReview,
-          '/staff/questions',
+          isAdmin ? '/staff/questions' : '/staff/questions?mine=true',
         ),
       ]),
       if (isAdmin || d.isHod) ...[
@@ -300,7 +300,7 @@ class StaffMenu extends StatelessWidget {
               ),
               const Divider(),
               page(Icons.assignment_outlined, 'adminLayout.exams', '/staff/exams'),
-              page(Icons.rate_review_outlined, 'admin.questionsInReview', '/staff/questions'),
+              page(Icons.rate_review_outlined, 'adminQuestions.questionBank', '/staff/questions'),
               if (session.isAdmin) page(Icons.how_to_reg_outlined, 'app.studentsWaiting', '/staff/students'),
               const Divider(),
               page(Icons.settings_outlined, 'app.settings', '/staff/settings'),

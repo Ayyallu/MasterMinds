@@ -1,0 +1,122 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/api_client.dart';
+import '../auth/session.dart';
+import 'staff.dart';
+
+/// The question bank with its answers (US-86). Never kept on the phone.
+typedef QuestionOption = ({int id, String text, bool correct});
+
+class Question {
+  Question.fromJson(Map<String, Object?> j)
+    : id = j['question_id']! as int,
+      versionId = j['version_id']! as int,
+      version = j['version_no']! as int,
+      type = j['type']! as String,
+      text = j['text']! as String,
+      explanation = j['explanation'] as String?,
+      difficulty = j['difficulty'] as String?,
+      marks = j['marks'] as num? ?? 1,
+      status = j['status']! as String,
+      bloom = j['bloom_level'] as String?,
+      outcomeId = j['co_id'] as int?,
+      outcome = j['co_code'] as String?,
+      courseId = j['course_id'] as int?,
+      source = j['source_section'] as String?,
+      reviewNote = j['review_note'] as String?,
+      answer = j['numerical_answer'] as String?,
+      tolerance = j['numerical_tolerance'] as String?,
+      subject = j['subject'] as String?,
+      grade = j['grade'] as String?,
+      topics = [...(j['topics'] as List<Object?>? ?? const []).cast<String>()],
+      byAi = j['ai_generated'] as bool? ?? false,
+      canReview = j['can_review'] as bool? ?? false,
+      retired = j['retired'] as bool? ?? false,
+      options = [
+        for (final o in (j['options'] as List<Object?>? ?? const []).cast<Map<String, Object?>>())
+          (id: o['id']! as int, text: o['text']! as String, correct: o['is_correct'] as bool? ?? false),
+      ];
+
+  final int id;
+  final int versionId;
+  final int version;
+  final String type;
+  final String text;
+  final String? explanation;
+  final String? difficulty;
+  final num marks;
+  final String status;
+  final String? bloom;
+  final int? outcomeId;
+  final String? outcome;
+  final int? courseId;
+  final String? source;
+  final String? reviewNote;
+  final String? answer;
+  final String? tolerance;
+  final String? subject;
+  final String? grade;
+  final List<String> topics;
+  final bool byAi;
+  final bool canReview;
+  final bool retired;
+  final List<QuestionOption> options;
+}
+
+typedef QuestionFilter = ({
+  String? status,
+  String? type,
+  String? difficulty,
+  String? bloom,
+  int? courseId,
+  int? outcomeId,
+  String topic,
+  bool retired,
+  bool mine,
+});
+
+final questionsProvider = FutureProvider.autoDispose
+    .family<List<Question>, ({Staff staff, QuestionFilter filter})>(
+      (ref, key) async => readJsonList(
+        await ref
+            .read(sessionApiProvider)
+            .post(
+              '/institutions/${key.staff.collegeId}/questions/search',
+              body: {
+                'status': ?key.filter.status,
+                'type': ?key.filter.type,
+                'difficulty': ?key.filter.difficulty,
+                'bloom_level': ?key.filter.bloom,
+                'course_id': ?key.filter.courseId,
+                'co_id': ?key.filter.outcomeId,
+                if (key.filter.topic.isNotEmpty) 'topic': key.filter.topic,
+                if (key.filter.retired) 'retired': true,
+                if (key.filter.mine) 'mine': true,
+              },
+            ),
+        Question.fromJson,
+      ),
+    );
+
+/// The courses of the offerings this person sees: faculty those they teach.
+final coursesProvider = FutureProvider.autoDispose.family<List<(int, String)>, Staff>((ref, staff) async {
+  final rows = readJsonList(
+    await ref.read(sessionApiProvider).get('/institutions/${staff.collegeId}/offerings'),
+    (j) => (j['course_id']! as int, [?j['course_code'] as String?, ?j['course_name'] as String?].join(' ')),
+  );
+  return {for (final row in rows) row.$1: row}.values.toList()..sort((a, b) => a.$2.compareTo(b.$2));
+});
+
+typedef Outcome = ({int id, String code, String description});
+
+final outcomesProvider = FutureProvider.autoDispose.family<List<Outcome>, ({Staff staff, int courseId})>(
+  (ref, key) async => readJson(
+    await ref
+        .read(sessionApiProvider)
+        .get('/institutions/${key.staff.collegeId}/courses/${key.courseId}/outcomes'),
+    (j) => [
+      for (final o in (j['outcomes']! as List<Object?>).cast<Map<String, Object?>>())
+        (id: o['id']! as int, code: o['code']! as String, description: o['description']! as String),
+    ],
+  ),
+);

@@ -16,6 +16,7 @@ import 'features/chat/chat_screen.dart';
 import 'features/exam/exam_screen.dart';
 import 'features/exam/result_screen.dart';
 import 'features/staff/exam_detail.dart';
+import 'features/staff/question_bank.dart';
 import 'features/staff/staff_home.dart';
 import 'features/staff/staff_lists.dart';
 import 'features/student/profile_screen.dart';
@@ -103,7 +104,13 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: 'questions',
-            builder: (_, _) => _ForStaff((s) => QuestionsInReview(session: s)),
+            builder: (_, state) => _ForStaff(
+              (s) => QuestionBank(
+                session: s,
+                status: state.uri.queryParameters['status'],
+                mine: state.uri.queryParameters['mine'] == 'true',
+              ),
+            ),
           ),
           GoRoute(
             path: 'students',

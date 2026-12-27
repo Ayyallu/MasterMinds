@@ -50,6 +50,10 @@ class SessionApi {
 
   Future<Object?> post(String path, {Object? body}) => send('POST', path, body: body);
 
+  Future<Object?> put(String path, {Object? body}) => send('PUT', path, body: body);
+
+  Future<Object?> delete(String path) => send('DELETE', path);
+
   /// [keepSession] tells the server which session is this phone's, for a
   /// password change: it ends all the others.
   Future<Object?> send(

@@ -269,3 +269,35 @@ class _PickDialogState<T> extends State<_PickDialog<T>> {
     );
   }
 }
+
+/// One of [options], or none of them when [none] has a text.
+class ChoiceField<T extends Object> extends StatelessWidget {
+  const ChoiceField({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.options,
+    required this.onChanged,
+    this.none,
+  });
+  final String label;
+  final T? value;
+  final List<(T, String)> options;
+  final ValueChanged<T?>? onChanged;
+  final String? none;
+
+  @override
+  Widget build(BuildContext context) {
+    final all = <(T?, String)>[if (none case final none?) (null, none), ...options];
+    return PickField(
+      label: label,
+      value: all.where((o) => o.$1 == value).firstOrNull?.$2,
+      onTap: onChanged == null
+          ? null
+          : () async {
+              final chosen = await pickOne(context, title: label, items: all, label: (o) => o.$2);
+              if (chosen != null) onChanged!(chosen.$1);
+            },
+    );
+  }
+}

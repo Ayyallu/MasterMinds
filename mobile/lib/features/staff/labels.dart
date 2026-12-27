@@ -47,3 +47,18 @@ String statusText(BuildContext context, String status) => _word(context, statusT
 String? typeText(BuildContext context, String? type) => _word(context, typeTexts, type);
 String? difficultyText(BuildContext context, String? value) => _word(context, difficultyTexts, value);
 String? bloomText(BuildContext context, String? level) => _word(context, bloomTexts, level);
+
+const questionStatusTexts = {
+  'draft': 'adminQuestions.draft',
+  'in_review': 'adminQuestions.inReview',
+  'approved': 'adminQuestions.approved',
+  'rejected': 'adminQuestions.rejected',
+};
+
+String questionStatusText(BuildContext context, String status) =>
+    _word(context, questionStatusTexts, status)!;
+
+/// The entries of a choice, in the order of [texts].
+List<(String, String)> choices(BuildContext context, Map<String, String> texts) => [
+  for (final MapEntry(:key, :value) in texts.entries) (key, context.tr(value)),
+];
