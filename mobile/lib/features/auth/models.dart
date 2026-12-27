@@ -120,16 +120,24 @@ class Me {
     'language': language,
   };
 
-  /// Where they are a student. Work as faculty or admin is on the website.
-  List<({int id, String code, String name})> get studentColleges =>
-      colleges.where((c) => rolesByCollege[c.id]?.contains('student') ?? false).toList();
+  bool _has(int collegeId, Set<String> roles) => rolesByCollege[collegeId]?.any(roles.contains) ?? false;
 
-  /// The college to open as a student: the one just used to sign in, else the
-  /// last one used, else the first. Null when they are a student nowhere.
   /// Only per-college roles count (US-49): staff in one college can be a
   /// student in another.
-  ({int id, String code, String name})? studentCollege({String? preferCode}) {
-    final mine = studentColleges;
+  bool isStaffIn(int collegeId) => _has(collegeId, const {'teacher', 'institution_admin'});
+  bool isAdminIn(int collegeId) => _has(collegeId, const {'institution_admin'});
+
+  List<({int id, String code, String name})> get studentColleges =>
+      colleges.where((c) => _has(c.id, const {'student'})).toList();
+
+  /// Where the app has screens for them.
+  List<({int id, String code, String name})> get openColleges =>
+      colleges.where((c) => isStaffIn(c.id) || _has(c.id, const {'student'})).toList();
+
+  /// The college to open: the one just used to sign in, else the last one
+  /// used, else the first. Null for platform accounts without a college.
+  ({int id, String code, String name})? collegeToOpen({String? preferCode}) {
+    final mine = openColleges;
     if (mine.isEmpty) return null;
     return mine.where((c) => c.code == preferCode).firstOrNull ??
         mine.where((c) => c.id == lastCollegeId).firstOrNull ??

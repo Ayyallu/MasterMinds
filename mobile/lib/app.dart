@@ -15,18 +15,22 @@ import 'features/auth/status_screens.dart';
 import 'features/chat/chat_screen.dart';
 import 'features/exam/exam_screen.dart';
 import 'features/exam/result_screen.dart';
+import 'features/staff/staff_home.dart';
+import 'features/staff/staff_lists.dart';
 import 'features/student/profile_screen.dart';
 import 'features/student/reminders.dart';
 import 'features/student/student_home.dart';
 
-bool _isStudentPage(Uri uri) =>
-    !uri.hasScheme && !uri.hasAuthority && (uri.path == '/student' || uri.path.startsWith('/student/'));
+bool _isUnder(String home, Uri uri) =>
+    !uri.hasScheme && !uri.hasAuthority && (uri.path == home || uri.path.startsWith('$home/'));
 
-/// The student page to return to, carried through the sign-in screen.
+bool _isPage(Uri uri) => _isUnder('/student', uri) || _isUnder('/staff', uri);
+
+/// The page to return to, carried through the sign-in screen.
 String? _from(Uri here) {
-  if (_isStudentPage(here)) return '$here';
+  if (_isPage(here)) return '$here';
   final from = Uri.tryParse(here.queryParameters['from'] ?? '');
-  return from != null && _isStudentPage(from) ? '$from' : null;
+  return from != null && _isPage(from) ? '$from' : null;
 }
 
 String _with(String path, String? from) =>
@@ -52,13 +56,15 @@ final routerProvider = Provider<GoRouter>((ref) {
           return here.path == '/website' ? null : '/website';
         case NewPasswordNeeded():
           return here.path == '/new-password' ? null : _with('/new-password', _from(here));
-        case SignedInStudent(:final resumed):
-          if (_isStudentPage(here)) return null;
+        case final SignedIn session:
+          final home = session is SignedInStaff ? '/staff' : '/student';
+          if (_isUnder(home, here)) return null;
           final from = _from(here);
-          return resumed && from != null ? from : '/student';
+          return session.resumed && from != null && _isUnder(home, Uri.parse(from)) ? from : home;
       }
     },
     routes: [
+      GoRoute(path: '/', redirect: (_, _) => '/start'),
       GoRoute(path: '/start', builder: (_, _) => const StartScreen()),
       GoRoute(
         path: '/login',
@@ -70,6 +76,30 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(path: '/new-password', builder: (_, _) => const NewPasswordScreen()),
       GoRoute(path: '/website', builder: (_, _) => const UseWebsiteScreen()),
+      GoRoute(
+        path: '/staff',
+        builder: (_, _) => _ForStaff((s) => StaffHome(session: s)),
+        routes: [
+          GoRoute(
+            path: 'settings',
+            builder: (_, _) => _ForStaff((s) => StaffSettings(session: s)),
+            routes: [GoRoute(path: 'password', builder: (_, _) => const ChangePasswordScreen())],
+          ),
+          GoRoute(
+            path: 'exams',
+            builder: (_, state) =>
+                _ForStaff((s) => StaffExams(session: s, status: state.uri.queryParameters['status'])),
+          ),
+          GoRoute(
+            path: 'questions',
+            builder: (_, _) => _ForStaff((s) => QuestionsInReview(session: s)),
+          ),
+          GoRoute(
+            path: 'students',
+            builder: (_, _) => _ForStaff((s) => StudentsWaiting(session: s)),
+          ),
+        ],
+      ),
       GoRoute(
         path: '/student',
         builder: (_, _) => _ForStudent((s) => StudentHome(session: s)),
@@ -118,28 +148,31 @@ final routerProvider = Provider<GoRouter>((ref) {
   return router;
 });
 
-/// Builds a page for the student it was opened for. While the page is leaving
-/// after the session changed, it shows nothing of the old student, and never
+/// Builds a page for the person it was opened for. While the page is leaving
+/// after the session changed, it shows nothing of the old person, and never
 /// turns into a page of the next one.
-class _ForStudent extends ConsumerStatefulWidget {
-  const _ForStudent(this.page);
-  final Widget Function(SignedInStudent session) page;
+class _ForUser<T extends SignedIn> extends ConsumerStatefulWidget {
+  const _ForUser(this.page);
+  final Widget Function(T session) page;
 
   @override
-  ConsumerState<_ForStudent> createState() => _ForStudentState();
+  ConsumerState<_ForUser<T>> createState() => _ForUserState<T>();
 }
 
-class _ForStudentState extends ConsumerState<_ForStudent> {
+class _ForUserState<T extends SignedIn> extends ConsumerState<_ForUser<T>> {
   int? _userId;
 
   @override
   Widget build(BuildContext context) {
     final session = ref.watch(sessionProvider);
-    if (session is! SignedInStudent) return const Scaffold();
+    if (session is! T) return const Scaffold();
     _userId ??= session.me.id;
     return session.me.id == _userId ? widget.page(session) : const Scaffold();
   }
 }
+
+typedef _ForStudent = _ForUser<SignedInStudent>;
+typedef _ForStaff = _ForUser<SignedInStaff>;
 
 class MasterMindsApp extends ConsumerStatefulWidget {
   const MasterMindsApp({super.key});
@@ -170,7 +203,7 @@ class _MasterMindsAppState extends ConsumerState<MasterMindsApp> {
     final reminders = ref.read(remindersProvider.notifier);
     final session = ref.read(sessionProvider);
     final opened = reminders.opened;
-    if (opened == null || session is! SignedInStudent) return;
+    if (opened == null || session is! SignedIn) return;
     reminders.opened = null;
     final router = ref.read(routerProvider);
     final here = router.routerDelegate.currentConfiguration.uri.path;

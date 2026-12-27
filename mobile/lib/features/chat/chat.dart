@@ -4,7 +4,6 @@ import 'dart:math';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_client.dart';
-import '../../core/strings.dart';
 import '../auth/session.dart';
 import '../auth/session_api.dart';
 import '../student/exam.dart';
@@ -38,7 +37,7 @@ class ChatInfo {
   final String? provider;
   final Contact? contact;
 
-  static ChatInfo parse(Object? json) => _read(json, (Map<String, Object?> j) {
+  static ChatInfo parse(Object? json) => readJson(json, (Map<String, Object?> j) {
     ChatTopic topic(int about, String name, Map<String, Object?> t) =>
         (about: about, name: name, locked: t['locked']! as bool, lockedUntil: _time(t['locked_until']));
     final contact = j['contact'] as Map<String, Object?>?;
@@ -63,7 +62,7 @@ class ChatInfo {
   });
 }
 
-typedef ChatThread = ({int id, String? course, String title, DateTime lastUsed});
+typedef ChatThread = ({int id, String? course, String title, DateTime lastUsed, bool corrected});
 
 enum TurnStatus { pending, answered, notFound, distress, declined, personal, failed }
 
@@ -74,11 +73,17 @@ class ChatTurn {
     required this.clientId,
     required this.question,
     required this.status,
+    this.id,
     this.threadId,
     this.answer = '',
     this.sources = const [],
     this.error,
+    this.reported = false,
+    this.correction,
   });
+
+  /// The server's id; none before it answered.
+  final int? id;
 
   /// Sending the same id again gives the same answer and counts once.
   final String clientId;
@@ -88,11 +93,16 @@ class ChatTurn {
   final String answer;
   final List<ChatSource> sources;
   final String? error;
+  final bool reported;
 
-  static ChatTurn parse(Object? json) => _read(
+  /// What the faculty or the college wrote after a report.
+  final String? correction;
+
+  static ChatTurn parse(Object? json) => readJson(
     json,
     (Map<String, Object?> j) => ChatTurn(
       clientId: j['client_id']! as String,
+      id: j['id'] as int?,
       threadId: j['thread_id'] as int?,
       question: j['question']! as String,
       status: switch (j['status']) {
@@ -109,16 +119,10 @@ class ChatTurn {
         for (final s in (j['sources'] as List<Object?>? ?? const []).cast<Map<String, Object?>>())
           (title: s['title']! as String, label: s['label']! as String, published: _time(s['published'])),
       ],
+      reported: j['report'] != null,
+      correction: (j['report'] as Map<String, Object?>?)?['correction'] as String?,
     ),
   );
-}
-
-T _read<T>(Object? json, T Function(Map<String, Object?>) parse) {
-  try {
-    return parse(json! as Map<String, Object?>);
-  } on Object {
-    throw ApiException(0, tr('app.serverError'));
-  }
 }
 
 DateTime? _time(Object? value) => value is String ? DateTime.tryParse(value) : null;
@@ -234,7 +238,7 @@ class ChatController extends Notifier<ChatState> {
     final kept = topics.any((t) => t.about == state.about) ? state.about : null;
     state = state.copy(
       info: info,
-      threads: _read({
+      threads: readJson({
         'threads': threads,
       }, (j) => [for (final t in (j['threads']! as List<Object?>).cast<Map<String, Object?>>()) _thread(t)]),
       about: kept ?? (topics.where((t) => !t.locked).firstOrNull ?? topics.firstOrNull)?.about,
@@ -250,6 +254,7 @@ class ChatController extends Notifier<ChatState> {
     course: t['course_code'] as String?,
     title: t['title']! as String,
     lastUsed: _time(t['last_activity_at'])!,
+    corrected: t['corrected'] == true,
   );
 
   void startNew(int about) {
@@ -274,7 +279,7 @@ class ChatController extends Notifier<ChatState> {
 
   Future<void> _open(int id) async {
     final json = await _api.get('/student/chat/threads/$id');
-    final (about, turns) = _read(
+    final (about, turns) = readJson(
       json,
       (j) => (
         j['course_id'] as int? ?? aboutCollege,
@@ -282,6 +287,58 @@ class ChatController extends Notifier<ChatState> {
       ),
     );
     _set(state.copy(about: about, threadId: () => id, turns: turns));
+  }
+
+  /// Null when it was sent, else why not.
+  Future<String?> report(ChatTurn turn, String reason) async {
+    try {
+      final saved = ChatTurn.parse(
+        await _api.post('/student/chat/turns/${turn.id}/report', body: {'reason': reason}),
+      );
+      _set(state.copy(turns: [for (final t in state.turns) t.id == saved.id ? saved : t]));
+      return null;
+    } on SessionEnded {
+      return null;
+    } on ApiException catch (e) {
+      // An exam has started, or an earlier try did arrive.
+      if (e.status == 409) unawaited(_reload());
+      return e.message;
+    }
+  }
+
+  Future<void> _reload() async {
+    await check();
+    try {
+      if (state.threadId case final id? when ref.mounted) await _open(id);
+    } on ApiException {
+      /* asked again soon */
+    }
+  }
+
+  /// Works during an exam too. Today's count stays as it is.
+  Future<void> delete(ChatThread thread) async {
+    if (state.busy) return;
+    state = state.copy(busy: true, error: () => null);
+    try {
+      await _api.send('DELETE', '/student/chat/threads/${thread.id}');
+      _gone(thread.id);
+    } on SessionEnded {
+      return;
+    } on ApiException catch (e) {
+      // 404: an earlier try did arrive.
+      e.status == 404 ? _gone(thread.id) : _set(state.copy(error: () => e.message));
+    } finally {
+      if (ref.mounted) {
+        state = state.copy(busy: false);
+        unawaited(check());
+      }
+    }
+  }
+
+  void _gone(int id) {
+    if (!ref.mounted) return;
+    state = state.copy(threads: [...state.threads.where((t) => t.id != id)]);
+    if (state.threadId == id) state = state.copy(threadId: () => null, turns: const []);
   }
 
   /// Returns the text when the question was refused, to put it back in the

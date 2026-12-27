@@ -393,7 +393,7 @@ async def list_versions(
 
 
 async def search(
-    session: AsyncSession, institution_id: int, filters
+    session: AsyncSession, institution_id: int, filters, *, author_id: int | None = None
 ) -> list[QuestionVersion]:
     stmt = (
         select(QuestionVersion)
@@ -404,6 +404,8 @@ async def search(
             Question.withdrawn.is_(bool(getattr(filters, "retired", False))),
         )
     )
+    if author_id is not None:
+        stmt = stmt.where(QuestionVersion.created_by_user_id == author_id)
     if filters.course_id is not None:
         stmt = stmt.where(QuestionVersion.course_id == filters.course_id)
     if filters.grade_level_id is not None:

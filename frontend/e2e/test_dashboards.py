@@ -36,6 +36,7 @@ COLLEGE_DASH = {
     "live_exams": [_exam(31, "OS CIA-1", "live")],
     "upcoming_exams": [_exam(32, "OS CIA-2", "scheduled")],
     "awaiting_approval": [_exam(33, "ML Quiz", "awaiting_approval")],
+    "to_decide": [_exam(33, "ML Quiz", "awaiting_approval")],
     "draft_exams": [],
     "questions_in_review": 4,
     "offerings": [{"id": 3, "name": "CS301 Odd 2026 (A)", "course_id": 1, "course_code": "CS301",

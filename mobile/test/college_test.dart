@@ -102,12 +102,6 @@ void main() {
     expect(find.byTooltip('Switch college'), findsNothing);
   });
 
-  testWidgets('a college where they are faculty is not offered, and never opened', (tester) async {
-    await _app(_me(inXyz: ['teacher'], last: 2)).start(tester);
-    expect(find.text('ABC test'), findsOneWidget);
-    expect(find.byTooltip('Switch college'), findsNothing);
-  });
-
   testWidgets('membership ended: the college goes from the list', (tester) async {
     final app = _app(_me());
     await app.start(tester);

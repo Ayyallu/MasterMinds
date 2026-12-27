@@ -23,6 +23,20 @@ class ApiException implements Exception {
   String toString() => 'ApiException($status)';
 }
 
+/// An answer of an unexpected shape is a server problem, not a crash.
+T readJson<T>(Object? json, T Function(Map<String, Object?>) parse) {
+  try {
+    return parse(json! as Map<String, Object?>);
+  } on Object {
+    throw ApiException(0, tr('app.serverError'));
+  }
+}
+
+/// Like [readJson], for an answer that is a list.
+List<T> readJsonList<T>(Object? json, T Function(Map<String, Object?>) parse) => readJson({
+  'list': json,
+}, (j) => [for (final e in j['list']! as List<Object?>) parse(e! as Map<String, Object?>)]);
+
 /// The version in `pubspec.yaml`.
 const appVersion = '0.1.0';
 

@@ -133,12 +133,21 @@ async def college_dashboard(session: AsyncSession, institution_id: int, current:
     rows = await exam_service.list_exams(session, institution_id, current)
     by_status = Counter(exam.status for exam, _, _ in rows)
 
-    def pick(status: str) -> list[dict]:
-        chosen = sorted((r for r in rows if r[0].status == status), key=lambda r: _when(r[0]))
-        return [_exam_brief(exam, off) for exam, _, off in chosen[:LIST_LIMIT]]
+    def brief(chosen) -> list[dict]:
+        return [_exam_brief(exam, off) for exam, _, off in sorted(chosen, key=lambda r: _when(r[0]))[:LIST_LIMIT]]
 
+    def pick(status: str) -> list[dict]:
+        return brief(r for r in rows if r[0].status == status)
+
+    # US-82: awaiting exams this person may approve or send back.
+    to_decide = [
+        r for r in rows
+        if r[0].status == ExamStatus.awaiting_approval.value
+        and (is_admin or await exam_service.exam_department_id(session, r[0]) in current.hod_department_ids)
+    ]
     review = select(func.count(QuestionVersion.id)).join(Question, Question.id == QuestionVersion.question_id).where(
         Question.institution_id == institution_id,
+        Question.withdrawn.is_(False),  # as in the question bank's list
         QuestionVersion.status == QuestionStatus.in_review.value,
     )
     if not is_admin:
@@ -151,6 +160,7 @@ async def college_dashboard(session: AsyncSession, institution_id: int, current:
         "live_exams": pick(ExamStatus.live.value),
         "upcoming_exams": pick(ExamStatus.scheduled.value),
         "awaiting_approval": pick(ExamStatus.awaiting_approval.value),
+        "to_decide": brief(to_decide),
         "draft_exams": pick(ExamStatus.draft.value),
         "questions_in_review": int(await session.scalar(review) or 0),
         "offerings": offerings,

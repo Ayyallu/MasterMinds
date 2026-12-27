@@ -3,11 +3,11 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/storage.dart';
+import '../../core/format.dart';
 import '../../core/strings.dart';
 import '../auth/session.dart' show settingsProvider;
 import 'exam.dart';
 import 'phone_reminders.dart';
-import 'student_home.dart' show showTimeIn;
 
 final phoneRemindersProvider = Provider<PhoneReminders>((_) => LocalPhoneReminders());
 

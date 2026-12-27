@@ -1,8 +1,9 @@
-// US-80: the student chatbot.
+// US-80 and US-81: the student chatbot.
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:masterminds_app/core/widgets.dart';
 import 'package:masterminds_app/features/auth/models.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -312,6 +313,164 @@ void main() {
     expect(app.data.saved.values.join(), isNot(contains('circular')));
   });
 
+  group('report', () {
+    const report = 'POST /student/chat/turns/1/report';
+
+    Future<TestApp> asked(WidgetTester tester, {Map<String, Object?>? info}) async {
+      final app = _app(info: info);
+      late http.Request question;
+      app.api.on[_ask] = (r) => (200, _reply(question = r, 'answered'));
+      app.api.on[report] = (_) => (
+        200,
+        _reply(question, 'answered', {
+          'report': {'correction': null, 'corrected_at': null},
+        }),
+      );
+      await _open(tester, app);
+      await _send(tester, 'What is a deadlock?');
+      await tester.tap(find.text('Report this answer'));
+      await tester.pumpAndSettle();
+      return app;
+    }
+
+    Finder inDialog(Finder f) => find.descendant(of: find.byType(AlertDialog), matching: f);
+    Future<void> reason(WidgetTester tester, String text) async {
+      await tester.enterText(inDialog(find.byType(TextField)), text);
+      await tester.pump();
+      await tester.tap(find.text('Send report'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('shows what is sent, needs a reason, and then says so', (tester) async {
+      final app = await asked(tester);
+      for (final text in ['What is a deadlock?', 'A circular wait.', 'OS syllabus, Page 3']) {
+        expect(inDialog(find.text(text)), findsOneWidget);
+      }
+      expect(inDialog(find.textContaining('Your name is not sent')), findsOneWidget);
+      expect(inDialog(find.textContaining('faculty')), findsOneWidget);
+      await reason(tester, ' x ');
+      expect(app.api.to(report), isEmpty);
+      await reason(tester, '  The book says four  ');
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(_body(app.api.to(report).single), {'reason': 'The book says four'});
+      expect(find.textContaining('A correction will appear here'), findsOneWidget);
+      expect(find.text('Report this answer'), findsNothing);
+    });
+
+    testWidgets('an answer about the college goes to the college', (tester) async {
+      await asked(tester, info: _info({'courses': <Object>[]}));
+      expect(inDialog(find.textContaining("your college's administrators")), findsOneWidget);
+    });
+
+    testWidgets('no connection: the reason stays and can be sent again', (tester) async {
+      final app = await asked(tester);
+      app.api.offline = true;
+      await reason(tester, 'The book says four');
+      expect(inDialog(find.byType(Notice)), findsOneWidget);
+      app.api.offline = false;
+      await tester.tap(find.text('Send report'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+    });
+
+    testWidgets('an exam that starts closes it', (tester) async {
+      final app = await asked(tester);
+      app.api.on['GET /student/chat'] = (_) => (
+        200,
+        _info({
+          'courses': [_course(5, 'CS301', locked: true)],
+        }),
+      );
+      app.api.on[report] = (_) => (409, {'detail': 'Closed during your exam'});
+      await reason(tester, 'The book says four');
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('A circular wait.'), findsNothing);
+    });
+  });
+
+  group('an earlier chat', () {
+    TestApp withThread() {
+      final app = _app();
+      var deleted = false;
+      app.api.on['GET /student/chat/threads'] = (_) => (
+        200,
+        [
+          if (!deleted)
+            {
+              'id': 40,
+              'course_id': 5,
+              'course_code': 'CS301',
+              'title': 'What is a semaphore?',
+              'last_activity_at': '2026-12-27T06:00:00+00:00',
+              'corrected': true,
+            },
+        ],
+      );
+      app.api.on['GET /student/chat/threads/40'] = (_) => (
+        200,
+        {
+          'id': 40,
+          'course_id': 5,
+          'turns': [
+            {
+              'id': 1,
+              'thread_id': 40,
+              'client_id': 'c' * 32,
+              'question': 'What is a semaphore?',
+              'status': 'answered',
+              'answer': 'A lock.',
+              'sources': <Object>[],
+              'report': {'correction': 'A counter.', 'corrected_at': '2026-12-27T06:00:00+00:00'},
+            },
+          ],
+        },
+      );
+      app.api.on['DELETE /student/chat/threads/40'] = (_) {
+        deleted = true;
+        return (204, null);
+      };
+      return app;
+    }
+
+    Future<void> showThreads(WidgetTester tester) async {
+      await tester.tap(find.byTooltip('Previous chats'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('shows the correction under the answer', (tester) async {
+      await _open(tester, withThread());
+      await showThreads(tester);
+      expect(find.textContaining('Corrected'), findsOneWidget);
+      await tester.tap(find.text('What is a semaphore?'));
+      await tester.pumpAndSettle();
+      expect(find.text('Correction from the faculty'), findsOneWidget);
+      expect(find.text('A counter.'), findsOneWidget);
+      expect(find.text('Report this answer'), findsNothing);
+    });
+
+    testWidgets('is deleted only after a yes, and leaves the screen', (tester) async {
+      final app = withThread();
+      const delete = 'DELETE /student/chat/threads/40';
+      await _open(tester, app);
+      await showThreads(tester);
+      await tester.tap(find.text('What is a semaphore?'));
+      await tester.pumpAndSettle();
+      for (final button in ['Cancel', 'Delete chat']) {
+        await showThreads(tester);
+        await tester.tap(find.byIcon(Icons.delete_outline));
+        await tester.pumpAndSettle();
+        expect(app.api.to(delete), isEmpty);
+        await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text(button)));
+        await tester.pumpAndSettle();
+      }
+      expect(app.api.to(delete), hasLength(1));
+      expect(find.text('A lock.'), findsNothing);
+      expect(find.text('Questions left today: 20'), findsOneWidget);
+      await showThreads(tester);
+      expect(find.text('What is a semaphore?'), findsNothing);
+    });
+  });
+
   testWidgets('fits a small phone with large text', (tester) async {
     tester.view.physicalSize = const Size(360, 740);
     tester.view.devicePixelRatio = 1;
@@ -331,7 +490,18 @@ void main() {
     await tester.pump();
     await tester.tap(find.byIcon(Icons.arrow_upward));
     await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
     expect(app.api.to(_ask), hasLength(1));
+    final report = find.byIcon(Icons.flag_outlined);
+    await tester.scrollUntilVisible(
+      report,
+      -100,
+      scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first,
+    );
+    await tester.ensureVisible(report);
+    await tester.pumpAndSettle();
+    await tester.tap(report);
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

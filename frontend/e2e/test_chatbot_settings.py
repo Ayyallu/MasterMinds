@@ -249,6 +249,23 @@ def test_faculty_correct_a_reported_answer(page: Page) -> None:
                                          {"question": "What is a deadlock?", "no_exam_questions": True}]
 
 
+def test_admin_corrects_an_answer_about_the_college(page: Page) -> None:
+    """US-81: no course; the correction becomes college information."""
+    api = ChatApi(ADMIN)
+    api.reports = [{"id": 5, "course_id": None, "course_code": None, "course_name": None,
+                    "question": "When may I enter the hall?", "answer": "After an hour.",
+                    "sources": [{"title": "Exam rules", "label": "Part 1"}], "reason": "The rules say 15 minutes",
+                    "created_at": "2026-12-24T09:00:00Z", "correction": "Up to 15 minutes late.", "in_course_material": False}]
+    _open(page, api, "/admin/chat-reports")
+    page.get_by_role("tab", name="Corrected").click()
+    expect(page.get_by_role("main").get_by_text("College information", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Add to college information").click()
+    dialog = page.get_by_role("dialog")
+    dialog.get_by_role("checkbox").check()
+    dialog.get_by_role("button", name="Add to college information").click()
+    expect(page.get_by_text("In the college information")).to_be_visible()
+
+
 class PlatformApi(ChatApi):
     """The Super Admin's list of colleges."""
 

@@ -158,7 +158,7 @@ class ChangePasswordScreen extends StatelessWidget {
           onChanged: () {
             ScaffoldMessenger.of(context)
                 .showSnackBar(SnackBar(content: Text(context.tr('password.updated'))));
-            context.go('/student');
+            context.go('/'); // the home of their role
           },
         ),
       ],

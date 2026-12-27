@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
@@ -55,7 +56,8 @@ class SignedOut extends Session {
   final String? notice;
 }
 
-/// The account is fine, but this version has no screens for staff yet.
+/// The account is fine, but this version has no screens for it yet: platform
+/// accounts, and staff with a second factor.
 class UseWebsite extends Session {
   const UseWebsite();
 }
@@ -67,14 +69,30 @@ class NewPasswordNeeded extends Session {
   final ({int id, String code, String name}) college;
 }
 
-class SignedInStudent extends Session {
-  const SignedInStudent({required this.me, required this.college, this.resumed = false});
+/// Someone works in one of their colleges.
+sealed class SignedIn extends Session {
+  const SignedIn({required this.me, required this.college, this.resumed = false});
 
   /// The same person whose session had expired: go back to their page.
   final bool resumed;
   final Me me;
   final ({int id, String code, String name}) college;
 }
+
+class SignedInStudent extends SignedIn {
+  const SignedInStudent({required super.me, required super.college, super.resumed});
+}
+
+/// Faculty, Head of Department or College Admin in this college (US-82).
+class SignedInStaff extends SignedIn {
+  const SignedInStaff({required super.me, required super.college, super.resumed});
+  bool get isAdmin => me.isAdminIn(college.id);
+}
+
+SignedIn _signedIn(Me me, ({int id, String code, String name}) college, {bool resumed = false}) =>
+    me.isStaffIn(college.id)
+    ? SignedInStaff(me: me, college: college, resumed: resumed)
+    : SignedInStudent(me: me, college: college, resumed: resumed);
 
 final sessionProvider = NotifierProvider<SessionController, Session>(SessionController.new);
 
@@ -128,14 +146,14 @@ class SessionController extends Notifier<Session> {
   /// Without a connection: the last exam list of whoever is signed in.
   Future<void> _openOffline(String message) async {
     final last = await _user.lastUser();
-    final college = last?.me.studentCollege(preferCode: last.college);
+    final college = last?.me.collegeToOpen(preferCode: last.college);
     if (last == null || college == null || last.me.mustChangePassword) {
       state = SessionUnreachable(message);
       return;
     }
     await _user.openFor(last.me, college.code);
     unawaited(_reminders.signedIn(last.me.id));
-    state = SignedInStudent(me: last.me, college: college);
+    state = _signedIn(last.me, college);
   }
 
   /// The user is back in the app: try again if the server was out of reach.
@@ -151,7 +169,7 @@ class SessionController extends Notifier<Session> {
       tokens = await _auth.login(identifier: identifier, password: password, college: college);
     } on ApiException catch (e) {
       // The password was right and the account has a second factor: only
-      // staff have one, and signing them in comes with US-97.
+      // staff can have one, and signing them in comes with US-97.
       if (e.status == 401 && e.message == 'MFA code required') {
         state = const UseWebsite();
         return;
@@ -173,7 +191,7 @@ class SessionController extends Notifier<Session> {
       _open(Me.parse(await _api.get('/auth/me')), preferCode: preferCode);
 
   Future<void> _open(Me me, {String? preferCode}) async {
-    final college = me.studentCollege(preferCode: preferCode);
+    final college = me.collegeToOpen(preferCode: preferCode);
     if (college == null) {
       await _api.close();
       state = const UseWebsite();
@@ -189,15 +207,15 @@ class SessionController extends Notifier<Session> {
       state = NewPasswordNeeded(college);
       return;
     }
-    state = SignedInStudent(me: me, college: college, resumed: me.id == _returningUserId);
+    state = _signedIn(me, college, resumed: me.id == _returningUserId);
     _returningUserId = null;
   }
 
-  /// Opens another of the student's colleges (US-71). The choice is saved on
+  /// Opens another of the person's colleges (US-71). The choice is saved on
   /// the account. Throws an [ApiException] with the message to show.
   Future<void> switchCollege(({int id, String code, String name}) college) async {
     final before = state;
-    if (before is! SignedInStudent || college.id == before.college.id) return;
+    if (before is! SignedIn || college.id == before.college.id) return;
     try {
       final me = Me.parse(await _api.send('PUT', '/auth/me/college', body: {'institution_id': college.id}));
       if (identical(state, before)) await _open(me, preferCode: college.code);
@@ -208,7 +226,7 @@ class SessionController extends Notifier<Session> {
   }
 
   /// The person's colleges or roles changed on the server.
-  Future<void> _reload(SignedInStudent before) async {
+  Future<void> _reload(SignedIn before) async {
     try {
       final me = Me.parse(await _api.get('/auth/me'));
       if (identical(state, before)) await _open(me, preferCode: before.college.code);
@@ -220,7 +238,7 @@ class SessionController extends Notifier<Session> {
   /// The server ended the session. Answers on this phone are kept: they are
   /// sent when the same student signs in again.
   void _expired() {
-    if (state case SignedInStudent(:final me)) _returningUserId = me.id;
+    if (state case SignedIn(:final me)) _returningUserId = me.id;
     state = SignedOut(notice: tr('login.sessionExpired'));
   }
 
@@ -236,13 +254,19 @@ class SessionController extends Notifier<Session> {
 
   Future<void> _checkPassword() async {
     final before = state;
-    if (_checking || before is! SignedInStudent) return;
+    if (_checking || before is! SignedIn) return;
     _checking = true;
     try {
       final me = Me.parse(await _api.get('/auth/me'));
       if (me.mustChangePassword && identical(state, before)) {
         _returningUserId = me.id;
         state = NewPasswordNeeded(before.college);
+      } else if (identical(state, before) &&
+          !setEquals(
+            {...?me.rolesByCollege[before.college.id]},
+            {...?before.me.rolesByCollege[before.college.id]},
+          )) {
+        await _open(me, preferCode: before.college.code); // their role changed
       }
     } on ApiException {
       /* the refused request has shown its own message */

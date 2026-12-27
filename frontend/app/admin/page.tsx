@@ -45,6 +45,8 @@ type CollegeDashboard = {
   live_exams: ExamBrief[];
   upcoming_exams: ExamBrief[];
   awaiting_approval: ExamBrief[];
+  /** Awaiting exams this person may decide (US-82). */
+  to_decide: ExamBrief[];
   draft_exams: ExamBrief[];
   questions_in_review: number;
   offerings: Offering[];
@@ -345,7 +347,7 @@ function FacultyBody({ d }: { d: CollegeDashboard }) {
           <ExamList title={tr("admin.liveExams")} exams={d.live_exams} empty={tr("admin.noneOfYourExamsIs")} />
           <ExamList title={tr("admin.comingUp")} exams={d.upcoming_exams} empty={tr("admin.noExamsAreScheduled")} />
           {d.is_hod && (
-            <ExamList title={tr("admin.waitingForYourApproval")} exams={d.awaiting_approval} empty={tr("admin.nothingIsWaitingForApproval")} />
+            <ExamList title={tr("admin.waitingForYourApproval")} exams={d.to_decide} empty={tr("admin.nothingIsWaitingForApproval")} />
           )}
         </div>
         <Card pad={false}>
