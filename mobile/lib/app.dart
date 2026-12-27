@@ -2,11 +2,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'core/preferences.dart';
+import 'core/strings.dart';
 import 'core/theme.dart';
 import 'features/auth/login_screen.dart';
 import 'features/auth/password_screens.dart';
 import 'features/auth/session.dart';
 import 'features/auth/status_screens.dart';
+import 'features/student/profile_screen.dart';
 import 'features/student/student_home.dart';
 
 bool _isStudentPage(Uri uri) =>
@@ -63,7 +66,13 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/student',
         builder: (_, _) => _ForSession<SignedInStudent>((s) => StudentHome(session: s)),
-        routes: [GoRoute(path: 'password', builder: (_, _) => const ChangePasswordScreen())],
+        routes: [
+          GoRoute(path: 'password', builder: (_, _) => const ChangePasswordScreen()),
+          GoRoute(
+            path: 'profile',
+            builder: (_, _) => _ForSession<SignedInStudent>((s) => ProfileScreen(session: s)),
+          ),
+        ],
       ),
     ],
   );
@@ -115,6 +124,10 @@ class _MasterMindsAppState extends ConsumerState<MasterMindsApp> {
     debugShowCheckedModeBanner: false,
     theme: appTheme(Brightness.light),
     darkTheme: appTheme(Brightness.dark),
+    themeMode: ref.watch(themeProvider),
+    locale: Locale(ref.watch(languageProvider).code),
+    supportedLocales: [for (final code in languageNames.keys) Locale(code)],
+    localizationsDelegates: GlobalMaterialLocalizations.delegates,
     routerConfig: ref.watch(routerProvider),
   );
 }

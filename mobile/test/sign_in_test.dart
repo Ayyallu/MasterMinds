@@ -87,7 +87,7 @@ void main() {
         'password': 'right-password',
       });
       expect(app.api.to('GET /auth/me').single.headers['Authorization'], 'Bearer access-1');
-      expect(find.text('Hello, Test Student'), findsOneWidget);
+      expect(find.text('Welcome, Test'), findsOneWidget);
       expect(find.text('ABC College'), findsOneWidget);
       expect(app.tokens.value?.access, 'access-1');
       expect(app.tokens.value?.refresh, 'refresh-1');
@@ -124,7 +124,7 @@ void main() {
       expect(_search, findsNothing);
       await _signIn(tester, 'student@example.edu', 'pw');
       expect(app.api.bodyOf('POST /auth/login'), {'email': 'student@example.edu', 'password': 'pw'});
-      expect(find.text('Hello, Test Student'), findsOneWidget);
+      expect(find.text('Welcome, Test'), findsOneWidget);
       expect(app.settings.lastCollege, isNull);
     });
 
@@ -280,7 +280,7 @@ void main() {
     testWidgets('goes straight to the home screen', (tester) async {
       final app = TestApp()..tokens.value = const Tokens(access: 'a', refresh: 'r');
       await app.start(tester);
-      expect(find.text('Hello, Test Student'), findsOneWidget);
+      expect(find.text('Welcome, Test'), findsOneWidget);
     });
 
     testWidgets('an ended session asks to sign in again', (tester) async {
@@ -301,7 +301,7 @@ void main() {
       app.api.offline = false;
       await tester.tap(find.text(tr('app.retry')));
       await tester.pumpAndSettle();
-      expect(find.text('Hello, Test Student'), findsOneWidget);
+      expect(find.text('Welcome, Test'), findsOneWidget);
     });
 
     testWidgets('a new installation does not reuse an old session', (tester) async {
@@ -317,7 +317,7 @@ void main() {
   testWidgets('sign out ends the session here and on the server', (tester) async {
     final app = TestApp()..tokens.value = const Tokens(access: 'a', refresh: 'r');
     await app.start(tester);
-    await tester.tap(find.byTooltip(tr('app.signOut')));
+    await tester.tap(find.byTooltip(tr('common.signOut')));
     await tester.pumpAndSettle();
     expect(_submit, findsOneWidget);
     expect(app.tokens.value, isNull);
@@ -328,7 +328,7 @@ void main() {
     final app = TestApp()..tokens.value = const Tokens(access: 'a', refresh: 'r');
     await app.start(tester);
     app.api.offline = true;
-    await tester.tap(find.byTooltip(tr('app.signOut')));
+    await tester.tap(find.byTooltip(tr('common.signOut')));
     await tester.pumpAndSettle();
     expect(_submit, findsOneWidget);
     expect(app.tokens.value, isNull);
@@ -365,7 +365,7 @@ void main() {
       await tester.tap(find.text('ABC College'));
       await tester.pumpAndSettle();
       await _signIn(tester, '23CS001', 'pw');
-      expect(find.text('Hello, Test Student'), findsOneWidget);
+      expect(find.text('Welcome, Test'), findsOneWidget);
     });
   });
 }

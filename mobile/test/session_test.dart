@@ -186,7 +186,7 @@ void main() {
           r.headers['Authorization'] == 'Bearer new' ? me(r) : (401, {'detail': 'Token expired'});
       app.api.on['POST /auth/refresh'] = (_) => (200, {'access_token': 'new', 'refresh_token': 'r2'});
       await app.start(tester);
-      expect(find.text('Hello, Test Student'), findsOneWidget);
+      expect(find.text('Welcome, Test'), findsOneWidget);
       expect(app.tokens.value?.refresh, 'r2');
     });
 
@@ -227,14 +227,14 @@ void main() {
       final app = await expire(tester);
       app.api.student(me: {'id': 8, 'full_name': 'Other Student'});
       await signInAgain(tester);
-      expect(find.text('Hello, Other Student'), findsOneWidget);
+      expect(find.text('Welcome, Other'), findsOneWidget);
       expect(location(tester), '/student');
     });
 
     testWidgets('sign out deletes what is on the phone', (tester) async {
       final app = signedIn();
       await app.start(tester);
-      await tester.tap(find.byTooltip(tr('app.signOut')));
+      await tester.tap(find.byTooltip(tr('common.signOut')));
       await tester.pumpAndSettle();
       expect(app.data.deleted, isTrue);
       expect(app.tokens.value, isNull);
@@ -245,7 +245,7 @@ void main() {
     testWidgets('sign out with unsaved answers needs a yes', (tester) async {
       final app = signedIn()..data.unsaved = 3;
       await app.start(tester);
-      await tester.tap(find.byTooltip(tr('app.signOut')));
+      await tester.tap(find.byTooltip(tr('common.signOut')));
       await tester.pumpAndSettle();
       expect(find.text(tr('app.unsavedMany', {'n': '3'})), findsOneWidget);
       await tester.tap(find.text(tr('app.stay')));
@@ -253,9 +253,9 @@ void main() {
       expect(app.data.deleted, isFalse);
       expect(app.tokens.value, isNotNull);
 
-      await tester.tap(find.byTooltip(tr('app.signOut')));
+      await tester.tap(find.byTooltip(tr('common.signOut')));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(TextButton, tr('app.signOut')));
+      await tester.tap(find.widgetWithText(TextButton, tr('common.signOut')));
       await tester.pumpAndSettle();
       expect(app.data.deleted, isTrue);
       expect(app.tokens.value, isNull);
@@ -278,7 +278,7 @@ void main() {
         tester.binding.handleAppLifecycleStateChanged(s);
       }
       await tester.pumpAndSettle();
-      expect(find.text('Hello, Test Student'), findsOneWidget);
+      expect(find.text('Welcome, Test'), findsOneWidget);
     });
   });
 }

@@ -42,7 +42,8 @@ void main() {
     Future<TestApp> open(WidgetTester tester) async {
       final app = _signedIn();
       await app.start(tester);
-      await _tap(tester, find.text(tr('password.title')));
+      _container(tester).read(routerProvider).go('/student/password');
+      await tester.pumpAndSettle();
       return app;
     }
 
@@ -56,7 +57,7 @@ void main() {
       // This is how the server knows which session to keep.
       expect(app.api.to('POST /auth/password/change').single.headers['Cookie'], 'mm_refresh=r');
       expect(find.text(tr('password.updated')), findsOneWidget);
-      expect(find.text('Hello, Test Student'), findsOneWidget);
+      expect(find.text('Welcome, Test'), findsOneWidget);
       expect(app.tokens.value?.refresh, 'r');
     });
 
@@ -110,7 +111,7 @@ void main() {
         return (204, null);
       };
       await _fill(tester, _change, 'save-password');
-      expect(find.text('Hello, Test Student'), findsOneWidget);
+      expect(find.text('Welcome, Test'), findsOneWidget);
     });
 
     testWidgets('a reset while the app is open leads there and back', (tester) async {
@@ -138,14 +139,14 @@ void main() {
       app.api.on['GET /x'] = (_) => (403, {'detail': 'refused'});
       await _container(tester).read(sessionApiProvider).get('/x').then((_) {}, onError: (_) {});
       await tester.pumpAndSettle();
-      expect(find.text('Hello, Test Student'), findsOneWidget);
+      expect(find.text('Welcome, Test'), findsOneWidget);
     });
 
     testWidgets('signing out is possible', (tester) async {
       final app = _signedIn();
       app.api.student(me: {'must_change_password': true});
       await app.start(tester);
-      await _tap(tester, find.text(tr('app.signOut')));
+      await _tap(tester, find.text(tr('common.signOut')));
       expect(find.byKey(const Key('sign-in')), findsOneWidget);
       expect(app.tokens.value, isNull);
     });

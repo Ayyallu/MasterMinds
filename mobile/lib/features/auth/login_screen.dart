@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_client.dart';
+import '../../core/preferences.dart';
 import '../../core/strings.dart';
 import '../../core/widgets.dart';
 import 'auth_repository.dart';
@@ -64,6 +65,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   void _pick(College college) {
+    ref.read(languageProvider.notifier).collegePicked(college);
     setState(() {
       _college = college;
       _error = null;
@@ -124,10 +126,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               ),
             ),
             const SizedBox(height: 8),
-            Semantics(header: true, child: Text(tr('login.title'), style: theme.textTheme.headlineMedium)),
+            Semantics(
+              header: true,
+              child: Text(context.tr('login.title'), style: theme.textTheme.headlineMedium),
+            ),
             const SizedBox(height: 4),
             Text(
-              tr(college == null ? 'login.subtitle' : 'login.subtitleCollege'),
+              context.tr(college == null ? 'login.subtitle' : 'login.subtitleCollege'),
               style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
             ),
             const SizedBox(height: 24),
@@ -139,7 +144,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               key: const Key('identifier'),
               controller: _identifier,
               decoration: InputDecoration(
-                labelText: tr(college == null ? 'login.emailOrRoll' : 'login.rollNumber'),
+                labelText: context.tr(college == null ? 'login.emailOrRoll' : 'login.rollNumber'),
               ),
               enabled: !_busy,
               autocorrect: false,
@@ -159,7 +164,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               key: const Key('password'),
               controller: _password,
               focusNode: _passwordFocus,
-              label: tr('login.password'),
+              label: context.tr('login.password'),
               enabled: !_busy,
               onSubmitted: _submit,
             ),
@@ -167,14 +172,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               alignment: AlignmentDirectional.centerEnd,
               child: TextButton(
                 onPressed: _busy ? null : () => context.go('/login/forgot-password'),
-                child: Text(tr('forgotPassword.forgotYourPassword')),
+                child: Text(context.tr('forgotPassword.forgotYourPassword')),
               ),
             ),
             if (_error case final error?) ...[const SizedBox(height: 16), Notice(error)],
             const SizedBox(height: 24),
             SubmitButton(
               key: const Key('sign-in'),
-              label: tr('login.submit'),
+              label: context.tr('login.submit'),
               busy: _busy,
               onPressed: _submit,
             ),

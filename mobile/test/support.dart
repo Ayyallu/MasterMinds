@@ -10,6 +10,7 @@ import 'package:masterminds_app/core/storage.dart';
 import 'package:masterminds_app/core/widgets.dart';
 import 'package:masterminds_app/features/auth/models.dart';
 import 'package:masterminds_app/features/auth/session.dart';
+import 'package:masterminds_app/features/student/user_store.dart';
 
 class MemoryTokens implements TokenStore {
   Tokens? value;
@@ -27,6 +28,14 @@ class MemorySettings implements LocalSettings {
   College? lastCollege;
   bool firstRun;
   @override
+  String? language;
+  @override
+  Future<void> setLanguage(String code) async => language = code;
+  @override
+  String? theme;
+  @override
+  Future<void> setTheme(String? value) async => theme = value;
+  @override
   Future<void> setLastCollege(College? college) async => lastCollege = college;
   @override
   Future<bool> takeFirstRun() async {
@@ -36,13 +45,22 @@ class MemorySettings implements LocalSettings {
   }
 }
 
-class MemoryUserData implements UserData {
+class MemoryUser extends UserStore {
+  String? text;
   int unsaved = 0;
+  bool full = false;
   bool deleted = false;
   @override
   Future<int> unsavedAnswers() async => unsaved;
   @override
-  Future<void> delete() async => deleted = true;
+  Future<String?> readText() async => text;
+  @override
+  Future<void> writeText(String value) async => full ? throw Exception('full') : text = value;
+  @override
+  Future<void> deleteText() async {
+    text = null;
+    deleted = true;
+  }
 }
 
 typedef Reply = (int status, Object? body);
@@ -87,6 +105,7 @@ class FakeApi {
       },
     );
     on['POST /auth/logout'] = (_) => (204, null);
+    on['GET /student/exams'] = (_) => (200, <Object>[]);
     on['GET /auth/me'] = (_) => (
       200,
       {
@@ -119,7 +138,7 @@ class TestApp {
   final MemoryTokens tokens;
   final List<Uri> opened = [];
   bool canOpen = true;
-  final MemoryUserData data = MemoryUserData();
+  final MemoryUser data = MemoryUser();
 
   Future<void> start(WidgetTester tester) async {
     await tester.pumpWidget(
@@ -130,7 +149,7 @@ class TestApp {
           settingsProvider.overrideWithValue(settings),
           tokenStoreProvider.overrideWithValue(tokens),
           httpClientProvider.overrideWithValue(MockClient(api.call)),
-          userDataProvider.overrideWithValue(data),
+          userStoreProvider.overrideWithValue(data),
           openUrlProvider.overrideWithValue((url) async {
             opened.add(url);
             return canOpen;

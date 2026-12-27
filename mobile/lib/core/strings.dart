@@ -1,83 +1,29 @@
-/// Texts of the app. Keys and texts are the website's
-/// (`frontend/messages/en.ts`), so both say the same; keys that exist only in
-/// the app start with `app.`. A test compares them. Other languages: US-72.
-const Map<String, String> strings = {
-  'login.title': 'Sign in',
-  'login.subtitle': 'Students use their roll number. Faculty and admins use their email.',
-  'login.subtitleCollege': 'Sign in with your roll number and password.',
-  'login.rollNumber': 'Roll number',
-  'login.emailOrRoll': 'Email or roll number',
-  'login.password': 'Password',
-  'login.submit': 'Sign in',
-  'login.failed': 'Sign in failed.',
-  'login.sessionExpired': 'Your session has expired. Sign in again to continue where you left off.',
-  'login.chooseCollege': 'Choose your college first.',
-  'picker.find': 'Find your college',
-  'picker.findHint': 'Type at least 3 letters of its name or city.',
-  'picker.notYours': 'Not your college?',
-  'picker.noMatch': 'No college matches. Check the spelling or ask your college for its sign-in link.',
-  'picker.searching': 'Searching…',
-  'picker.failed': 'Search failed.',
-  'password.title': 'Change password',
-  'password.current': 'Current password',
-  'password.new': 'New password',
-  'password.newHint': 'At least 8 characters.',
-  'password.confirm': 'Confirm new password',
-  'password.mismatch': 'New passwords do not match.',
-  'password.updated': 'Password updated.',
-  'password.submit': 'Update password',
-  'mustChange.title': 'Choose a new password',
-  'mustChange.subtitle': 'Your password was reset by an administrator.',
-  'mustChange.hint': 'Enter the password you were given as the current password. If you were sent a link instead, open that link.',
-  'forgotPassword.forgotYourPassword': 'Forgot your password?',
-  'forgotPassword.enterTheEmailAddressYou': 'Enter the email address you sign in with.',
-  'forgotPassword.ifAnAccountExistsFor': 'If an account exists for that email, a reset link is on its way. It works once and expires in 30 minutes — check your spam folder too. If nothing arrives, ask your institution admin to send you a password reset link.',
-  'forgotPassword.email': 'Email',
-  'forgotPassword.studentsWhoSignInWith':
-      'Students who sign in with a register number: ask your institution admin for a password reset link.',
-  'forgotPassword.sendResetLink': 'Send reset link',
-  'resetPassword.theTwoPasswordsDontMatch': "The two passwords don't match.",
-  'resetPassword.setYourPassword': 'Set your password',
-  'resetPassword.chooseANewPasswordFor': 'Choose a new password for your account.',
-  'resetPassword.yourPasswordIsSetYou': 'Your password is set. You can sign in now.',
-  'resetPassword.signIn': 'Sign in',
-  'resetPassword.resetCode': 'Reset code',
-  'resetPassword.pasteTheCodeFromYour': 'Paste the code from your reset or activation link.',
-  'resetPassword.newPassword': 'New password',
-  'resetPassword.confirmNewPassword': 'Confirm new password',
-  'resetPassword.setPassword': 'Set password',
-  'app.enterEmail': 'Enter your email address.',
-  'app.enterCode': 'Paste the code or the whole link.',
-  'app.passwordLength': 'Use 8 to 128 characters.',
-  'app.haveCode': 'I have a reset link or code',
-  'app.newLink': 'Ask for a new link',
-  'app.network': 'Cannot reach the server. Check your connection and try again.',
-  'app.serverError': 'The server had a problem. Try again in a moment.',
-  'app.retry': 'Try again',
-  'app.stay': 'Stay signed in',
-  'app.unsavedTitle': 'Sign out and lose answers?',
-  'app.unsavedOne': '1 answer on this phone is not saved on the server yet. It will be lost.',
-  'app.unsavedMany': '{n} answers on this phone are not saved on the server yet. They will be lost.',
-  'app.signOut': 'Sign out',
-  'app.showPassword': 'Show password',
-  'app.hidePassword': 'Hide password',
-  'app.enterIdentifier': 'Enter your roll number or email.',
-  'app.enterPassword': 'Enter your password.',
-  'app.collegeGone': 'Your last college is not available any more. Find your college again.',
-  'app.backToSignIn': 'Back to sign in',
-  'app.openWebsite': 'Open the website',
-  'app.openFailed': 'Could not open the website. Its address is {url}',
-  'app.staffTitle': 'Use the website for now',
-  'app.staffBody':
-      'This version of the app is for students. Faculty and administrators can work on the website.',
-  'app.hello': 'Hello, {name}',
-  'app.homeBody':
-      'You are signed in. Exams and results are coming to the app soon. Until then, use the website.',
-  'app.loading': 'Loading',
-};
+import 'package:flutter/widgets.dart';
 
-String tr(String key, [Map<String, String> args = const {}]) {
-  var text = strings[key] ?? key;
-  args.forEach((name, value) => text = text.replaceAll('{$name}', value));
-  return text;
+import 'app_messages.dart';
+import 'messages.g.dart';
+
+/// The languages of the website (`frontend/lib/i18n.ts`), by their own names.
+const languageNames = {'en': 'English', 'hi': 'हिन्दी', 'ur': 'اردو', 'es': 'Español'};
+
+/// The language on screen; set by `LanguageController` only.
+String currentLanguage = 'en';
+
+/// A text in [language], else in English. Keys and texts are the website's;
+/// keys that exist only in the app start with `app.`.
+String translate(String language, String key, [Map<String, String> args = const {}]) {
+  String? find(String l) => appMessages[l]?[key] ?? websiteMessages[l]?[key];
+  final text = find(language) ?? find('en');
+  assert(text != null, 'No text for $key');
+  // One pass, so that a value containing "{...}" is shown as it is.
+  return (text ?? '').replaceAllMapped(RegExp(r'\{(\w+)\}'), (m) => args[m[1]] ?? m[0]!);
+}
+
+/// For code outside `build`. Widgets use `context.tr`, which draws them again
+/// when the language changes.
+String tr(String key, [Map<String, String> args = const {}]) => translate(currentLanguage, key, args);
+
+extension Translate on BuildContext {
+  String tr(String key, [Map<String, String> args = const {}]) =>
+      translate(Localizations.localeOf(this).languageCode, key, args);
 }

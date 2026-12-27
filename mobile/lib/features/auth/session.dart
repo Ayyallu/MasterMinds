@@ -5,8 +5,10 @@ import 'package:http/http.dart' as http;
 
 import '../../core/api_client.dart';
 import '../../core/config.dart';
+import '../../core/preferences.dart';
 import '../../core/storage.dart';
 import '../../core/strings.dart';
+import '../student/user_store.dart';
 import 'auth_repository.dart';
 import 'models.dart';
 import 'session_api.dart';
@@ -29,24 +31,8 @@ final sessionApiProvider = Provider<SessionApi>(
   (ref) => SessionApi(ref.watch(_apiProvider), ref.watch(tokenStoreProvider)),
 );
 
-/// What the signed-in user has on this phone besides the tokens. It is kept
-/// when the session ends by itself and deleted when the user signs out.
-abstract interface class UserData {
-  /// Answers that the server does not have yet.
-  Future<int> unsavedAnswers();
-  Future<void> delete();
-}
-
-class _NoUserData implements UserData {
-  const _NoUserData();
-  @override
-  Future<int> unsavedAnswers() async => 0;
-  @override
-  Future<void> delete() async {}
-}
-
-/// Exam answers are added here by US-75.
-final userDataProvider = Provider<UserData>((ref) => const _NoUserData());
+/// What the signed-in person has on this phone besides the tokens.
+final userStoreProvider = Provider<UserStore>((ref) => SecureUserStore());
 
 sealed class Session {
   const Session();
@@ -94,6 +80,7 @@ final sessionProvider = NotifierProvider<SessionController, Session>(SessionCont
 class SessionController extends Notifier<Session> {
   AuthRepository get _auth => ref.read(authRepositoryProvider);
   SessionApi get _api => ref.read(sessionApiProvider);
+  UserStore get _user => ref.read(userStoreProvider);
   LocalSettings get _settings => ref.read(settingsProvider);
 
   /// Who goes back to their page after signing in or choosing a password.
@@ -111,7 +98,10 @@ class SessionController extends Notifier<Session> {
   Future<void> restore() async {
     state = const SessionStarting();
     final store = ref.read(tokenStoreProvider);
-    if (await _settings.takeFirstRun()) await store.clear();
+    if (await _settings.takeFirstRun()) {
+      await store.clear();
+      await _user.delete();
+    }
     final tokens = await store.read();
     if (tokens == null) {
       state = const SignedOut();
@@ -124,12 +114,24 @@ class SessionController extends Notifier<Session> {
       /* _expired has opened the sign-in screen */
     } on ApiException catch (e) {
       if (e.isTemporary) {
-        state = SessionUnreachable(e.message);
+        await _openOffline(e.message);
       } else {
         await _api.close();
         state = SignedOut(notice: e.message);
       }
     }
+  }
+
+  /// Without a connection: the last exam list of whoever is signed in.
+  Future<void> _openOffline(String message) async {
+    final last = await _user.lastUser();
+    final college = last?.me.studentCollege(preferCode: last.college);
+    if (last == null || college == null || last.me.mustChangePassword) {
+      state = SessionUnreachable(message);
+      return;
+    }
+    await _user.openFor(last.me, college.code);
+    state = SignedInStudent(me: last.me, college: college);
   }
 
   /// The user is back in the app: try again if the server was out of reach.
@@ -171,7 +173,11 @@ class SessionController extends Notifier<Session> {
       state = const UseWebsite();
       return;
     }
+    // In this order: were the app killed in between, one person's tokens must
+    // never be next to another's saved list.
+    await _user.openFor(me, college.code);
     await _api.keep();
+    unawaited(ref.read(languageProvider.notifier).signedIn(me, college.code));
     if (me.mustChangePassword) {
       state = NewPasswordNeeded(college);
       return;
@@ -188,7 +194,7 @@ class SessionController extends Notifier<Session> {
   }
 
   Future<void> signOut() async {
-    await ref.read(userDataProvider).delete();
+    await _user.delete();
     await _api.close();
     _returningUserId = null;
     state = const SignedOut();

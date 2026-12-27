@@ -8,12 +8,14 @@ import 'strings.dart';
 /// One readable column, centred on tablets, that scrolls when the keyboard
 /// is open or the text is large.
 class PageColumn extends StatelessWidget {
-  const PageColumn({super.key, required this.children});
+  const PageColumn({super.key, required this.children, this.alignment = Alignment.center});
   final List<Widget> children;
+  final Alignment alignment;
 
   @override
   Widget build(BuildContext context) => SafeArea(
-    child: Center(
+    child: Align(
+      alignment: alignment,
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -100,7 +102,7 @@ class _PasswordFieldState extends State<PasswordField> {
       labelText: widget.label,
       helperText: widget.hint,
       suffixIcon: IconButton(
-        tooltip: tr(_visible ? 'app.hidePassword' : 'app.showPassword'),
+        tooltip: context.tr(_visible ? 'app.hidePassword' : 'app.showPassword'),
         icon: Icon(_visible ? Icons.visibility_off_outlined : Icons.visibility_outlined),
         onPressed: () => setState(() => _visible = !_visible),
       ),
@@ -128,7 +130,7 @@ class SubmitButton extends StatelessWidget {
     child: busy
         ? SizedBox.square(
             dimension: 22,
-            child: CircularProgressIndicator(strokeWidth: 2.5, semanticsLabel: tr('app.loading')),
+            child: CircularProgressIndicator(strokeWidth: 2.5, semanticsLabel: context.tr('common.loading')),
           )
         : Text(label),
   );
@@ -142,6 +144,21 @@ final openUrlProvider = Provider<OpenUrl>(
       (url) => launchUrl(url, mode: LaunchMode.externalApplication),
 );
 
+/// Opens a page of the website, or says its address when that fails.
+Future<void> openWebsite(BuildContext context, WidgetRef ref, String path) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final url = ref.read(configProvider).website(path);
+  var opened = false;
+  try {
+    opened = await ref.read(openUrlProvider)(url);
+  } on Exception {
+    /* no browser on this phone */
+  }
+  if (!opened) {
+    messenger.showSnackBar(SnackBar(content: Text(tr('app.openFailed', {'url': '$url'}))));
+  }
+}
+
 class WebsiteButton extends ConsumerWidget {
   const WebsiteButton({super.key, required this.path});
   final String path;
@@ -149,19 +166,7 @@ class WebsiteButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) => FilledButton.icon(
     icon: const Icon(Icons.open_in_new),
-    label: Text(tr('app.openWebsite')),
-    onPressed: () async {
-      final messenger = ScaffoldMessenger.of(context);
-      final url = ref.read(configProvider).website(path);
-      var opened = false;
-      try {
-        opened = await ref.read(openUrlProvider)(url);
-      } on Exception {
-        /* no browser on this phone */
-      }
-      if (!opened) {
-        messenger.showSnackBar(SnackBar(content: Text(tr('app.openFailed', {'url': '$url'}))));
-      }
-    },
+    label: Text(context.tr('app.openWebsite')),
+    onPressed: () => openWebsite(context, ref, path),
   );
 }

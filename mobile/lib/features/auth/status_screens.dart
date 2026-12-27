@@ -15,7 +15,7 @@ class StartScreen extends ConsumerWidget {
     final session = ref.watch(sessionProvider);
     if (session is! SessionUnreachable) {
       return Scaffold(
-        body: Center(child: CircularProgressIndicator(semanticsLabel: tr('app.loading'))),
+        body: Center(child: CircularProgressIndicator(semanticsLabel: context.tr('common.loading'))),
       );
     }
     final controller = ref.read(sessionProvider.notifier);
@@ -24,9 +24,9 @@ class StartScreen extends ConsumerWidget {
         children: [
           Notice(session.message),
           const SizedBox(height: 24),
-          FilledButton(onPressed: controller.restore, child: Text(tr('app.retry'))),
+          FilledButton(onPressed: controller.restore, child: Text(context.tr('app.retry'))),
           const SizedBox(height: 8),
-          TextButton(onPressed: () => askSignOut(context, ref), child: Text(tr('app.signOut'))),
+          TextButton(onPressed: () => askSignOut(context, ref), child: Text(context.tr('common.signOut'))),
         ],
       ),
     );
@@ -43,15 +43,18 @@ class UseWebsiteScreen extends ConsumerWidget {
     return Scaffold(
       body: PageColumn(
         children: [
-          Semantics(header: true, child: Text(tr('app.staffTitle'), style: theme.textTheme.headlineMedium)),
+          Semantics(
+            header: true,
+            child: Text(context.tr('app.staffTitle'), style: theme.textTheme.headlineMedium),
+          ),
           const SizedBox(height: 12),
-          Text(tr('app.staffBody')),
+          Text(context.tr('app.staffBody')),
           const SizedBox(height: 24),
           const WebsiteButton(path: '/login'),
           const SizedBox(height: 8),
           TextButton(
             onPressed: ref.read(sessionProvider.notifier).backToSignIn,
-            child: Text(tr('app.backToSignIn')),
+            child: Text(context.tr('app.backToSignIn')),
           ),
         ],
       ),

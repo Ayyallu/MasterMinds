@@ -1,6 +1,6 @@
 # MasterMinds for Android and iOS
 
-One Flutter app on the existing API. Stories: `specs/masterminds_mobile_app_user_stories.md`. Built so far: US-66 (sign in), US-67 (staying signed in) and US-68 (passwords).
+One Flutter app on the existing API. Stories: `specs/masterminds_mobile_app_user_stories.md`. Built so far: US-66 (sign in), US-67 (staying signed in), US-68 (passwords), US-72 (language and theme), US-73 (home) and US-102 (data on the phone).
 
 ## Run it
 
@@ -27,10 +27,13 @@ flutter analyze && flutter test
 - Tokens are only in the Keychain or Keystore (`SecureTokenStore`). Never log requests, tokens or answers.
 - Requests of a signed-in user go through `sessionApiProvider`, never straight to `ApiClient`: it refreshes the session once for all of them.
 - The app never repeats a request by itself unless its story says so.
-- Texts are in `lib/core/strings.dart`, with the website's keys and texts; a test compares them. App-only keys start with `app.`.
+- Texts are the website's: use its key with `context.tr('...')` in widgets (`tr` elsewhere), then run `dart run tool/messages.dart`, which copies the texts of all languages from `frontend/messages` into `lib/core/messages.g.dart`. A test fails when that file is out of date. Texts that only the app has are in `lib/core/app_messages.dart` in four languages, and their keys start with `app.`.
+- What the phone keeps about a person goes into `UserStore` (encrypted, one person at a time, deleted at sign-out). Settings hold only the last college, language and theme.
+- No new permission, crash service or secret without changing `test/privacy_test.dart` and `tool/check_apk.sh` on purpose.
 - Tests use `test/support.dart`: a fake API with synthetic data and the server's real messages.
 
 ## Before the first store release (US-103)
 
 - The application ID is `com.masterminds.app`. It cannot be changed after publishing.
-- The release build is still signed with the debug key, and the icon is Flutter's default.
+- The release build is still signed with the debug key, and the icon is Flutter's default. Do not hand out that build: anyone can sign an app with the debug key.
+- Check on real phones that the app switcher shows no picture of the app.

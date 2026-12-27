@@ -2,10 +2,10 @@ name: Mobile app
 
 on:
   push:
-    paths: ["mobile/**", "frontend/messages/en*.ts", ".github/workflows/mobile.yml"]
+    paths: ["mobile/**", "frontend/messages/**", ".github/workflows/mobile.yml"]
   pull_request:
     branches: [main]
-    paths: ["mobile/**", "frontend/messages/en*.ts", ".github/workflows/mobile.yml"]
+    paths: ["mobile/**", "frontend/messages/**", ".github/workflows/mobile.yml"]
 
 permissions:
   contents: read
@@ -17,6 +17,7 @@ concurrency:
 env:
   # Keep in step with mobile/README.md.
   FLUTTER_VERSION: "3.50.4"
+  FLUTTER_COMMIT: fd84ba6db81a704a5cc59ea539c3ecc244c930b3
   # Only for the build check; the address is never called.
   API_BASE_URL: https://example.invalid/api
 
@@ -33,13 +34,14 @@ jobs:
       - name: Install Flutter
         run: |
           git clone --quiet --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = "$FLUTTER_COMMIT"
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
       - name: Get packages (exactly as locked)
         working-directory: mobile
         run: flutter pub get --enforce-lockfile
       - name: Format
         working-directory: mobile
-        run: dart format --output=none --set-exit-if-changed lib test
+        run: dart format --output=none --set-exit-if-changed lib test tool
       - name: Analyse
         working-directory: mobile
         run: flutter analyze
@@ -49,6 +51,9 @@ jobs:
       - name: Build for Android
         working-directory: mobile
         run: flutter build apk --release --dart-define=API_BASE_URL="$API_BASE_URL"
+      - name: Check the finished app (permissions, backup, secrets)
+        working-directory: mobile
+        run: bash tool/check_apk.sh build/app/outputs/flutter-apk/app-release.apk
 
   ios:
     runs-on: macos-latest
@@ -58,6 +63,7 @@ jobs:
       - name: Install Flutter
         run: |
           git clone --quiet --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = "$FLUTTER_COMMIT"
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
       - name: Build for iPhone (not signed)
         working-directory: mobile

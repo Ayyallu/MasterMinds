@@ -112,15 +112,15 @@ class _ChangeFormState extends ConsumerState<_ChangeForm> with _Sending {
         PasswordField(
           key: const Key('current-password'),
           controller: _current,
-          label: tr('password.current'),
+          label: context.tr('password.current'),
           enabled: !busy,
         ),
         const SizedBox(height: 16),
         PasswordField(
           key: const Key('new-password'),
           controller: _next,
-          label: tr('password.new'),
-          hint: tr('password.newHint'),
+          label: context.tr('password.new'),
+          hint: context.tr('password.newHint'),
           enabled: !busy,
           isNew: true,
         ),
@@ -128,7 +128,7 @@ class _ChangeFormState extends ConsumerState<_ChangeForm> with _Sending {
         PasswordField(
           key: const Key('repeat-password'),
           controller: _repeat,
-          label: tr('password.confirm'),
+          label: context.tr('password.confirm'),
           enabled: !busy,
           isNew: true,
           onSubmitted: _submit,
@@ -137,7 +137,7 @@ class _ChangeFormState extends ConsumerState<_ChangeForm> with _Sending {
         const SizedBox(height: 24),
         SubmitButton(
           key: const Key('save-password'),
-          label: tr('password.submit'),
+          label: context.tr('password.submit'),
           busy: busy,
           onPressed: _submit,
         ),
@@ -151,12 +151,13 @@ class ChangePasswordScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(tr('password.title'))),
+    appBar: AppBar(title: Text(context.tr('password.title'))),
     body: PageColumn(
       children: [
         _ChangeForm(
           onChanged: () {
-            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('password.updated'))));
+            ScaffoldMessenger.of(context)
+                .showSnackBar(SnackBar(content: Text(context.tr('password.updated'))));
             context.go('/student');
           },
         ),
@@ -173,12 +174,12 @@ class NewPasswordScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => Scaffold(
     body: PageColumn(
       children: [
-        _Title(tr('mustChange.title'), tr('mustChange.subtitle')),
-        Notice(tr('mustChange.hint'), isError: false),
+        _Title(context.tr('mustChange.title'), context.tr('mustChange.subtitle')),
+        Notice(context.tr('mustChange.hint'), isError: false),
         const SizedBox(height: 24),
         const _ChangeForm(),
         const SizedBox(height: 8),
-        TextButton(onPressed: () => askSignOut(context, ref), child: Text(tr('app.signOut'))),
+        TextButton(onPressed: () => askSignOut(context, ref), child: Text(context.tr('common.signOut'))),
       ],
     ),
   );
@@ -212,14 +213,17 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> wit
     appBar: AppBar(),
     body: PageColumn(
       children: [
-        _Title(tr('forgotPassword.forgotYourPassword'), tr('forgotPassword.enterTheEmailAddressYou')),
+        _Title(
+          context.tr('forgotPassword.forgotYourPassword'),
+          context.tr('forgotPassword.enterTheEmailAddressYou'),
+        ),
         if (_sent)
-          Notice(tr('forgotPassword.ifAnAccountExistsFor'), isError: false)
+          Notice(context.tr('forgotPassword.ifAnAccountExistsFor'), isError: false)
         else ...[
           TextField(
             key: const Key('email'),
             controller: _email,
-            decoration: InputDecoration(labelText: tr('forgotPassword.email')),
+            decoration: InputDecoration(labelText: context.tr('forgotPassword.email')),
             enabled: !busy,
             autocorrect: false,
             keyboardType: TextInputType.emailAddress,
@@ -231,15 +235,18 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> wit
           const SizedBox(height: 24),
           SubmitButton(
             key: const Key('send-link'),
-            label: tr('forgotPassword.sendResetLink'),
+            label: context.tr('forgotPassword.sendResetLink'),
             busy: busy,
             onPressed: _submit,
           ),
           const SizedBox(height: 24),
-          Text(tr('forgotPassword.studentsWhoSignInWith')),
+          Text(context.tr('forgotPassword.studentsWhoSignInWith')),
         ],
         const SizedBox(height: 8),
-        TextButton(onPressed: () => context.go('/login/reset-password'), child: Text(tr('app.haveCode'))),
+        TextButton(
+          onPressed: () => context.go('/login/reset-password'),
+          child: Text(context.tr('app.haveCode')),
+        ),
       ],
     ),
   );
@@ -292,18 +299,24 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> with 
     appBar: AppBar(),
     body: PageColumn(
       children: [
-        _Title(tr('resetPassword.setYourPassword'), tr('resetPassword.chooseANewPasswordFor')),
+        _Title(
+          context.tr('resetPassword.setYourPassword'),
+          context.tr('resetPassword.chooseANewPasswordFor'),
+        ),
         if (_done) ...[
-          Notice(tr('resetPassword.yourPasswordIsSetYou'), isError: false),
+          Notice(context.tr('resetPassword.yourPasswordIsSetYou'), isError: false),
           const SizedBox(height: 24),
-          FilledButton(onPressed: () => context.go('/login'), child: Text(tr('resetPassword.signIn'))),
+          FilledButton(
+            onPressed: () => context.go('/login'),
+            child: Text(context.tr('resetPassword.signIn')),
+          ),
         ] else ...[
           TextField(
             key: const Key('code'),
             controller: _code,
             decoration: InputDecoration(
-              labelText: tr('resetPassword.resetCode'),
-              helperText: tr('resetPassword.pasteTheCodeFromYour'),
+              labelText: context.tr('resetPassword.resetCode'),
+              helperText: context.tr('resetPassword.pasteTheCodeFromYour'),
               helperMaxLines: 3,
             ),
             enabled: !busy,
@@ -315,8 +328,8 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> with 
           PasswordField(
             key: const Key('new-password'),
             controller: _next,
-            label: tr('resetPassword.newPassword'),
-            hint: tr('password.newHint'),
+            label: context.tr('resetPassword.newPassword'),
+            hint: context.tr('password.newHint'),
             enabled: !busy,
             isNew: true,
           ),
@@ -324,18 +337,21 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> with 
           PasswordField(
             key: const Key('repeat-password'),
             controller: _repeat,
-            label: tr('resetPassword.confirmNewPassword'),
+            label: context.tr('resetPassword.confirmNewPassword'),
             enabled: !busy,
             isNew: true,
             onSubmitted: _submit,
           ),
           if (error case final error?) ...[const SizedBox(height: 16), Notice(error)],
           if (errorStatus == 401) // unknown, used or expired code
-            TextButton(onPressed: () => context.go('/login/forgot-password'), child: Text(tr('app.newLink'))),
+            TextButton(
+              onPressed: () => context.go('/login/forgot-password'),
+              child: Text(context.tr('app.newLink')),
+            ),
           const SizedBox(height: 24),
           SubmitButton(
             key: const Key('set-password'),
-            label: tr('resetPassword.setPassword'),
+            label: context.tr('resetPassword.setPassword'),
             busy: busy,
             onPressed: _submit,
           ),

@@ -1,14 +1,16 @@
-import 'dart:io';
-
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:masterminds_app/core/api_client.dart';
+import 'package:masterminds_app/core/app_messages.dart';
 import 'package:masterminds_app/core/config.dart';
+import 'package:masterminds_app/core/messages.g.dart';
 import 'package:masterminds_app/core/storage.dart';
 import 'package:masterminds_app/core/strings.dart';
 import 'package:masterminds_app/features/auth/models.dart';
+
+import '../tool/messages.dart' as tool;
 
 ApiClient _api(MockClientHandler handler, {Duration timeout = const Duration(seconds: 1)}) =>
     ApiClient(AppConfig(Uri.parse('https://mm.example/api')), MockClient(handler), timeout: timeout);
@@ -104,14 +106,25 @@ void main() {
     });
   });
 
-  test('texts are the same as on the website', () {
-    final source = [
-      'en.ts',
-      'en.screens.ts',
-    ].map((f) => File('../frontend/messages/$f').readAsStringSync()).join('\n');
-    strings.forEach((key, text) {
-      if (key.startsWith('app.')) return;
-      expect(source, contains('"$key": "$text"'), reason: key);
+  group('texts', () {
+    test('are the website\'s of today (else run: dart run tool/messages.dart)', () {
+      expect(websiteMessages, tool.websiteMessages());
+    });
+
+    test('of the app exist in every language with the same placeholders', () {
+      Set<String?> holes(String text) => {for (final m in RegExp(r'\{\w+\}').allMatches(text)) m[0]};
+      for (final MapEntry(key: language, value: texts) in appMessages.entries) {
+        expect(texts.keys.toSet(), appMessages['en']!.keys.toSet(), reason: language);
+        texts.forEach(
+          (key, text) => expect(holes(text), holes(appMessages['en']![key]!), reason: '$language $key'),
+        );
+      }
+    });
+
+    test('fall back to English and never show a key', () {
+      expect(translate('xx', 'login.title'), 'Sign in');
+      expect(translate('hi', 'login.title'), isNot('Sign in'));
+      expect(translate('en', 'student.welcome', {'name': '{n}'}), 'Welcome, {n}');
     });
   });
 }

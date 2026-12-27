@@ -5,6 +5,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../features/auth/models.dart';
 
+/// The Keychain or Keystore. Nothing in it is copied to another phone or into
+/// a backup.
+const privateStorage = FlutterSecureStorage(
+  iOptions: IOSOptions(accessibility: KeychainAccessibility.first_unlock_this_device),
+);
+
 /// Access and refresh token, only ever in the Keychain or Keystore.
 abstract interface class TokenStore {
   Future<Tokens?> read();
@@ -13,12 +19,7 @@ abstract interface class TokenStore {
 }
 
 class SecureTokenStore implements TokenStore {
-  const SecureTokenStore([
-    this._storage = const FlutterSecureStorage(
-      // Not copied to another phone or into a backup.
-      iOptions: IOSOptions(accessibility: KeychainAccessibility.first_unlock_this_device),
-    ),
-  ]);
+  const SecureTokenStore([this._storage = privateStorage]);
 
   static const _key = 'mm_tokens';
   final FlutterSecureStorage _storage;
@@ -57,6 +58,13 @@ abstract interface class LocalSettings {
   College? get lastCollege;
   Future<void> setLastCollege(College? college);
 
+  String? get language;
+  Future<void> setLanguage(String code);
+
+  /// `light` or `dark`; null follows the phone.
+  String? get theme;
+  Future<void> setTheme(String? theme);
+
   /// True once per installation. iOS keeps Keychain items when an app is
   /// deleted, so a new installation must remove an old session.
   Future<bool> takeFirstRun();
@@ -67,11 +75,15 @@ class PrefsLocalSettings implements LocalSettings {
 
   static const _college = 'mm_last_college';
   static const _installed = 'mm_installed';
+  static const _language = 'mm_lang';
+  static const _theme = 'mm_theme';
   final SharedPreferencesWithCache _prefs;
 
   static Future<PrefsLocalSettings> open() async => PrefsLocalSettings(
     await SharedPreferencesWithCache.create(
-      cacheOptions: const SharedPreferencesWithCacheOptions(allowList: {_college, _installed}),
+      cacheOptions: const SharedPreferencesWithCacheOptions(
+        allowList: {_college, _installed, _language, _theme},
+      ),
     ),
   );
 
@@ -89,6 +101,19 @@ class PrefsLocalSettings implements LocalSettings {
   @override
   Future<void> setLastCollege(College? college) =>
       college == null ? _prefs.remove(_college) : _prefs.setString(_college, jsonEncode(college.toJson()));
+
+  @override
+  String? get language => _prefs.getString(_language);
+
+  @override
+  Future<void> setLanguage(String code) => _prefs.setString(_language, code);
+
+  @override
+  String? get theme => _prefs.getString(_theme);
+
+  @override
+  Future<void> setTheme(String? theme) =>
+      theme == null ? _prefs.remove(_theme) : _prefs.setString(_theme, theme);
 
   @override
   Future<bool> takeFirstRun() async {

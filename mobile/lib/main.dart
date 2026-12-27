@@ -3,11 +3,13 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app.dart';
 import 'core/config.dart';
+import 'core/crash.dart';
 import 'core/storage.dart';
 import 'features/auth/session.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  useSafeCrashReports();
   final AppConfig config;
   try {
     config = AppConfig.fromEnvironment();

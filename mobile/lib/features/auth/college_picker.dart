@@ -69,7 +69,7 @@ class CollegeCard extends StatelessWidget {
             ),
             Align(
               alignment: AlignmentDirectional.centerEnd,
-              child: TextButton(onPressed: onChange, child: Text(tr('picker.notYours'))),
+              child: TextButton(onPressed: onChange, child: Text(context.tr('picker.notYours'))),
             ),
           ],
         ),
@@ -141,8 +141,8 @@ class _CollegeSearchState extends ConsumerState<CollegeSearch> {
       TextField(
         key: const Key('college-search'),
         decoration: InputDecoration(
-          labelText: tr('picker.find'),
-          helperText: tr('picker.findHint'),
+          labelText: context.tr('picker.find'),
+          helperText: context.tr('picker.findHint'),
           helperMaxLines: 3,
           prefixIcon: const Icon(Icons.search),
         ),
@@ -153,7 +153,10 @@ class _CollegeSearchState extends ConsumerState<CollegeSearch> {
       if (_searching || _note != null)
         Padding(
           padding: const EdgeInsets.only(top: 12),
-          child: Semantics(liveRegion: true, child: Text(_searching ? tr('picker.searching') : _note!)),
+          child: Semantics(
+            liveRegion: true,
+            child: Text(_searching ? context.tr('picker.searching') : _note!),
+          ),
         ),
       if (_results.isNotEmpty) ...[
         const SizedBox(height: 8),

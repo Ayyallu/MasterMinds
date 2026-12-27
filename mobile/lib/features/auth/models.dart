@@ -17,21 +17,39 @@ class Tokens {
 
 /// What the public lookup returns for an active college (US-48).
 class College {
-  const College({required this.code, required this.name, this.city, this.hasLogo = false});
+  const College({
+    required this.code,
+    required this.name,
+    this.city,
+    this.hasLogo = false,
+    this.defaultLanguage = 'en',
+    this.languages = const ['en'],
+  });
 
   final String code;
   final String name;
   final String? city;
   final bool hasLogo;
+  final String defaultLanguage;
+  final List<String> languages;
 
   factory College.fromJson(Map<String, Object?> json) => College(
     code: json['code']! as String,
     name: json['name']! as String,
     city: json['city'] as String?,
     hasLogo: json['has_logo'] as bool? ?? false,
+    defaultLanguage: json['default_language'] as String? ?? 'en',
+    languages: (json['enabled_languages'] as List<Object?>?)?.cast<String>().toList() ?? const ['en'],
   );
 
-  Map<String, Object?> toJson() => {'code': code, 'name': name, 'city': city, 'has_logo': hasLogo};
+  Map<String, Object?> toJson() => {
+    'code': code,
+    'name': name,
+    'city': city,
+    'has_logo': hasLogo,
+    'default_language': defaultLanguage,
+    'enabled_languages': languages,
+  };
 }
 
 /// The parts of `/auth/me` this version uses.
@@ -43,6 +61,7 @@ class Me {
     required this.rolesByCollege,
     this.lastCollegeId,
     this.mustChangePassword = false,
+    this.language,
   });
 
   final int id;
@@ -51,6 +70,9 @@ class Me {
   final Map<int, List<String>> rolesByCollege;
   final int? lastCollegeId;
   final bool mustChangePassword;
+
+  /// The user's own choice; null follows the college.
+  final String? language;
 
   /// An answer of an unexpected shape is a server problem, not a crash.
   static Me parse(Object? json) {
@@ -74,7 +96,20 @@ class Me {
     },
     lastCollegeId: json['last_institution_id'] as int?,
     mustChangePassword: json['must_change_password'] as bool? ?? false,
+    language: json['language'] as String?,
   );
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'full_name': fullName,
+    'colleges': [
+      for (final c in colleges) {'id': c.id, 'code': c.code, 'name': c.name},
+    ],
+    'roles_by_institution': {for (final e in rolesByCollege.entries) '${e.key}': e.value},
+    'last_institution_id': lastCollegeId,
+    'must_change_password': mustChangePassword,
+    'language': language,
+  };
 
   /// The college to open as a student: the one just used to sign in, else the
   /// last one used, else the first. Null when they are a student nowhere.
