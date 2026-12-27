@@ -157,6 +157,7 @@ class PlatformMenu extends ConsumerWidget {
               if (me.isSuperAdmin) ...[
                 page(Icons.account_balance_outlined, 'adminInstitutions.institutions', '/platform/colleges'),
                 page(Icons.inbox_outlined, 'admin.registrationRequests', '/platform/requests'),
+                page(Icons.manage_accounts_outlined, 'adminUsers.users', '/platform/users'),
               ],
               const Divider(),
               page(Icons.settings_outlined, 'app.settings', '/platform/settings'),

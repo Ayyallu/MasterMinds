@@ -13,19 +13,33 @@ import '../auth/session.dart';
 import 'exam_detail.dart' show FactsCard;
 import 'people.dart' show studentsProvider;
 
-typedef _Result = ({bool saved, int valid, int created, int updated, List<(int, String)> errors});
+typedef _Result = ({
+  bool saved,
+  int valid,
+  int created,
+  int updated,
+  int notEmailed,
+  List<(int, String)> errors,
+});
 
-/// Adds and updates students from a CSV file: choose, check, import (US-95).
-/// The content is only in this page and gone with it.
-class StudentImport extends ConsumerStatefulWidget {
-  const StudentImport({super.key, required this.session});
-  final SignedInStaff session;
+/// Adds and updates people from a CSV file: choose, check, import. A College
+/// Admin imports students (US-95), the Super Admin also staff, into one
+/// college (US-99). The content is only in this page and gone with it.
+class PeopleImport extends ConsumerStatefulWidget {
+  const PeopleImport({super.key, required this.path, this.title, this.withStaff = false});
+  final String path;
+
+  /// Of the page; "Import students" by default.
+  final String? title;
+  final bool withStaff;
 
   @override
-  ConsumerState<StudentImport> createState() => _StudentImportState();
+  ConsumerState<PeopleImport> createState() => _PeopleImportState();
 }
 
-class _StudentImportState extends ConsumerState<StudentImport> {
+class _PeopleImportState extends ConsumerState<PeopleImport> {
+  bool _staff = false;
+
   /// The server's limit.
   static const _maxBytes = 2000000;
 
@@ -74,8 +88,12 @@ class _StudentImportState extends ConsumerState<StudentImport> {
             .read(sessionApiProvider)
             .send(
               'POST',
-              '/institutions/${widget.session.college.id}/students/import',
-              body: {'csv_text': _csv, 'commit': commit},
+              widget.path,
+              body: {
+                'csv_text': _csv,
+                'commit': commit,
+                if (widget.withStaff) 'kind': _staff ? 'staff' : 'students',
+              },
               timeout: const Duration(minutes: 2),
             ),
         (j) => (
@@ -83,6 +101,7 @@ class _StudentImportState extends ConsumerState<StudentImport> {
           valid: j['valid_rows']! as int,
           created: j['created']! as int,
           updated: j['updated']! as int,
+          notEmailed: j['emails_not_sent'] as int? ?? 0,
           errors: [
             for (final e in (j['errors']! as List<Object?>).cast<Map<String, Object?>>())
               (e['row']! as int, e['message']! as String),
@@ -107,13 +126,44 @@ class _StudentImportState extends ConsumerState<StudentImport> {
     final result = _result;
     final canImport = _csv != null && result != null && result.valid > 0;
     return Scaffold(
-      appBar: AppBar(title: Text(context.tr('app.importStudents'))),
+      appBar: AppBar(title: Text(widget.title ?? context.tr('app.importStudents'))),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
             for (final child in [
-              Text(context.tr('cohorts.columnsRollNumberFullName'), style: mutedText(context)),
+              if (widget.withStaff)
+                RadioGroup<bool>(
+                  groupValue: _staff,
+                  onChanged: (staff) {
+                    if (_busy) return;
+                    setState(() {
+                      _staff = staff!;
+                      _result = null;
+                    });
+                  },
+                  child: Column(
+                    children: [
+                      for (final (staff, text) in const [
+                        (false, 'adminInstitutionsInstitutionIdImport.students'),
+                        (true, 'adminInstitutionsInstitutionIdImport.staffFacultyAndCollegeAdmins'),
+                      ])
+                        RadioListTile(
+                          value: staff,
+                          title: Text(context.tr(text)),
+                          contentPadding: EdgeInsets.zero,
+                        ),
+                    ],
+                  ),
+                ),
+              Text(
+                context.tr(
+                  _staff
+                      ? 'adminInstitutionsInstitutionIdImport.columnsFullNameEmailRole'
+                      : 'cohorts.columnsRollNumberFullName',
+                ),
+                style: mutedText(context),
+              ),
               PickField(
                 label: context.tr('app.chooseFile'),
                 value: _name,
@@ -140,10 +190,17 @@ class _StudentImportState extends ConsumerState<StudentImport> {
                   isError: false,
                 ),
                 FactsCard({
-                  context.tr('cohorts.newStudents'): '${result.created}',
+                  context.tr(_staff ? 'app.newStaff' : 'cohorts.newStudents'): '${result.created}',
                   context.tr('cohorts.updated'): '${result.updated}',
                   context.tr('cohorts.rowsWithErrors'): '${result.errors.length}',
                 }),
+                if (result.saved && result.notEmailed > 0)
+                  Notice(
+                    tr('adminInstitutionsInstitutionIdImport.newStaffMemberSDid', {
+                      'emails_not_sent': '${result.notEmailed}',
+                    }),
+                    isError: false,
+                  ),
               ],
               if (canImport)
                 SubmitButton(

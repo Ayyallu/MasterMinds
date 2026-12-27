@@ -22,6 +22,7 @@ import 'features/exam/result_screen.dart';
 import 'features/platform/colleges.dart';
 import 'features/platform/platform_home.dart';
 import 'features/platform/requests.dart';
+import 'features/platform/users.dart';
 import 'features/platform/platform_settings.dart';
 import 'features/staff/academic_page.dart';
 import 'features/staff/ai_generate.dart';
@@ -42,7 +43,7 @@ import 'features/staff/invitations.dart';
 import 'features/staff/question_bank.dart';
 import 'features/staff/staff_home.dart';
 import 'features/staff/staff_lists.dart';
-import 'features/staff/student_import.dart';
+import 'features/staff/people_import.dart';
 import 'features/staff/students.dart';
 import 'features/student/profile_screen.dart';
 import 'features/student/reminders.dart';
@@ -137,6 +138,10 @@ final routerProvider = Provider<GoRouter>((ref) {
               final status = state.uri.queryParameters['status'];
               return _ForAdmin((_) => Colleges(key: ValueKey(status), status: status));
             },
+          ),
+          GoRoute(
+            path: 'users',
+            builder: (_, _) => _ForAdmin((s) => Users(session: s)),
           ),
           GoRoute(path: 'requests', builder: (_, _) => _ForAdmin((_) => const CollegeRequests())),
           GoRoute(
@@ -282,7 +287,8 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: 'import',
-                builder: (_, _) => _ForStaff((s) => StudentImport(session: s)),
+                builder: (_, _) =>
+                    _ForStaff((s) => PeopleImport(path: '/institutions/${s.college.id}/students/import')),
               ),
             ],
           ),

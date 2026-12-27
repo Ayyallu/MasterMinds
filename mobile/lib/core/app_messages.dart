@@ -214,6 +214,7 @@ const appMessages = <String, Map<String, String>>{
     'app.disableCollege': 'Its people cannot sign in and open sessions stop at once.',
     'app.nothingHere': 'Nothing here.',
     'app.fieldRequired': 'Fill in: {field}',
+    'app.newStaff': 'New staff',
     'app.cancel': 'Cancel',
   },
   'hi': {
@@ -427,6 +428,7 @@ const appMessages = <String, Map<String, String>>{
     'app.disableCollege': 'इसके लोग साइन इन नहीं कर सकते और खुले सत्र तुरंत बंद हो जाते हैं।',
     'app.nothingHere': 'यहाँ कुछ नहीं है।',
     'app.fieldRequired': 'भरें: {field}',
+    'app.newStaff': 'नया स्टाफ़',
     'app.cancel': 'रद्द करें',
   },
   'ur': {
@@ -643,6 +645,7 @@ const appMessages = <String, Map<String, String>>{
     'app.disableCollege': 'اس کے لوگ سائن اِن نہیں کر سکتے اور کھلے سیشن فوراً بند ہو جاتے ہیں۔',
     'app.nothingHere': 'یہاں کچھ نہیں ہے۔',
     'app.fieldRequired': 'پُر کریں: {field}',
+    'app.newStaff': 'نیا عملہ',
     'app.cancel': 'منسوخ کریں',
   },
   'es': {
@@ -859,6 +862,7 @@ const appMessages = <String, Map<String, String>>{
         'Su gente no podrá iniciar sesión y las sesiones abiertas se cerrarán de inmediato.',
     'app.nothingHere': 'No hay nada aquí.',
     'app.fieldRequired': 'Completa: {field}',
+    'app.newStaff': 'Personal nuevo',
     'app.cancel': 'Cancelar',
   },
 };

@@ -9,6 +9,8 @@ import '../../core/widgets.dart';
 import '../auth/college_picker.dart' show CollegeLogo;
 import '../staff/actions.dart';
 import '../staff/staff_lists.dart';
+import '../staff/people_import.dart';
+import 'add_user.dart';
 import 'college_form.dart';
 import 'platform.dart';
 
@@ -158,6 +160,17 @@ class _CollegesState extends ConsumerState<Colleges> with PageActions {
     pill: StatusPill(accountStatusText(context, c.status), live: c.isActive),
     menu: MoreMenu({
       'adminInstitutions.edit': () => _form(c),
+      'adminInstitutions.addUser': () => addCollegeUser(context, ref, c),
+      'adminInstitutions.importUsers': () => Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => PeopleImport(
+            path: '/admin/institutions/${c.id}/import',
+            title: tr('adminInstitutions.importUsersInto', {'name': c.name}),
+            withStaff: true,
+          ),
+        ),
+      ),
       c.hasLogo ? 'institution.changeLogo' : 'institution.addLogo': () => _logo(c),
       if (c.hasLogo) 'app.removeLogo': () => _removeLogo(c),
       c.isActive ? 'adminInstitutions.disable' : 'adminInstitutions.enable': () => _switch(c),
