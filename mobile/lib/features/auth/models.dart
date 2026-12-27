@@ -111,12 +111,16 @@ class Me {
     'language': language,
   };
 
+  /// Where they are a student. Work as faculty or admin is on the website.
+  List<({int id, String code, String name})> get studentColleges =>
+      colleges.where((c) => rolesByCollege[c.id]?.contains('student') ?? false).toList();
+
   /// The college to open as a student: the one just used to sign in, else the
   /// last one used, else the first. Null when they are a student nowhere.
   /// Only per-college roles count (US-49): staff in one college can be a
   /// student in another.
   ({int id, String code, String name})? studentCollege({String? preferCode}) {
-    final mine = colleges.where((c) => rolesByCollege[c.id]?.contains('student') ?? false).toList();
+    final mine = studentColleges;
     if (mine.isEmpty) return null;
     return mine.where((c) => c.code == preferCode).firstOrNull ??
         mine.where((c) => c.id == lastCollegeId).firstOrNull ??

@@ -9,6 +9,7 @@ import '../../core/api_client.dart';
 import '../../core/strings.dart';
 import '../auth/session.dart';
 import '../auth/session_api.dart';
+import '../student/exam.dart';
 import '../student/exams.dart';
 import '../student/user_store.dart';
 import 'attempt.dart';

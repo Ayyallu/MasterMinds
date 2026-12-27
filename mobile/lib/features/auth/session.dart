@@ -109,7 +109,8 @@ class SessionController extends Notifier<Session> {
     }
     _api.open(tokens);
     try {
-      await _enter(preferCode: _settings.lastCollege?.code);
+      // The college that was open on this phone, else the account's last one.
+      await _enter(preferCode: (await _user.lastUser())?.college);
     } on SessionEnded {
       /* _expired has opened the sign-in screen */
     } on ApiException catch (e) {
@@ -165,8 +166,10 @@ class SessionController extends Notifier<Session> {
     }
   }
 
-  Future<void> _enter({String? preferCode}) async {
-    final me = Me.parse(await _api.get('/auth/me'));
+  Future<void> _enter({String? preferCode}) async =>
+      _open(Me.parse(await _api.get('/auth/me')), preferCode: preferCode);
+
+  Future<void> _open(Me me, {String? preferCode}) async {
     final college = me.studentCollege(preferCode: preferCode);
     if (college == null) {
       await _api.close();
@@ -184,6 +187,30 @@ class SessionController extends Notifier<Session> {
     }
     state = SignedInStudent(me: me, college: college, resumed: me.id == _returningUserId);
     _returningUserId = null;
+  }
+
+  /// Opens another of the student's colleges (US-71). The choice is saved on
+  /// the account. Throws an [ApiException] with the message to show.
+  Future<void> switchCollege(({int id, String code, String name}) college) async {
+    final before = state;
+    if (before is! SignedInStudent || college.id == before.college.id) return;
+    try {
+      final me = Me.parse(await _api.send('PUT', '/auth/me/college', body: {'institution_id': college.id}));
+      if (identical(state, before)) await _open(me, preferCode: college.code);
+    } on ApiException catch (e) {
+      if (e.status == 403 && identical(state, before)) await _reload(before);
+      rethrow;
+    }
+  }
+
+  /// The person's colleges or roles changed on the server.
+  Future<void> _reload(SignedInStudent before) async {
+    try {
+      final me = Me.parse(await _api.get('/auth/me'));
+      if (identical(state, before)) await _open(me, preferCode: before.college.code);
+    } on ApiException {
+      /* the refused request shows its own message */
+    }
   }
 
   /// The server ended the session. Answers on this phone are kept: they are

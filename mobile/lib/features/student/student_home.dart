@@ -11,6 +11,7 @@ import '../auth/session.dart';
 import '../auth/sign_out_button.dart';
 import '../exam/exam_screen.dart' show lateNote;
 import '../exam/start_exam.dart';
+import 'college_title.dart';
 import 'exam.dart';
 import 'exams.dart';
 
@@ -79,7 +80,7 @@ class _StudentHomeState extends ConsumerState<StudentHome> {
     final error = state.error;
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.session.college.name),
+        title: CollegeTitle(session: widget.session),
         actions: [
           IconButton(
             tooltip: context.tr('student.profile'),

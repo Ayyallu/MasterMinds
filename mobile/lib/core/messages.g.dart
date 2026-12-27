@@ -2,6 +2,7 @@
 // ignore_for_file: prefer_single_quotes
 const websiteMessages = <String, Map<String, String>>{
   'en': {
+    'college.switch': 'Switch college',
     'common.backToDashboard': 'Back to dashboard',
     'common.loading': 'Loading…',
     'common.minutes': '{n} min',
@@ -128,6 +129,7 @@ const websiteMessages = <String, Map<String, String>>{
     'theme.system': 'System theme',
   },
   'hi': {
+    'college.switch': 'कॉलेज बदलें',
     'common.backToDashboard': 'डैशबोर्ड पर वापस जाएँ',
     'common.loading': 'लोड हो रहा है…',
     'common.minutes': '{n} मिनट',
@@ -257,6 +259,7 @@ const websiteMessages = <String, Map<String, String>>{
     'theme.system': 'सिस्टम थीम',
   },
   'ur': {
+    'college.switch': 'کالج تبدیل کریں',
     'common.backToDashboard': 'ڈیش بورڈ پر واپس جائیں',
     'common.loading': 'لوڈ ہو رہا ہے…',
     'common.minutes': '{n} منٹ',
@@ -386,6 +389,7 @@ const websiteMessages = <String, Map<String, String>>{
     'theme.system': 'سسٹم تھیم',
   },
   'es': {
+    'college.switch': 'Cambiar de institución',
     'common.backToDashboard': 'Volver al panel',
     'common.loading': 'Cargando…',
     'common.minutes': '{n} min',

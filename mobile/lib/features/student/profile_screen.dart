@@ -7,7 +7,7 @@ import '../../core/preferences.dart';
 import '../../core/strings.dart';
 import '../../core/widgets.dart';
 import '../auth/session.dart';
-import 'exams.dart';
+import 'exam.dart';
 
 typedef StudentProfile = Map<String, Object?>;
 
