@@ -32,6 +32,21 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- Links in emails (US-69); the paths are those of
+                 lib/features/auth/links.dart. They open the app only when the
+                 website trusts its signature (/.well-known/assetlinks.json). -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https" android:host="${linkHost}"/>
+                <data android:path="/login"/>
+                <data android:path="/reset-password"/>
+                <data android:path="/invite"/>
+                <data android:path="/student"/>
+                <data android:path="/admin/questions"/>
+                <data android:pathPattern="/admin/exams/.*"/>
+            </intent-filter>
         </activity>
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">

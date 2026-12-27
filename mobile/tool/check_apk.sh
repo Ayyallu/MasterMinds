@@ -17,6 +17,9 @@ for flag in allowBackup usesCleartextTraffic; do
 done
 if grep -qE 'debuggable.*=true' <<<"$manifest"; then echo "The app is debuggable"; exit 1; fi
 
+# Email links (US-69): only for the website of this build, never http.
+grep -qF "${LINK_HOST:?the host of API_BASE_URL}" <<<"$manifest" || { echo "The app does not open the links of $LINK_HOST"; exit 1; }
+
 dir=$(mktemp -d)
 unzip -q "$apk" -d "$dir"
 if grep -rlaE 'X-Proxy-Secret|X-Scheduler-Secret|JWT_SECRET|AI_KEYS_SECRET|nvapi-|sk-ant-|postgres(ql)?(\+asyncpg)?://|BEGIN [A-Z ]*PRIVATE KEY' "$dir"; then

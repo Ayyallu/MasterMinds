@@ -229,3 +229,20 @@ def registration_decision(
                    [f"{institution_name} did not approve your registration on {PRODUCT}.",
                     "If you think this is a mistake, contact your college."],
                    f"{_base()}/", "Open " + PRODUCT, [_IGNORE])
+
+
+def deletion_decision(
+    to: str, institution_name: str, *, erased: bool = False, reason: str | None = None,
+) -> EmailMessage:
+    """US-105: with a reason the college declined the request."""
+    if reason is not None:
+        return _render(to, "Your deletion request was declined",
+                       [f"{institution_name} did not delete your account on {PRODUCT}.", f"Reason: {reason}"],
+                       f"{_base()}/delete-account", "See my request", [])
+    lines = [f"{institution_name} completed your deletion request on {PRODUCT}."]
+    lines.append(
+        "Your account no longer exists and you can't sign in any more." if erased
+        else "Your account stays open for your other college."
+    )
+    lines.append("The college keeps exam answers, marks and results under your roll number.")
+    return _render(to, "Your deletion request is completed", lines, f"{_base()}/", "Open " + PRODUCT, [])

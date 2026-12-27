@@ -53,7 +53,7 @@ jobs:
         run: flutter build apk --release --dart-define=API_BASE_URL="$API_BASE_URL"
       - name: Check the finished app (permissions, backup, secrets)
         working-directory: mobile
-        run: bash tool/check_apk.sh build/app/outputs/flutter-apk/app-release.apk
+        run: LINK_HOST=example.invalid bash tool/check_apk.sh build/app/outputs/flutter-apk/app-release.apk
 
   ios:
     runs-on: macos-latest

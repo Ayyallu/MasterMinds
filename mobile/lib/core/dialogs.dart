@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'api_client.dart';
@@ -25,6 +26,24 @@ Future<bool> askFirst(
     ) ??
     false;
 
+/// Says something that needs more than a line at the bottom.
+Future<void> tell(BuildContext context, String title, List<String> lines) => showDialog<void>(
+  context: context,
+  builder: (context) => AlertDialog(
+    scrollable: true,
+    title: Text(title),
+    content: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      spacing: 12,
+      children: [for (final line in lines) Text(line)],
+    ),
+    actions: [
+      FilledButton(onPressed: () => Navigator.pop(context), child: Text(context.tr('adminPeople.done'))),
+    ],
+  ),
+);
+
 /// How a dialog that sends something ended; null when it was closed.
 typedef Sent = ({ApiException? error});
 
@@ -38,8 +57,12 @@ class FormDialog extends StatefulWidget {
     required this.confirm,
     required this.check,
     required this.send,
+    this.keepOnConflict = false,
   });
   final String title;
+
+  /// Whether a 409 is about the entries, such as a number that is in use.
+  final bool keepOnConflict;
   final List<Widget> children;
   final String confirm;
 
@@ -67,7 +90,7 @@ class _FormDialogState extends State<FormDialog> {
       if (mounted) Navigator.pop<Sent>(context, (error: null));
     } on ApiException catch (e) {
       if (!mounted) return;
-      if (e.isTemporary || e.status == 400 || e.status == 422) {
+      if (e.isTemporary || e.status == 400 || e.status == 422 || (e.status == 409 && widget.keepOnConflict)) {
         setState(() {
           _error = e.message;
           _busy = false;
@@ -300,4 +323,71 @@ class ChoiceField<T extends Object> extends StatelessWidget {
             },
     );
   }
+}
+
+/// Something that is loaded and only read, such as a history.
+class LoadedDialog<T> extends StatelessWidget {
+  const LoadedDialog({
+    super.key,
+    required this.title,
+    required this.state,
+    required this.content,
+    required this.onRetry,
+  });
+  final String title;
+  final AsyncValue<T> state;
+  final List<Widget> Function(T) content;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
+    title: Text(title),
+    content: SizedBox(
+      width: 480,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        spacing: 16,
+        children: switch (state) {
+          AsyncValue(:final error?, isLoading: false) => [
+            Notice(error is ApiException ? error.message : context.tr('app.serverError')),
+            OutlinedButton(onPressed: onRetry, child: Text(context.tr('app.retry'))),
+          ],
+          AsyncData(:final value) => content(value),
+          _ => [const PageLoading()],
+        },
+      ),
+    ),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context), child: Text(context.tr('integrity.close'))),
+    ],
+  );
+}
+
+/// One step of a history.
+class TimelineEntry extends StatelessWidget {
+  const TimelineEntry({super.key, required this.title, required this.lines});
+  final String title;
+  final List<String> lines;
+
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        border: BorderDirectional(start: BorderSide(color: Theme.of(context).colorScheme.primary, width: 3)),
+      ),
+      child: Padding(
+        padding: const EdgeInsetsDirectional.only(start: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 2,
+          children: [
+            Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+            for (final line in lines) Text(line, style: mutedText(context)),
+          ],
+        ),
+      ),
+    ),
+  );
 }

@@ -62,3 +62,16 @@ String questionStatusText(BuildContext context, String status) =>
 List<(String, String)> choices(BuildContext context, Map<String, String> texts) => [
   for (final MapEntry(:key, :value) in texts.entries) (key, context.tr(value)),
 ];
+
+String attemptStatusText(BuildContext context, String status) => _word(context, const {
+  'in_progress': 'app.attemptWriting',
+  'submitted': 'app.attemptSubmitted',
+  'expired': 'app.attemptExpired',
+}, status)!;
+
+String memberStatusText(BuildContext context, String status) => _word(context, const {
+  'active': 'adminPeople.active',
+  'pending': 'adminPeople.pendingApproval',
+  'rejected': 'adminPeople.rejectedDisabled',
+  'disabled': 'adminPeople.rejectedDisabled',
+}, status)!;

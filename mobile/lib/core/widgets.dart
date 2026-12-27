@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -220,6 +222,7 @@ class InfoCard extends StatelessWidget {
     this.strong,
     this.action,
     this.onTap,
+    this.menu,
   });
   final String title;
   final List<Widget> lines;
@@ -228,6 +231,9 @@ class InfoCard extends StatelessWidget {
   final String? strong;
   final Widget? action;
   final VoidCallback? onTap;
+
+  /// Next to the title.
+  final Widget? menu;
 
   @override
   Widget build(BuildContext context) {
@@ -244,7 +250,12 @@ class InfoCard extends StatelessWidget {
               child: Icon(icon, color: theme.colorScheme.onSurfaceVariant),
             ),
           if (pill case final pill?) Align(alignment: AlignmentDirectional.centerStart, child: pill),
-          Text(title, style: theme.textTheme.titleMedium),
+          Row(
+            children: [
+              Expanded(child: Text(title, style: theme.textTheme.titleMedium)),
+              ?menu,
+            ],
+          ),
           ...lines,
           if (strong case final strong?)
             Text(strong, style: theme.textTheme.titleLarge?.copyWith(color: theme.colorScheme.primary)),
@@ -342,8 +353,16 @@ typedef OpenUrl = Future<bool> Function(Uri url);
 /// Opens the phone's browser; replaced in tests.
 final openUrlProvider = Provider<OpenUrl>(
   (ref) =>
-      (url) => launchUrl(url, mode: LaunchMode.externalApplication),
+      (url) => openOutside(url, website: ref.read(configProvider).website('/')),
 );
+
+/// Android would give a page of the website that is also an app link (US-69)
+/// back to the app, so it is sent to the browser. iOS does that by itself.
+Future<bool> openOutside(Uri url, {required Uri website}) async =>
+    defaultTargetPlatform == TargetPlatform.android && url.host == website.host
+    ? await _browser.invokeMethod<bool>('open', '$url') ?? false
+    : await launchUrl(url, mode: LaunchMode.externalApplication);
+const _browser = MethodChannel('masterminds/browser');
 
 /// Opens a page of the website, or says its address when that fails.
 Future<void> openWebsite(BuildContext context, WidgetRef ref, String path) =>

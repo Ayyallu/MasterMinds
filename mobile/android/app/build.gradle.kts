@@ -1,3 +1,5 @@
+import java.net.URI
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -12,6 +14,12 @@ val uploadKeyFile = rootProject.file("key.properties")
 val uploadKey = Properties().apply {
     if (uploadKeyFile.exists()) uploadKeyFile.inputStream().use { load(it) }
 }
+
+// The website whose links open the app (US-69): the host of API_BASE_URL.
+val linkHost = (findProperty("dart-defines") as String?).orEmpty().split(",")
+    .map { String(Base64.getDecoder().decode(it)) }
+    .firstOrNull { it.startsWith("API_BASE_URL=https://") }
+    ?.let { URI(it.substringAfter("=")).host } ?: "links.invalid"
 
 android {
     namespace = "com.masterminds.app"
@@ -28,6 +36,7 @@ android {
 
     defaultConfig {
         applicationId = "com.masterminds.app"
+        manifestPlaceholders["linkHost"] = linkHost
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

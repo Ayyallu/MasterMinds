@@ -52,6 +52,7 @@ type CollegeDashboard = {
   offerings: Offering[];
   ai_usage: { month: string; jobs: number; questions: number; spent_inr: string; unpriced_jobs: number };
   pending_registrations?: number;
+  deletion_requests?: number;
   ai_budget?: AiBudget;
 };
 type PlatformDashboard = {
@@ -259,6 +260,9 @@ function AdminBody({ d }: { d: CollegeDashboard }) {
         <Tile label={tr("admin.awaitingApproval")} value={d.exams_by_status.awaiting_approval ?? 0} href="/admin/exams" />
         <Tile label={tr("admin.liveNow")} value={d.exams_by_status.live ?? 0} href="/admin/exams" />
         <Tile label={tr("admin.pendingRegistrations")} value={d.pending_registrations ?? 0} href="/admin/people" />
+        {Boolean(d.deletion_requests) && (
+          <Tile label={tr("deletionAdmin.title")} value={d.deletion_requests ?? 0} href="/admin/deletion-requests" />
+        )}
         <Tile label={tr("admin.questionsInReview")} value={d.questions_in_review} href="/admin/questions" />
         {b && <Tile label={tr("admin.aiBudgetUsed2")} value={`${b.percent_used}%`} href="/admin/ai-usage" />}
       </div>

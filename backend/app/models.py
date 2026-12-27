@@ -111,6 +111,9 @@ class Institution(Base):
     chat_allowed: Mapped[bool] = mapped_column(
         Boolean, default=False, nullable=False, server_default=text("false")
     )
+    # US-105: how long the college says it keeps results; shown to a person who
+    # asks for deletion. Nothing is deleted by it. NULL = not said.
+    records_kept_years: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class User(Base):
@@ -1819,6 +1822,38 @@ class Notification(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, nullable=False
     )
+
+
+class DeletionStatus(str, enum.Enum):
+    open = "open"
+    withdrawn = "withdrawn"
+    declined = "declined"
+    done = "done"
+
+
+class DeletionRequest(Base):
+    """US-105: a person asked one of their colleges to delete their account."""
+
+    __tablename__ = "deletion_requests"
+    __table_args__ = (
+        Index(
+            "uq_deletion_request_open", "user_id", "institution_id", unique=True,
+            postgresql_where=text("status = 'open'"), sqlite_where=text("status = 'open'"),
+        ),
+        Index("ix_deletion_requests_college", "institution_id", "status", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    institution_id: Mapped[int] = mapped_column(ForeignKey("institutions.id", ondelete="CASCADE"), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), default=DeletionStatus.open.value, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    decided_by_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    # Why the college declined.
+    reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
 
 
 class StudentAccommodation(Base):

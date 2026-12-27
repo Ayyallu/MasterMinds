@@ -58,6 +58,9 @@ jobs:
       - name: Check translations
         working-directory: frontend
         run: npm run check:messages
+      - name: App links agree with the mobile app
+        working-directory: frontend
+        run: npm run check:app-links
       - name: Lint
         working-directory: frontend
         run: npm run lint

@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:masterminds_app/core/dialogs.dart';
 import 'package:masterminds_app/core/format.dart';
 import 'package:masterminds_app/core/strings.dart';
+import 'package:masterminds_app/features/staff/exam_detail.dart' show ActionBar;
 import 'package:masterminds_app/features/student/reminders.dart' show clockProvider;
 import 'package:material_ui/material_ui.dart';
 import 'package:timezone/timezone.dart' as tz;
@@ -532,7 +533,7 @@ void main() {
         await tester.pumpWidget(const SizedBox());
         await open(tester, exam(status), role: 'teacher');
         expect(find.byTooltip('More actions'), findsNothing);
-        expect(find.byType(FilledButton), findsNothing);
+        expect(find.byType(ActionBar), findsNothing);
       }
     });
 

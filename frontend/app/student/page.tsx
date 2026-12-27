@@ -6,6 +6,7 @@ import { api, clearTokens, getToken, isAuthFailure, signOutSession } from "@/lib
 import { redirectToLogin, signOutToLogin } from "@/lib/loginRedirect";
 import { AuthLayout } from "@/components/AuthLayout";
 import { PasswordCard } from "@/components/ChangePassword";
+import { DeleteAccountCard } from "@/components/DeleteAccount";
 import { MustChangePassword } from "@/components/MustChangePassword";
 import { CollegeSwitcher } from "@/components/CollegeSwitcher";
 import { StudentShell } from "@/components/StudentShell";
@@ -306,6 +307,7 @@ export default function StudentHome() {
           {me.chat_available && <ChatCard institutionId={me.active_institution_id} />}
           <StudentProfileCard institutionId={me.active_institution_id} />
           <PasswordCard />
+          <DeleteAccountCard />
           <StudentInstitutionCard institutionId={me.active_institution_id} />
         </aside>
       </div>

@@ -38,7 +38,7 @@ from app.models import (
     UserStatus,
 )
 from app.schemas import CurrentUser
-from app.services import ai_budget_service, ai_usage_service, exam_service
+from app.services import ai_budget_service, ai_usage_service, deletion_service, exam_service
 from app.services.auth_service import AuthError
 
 LIST_LIMIT = 10
@@ -169,6 +169,7 @@ async def college_dashboard(session: AsyncSession, institution_id: int, current:
         ),
     }
     if is_admin:
+        out["deletion_requests"] = await deletion_service.count_open(session, institution_id)
         out["pending_registrations"] = int(
             await session.scalar(
                 select(func.count(InstitutionMembership.id)).where(

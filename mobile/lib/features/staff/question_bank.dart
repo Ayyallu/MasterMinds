@@ -206,11 +206,7 @@ class _QuestionBankState extends ConsumerState<QuestionBank> {
                 status == null ? context.tr('app.allStatuses') : questionStatusText(context, status),
             onChosen: (status) => setState(() => _filter = _withStatus(status)),
           ),
-          OutlinedButton.icon(
-            onPressed: _openFilters,
-            icon: const Icon(Icons.tune),
-            label: Text(set == 0 ? context.tr('app.filters') : '${context.tr('app.filters')} ($set)'),
-          ),
+          FilterButton(count: set, onPressed: _openFilters),
         ],
       ),
     );
