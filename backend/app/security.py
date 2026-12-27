@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import hashlib
 import hmac
 import secrets
@@ -90,6 +91,21 @@ def decode_access_token(token: str) -> dict:
 # --- Refresh / reset tokens (opaque, stored hashed) ---
 def generate_opaque_token() -> str:
     return secrets.token_urlsafe(48)
+
+
+def next_refresh_token(token: str) -> str:
+    """The refresh token that replaces `token`.
+
+    It is derived, not random, so that a refresh whose reply was lost can be
+    answered again with the same token although only hashes are stored. Without
+    JWT_SECRET nobody can work it out from the old token.
+    """
+    digest = hmac.new(
+        get_settings().jwt_secret.encode("utf-8"),
+        b"refresh-rotation|" + token.encode("utf-8"),
+        hashlib.sha512,
+    ).digest()
+    return base64.urlsafe_b64encode(digest[:48]).decode("ascii")
 
 
 def hash_token(token: str) -> str:

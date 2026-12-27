@@ -1,7 +1,7 @@
 import logging
 from functools import lru_cache
 
-from pydantic import field_validator
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -43,6 +43,10 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     access_token_ttl_minutes: int = 15
     refresh_token_ttl_days: int = 7
+    # When the reply to a refresh is lost on a bad network, the same request
+    # sent again within this many seconds gets the same new token (B5). 0
+    # turns it off: every second use of a refresh token ends the session.
+    refresh_grace_seconds: int = Field(default=30, ge=0, le=60)
     password_reset_ttl_minutes: int = 30
 
     # httpOnly refresh cookie (US-06). The browser reaches the API through the
