@@ -18,6 +18,7 @@ import 'features/auth/status_screens.dart';
 import 'features/chat/chat_screen.dart';
 import 'features/exam/exam_screen.dart';
 import 'features/exam/result_screen.dart';
+import 'features/staff/academic_page.dart';
 import 'features/staff/ai_generate.dart';
 import 'features/staff/chat_reports.dart';
 import 'features/staff/course_detail.dart';
@@ -31,6 +32,7 @@ import 'features/staff/invitations.dart';
 import 'features/staff/question_bank.dart';
 import 'features/staff/staff_home.dart';
 import 'features/staff/staff_lists.dart';
+import 'features/staff/student_import.dart';
 import 'features/staff/students.dart';
 import 'features/student/profile_screen.dart';
 import 'features/student/reminders.dart';
@@ -168,6 +170,10 @@ final routerProvider = Provider<GoRouter>((ref) {
             ],
           ),
           GoRoute(
+            path: 'academic',
+            builder: (_, _) => _ForStaff((s) => AcademicPage(session: s)),
+          ),
+          GoRoute(
             path: 'reports',
             builder: (_, _) => _ForStaff((s) => ChatReports(session: s)),
           ),
@@ -208,6 +214,12 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: 'people',
             builder: (_, _) => _ForStaff((s) => StudentRecords(session: s)),
+            routes: [
+              GoRoute(
+                path: 'import',
+                builder: (_, _) => _ForStaff((s) => StudentImport(session: s)),
+              ),
+            ],
           ),
           GoRoute(
             path: 'members',

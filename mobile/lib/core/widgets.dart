@@ -443,13 +443,16 @@ class ButtonRow extends StatelessWidget {
 
 /// The rarer actions, by the key of their text.
 class MoreMenu extends StatelessWidget {
-  const MoreMenu(this.actions, {super.key, this.enabled = true});
+  const MoreMenu(this.actions, {super.key, this.enabled = true, this.icon, this.tooltip});
   final Map<String, Future<void> Function()> actions;
   final bool enabled;
+  final IconData? icon;
+  final String? tooltip;
 
   @override
   Widget build(BuildContext context) => PopupMenuButton<Future<void> Function()>(
-    tooltip: context.tr('app.moreActions'),
+    icon: icon == null ? null : Icon(icon),
+    tooltip: tooltip ?? context.tr('app.moreActions'),
     enabled: enabled,
     onSelected: (action) => action(),
     itemBuilder: (context) => [

@@ -16,7 +16,14 @@ enum FileKind {
   syllabus(['pdf', 'txt', 'md'], ['application/pdf', 'text/plain', 'text/markdown'], [
     'com.adobe.pdf',
     'public.plain-text',
-  ]);
+  ]),
+
+  /// A table. Many phones call it plain text or an Excel file.
+  csv(
+    ['csv', 'txt'],
+    ['text/csv', 'text/comma-separated-values', 'text/plain', 'application/csv', 'application/vnd.ms-excel'],
+    ['public.comma-separated-values-text', 'public.plain-text'],
+  );
 
   const FileKind(this.extensions, this.mimeTypes, this.appleTypes);
   final List<String> extensions;
@@ -98,7 +105,26 @@ class SystemFiles implements PhoneFiles {
       ],
     );
     if (file == null) return null;
-    return (name: file.name, bytes: await file.length() > maxBytes ? null : await file.readAsBytes());
+    try {
+      return (name: file.name, bytes: await file.length() > maxBytes ? null : await file.readAsBytes());
+    } finally {
+      await _deleteCopy(file.path);
+    }
+  }
+
+  /// The phone gives the app a copy of the chosen file in a temporary folder.
+  Future<void> _deleteCopy(String path) async {
+    if (kIsWeb) return;
+    try {
+      final copy = File(path).resolveSymbolicLinksSync();
+      final temporary = [
+        await getTemporaryDirectory(),
+        Directory.systemTemp,
+      ].map((folder) => folder.resolveSymbolicLinksSync());
+      if (temporary.any((folder) => copy.startsWith('$folder/'))) await File(copy).delete();
+    } on Exception {
+      /* the phone empties the folder itself */
+    }
   }
 
   @override
