@@ -20,18 +20,7 @@ class AuthRepository {
         'password': password,
       },
     );
-    return _read(json, (Map<String, Object?> j) {
-      return Tokens(access: j['access_token']! as String, refresh: j['refresh_token'] as String?);
-    });
-  }
-
-  Future<Me> me(String accessToken) async =>
-      _read(await _api.get('/auth/me', token: accessToken), Me.fromJson);
-
-  Future<void> logout(Tokens tokens) async {
-    if (tokens.refresh case final refresh?) {
-      await _api.post('/auth/logout', body: {'refresh_token': refresh});
-    }
+    return Tokens.fromJson(json);
   }
 
   Future<List<College>> searchColleges(String term) async => _read(

@@ -1,7 +1,18 @@
+import '../../core/api_client.dart';
+import '../../core/strings.dart';
+
 class Tokens {
   const Tokens({required this.access, this.refresh});
   final String access;
   final String? refresh;
+
+  factory Tokens.fromJson(Object? json) => switch (json) {
+    {'access_token': final String access, 'refresh_token': final String refresh} => Tokens(
+      access: access,
+      refresh: refresh,
+    ),
+    _ => throw ApiException(0, tr('app.serverError')),
+  };
 }
 
 /// What the public lookup returns for an active college (US-48).
@@ -40,6 +51,15 @@ class Me {
   final Map<int, List<String>> rolesByCollege;
   final int? lastCollegeId;
   final bool mustChangePassword;
+
+  /// An answer of an unexpected shape is a server problem, not a crash.
+  static Me parse(Object? json) {
+    try {
+      return Me.fromJson(json! as Map<String, Object?>);
+    } on TypeError {
+      throw ApiException(0, tr('app.serverError'));
+    }
+  }
 
   factory Me.fromJson(Map<String, Object?> json) => Me(
     id: json['id']! as int,

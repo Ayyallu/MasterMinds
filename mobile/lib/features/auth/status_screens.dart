@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/strings.dart';
 import '../../core/widgets.dart';
 import 'session.dart';
+import 'sign_out_button.dart';
 
 /// Shown while the app opens, or when it could not reach the server.
 class StartScreen extends ConsumerWidget {
@@ -25,7 +26,7 @@ class StartScreen extends ConsumerWidget {
           const SizedBox(height: 24),
           FilledButton(onPressed: controller.restore, child: Text(tr('app.retry'))),
           const SizedBox(height: 8),
-          TextButton(onPressed: controller.signOut, child: Text(tr('app.signOut'))),
+          TextButton(onPressed: () => askSignOut(context, ref), child: Text(tr('app.signOut'))),
         ],
       ),
     );

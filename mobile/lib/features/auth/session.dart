@@ -9,6 +9,7 @@ import '../../core/storage.dart';
 import '../../core/strings.dart';
 import 'auth_repository.dart';
 import 'models.dart';
+import 'session_api.dart';
 
 final configProvider = Provider<AppConfig>((ref) => throw UnimplementedError('set in main'));
 final settingsProvider = Provider<LocalSettings>((ref) => throw UnimplementedError('set in main'));
@@ -18,9 +19,34 @@ final httpClientProvider = Provider<http.Client>((ref) {
   ref.onDispose(client.close);
   return client;
 });
-final authRepositoryProvider = Provider<AuthRepository>(
-  (ref) => AuthRepository(ApiClient(ref.watch(configProvider), ref.watch(httpClientProvider))),
+final _apiProvider = Provider<ApiClient>(
+  (ref) => ApiClient(ref.watch(configProvider), ref.watch(httpClientProvider)),
 );
+final authRepositoryProvider = Provider<AuthRepository>((ref) => AuthRepository(ref.watch(_apiProvider)));
+
+/// Every screen of a signed-in user sends its requests through this.
+final sessionApiProvider = Provider<SessionApi>(
+  (ref) => SessionApi(ref.watch(_apiProvider), ref.watch(tokenStoreProvider)),
+);
+
+/// What the signed-in user has on this phone besides the tokens. It is kept
+/// when the session ends by itself and deleted when the user signs out.
+abstract interface class UserData {
+  /// Answers that the server does not have yet.
+  Future<int> unsavedAnswers();
+  Future<void> delete();
+}
+
+class _NoUserData implements UserData {
+  const _NoUserData();
+  @override
+  Future<int> unsavedAnswers() async => 0;
+  @override
+  Future<void> delete() async {}
+}
+
+/// Exam answers are added here by US-75.
+final userDataProvider = Provider<UserData>((ref) => const _NoUserData());
 
 sealed class Session {
   const Session();
@@ -51,7 +77,10 @@ class UseWebsite extends Session {
 }
 
 class SignedInStudent extends Session {
-  const SignedInStudent({required this.me, required this.college});
+  const SignedInStudent({required this.me, required this.college, this.resumed = false});
+
+  /// The same person whose session had expired: go back to their page.
+  final bool resumed;
   final Me me;
   final ({int id, String code, String name}) college;
 }
@@ -60,11 +89,14 @@ final sessionProvider = NotifierProvider<SessionController, Session>(SessionCont
 
 class SessionController extends Notifier<Session> {
   AuthRepository get _auth => ref.read(authRepositoryProvider);
-  TokenStore get _tokens => ref.read(tokenStoreProvider);
+  SessionApi get _api => ref.read(sessionApiProvider);
   LocalSettings get _settings => ref.read(settingsProvider);
+
+  int? _expiredUserId;
 
   @override
   Session build() {
+    _api.onEnded = _expired;
     unawaited(Future.microtask(restore));
     return const SessionStarting();
   }
@@ -72,22 +104,31 @@ class SessionController extends Notifier<Session> {
   /// Opens the app where the user left off.
   Future<void> restore() async {
     state = const SessionStarting();
-    if (await _settings.takeFirstRun()) await _tokens.clear();
-    final tokens = await _tokens.read();
+    final store = ref.read(tokenStoreProvider);
+    if (await _settings.takeFirstRun()) await store.clear();
+    final tokens = await store.read();
     if (tokens == null) {
       state = const SignedOut();
       return;
     }
+    _api.open(tokens);
     try {
-      await _enter(tokens, preferCode: _settings.lastCollege?.code);
+      await _enter(preferCode: _settings.lastCollege?.code);
+    } on SessionEnded {
+      /* _expired has opened the sign-in screen */
     } on ApiException catch (e) {
       if (e.isTemporary) {
         state = SessionUnreachable(e.message);
       } else {
-        await _end(tokens);
-        state = SignedOut(notice: e.status == 401 ? tr('app.sessionEnded') : e.message);
+        await _api.close();
+        state = SignedOut(notice: e.message);
       }
     }
+  }
+
+  /// The user is back in the app: try again if the server was out of reach.
+  Future<void> appResumed() async {
+    if (state is SessionUnreachable) await restore();
   }
 
   /// Throws an [ApiException] with the message to show.
@@ -106,46 +147,42 @@ class SessionController extends Notifier<Session> {
       rethrow;
     }
     if (!byEmail && college != null) await _settings.setLastCollege(college);
+    // Kept on the phone only after `_enter` accepted the account.
+    _api.open(tokens);
     try {
-      await _enter(tokens, preferCode: byEmail ? null : college?.code);
+      await _enter(preferCode: byEmail ? null : college?.code);
     } on ApiException {
-      await _end(tokens); // do not leave a session nobody can see
+      await _api.close(); // do not leave a session nobody can see
       rethrow;
     }
   }
 
-  Future<void> _enter(Tokens tokens, {String? preferCode}) async {
-    final me = await _auth.me(tokens.access);
+  Future<void> _enter({String? preferCode}) async {
+    final me = Me.parse(await _api.get('/auth/me'));
     final college = me.studentCollege(preferCode: preferCode);
     if (college == null || me.mustChangePassword) {
-      await _end(tokens);
+      await _api.close();
       state = UseWebsite(college == null ? WebsiteReason.staff : WebsiteReason.newPassword);
       return;
     }
-    await _tokens.write(tokens);
-    state = SignedInStudent(me: me, college: college);
+    await _api.keep();
+    state = SignedInStudent(me: me, college: college, resumed: me.id == _expiredUserId);
+    _expiredUserId = null;
+  }
+
+  /// The server ended the session. Answers on this phone are kept: they are
+  /// sent when the same student signs in again.
+  void _expired() {
+    if (state case SignedInStudent(:final me)) _expiredUserId = me.id;
+    state = SignedOut(notice: tr('login.sessionExpired'));
   }
 
   Future<void> signOut() async {
-    final tokens = await _tokens.read();
-    await _tokens.clear();
+    await ref.read(userDataProvider).delete();
+    await _api.close();
+    _expiredUserId = null;
     state = const SignedOut();
-    if (tokens != null) await _logout(tokens);
   }
 
   void backToSignIn() => state = const SignedOut();
-
-  Future<void> _end(Tokens tokens) async {
-    await _tokens.clear();
-    unawaited(_logout(tokens));
-  }
-
-  /// The phone has already forgotten the session; telling the server can fail.
-  Future<void> _logout(Tokens tokens) async {
-    try {
-      await _auth.logout(tokens);
-    } on ApiException {
-      /* offline: the refresh token expires by itself */
-    }
-  }
 }

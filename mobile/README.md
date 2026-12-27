@@ -1,6 +1,6 @@
 # MasterMinds for Android and iOS
 
-One Flutter app on the existing API. Stories: `specs/masterminds_mobile_app_user_stories.md`. Built so far: US-66 (sign in).
+One Flutter app on the existing API. Stories: `specs/masterminds_mobile_app_user_stories.md`. Built so far: US-66 (sign in) and US-67 (staying signed in).
 
 ## Run it
 
@@ -25,6 +25,7 @@ flutter analyze && flutter test
 ## Rules
 
 - Tokens are only in the Keychain or Keystore (`SecureTokenStore`). Never log requests, tokens or answers.
+- Requests of a signed-in user go through `sessionApiProvider`, never straight to `ApiClient`: it refreshes the session once for all of them.
 - The app never repeats a request by itself unless its story says so.
 - Texts are in `lib/core/strings.dart`, with the website's keys and texts; a test compares them. App-only keys start with `app.`.
 - Tests use `test/support.dart`: a fake API with synthetic data and the server's real messages.

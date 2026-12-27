@@ -8,6 +8,19 @@ import 'features/auth/session.dart';
 import 'features/auth/status_screens.dart';
 import 'features/student/student_home.dart';
 
+bool _isStudentPage(Uri uri) =>
+    !uri.hasScheme && !uri.hasAuthority && (uri.path == '/student' || uri.path.startsWith('/student/'));
+
+/// The student page to return to, carried through the sign-in screen.
+String? _from(Uri here) {
+  if (_isStudentPage(here)) return '$here';
+  final from = Uri.tryParse(here.queryParameters['from'] ?? '');
+  return from != null && _isStudentPage(from) ? '$from' : null;
+}
+
+String _with(String path, String? from) =>
+    from == null ? path : '${Uri(path: path, queryParameters: {'from': from})}';
+
 /// Every page follows the session, so no screen can be open without it.
 final routerProvider = Provider<GoRouter>((ref) {
   final changed = ValueNotifier(0);
@@ -16,13 +29,21 @@ final routerProvider = Provider<GoRouter>((ref) {
     initialLocation: '/start',
     refreshListenable: changed,
     redirect: (context, state) {
-      final home = switch (ref.read(sessionProvider)) {
-        SessionStarting() || SessionUnreachable() => '/start',
-        SignedOut() => '/login',
-        UseWebsite() => '/website',
-        SignedInStudent() => '/student',
-      };
-      return state.matchedLocation == home ? null : home;
+      final here = state.uri;
+      switch (ref.read(sessionProvider)) {
+        case SessionStarting() || SessionUnreachable():
+          return here.path == '/start' ? null : _with('/start', _from(here));
+        case SignedOut(:final notice):
+          if (here.path == '/login') return null;
+          // Only a session that ended by itself leads back to the page.
+          return notice == null ? '/login' : _with('/login', _from(here));
+        case UseWebsite():
+          return here.path == '/website' ? null : '/website';
+        case SignedInStudent(:final resumed):
+          if (_isStudentPage(here)) return null;
+          final from = _from(here);
+          return resumed && from != null ? from : '/student';
+      }
     },
     routes: [
       GoRoute(path: '/start', builder: (_, _) => const StartScreen()),
@@ -57,11 +78,30 @@ class _ForSession<S extends Session> extends ConsumerWidget {
   };
 }
 
-class MasterMindsApp extends ConsumerWidget {
+class MasterMindsApp extends ConsumerStatefulWidget {
   const MasterMindsApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => MaterialApp.router(
+  ConsumerState<MasterMindsApp> createState() => _MasterMindsAppState();
+}
+
+class _MasterMindsAppState extends ConsumerState<MasterMindsApp> {
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onResume: () => ref.read(sessionProvider.notifier).appResumed());
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => MaterialApp.router(
     title: 'MasterMinds',
     debugShowCheckedModeBanner: false,
     theme: appTheme(Brightness.light),

@@ -32,17 +32,18 @@ class ApiClient {
   final Duration timeout;
 
   Future<Object?> get(String path, {Map<String, String>? query, String? token}) =>
-      _send('GET', path, query: query, token: token);
+      send('GET', path, query: query, token: token);
 
   Future<Object?> post(String path, {Object? body, String? token}) =>
-      _send('POST', path, body: body, token: token);
+      send('POST', path, body: body, token: token);
 
-  Future<Object?> _send(
+  Future<Object?> send(
     String method,
     String path, {
     Map<String, String>? query,
     Object? body,
     String? token,
+    Duration? timeout,
   }) async {
     final request = http.Request(method, config.api(path, query))
       ..followRedirects =
@@ -56,7 +57,7 @@ class ApiClient {
 
     final http.Response response;
     try {
-      response = await _http.send(request).then(http.Response.fromStream).timeout(timeout);
+      response = await _http.send(request).then(http.Response.fromStream).timeout(timeout ?? this.timeout);
     } on Exception {
       // No connection, a refused certificate, a reset or a timeout.
       throw ApiException(0, tr('app.network'));

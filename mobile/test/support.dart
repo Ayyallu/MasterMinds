@@ -36,6 +36,15 @@ class MemorySettings implements LocalSettings {
   }
 }
 
+class MemoryUserData implements UserData {
+  int unsaved = 0;
+  bool deleted = false;
+  @override
+  Future<int> unsavedAnswers() async => unsaved;
+  @override
+  Future<void> delete() async => deleted = true;
+}
+
 typedef Reply = (int status, Object? body);
 
 /// A stand-in for the API with synthetic data. Replies follow the real
@@ -110,6 +119,7 @@ class TestApp {
   final MemoryTokens tokens;
   final List<Uri> opened = [];
   bool canOpen = true;
+  final MemoryUserData data = MemoryUserData();
 
   Future<void> start(WidgetTester tester) async {
     await tester.pumpWidget(
@@ -120,6 +130,7 @@ class TestApp {
           settingsProvider.overrideWithValue(settings),
           tokenStoreProvider.overrideWithValue(tokens),
           httpClientProvider.overrideWithValue(MockClient(api.call)),
+          userDataProvider.overrideWithValue(data),
           openUrlProvider.overrideWithValue((url) async {
             opened.add(url);
             return canOpen;

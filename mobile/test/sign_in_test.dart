@@ -288,8 +288,9 @@ void main() {
     testWidgets('an ended session asks to sign in again', (tester) async {
       final app = TestApp()..tokens.value = const Tokens(access: 'a', refresh: 'r');
       app.api.on['GET /auth/me'] = (_) => (401, {'detail': 'Token expired'});
+      app.api.on['POST /auth/refresh'] = (_) => (401, {'detail': 'Refresh token expired'});
       await app.start(tester);
-      expect(find.text(tr('app.sessionEnded')), findsOneWidget);
+      expect(find.text(tr('login.sessionExpired')), findsOneWidget);
       expect(app.tokens.value, isNull);
     });
 
