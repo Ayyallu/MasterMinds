@@ -24,7 +24,7 @@ from app.ai.batched import BatchedProvider
 from app.ai.factory import KEY_PROVIDERS, build_provider, default_model
 from app.config import get_settings
 from app.models import AiPlatformSettings, AiProviderKey, Institution
-from app.services import ai_budget_service
+from app.services import ai_budget_service, chat_switch
 from app.services.auth_service import AuthError, record_audit
 
 NOT_READY = "AI keys cannot be saved yet: AI_KEYS_SECRET (32 or more random characters) is not set on the server."
@@ -170,7 +170,7 @@ async def list_keys(session: AsyncSession, institution_id: int | None) -> dict:
     }
     out = {
         "can_save": ai_key_crypto.ready(),
-        "chat_available": get_settings().chat_enabled,
+        "chat_available": await chat_switch.available(session, institution_id),
         "active": await active(session, institution_id),
         "keys": [_out(p, rows.get(p)) for p in KEY_PROVIDERS],
     }
@@ -330,11 +330,12 @@ async def test_key(session: AsyncSession, *, actor_id: int, institution_id: int 
     """Send one tiny request with the saved key to each model it is used with."""
     built, row = await _for_call(session, institution_id, provider, None, None)
     row_id, sealed, model, chat_model = row.id, row.encrypted_key, row.model, row.chat_model
+    chat = await chat_switch.available(session, institution_id)
     await session.commit()
     message = None
     try:
         await built.check()
-        if chat_model and chat_model != model and get_settings().chat_enabled:
+        if chat_model and chat_model != model and chat:
             built.model = chat_model
             await built.check()
     except ProviderError as exc:

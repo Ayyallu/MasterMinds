@@ -107,6 +107,10 @@ class Institution(Base):
     ai_own_key_allowed: Mapped[bool] = mapped_column(
         Boolean, default=True, nullable=False, server_default=text("true")
     )
+    # Whether the Super Admin has made the chatbot available to this college.
+    chat_allowed: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False, server_default=text("false")
+    )
 
 
 class User(Base):

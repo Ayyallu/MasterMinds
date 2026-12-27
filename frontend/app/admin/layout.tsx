@@ -24,6 +24,7 @@ function buildNav(me: Me): NavGroup[] {
           { href: "/admin/ai-budgets", label: tr("adminLayout.aiBudgets"), icon: <Icon.Sparkles size={18} /> },
           { href: "/admin/ai-keys", label: tr("adminLayout.aiKeys"), icon: <Icon.Settings size={18} /> },
           { href: "/admin/ai-usage", label: tr("adminLayout.aiUsage"), icon: <Icon.Chart size={18} /> },
+          { href: "/admin/chatbot", label: tr("adminLayout.chatbot"), icon: <Icon.Sparkles size={18} /> },
           { href: "/admin/reports", label: tr("adminLayout.reports"), icon: <Icon.Chart size={18} /> },
           { href: "/admin/audit", label: tr("adminLayout.auditLog"), icon: <Icon.Shield size={18} /> },
         ],

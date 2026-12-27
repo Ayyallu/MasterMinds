@@ -247,3 +247,51 @@ def test_faculty_correct_a_reported_answer(page: Page) -> None:
     expect(page.get_by_text("In the course material")).to_be_visible()
     assert [c[2] for c in api.calls] == [{"correction": "It needs four conditions."},
                                          {"question": "What is a deadlock?", "no_exam_questions": True}]
+
+
+class PlatformApi(ChatApi):
+    """The Super Admin's list of colleges."""
+
+    def __init__(self) -> None:
+        super().__init__({"id": 1, "full_name": "Root Admin", "email": "root@example.com", "is_super_admin": True,
+                          "roles": ["super_admin"], "institution_ids": [], "mfa_enabled": True,
+                          "mfa_setup_required": False}, available=False)
+        self.colleges = [
+            {"institution_id": 7, "name": "ABC Engineering", "code": "ABCE", "allowed": False, "on_for_students": False, "documents": 0},
+            {"institution_id": 8, "name": "XYZ Arts", "code": "XYZA", "allowed": True, "on_for_students": True, "documents": 3},
+        ]
+
+    def handle(self, route) -> None:
+        req = route.request
+        path = req.url.split("/api", 1)[1]
+        if path == "/admin/chat/colleges":
+            return route.fulfill(json={"server_on": True, "colleges": self.colleges})
+        if path.startswith("/admin/chat/colleges/"):
+            self.calls.append(("PUT", path, req.post_data_json))
+            college = next(c for c in self.colleges if path.endswith(f"/{c['institution_id']}"))
+            college["allowed"] = req.post_data_json["allowed"]
+            return route.fulfill(json={})
+        super().handle(route)
+
+
+def test_super_admin_turns_the_chatbot_on_and_off_per_college(page: Page) -> None:
+    api = PlatformApi()
+    _open(page, api, "/admin/institutions")
+    page.get_by_role("link", name="Chatbot").click()
+    abc = page.get_by_role("row", name=re.compile("ABC Engineering"))
+    expect(abc.get_by_role("cell", name="Off", exact=True)).to_have_count(2)
+    assert_accessible(page, "chatbot per college")
+    page.get_by_role("button", name="Turn on the chatbot for ABC Engineering").click()
+    expect(abc).to_contain_text("Waiting for the College Admin")
+    page.get_by_role("button", name="Turn off the chatbot for XYZ Arts").click()
+    expect(page.get_by_role("button", name="Turn on the chatbot for XYZ Arts")).to_be_visible()
+    assert [(c[1], c[2]) for c in api.calls] == [("/admin/chat/colleges/7", {"allowed": True}),
+                                                 ("/admin/chat/colleges/8", {"allowed": False})]
+
+
+def test_the_chatbot_follows_the_college_in_use(page: Page) -> None:
+    api = ChatApi(ADMIN)  # available in some college, but not this one
+    api.me["colleges"] = [{"id": INST, "code": "ABC", "name": "ABC", "chat_available": False}]
+    _open(page, api, "/admin/courses")
+    expect(page.get_by_role("link", name="Languages")).to_be_visible()
+    expect(page.get_by_role("link", name="Chatbot")).to_have_count(0)

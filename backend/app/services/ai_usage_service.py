@@ -18,7 +18,6 @@ from decimal import Decimal
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import get_settings
 from app.models import (
     AiMonthlySpend,
     AiPlatformSettings,
@@ -29,6 +28,7 @@ from app.models import (
     Institution,
     User,
 )
+from app.services import chat_switch
 from app.services.ai_budget_service import (
     WARN_AT,
     _money,
@@ -177,7 +177,7 @@ async def college_usage(session: AsyncSession, institution: Institution, month_t
 async def _chatbot(session: AsyncSession, institution_id: int, month: date) -> dict | None:
     """US-63: the chatbot's own part, per course (no course: the college itself,
     US-65) and never per person. None
-    while the server has no chatbot and nothing was asked."""
+    while the college has no chatbot and nothing was asked."""
     rows = (
         await session.execute(
             select(ChatUsage, Course.code, Course.name)
@@ -186,7 +186,7 @@ async def _chatbot(session: AsyncSession, institution_id: int, month: date) -> d
             .order_by(ChatUsage.cost_inr.desc(), ChatUsage.questions.desc(), Course.code, Course.id)
         )
     ).all()
-    if not rows and not get_settings().chat_enabled:
+    if not rows and not await chat_switch.available(session, institution_id):
         return None
     return {
         "questions": sum(u.questions for u, _, _ in rows),

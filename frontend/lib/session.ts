@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, clearTokens, getToken, isAuthFailure, signOutSession } from "@/lib/api";
 import { signOutToLogin } from "@/lib/loginRedirect";
 
-export type CollegeRef = { id: number; code: string; name: string };
+export type CollegeRef = { id: number; code: string; name: string; chat_available?: boolean };
 
 export type Me = {
   id: number;
@@ -32,7 +32,7 @@ export type Me = {
   mfa_setup_required?: boolean;
   /** US-57: an administrator reset the password; a new one must be chosen first. */
   must_change_password?: boolean;
-  /** US-61: this server offers the college chatbot. */
+  /** The Super Admin has made the chatbot available to the active college. */
   chat_available?: boolean;
 };
 
@@ -59,6 +59,7 @@ export function scopeMe(raw: Me, prefer?: (me: Me, id: number) => boolean): Me {
     ...base,
     active_institution_id: active,
     roles: rolesIn(base, active),
+    chat_available: raw.colleges?.find((c) => c.id === active)?.chat_available ?? raw.chat_available,
     hod_department_ids: raw.hod_by_institution ? raw.hod_by_institution[String(active)] ?? [] : raw.hod_department_ids,
   };
 }

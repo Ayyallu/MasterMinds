@@ -115,6 +115,7 @@ async def factory(sessionmaker):
                 name=name or code,
                 code=code,
                 status=InstitutionStatus.active.value,
+                chat_allowed=True,  # off for real colleges (test_chat_switch)
             )
             s.add(inst)
             await s.commit()

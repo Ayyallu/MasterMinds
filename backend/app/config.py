@@ -171,8 +171,9 @@ class Settings(BaseSettings):
     ai_source_max_chars: int = 12000
 
     # --- College chatbot (US-60 to US-65) ---
-    # Off for every college until this is true, whatever their own setting is.
-    chat_enabled: bool = False
+    # The Super Admin turns the chatbot on per college in the portal. False here
+    # turns it off for every college at once, whatever the portal says.
+    chat_enabled: bool = True
 
     _DEV_SECRET_DEFAULTS = frozenset({
         "dev-insecure-change-me", "", "changeme", "REPLACE_WITH_STRONG_RANDOM_SECRET",

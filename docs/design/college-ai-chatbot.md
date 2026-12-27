@@ -1,12 +1,13 @@
 # College AI chatbot: story review and design
 
 > US-61 (switch, sharing, search column), the US-62 exam lock and the US-63 limits with
-> "Try it" and the usage report built 2026-12-24, hidden by `CHAT_ENABLED=false`.
+> "Try it" and the usage report built 2026-12-24.
+> Since 2026-12-27 the Super Admin turns the chatbot on per college (off by default).
 > Step 3, the student screen (US-60), built the same day. US-64 and US-65 (steps 5 and 6)
 > built 2026-12-24 as well. Next: the real model test, then the pilot (step 4).
 >
 > Status: **step 0 built** 2026-12-24 (answering engine and test set, not yet run
-> with a real AI). Students get it only once `CHAT_ENABLED` is on. Covers US-60 to US-65 in
+> with a real AI). Students get it only once the Super Admin and then the College Admin turn it on. Covers US-60 to US-65 in
 > `specs/masterminds_college_user_stories.md` (Epic M).
 > Decisions: ADR-0005 (answers and search), ADR-0006 (exam lock), ADR-0007 (cost).
 
@@ -187,7 +188,7 @@ the cheaper model is good enough. NVIDIA and OpenAI models need the same check.
 | AI times out or fails | Marked failed, reservation released, not counted against the daily limit; "Try again" reuses the same question |
 | Server restarts mid-answer | The scheduler marks questions pending for over 5 minutes as failed and releases the money |
 | Many students at once | At most 20 AI calls per server process; beyond that "busy, try again" (503). Exams keep their capacity. |
-| Chat harms exams or cost | `CHAT_ENABLED=false` turns it off for everyone; each College Admin has their own switch |
+| Chat harms exams or cost | The Super Admin can turn it off per college, and `CHAT_ENABLED=false` for everyone; each College Admin has their own switch |
 | Text in a document or question tries to give the AI orders | Both are marked as data. The AI has no tools, no secrets and no other data, so the worst case is a bad answer. |
 | AI cites a page it was not given | That citation is dropped; with none left the reply becomes "not found" |
 | Answer contains links or HTML | Shown as plain text and math only |
