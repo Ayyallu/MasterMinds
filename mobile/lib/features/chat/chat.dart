@@ -4,7 +4,6 @@ import 'dart:math';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_client.dart';
-import '../../core/strings.dart';
 import '../auth/session.dart';
 import '../auth/session_api.dart';
 import '../student/exam.dart';
@@ -38,7 +37,7 @@ class ChatInfo {
   final String? provider;
   final Contact? contact;
 
-  static ChatInfo parse(Object? json) => _read(json, (Map<String, Object?> j) {
+  static ChatInfo parse(Object? json) => readJson(json, (Map<String, Object?> j) {
     ChatTopic topic(int about, String name, Map<String, Object?> t) =>
         (about: about, name: name, locked: t['locked']! as bool, lockedUntil: _time(t['locked_until']));
     final contact = j['contact'] as Map<String, Object?>?;
@@ -99,7 +98,7 @@ class ChatTurn {
   /// What the faculty or the college wrote after a report.
   final String? correction;
 
-  static ChatTurn parse(Object? json) => _read(
+  static ChatTurn parse(Object? json) => readJson(
     json,
     (Map<String, Object?> j) => ChatTurn(
       clientId: j['client_id']! as String,
@@ -124,14 +123,6 @@ class ChatTurn {
       correction: (j['report'] as Map<String, Object?>?)?['correction'] as String?,
     ),
   );
-}
-
-T _read<T>(Object? json, T Function(Map<String, Object?>) parse) {
-  try {
-    return parse(json! as Map<String, Object?>);
-  } on Object {
-    throw ApiException(0, tr('app.serverError'));
-  }
 }
 
 DateTime? _time(Object? value) => value is String ? DateTime.tryParse(value) : null;
@@ -247,7 +238,7 @@ class ChatController extends Notifier<ChatState> {
     final kept = topics.any((t) => t.about == state.about) ? state.about : null;
     state = state.copy(
       info: info,
-      threads: _read({
+      threads: readJson({
         'threads': threads,
       }, (j) => [for (final t in (j['threads']! as List<Object?>).cast<Map<String, Object?>>()) _thread(t)]),
       about: kept ?? (topics.where((t) => !t.locked).firstOrNull ?? topics.firstOrNull)?.about,
@@ -288,7 +279,7 @@ class ChatController extends Notifier<ChatState> {
 
   Future<void> _open(int id) async {
     final json = await _api.get('/student/chat/threads/$id');
-    final (about, turns) = _read(
+    final (about, turns) = readJson(
       json,
       (j) => (
         j['course_id'] as int? ?? aboutCollege,

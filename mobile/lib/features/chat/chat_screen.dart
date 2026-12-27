@@ -5,12 +5,12 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/format.dart';
 import '../../core/strings.dart';
 import '../../core/widgets.dart';
 import '../auth/session.dart';
 import '../exam/math_text.dart';
 import '../student/exam.dart';
-import '../student/student_home.dart' show showTime;
 import 'chat.dart';
 
 /// Asking about a course or the college (US-80).

@@ -1,0 +1,170 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/api_client.dart';
+import '../auth/session.dart';
+
+/// What the staff screens load (US-82). Nothing of it is kept on the phone.
+
+/// One person in one college, so that nobody sees another's numbers.
+typedef Staff = ({int userId, int collegeId});
+
+class StaffExam {
+  const StaffExam({
+    required this.id,
+    required this.title,
+    required this.status,
+    this.offering,
+    this.type,
+    this.startAt,
+    this.endAt,
+  });
+  final int id;
+  final String title;
+  final String status;
+  final String? offering;
+  final String? type;
+  final DateTime? startAt;
+  final DateTime? endAt;
+
+  factory StaffExam.fromJson(Map<String, Object?> j) => StaffExam(
+    id: j['id']! as int,
+    title: j['title']! as String,
+    status: j['status']! as String,
+    offering: j['offering_name'] as String? ?? j['class_group_name'] as String?,
+    type: j['exam_type'] as String?,
+    startAt: _time(j['start_at']),
+    endAt: _time(j['end_at']),
+  );
+}
+
+DateTime? _time(Object? value) => value is String ? DateTime.tryParse(value) : null;
+
+typedef TaughtCourse = ({String title, String details, int students});
+typedef AiUse = ({int jobs, int questions, String spent, int unpriced});
+typedef AiBudget = ({String spent, String budget, int percent, bool warning, bool usedUp});
+
+class Dashboard {
+  const Dashboard({
+    required this.isHod,
+    required this.counts,
+    required this.toDecide,
+    required this.live,
+    required this.upcoming,
+    required this.questionsInReview,
+    required this.courses,
+    required this.aiUse,
+    this.studentsWaiting,
+    this.aiBudget,
+  });
+
+  final bool isHod;
+  final Map<String, int> counts;
+
+  /// Exams this person may approve or send back.
+  final List<StaffExam> toDecide;
+  final List<StaffExam> live;
+  final List<StaffExam> upcoming;
+  final int questionsInReview;
+  final List<TaughtCourse> courses;
+  final AiUse aiUse;
+
+  /// For College Admins only.
+  final int? studentsWaiting;
+  final AiBudget? aiBudget;
+
+  static Dashboard parse(Object? json) => readJson(json, (j) {
+    List<StaffExam> exams(String key) => [
+      for (final e in j[key]! as List<Object?>) StaffExam.fromJson(e! as Map<String, Object?>),
+    ];
+    final ai = j['ai_usage']! as Map<String, Object?>;
+    final budget = j['ai_budget'] as Map<String, Object?>?;
+    return Dashboard(
+      isHod: j['is_hod']! as bool,
+      counts: (j['exams_by_status']! as Map<String, Object?>).cast<String, int>(),
+      toDecide: exams('to_decide'),
+      live: exams('live_exams'),
+      upcoming: exams('upcoming_exams'),
+      questionsInReview: j['questions_in_review']! as int,
+      courses: [
+        for (final c in (j['offerings']! as List<Object?>).cast<Map<String, Object?>>())
+          (
+            title: c['course_code'] == null
+                ? c['name']! as String
+                : '${c['course_code']} ${c['course_name'] ?? ''}',
+            details: [?c['term_name'], c['name']].join(' · '),
+            students: c['students']! as int,
+          ),
+      ],
+      aiUse: (
+        jobs: ai['jobs']! as int,
+        questions: ai['questions']! as int,
+        spent: ai['spent_inr']! as String,
+        unpriced: ai['unpriced_jobs']! as int,
+      ),
+      studentsWaiting: j['pending_registrations'] as int?,
+      aiBudget: budget == null
+          ? null
+          : (
+              spent: '${budget['spent_inr']}',
+              budget: '${budget['effective_budget_inr']}',
+              percent: (budget['percent_used']! as num).round(),
+              warning: budget['warning']! as bool,
+              usedUp: budget['used_up']! as bool,
+            ),
+    );
+  });
+}
+
+final dashboardProvider = FutureProvider.autoDispose.family<Dashboard, Staff>(
+  (ref, staff) async =>
+      Dashboard.parse(await ref.read(sessionApiProvider).get('/institutions/${staff.collegeId}/dashboard')),
+);
+
+final staffExamsProvider = FutureProvider.autoDispose.family<List<StaffExam>, Staff>(
+  (ref, staff) async => readJsonList(
+    await ref.read(sessionApiProvider).get('/institutions/${staff.collegeId}/exams'),
+    StaffExam.fromJson,
+  ),
+);
+
+/// The answer has the answer keys too; they are not read.
+typedef ReviewQuestion = ({int id, String text, String type, String difficulty, num marks, String? outcome});
+
+/// College Admins see the college's, others their own, as the number on the
+/// home screen counts them.
+final questionsInReviewProvider = FutureProvider.autoDispose
+    .family<List<ReviewQuestion>, ({Staff staff, bool isAdmin})>(
+      (ref, key) async => readJsonList(
+        await ref
+            .read(sessionApiProvider)
+            .post(
+              '/institutions/${key.staff.collegeId}/questions/search',
+              body: {'status': 'in_review', 'mine': !key.isAdmin},
+            ),
+        (j) => (
+          id: j['version_id']! as int,
+          text: j['text']! as String,
+          type: j['type']! as String,
+          difficulty: j['difficulty'] as String? ?? '',
+          marks: j['marks'] as num? ?? 1,
+          outcome: j['co_code'] as String?,
+        ),
+      ),
+    );
+
+typedef WaitingStudent = ({int id, String name, String? email, String? rollNumber, DateTime? registeredAt});
+
+final studentsWaitingProvider = FutureProvider.autoDispose.family<List<WaitingStudent>, Staff>(
+  (ref, staff) async => readJsonList(
+    await ref
+        .read(sessionApiProvider)
+        .get('/institutions/${staff.collegeId}/members', query: {'status': 'pending'}),
+    (j) => (
+      id: j['user_id']! as int,
+      name: j['full_name']! as String,
+      email: j['email'] as String?,
+      rollNumber: j['register_number'] as String?,
+      registeredAt: _time(j['joined_at']),
+    ),
+  ),
+);

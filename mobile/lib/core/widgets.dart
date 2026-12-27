@@ -151,6 +151,110 @@ class BrandMark extends StatelessWidget {
   }
 }
 
+TextStyle mutedText(BuildContext context) => TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant);
+
+/// A page of cards that can be pulled down to load again.
+class PageList extends StatelessWidget {
+  const PageList({super.key, required this.onRefresh, required this.children});
+  final RefreshCallback onRefresh;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => RefreshIndicator(
+    onRefresh: onRefresh,
+    child: ListView.builder(
+      // Can be pulled down even when it is short.
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.all(16),
+      itemCount: children.length,
+      itemBuilder: (_, i) => Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: SizedBox(width: double.infinity, child: children[i]),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class PageLoading extends StatelessWidget {
+  const PageLoading({super.key});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.all(48),
+    child: Center(child: CircularProgressIndicator(semanticsLabel: context.tr('common.loading'))),
+  );
+}
+
+class PageHeading extends StatelessWidget {
+  const PageHeading(this.text, {super.key, this.large = false});
+  final String text;
+  final bool large;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    header: true,
+    child: Padding(
+      padding: EdgeInsets.only(top: large ? 4 : 12),
+      child: Text(
+        text,
+        style: large ? Theme.of(context).textTheme.headlineSmall : Theme.of(context).textTheme.titleLarge,
+      ),
+    ),
+  );
+}
+
+/// A card with its text above its action, so that nothing is cut off when the
+/// text is large.
+class InfoCard extends StatelessWidget {
+  const InfoCard({
+    super.key,
+    required this.title,
+    required this.lines,
+    this.pill,
+    this.icon,
+    this.strong,
+    this.action,
+  });
+  final String title;
+  final List<Widget> lines;
+  final Widget? pill;
+  final IconData? icon;
+  final String? strong;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 8,
+          children: [
+            if (icon case final icon?)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Icon(icon, color: theme.colorScheme.onSurfaceVariant),
+              ),
+            if (pill case final pill?) Align(alignment: AlignmentDirectional.centerStart, child: pill),
+            Text(title, style: theme.textTheme.titleMedium),
+            ...lines,
+            if (strong case final strong?)
+              Text(strong, style: theme.textTheme.titleLarge?.copyWith(color: theme.colorScheme.primary)),
+            if (action case final action?) Padding(padding: const EdgeInsets.only(top: 8), child: action),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class PasswordField extends StatefulWidget {
   const PasswordField({
     super.key,

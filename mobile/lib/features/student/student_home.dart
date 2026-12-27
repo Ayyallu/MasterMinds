@@ -2,11 +2,11 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_client.dart';
 import '../../core/app_update.dart';
+import '../../core/format.dart';
 import '../../core/strings.dart';
 import '../../core/widgets.dart';
 import '../auth/session.dart';
@@ -19,26 +19,6 @@ import 'exam.dart';
 import 'exams.dart';
 import 'reminder_choice.dart';
 import 'reminders.dart';
-
-/// In the phone's time zone, with its name.
-String showTime(BuildContext context, DateTime time) =>
-    showTimeIn(Localizations.localeOf(context).languageCode, time);
-
-String showTimeIn(String language, DateTime time) {
-  final local = time.toLocal();
-  final date = DateFormat.yMMMEd(language).format(local);
-  // Clock and zone read left to right in every language.
-  final clock = DateFormat.jm(language == 'ur' ? 'en' : language).format(local);
-  return _join(language == 'ur', [date, '$clock ${local.timeZoneName}'], ' ');
-}
-
-/// Joins texts that may be in different scripts. In a right-to-left language
-/// each keeps its own direction, else numbers and names change places.
-String _parts(BuildContext context, List<String> parts, [String separator = ' · ']) =>
-    _join(Directionality.of(context) == TextDirection.rtl, parts, separator);
-
-String _join(bool rightToLeft, List<String> parts, String separator) =>
-    rightToLeft ? parts.map((p) => '\u2068$p\u2069').join(separator) : parts.join(separator);
 
 /// Exams by course and released results (US-73).
 class StudentHome extends ConsumerStatefulWidget {
@@ -101,44 +81,23 @@ class _StudentHomeState extends ConsumerState<StudentHome> {
         ],
       ),
       body: SafeArea(
-        child: RefreshIndicator(
+        child: PageList(
           onRefresh: _refresh,
-          child: ListView(
-            // Can be pulled down even when it is short.
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(16),
-            children: [
-              for (final child in [
-                _Heading(
-                  context.tr('student.welcome', {'name': widget.session.me.fullName.split(' ').first}),
-                  large: true,
-                ),
-                const UpdateNotice(),
-                if (error != null && !state.isLoading) ...[
-                  Notice(error is ApiException ? error.message : context.tr('student.loadFailed')),
-                  FilledButton(onPressed: _refresh, child: Text(context.tr('app.retry'))),
-                ],
-                if (list != null)
-                  ..._content(context, list)
-                else if (error == null || state.isLoading)
-                  Padding(
-                    padding: const EdgeInsets.all(48),
-                    child: Center(
-                      child: CircularProgressIndicator(semanticsLabel: context.tr('common.loading')),
-                    ),
-                  ),
-              ])
-                Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 640),
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: SizedBox(width: double.infinity, child: child),
-                    ),
-                  ),
-                ),
+          children: [
+            PageHeading(
+              context.tr('student.welcome', {'name': widget.session.me.fullName.split(' ').first}),
+              large: true,
+            ),
+            const UpdateNotice(),
+            if (error != null && !state.isLoading) ...[
+              Notice(error is ApiException ? error.message : context.tr('student.loadFailed')),
+              FilledButton(onPressed: _refresh, child: Text(context.tr('app.retry'))),
             ],
-          ),
+            if (list != null)
+              ..._content(context, list)
+            else if (error == null || state.isLoading)
+              const PageLoading(),
+          ],
         ),
       ),
     );
@@ -167,7 +126,7 @@ class _StudentHomeState extends ConsumerState<StudentHome> {
         Notice(context.tr('app.offline', {'when': showTime(context, list.loadedAt)}), isError: false),
       if (ref.read(userStoreProvider).lateAnswers case final n when n > 0) Notice(lateNote(n)),
       if (running.isNotEmpty) ...[
-        _Heading(context.tr('app.continue')),
+        PageHeading(context.tr('app.continue')),
         for (final exam in running)
           _ExamCard(exam, student: _student, offline: list.offline, showCourse: true),
       ],
@@ -175,7 +134,7 @@ class _StudentHomeState extends ConsumerState<StudentHome> {
         if (widget.session.me.chatColleges.contains(_student.collegeId) &&
             (ref.watch(chatInfoProvider(_student)).value?.enabled ?? false))
           const _ChatCard(),
-        _Heading(context.tr('student.upcomingTitle')),
+        PageHeading(context.tr('student.upcomingTitle')),
         if (upcoming.isEmpty && running.isEmpty)
           _Empty(context.tr('student.noUpcoming'), context.tr('student.noUpcomingBody'))
         else
@@ -186,18 +145,19 @@ class _StudentHomeState extends ConsumerState<StudentHome> {
           Text(course.isEmpty ? other : course, style: Theme.of(context).textTheme.titleSmall),
           for (final exam in byCourse[course]!) _ExamCard(exam, student: _student, offline: list.offline),
         ],
-        _Heading(context.tr('student.resultsTitle')),
-        if (results.isEmpty && waiting.isEmpty) Text(context.tr('student.noResults'), style: _muted(context)),
+        PageHeading(context.tr('student.resultsTitle')),
+        if (results.isEmpty && waiting.isEmpty)
+          Text(context.tr('student.noResults'), style: mutedText(context)),
         for (final (exam, attempt) in results)
-          _Row(
+          InfoCard(
             title: exam.title,
             lines: [
               Text(
-                _parts(context, [
+                joinParts(context, [
                   exam.course.isEmpty ? other : exam.course,
                   if (exam.attemptLimit > 1) context.tr('student.attemptN', {'n': '${attempt.number}'}),
                 ]),
-                style: _muted(context),
+                style: mutedText(context),
               ),
             ],
             strong: attempt.marks != null && attempt.total != null
@@ -215,10 +175,10 @@ class _StudentHomeState extends ConsumerState<StudentHome> {
             ),
           ),
         for (final exam in waiting)
-          _Row(
+          InfoCard(
             title: exam.title,
             lines: [
-              Text(exam.course.isEmpty ? other : exam.course, style: _muted(context)),
+              Text(exam.course.isEmpty ? other : exam.course, style: mutedText(context)),
               IconLine(Icons.hourglass_empty, context.tr('app.notReleased')),
             ],
           ),
@@ -227,37 +187,17 @@ class _StudentHomeState extends ConsumerState<StudentHome> {
   }
 }
 
-TextStyle _muted(BuildContext context) => TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant);
-
 class _ChatCard extends StatelessWidget {
   const _ChatCard();
 
   @override
-  Widget build(BuildContext context) => _Row(
+  Widget build(BuildContext context) => InfoCard(
     title: context.tr('chat.title'),
-    lines: [Text(context.tr('chat.card'), style: _muted(context))],
+    lines: [Text(context.tr('chat.card'), style: mutedText(context))],
     action: OutlinedButton.icon(
       icon: const Icon(Icons.auto_awesome_outlined),
       label: Text(context.tr('chat.openLink')),
       onPressed: () => context.go('/student/chat'),
-    ),
-  );
-}
-
-class _Heading extends StatelessWidget {
-  const _Heading(this.text, {this.large = false});
-  final String text;
-  final bool large;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    header: true,
-    child: Padding(
-      padding: EdgeInsets.only(top: large ? 4 : 12),
-      child: Text(
-        text,
-        style: large ? Theme.of(context).textTheme.headlineSmall : Theme.of(context).textTheme.titleLarge,
-      ),
     ),
   );
 }
@@ -268,50 +208,11 @@ class _Empty extends StatelessWidget {
   final String body;
 
   @override
-  Widget build(BuildContext context) => _Row(
+  Widget build(BuildContext context) => InfoCard(
     title: title,
     icon: Icons.event_available_outlined,
-    lines: [Text(body, style: _muted(context))],
+    lines: [Text(body, style: mutedText(context))],
   );
-}
-
-/// A card with its text above its action, so that nothing is cut off when the
-/// text is large.
-class _Row extends StatelessWidget {
-  const _Row({required this.title, required this.lines, this.pill, this.icon, this.strong, this.action});
-  final String title;
-  final List<Widget> lines;
-  final Widget? pill;
-  final IconData? icon;
-  final String? strong;
-  final Widget? action;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 8,
-          children: [
-            if (icon case final icon?)
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: Icon(icon, color: theme.colorScheme.onSurfaceVariant),
-              ),
-            if (pill case final pill?) Align(alignment: AlignmentDirectional.centerStart, child: pill),
-            Text(title, style: theme.textTheme.titleMedium),
-            ...lines,
-            if (strong case final strong?)
-              Text(strong, style: theme.textTheme.titleLarge?.copyWith(color: theme.colorScheme.primary)),
-            if (action case final action?) Padding(padding: const EdgeInsets.only(top: 8), child: action),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 class _ExamCard extends ConsumerWidget {
@@ -325,7 +226,7 @@ class _ExamCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final running = exam.inProgress;
     final left = exam.attempts.length < exam.attemptLimit;
-    return _Row(
+    return InfoCard(
       title: exam.title,
       pill: switch (exam.status) {
         'live' => StatusPill(context.tr('app.live'), live: true),
@@ -333,10 +234,10 @@ class _ExamCard extends ConsumerWidget {
         _ => null,
       },
       lines: [
-        if (showCourse && exam.course.isNotEmpty) Text(exam.course, style: _muted(context)),
+        if (showCourse && exam.course.isNotEmpty) Text(exam.course, style: mutedText(context)),
         IconLine(
           Icons.timer_outlined,
-          _parts(context, [
+          joinParts(context, [
             ?exam.type,
             context.tr('common.minutes', {'n': '${exam.durationMinutes}'}),
           ]),

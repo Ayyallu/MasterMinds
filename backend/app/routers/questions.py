@@ -207,7 +207,9 @@ async def search_questions(
     current: CurrentUser = Depends(require_institution_staff()),
     session: AsyncSession = Depends(get_session),
 ):
-    versions = await question_service.search(session, institution_id, filters)
+    versions = await question_service.search(
+        session, institution_id, filters, author_id=current.id if filters.mine else None
+    )
     out = []
     for v in versions:
         opts = await question_service.load_options(session, v.id)

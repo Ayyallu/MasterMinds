@@ -60,6 +60,59 @@ async def test_admin_dashboard_adds_approvals_registrations_and_budget(client, f
     assert d["ai_budget"]["effective_budget_inr"] and "percent_used" in d["ai_budget"]
 
 
+async def test_to_decide_is_what_the_person_may_approve(client, factory, sessionmaker):
+    c = await _setup(client, factory, sessionmaker)
+
+    async def decide(headers):
+        return (await client.get(f"{c['base']}/dashboard", headers=headers)).json()
+
+    assert len((await decide(c["h"]))["to_decide"]) == 3  # College Admin: all of them
+    rh = await _headers(client, "rao@COL1.edu")
+    assert (await decide(rh))["to_decide"] == []  # sees them, may not decide
+    depts = (await client.get(f"{c['base']}/departments", headers=c["h"])).json()
+    cse = next(d for d in depts if d["name"].upper().startswith("C"))
+    rao = next(m for m in (await client.get(f"{c['base']}/members", headers=c["h"])).json()
+               if m["email"].lower() == "rao@col1.edu")
+    r = await client.put(f"{c['base']}/departments/{cse['id']}/hod", json={"user_id": rao["user_id"]}, headers=c["h"])
+    assert r.status_code == 200, r.text
+    d = await decide(await _headers(client, "rao@COL1.edu"))
+    exams = (await client.get(f"{c['base']}/exams", headers=c["h"])).json()
+    own = {e["id"] for e in exams if e["department_id"] == cse["id"]}
+    assert d["is_hod"] and {e["id"] for e in d["to_decide"]} == own
+    assert 0 < len(own) < 3  # not those of the other departments
+
+
+async def test_questions_in_review_match_the_list(client, factory, sessionmaker):
+    c = await _setup(client, factory, sessionmaker)
+    rh = await _headers(client, "rao@COL1.edu")
+
+    async def question(headers, text):
+        q = (await client.post(f"{c['base']}/questions", headers=headers, json={
+            "type": "true_false", "text": text,
+            "options": [{"text": "True", "is_correct": True}, {"text": "False", "is_correct": False}],
+        })).json()
+        r = await client.post(f"{c['base']}/versions/{q['version_id']}/submit", headers=headers)
+        assert r.status_code == 200, r.text
+        return q
+
+    async def listed(headers, mine):
+        r = await client.post(f"{c['base']}/questions/search", headers=headers,
+                              json={"status": "in_review", "mine": mine})
+        return {q["version_id"] for q in r.json()}
+
+    async def number(headers):
+        return (await client.get(f"{c['base']}/dashboard", headers=headers)).json()["questions_in_review"]
+
+    before = await number(c["h"])
+    mine = await question(rh, "Paging needs hardware support.")
+    other = await question(c["h"], "A thread has its own address space.")
+    assert await listed(rh, True) == {mine["version_id"]} and await number(rh) == 1
+    assert {mine["version_id"], other["version_id"]} <= await listed(c["h"], False)
+    assert await number(c["h"]) == before + 2
+    await client.post(f"{c['base']}/questions/{mine['question_id']}/retire", headers=c["h"])
+    assert await listed(rh, True) == set() and await number(rh) == 0
+
+
 async def test_students_and_other_colleges_cannot_read_staff_dashboard(client, factory, sessionmaker):
     c = await _setup(client, factory, sessionmaker)
     await factory.user(email="stu@COL1.edu", role=RoleName.student, institution=c["inst"])

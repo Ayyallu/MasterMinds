@@ -213,17 +213,11 @@ void main() {
   });
 
   group('not in this release', () {
-    testWidgets('staff are sent to the website and keep no session', (tester) async {
+    testWidgets('platform accounts are sent to the website and keep no session', (tester) async {
       final app = TestApp();
-      app.api.student(
-        me: {
-          'roles_by_institution': {
-            '1': ['teacher'],
-          },
-        },
-      );
+      app.api.student(me: {'roles_by_institution': <String, Object?>{}, 'colleges': <Object>[]});
       await app.start(tester);
-      await _signIn(tester, 'faculty@example.edu', 'pw');
+      await _signIn(tester, 'owner@example.edu', 'pw');
       expect(find.text(tr('app.staffTitle')), findsOneWidget);
       expect(app.tokens.value, isNull);
       expect(app.api.bodyOf('POST /auth/logout'), {'refresh_token': 'refresh-1'});
@@ -237,32 +231,12 @@ void main() {
       expect(_submit, findsOneWidget);
     });
 
-    testWidgets('an account with a second factor is staff', (tester) async {
+    testWidgets('an account with a second factor uses the website', (tester) async {
       final app = TestApp();
       app.api.on['POST /auth/login'] = (_) => (401, {'detail': 'MFA code required'});
       await app.start(tester);
       await _signIn(tester, 'admin@example.edu', 'pw');
       expect(find.text(tr('app.staffTitle')), findsOneWidget);
-    });
-
-    testWidgets('staff in one college who study in another sign in as a student', (tester) async {
-      final app = TestApp();
-      app.api.student(
-        me: {
-          'roles_by_institution': {
-            '1': ['student'],
-            '2': ['institution_admin'],
-          },
-          'last_institution_id': 2,
-          'colleges': [
-            {'id': 1, 'code': 'ABC', 'name': 'ABC College'},
-            {'id': 2, 'code': 'XYZ', 'name': 'XYZ College'},
-          ],
-        },
-      );
-      await app.start(tester);
-      await _signIn(tester, 'both@example.edu', 'pw');
-      expect(find.text('ABC College'), findsOneWidget);
     });
 
     testWidgets('a phone without a browser shows the address', (tester) async {

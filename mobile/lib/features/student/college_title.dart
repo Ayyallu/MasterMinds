@@ -6,11 +6,11 @@ import '../../core/strings.dart';
 import '../auth/session.dart';
 import '../auth/session_api.dart';
 
-/// The college on the home screen, and a menu to switch it for students of
-/// more than one (US-71). No other page has it, so not the exam either.
+/// The college on the home screen, and a menu to switch it for people
+/// with more than one (US-71). No other page has it, so not the exam either.
 class CollegeTitle extends ConsumerStatefulWidget {
   const CollegeTitle({super.key, required this.session});
-  final SignedInStudent session;
+  final SignedIn session;
 
   @override
   ConsumerState<CollegeTitle> createState() => _CollegeTitleState();
@@ -35,9 +35,9 @@ class _CollegeTitleState extends ConsumerState<CollegeTitle> {
 
   @override
   Widget build(BuildContext context) {
-    final SignedInStudent(:me, :college) = widget.session;
+    final SignedIn(:me, :college) = widget.session;
     final name = Text(college.name, overflow: TextOverflow.ellipsis);
-    final colleges = me.studentColleges;
+    final colleges = me.openColleges;
     if (colleges.length < 2) return name;
     return PopupMenuButton<({int id, String code, String name})>(
       tooltip: context.tr('college.switch'),

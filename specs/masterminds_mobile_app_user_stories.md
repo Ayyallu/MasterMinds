@@ -2,7 +2,7 @@
 
 > Request (2026-12-27): user stories for an Android and iOS app that uses the existing API and covers all of the product's logic.
 > Same format as `masterminds_college_user_stories.md`: Mike Cohn's use case plus Gherkin acceptance criteria. Numbering continues from US-65.
-> **Pri** is the build priority: P1 is the first release. Status: US-66 to US-68, US-71 (students), US-72 to US-81, US-102 and B4 to B8 are built (`mobile/`). Of US-103 the version check and the release notes (`docs/MOBILE_RELEASE.md`) are built; the stores and real phones are open. The rest is proposed.
+> **Pri** is the build priority: P1 is the first release. Status: US-66 to US-68, US-71, US-72 to US-82, US-102 and B4 to B8 are built (`mobile/`). Of US-103 the version check and the release notes (`docs/MOBILE_RELEASE.md`) are built; the stores and real phones are open. The rest is proposed.
 > Coverage: 40 stories. Of the API's 242 endpoints, 221 belong to a story and 21 stay on the website (listed at the end). In each **API** line, `{id}` is the college.
 
 ## Decisions (recommended defaults)
@@ -850,7 +850,7 @@ Rights are always decided by the server for the active college. The app hides wh
   - **When:** I open the menu
   - **Then:** there are no College Admin items
 
-**API:** `GET /institutions/{id}/profile`, `GET /institutions/{id}/logo`, `GET /institutions/{id}/dashboard`
+**API:** `GET /institutions/{id}/profile`, `GET /institutions/{id}/logo`, `GET /institutions/{id}/dashboard` (`to_decide`: the exams this person may approve). The lists use the endpoints of US-83, US-85, US-86 and US-93, read only.
 
 ### User Story US-83 (Pri P2)
 - **Summary:** Approve an exam or send it back.

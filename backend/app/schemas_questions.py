@@ -142,6 +142,8 @@ class QuestionSearch(BaseModel):
     bloom_level: BloomLevel | None = None
     # US-13: true lists only retired questions; default lists only active ones.
     retired: bool = False
+    # US-82: only versions this person wrote.
+    mine: bool = False
 
 
 class TagsUpdate(BaseModel):

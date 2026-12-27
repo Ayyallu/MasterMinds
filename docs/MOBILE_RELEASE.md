@@ -73,7 +73,7 @@ Answers for Google's "Data safety" and Apple's "App Privacy", as the app is toda
 | Encrypted on the way | Yes, HTTPS only |
 | Permissions | Internet. For exam reminders only: notifications (asked when the student turns reminders on), vibration, start after a restart, and exact alarms (Google Play may ask why: an exam reminder is useless after the start) |
 | Account deletion | Accounts are made by the college; the app does not create any. In-app deletion requests come with US-70 and US-105, before the app may create accounts |
-| Access for reviewers | A synthetic test college with a student account and an open exam. Enter the sign-in details in the store's form, never here |
+| Access for reviewers | A synthetic test college with a student account, an open exam and a faculty account. Enter the sign-in details in the store's form, never here |
 
 The privacy policy needs a public web page (owner).
 
