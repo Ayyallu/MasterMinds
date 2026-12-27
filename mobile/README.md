@@ -32,8 +32,6 @@ flutter analyze && flutter test
 - No new permission, crash service or secret without changing `test/privacy_test.dart` and `tool/check_apk.sh` on purpose.
 - Tests use `test/support.dart`: a fake API with synthetic data and the server's real messages.
 
-## Before the first store release (US-103)
+## Releasing
 
-- The application ID is `com.masterminds.app`. It cannot be changed after publishing.
-- The release build is still signed with the debug key, and the icon is Flutter's default. Do not hand out that build: anyone can sign an app with the debug key.
-- Check on real phones that the app switcher shows no picture of the app.
+See [docs/MOBILE_RELEASE.md](../docs/MOBILE_RELEASE.md). Without the upload key a release build is signed with the debug key: do not hand it out, because anyone can sign an app with that key.

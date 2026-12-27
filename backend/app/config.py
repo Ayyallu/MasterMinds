@@ -1,4 +1,5 @@
 import logging
+import re
 from functools import lru_cache
 
 from pydantic import Field, field_validator
@@ -68,6 +69,12 @@ class Settings(BaseSettings):
     scheduler_enabled: bool = True
     scheduler_interval_seconds: float = 30.0
     scheduler_secret: str = ""
+
+    # Mobile app (US-103): versions below this are asked to update ("1.2.0";
+    # unset = every version may be used), and the app's pages in the stores.
+    mobile_min_version: str = ""
+    mobile_android_url: str = ""
+    mobile_ios_url: str = ""
 
     # Login rate limiting (per identifier+IP, in-process window).
     login_max_attempts: int = 5
@@ -244,6 +251,22 @@ class Settings(BaseSettings):
             raise RuntimeError(
                 "scheduler_secret must be at least 32 characters (or unset)."
             )
+
+    @field_validator("mobile_min_version")
+    @classmethod
+    def _plain_version(cls, value: str) -> str:
+        value = value.strip()
+        if value and not re.fullmatch(r"\d{1,6}\.\d{1,6}\.\d{1,6}", value):
+            raise ValueError("mobile_min_version must look like 1.2.0 (or be unset).")
+        return value
+
+    @field_validator("mobile_android_url", "mobile_ios_url")
+    @classmethod
+    def _https_store_page(cls, value: str) -> str:
+        value = value.strip()
+        if value and not value.startswith("https://"):
+            raise ValueError("The app's store pages must start with https:// (or be unset).")
+        return value
 
     @field_validator("frontend_origin")
     @classmethod

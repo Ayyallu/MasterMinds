@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_client.dart';
+import '../../core/app_update.dart';
 import '../../core/preferences.dart';
 import '../../core/strings.dart';
 import '../../core/widgets.dart';
@@ -136,6 +137,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
             ),
             const SizedBox(height: 24),
+            const UpdateNotice(),
             if (college != null) ...[
               CollegeCard(college: college, onChange: _busy ? null : _changeCollege),
               const SizedBox(height: 16),

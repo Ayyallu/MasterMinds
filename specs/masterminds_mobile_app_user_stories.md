@@ -2,8 +2,8 @@
 
 > Request (2026-12-27): user stories for an Android and iOS app that uses the existing API and covers all of the product's logic.
 > Same format as `masterminds_college_user_stories.md`: Mike Cohn's use case plus Gherkin acceptance criteria. Numbering continues from US-65.
-> **Pri** is the build priority: P1 is the first release. Status: US-66 to US-68, US-72 to US-78, US-102, B5 and B6 are built (`mobile/`), the rest is proposed.
-> Coverage: 40 stories. Of the API's 241 endpoints, 220 belong to a story and 21 stay on the website (listed at the end). In each **API** line, `{id}` is the college.
+> **Pri** is the build priority: P1 is the first release. Status: US-66 to US-68, US-72 to US-78, US-102 and B4 to B6 are built (`mobile/`). Of US-103 the version check and the release notes (`docs/MOBILE_RELEASE.md`) are built; the stores and real phones are open. The rest is proposed.
+> Coverage: 40 stories. Of the API's 242 endpoints, 221 belong to a story and 21 stay on the website (listed at the end). In each **API** line, `{id}` is the college.
 
 ## Decisions (recommended defaults)
 
@@ -36,7 +36,7 @@ Everything else works with the API as it is.
 | B1 | Account deletion request: an endpoint, a list for the College Admin and a public web page | US-70, US-105 | Yes, before accounts can be created in the app |
 | B2 | Two files on the website that let the phones trust its links (`assetlinks.json`, `apple-app-site-association`) | US-69 | No |
 | B3 | Phone registration for push and a push sender on the existing outbox | US-104 | No |
-| B4 | Lowest supported app version, readable without signing in | US-103 | Recommended for the first release |
+| B4 | Lowest supported app version, readable without signing in. Built: `GET /public/app` | US-103 | Recommended for the first release |
 | B5 | Refresh: for 30 seconds, answer a repeated refresh with the same new token when the reply was lost. Built | US-67 | Recommended for the first release |
 | B6 | The web proxy passes on `User-Agent`, so the integrity timeline can show the app or browser. Built | US-77 | Recommended for the first release |
 | B7 | `GET /student/chat` names the AI provider, so the consent screen can say who receives the question | US-80 | Yes, before the chatbot in the iOS app |
@@ -603,7 +603,7 @@ Everything else works with the API as it is.
 ### User Story US-77 (Pri P1)
 - **Summary:** Leaving the app during an exam is recorded, as on the website.
 
-> The API has one kind, `left_tab`; the app uses it for leaving the app. The device record needs B6 to be useful, because the web proxy does not pass on the app's name.
+> The API has one kind, `left_tab`; the app uses it for leaving the app. The device record needs B6, so that the web proxy passes on the app's name.
 
 #### Use Case
 - **As a** College Admin
@@ -1681,6 +1681,8 @@ Lowest priority: these tasks are rare and mostly done at a desk. They are here s
   - **Given:** a version can no longer be used safely
   - **When:** I open it
   - **Then:** I am asked to update, but never while an attempt is in progress
+
+**API:** `GET /public/app`
 
 ### User Story US-104 (Pri P2)
 - **Summary:** Push messages for exams, results and approvals.

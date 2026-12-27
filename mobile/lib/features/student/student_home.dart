@@ -4,6 +4,7 @@ import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_client.dart';
+import '../../core/app_update.dart';
 import '../../core/strings.dart';
 import '../../core/widgets.dart';
 import '../auth/session.dart';
@@ -48,7 +49,12 @@ class _StudentHomeState extends ConsumerState<StudentHome> {
   void initState() {
     super.initState();
     // An exam may have opened, or a result come out, in the meantime.
-    _lifecycle = AppLifecycleListener(onResume: () => ref.invalidate(examsProvider(_student)));
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        ref.invalidate(examsProvider(_student));
+        if (ref.read(appUpdateProvider).hasError) ref.invalidate(appUpdateProvider);
+      },
+    );
   }
 
   @override
@@ -96,6 +102,7 @@ class _StudentHomeState extends ConsumerState<StudentHome> {
                   context.tr('student.welcome', {'name': widget.session.me.fullName.split(' ').first}),
                   large: true,
                 ),
+                const UpdateNotice(),
                 if (error != null && !state.isLoading) ...[
                   Notice(error is ApiException ? error.message : context.tr('student.loadFailed')),
                   FilledButton(onPressed: _refresh, child: Text(context.tr('app.retry'))),
@@ -139,6 +146,8 @@ class _StudentHomeState extends ConsumerState<StudentHome> {
         if (exam.published)
           for (final attempt in exam.finished) (exam, attempt),
     ];
+    // An old version may finish an exam, and do nothing else.
+    final tooOld = ref.watch(appUpdateProvider).value != null;
     final waiting = list.exams.where((e) => e.isWaiting && !e.isUpcoming && e.inProgress == null);
     final other = context.tr('student.otherExams');
 
@@ -151,45 +160,47 @@ class _StudentHomeState extends ConsumerState<StudentHome> {
         for (final exam in running)
           _ExamCard(exam, student: _student, offline: list.offline, showCourse: true),
       ],
-      _Heading(context.tr('student.upcomingTitle')),
-      if (upcoming.isEmpty && running.isEmpty)
-        _Empty(context.tr('student.noUpcoming'), context.tr('student.noUpcomingBody'))
-      else
-        Text(context.tr('app.recorded'), style: _muted(context)),
-      for (final course in courses) ...[
-        Text(course.isEmpty ? other : course, style: Theme.of(context).textTheme.titleSmall),
-        for (final exam in byCourse[course]!) _ExamCard(exam, student: _student, offline: list.offline),
-      ],
-      _Heading(context.tr('student.resultsTitle')),
-      if (results.isEmpty && waiting.isEmpty) Text(context.tr('student.noResults'), style: _muted(context)),
-      for (final (exam, attempt) in results)
-        _Row(
-          title: exam.title,
-          lines: [
-            _parts(context, [
-              exam.course.isEmpty ? other : exam.course,
-              if (exam.attemptLimit > 1) context.tr('student.attemptN', {'n': '${attempt.number}'}),
-            ]),
-          ],
-          strong: attempt.marks != null && attempt.total != null
-              ? context.tr('app.marks', {
-                  'marks': showMarks(attempt.marks!),
-                  'total': showMarks(attempt.total!),
-                })
-              : null,
-          action: OutlinedButton(
-            onPressed: () => context.go('/student/results/${attempt.id}'),
-            child: Text(
-              context.tr('app.viewResult'),
-              semanticsLabel: context.tr('student.viewResultOf', {'title': exam.title}),
+      if (!tooOld) ...[
+        _Heading(context.tr('student.upcomingTitle')),
+        if (upcoming.isEmpty && running.isEmpty)
+          _Empty(context.tr('student.noUpcoming'), context.tr('student.noUpcomingBody'))
+        else
+          Text(context.tr('app.recorded'), style: _muted(context)),
+        for (final course in courses) ...[
+          Text(course.isEmpty ? other : course, style: Theme.of(context).textTheme.titleSmall),
+          for (final exam in byCourse[course]!) _ExamCard(exam, student: _student, offline: list.offline),
+        ],
+        _Heading(context.tr('student.resultsTitle')),
+        if (results.isEmpty && waiting.isEmpty) Text(context.tr('student.noResults'), style: _muted(context)),
+        for (final (exam, attempt) in results)
+          _Row(
+            title: exam.title,
+            lines: [
+              _parts(context, [
+                exam.course.isEmpty ? other : exam.course,
+                if (exam.attemptLimit > 1) context.tr('student.attemptN', {'n': '${attempt.number}'}),
+              ]),
+            ],
+            strong: attempt.marks != null && attempt.total != null
+                ? context.tr('app.marks', {
+                    'marks': showMarks(attempt.marks!),
+                    'total': showMarks(attempt.total!),
+                  })
+                : null,
+            action: OutlinedButton(
+              onPressed: () => context.go('/student/results/${attempt.id}'),
+              child: Text(
+                context.tr('app.viewResult'),
+                semanticsLabel: context.tr('student.viewResultOf', {'title': exam.title}),
+              ),
             ),
           ),
-        ),
-      for (final exam in waiting)
-        _Row(
-          title: exam.title,
-          lines: [exam.course.isEmpty ? other : exam.course, context.tr('app.notReleased')],
-        ),
+        for (final exam in waiting)
+          _Row(
+            title: exam.title,
+            lines: [exam.course.isEmpty ? other : exam.course, context.tr('app.notReleased')],
+          ),
+      ],
     ];
   }
 }

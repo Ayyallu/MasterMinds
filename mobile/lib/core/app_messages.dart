@@ -2,6 +2,8 @@
 /// by native speakers, like the website's. A missing text shows in English.
 const appMessages = <String, Map<String, String>>{
   'en': {
+    'app.tooOld': 'This version of the app is too old to be used safely. Please update it.',
+    'app.update': 'Update the app',
     'app.viewResult': 'View result',
     'app.startTime': 'You have {n} minutes once you start. The time runs on if you leave the app.',
     'app.startAttempt': 'Attempt {n} of {total}.',
@@ -55,6 +57,8 @@ const appMessages = <String, Map<String, String>>{
     'app.cancel': 'Cancel',
   },
   'hi': {
+    'app.tooOld': 'ऐप का यह संस्करण सुरक्षित उपयोग के लिए बहुत पुराना है। कृपया इसे अपडेट करें।',
+    'app.update': 'ऐप अपडेट करें',
     'app.viewResult': 'परिणाम देखें',
     'app.startTime': 'शुरू करने के बाद आपके पास {n} मिनट हैं। ऐप छोड़ने पर भी समय चलता रहता है।',
     'app.startAttempt': '{total} में से प्रयास {n}।',
@@ -105,6 +109,8 @@ const appMessages = <String, Map<String, String>>{
     'app.cancel': 'रद्द करें',
   },
   'ur': {
+    'app.tooOld': 'ایپ کا یہ ورژن محفوظ استعمال کے لیے بہت پرانا ہے۔ براہ کرم اسے اپ ڈیٹ کریں۔',
+    'app.update': 'ایپ اپ ڈیٹ کریں',
     'app.viewResult': 'نتیجہ دیکھیں',
     'app.startTime': 'شروع کرنے کے بعد آپ کے پاس {n} منٹ ہیں۔ ایپ چھوڑنے پر بھی وقت چلتا رہتا ہے۔',
     'app.startAttempt': '{total} میں سے کوشش {n}۔',
@@ -156,6 +162,8 @@ const appMessages = <String, Map<String, String>>{
     'app.cancel': 'منسوخ کریں',
   },
   'es': {
+    'app.tooOld': 'Esta versión de la app es demasiado antigua para usarla con seguridad. Actualízala.',
+    'app.update': 'Actualizar la app',
     'app.viewResult': 'Ver resultado',
     'app.startTime': 'Tienes {n} minutos desde que empieces. El tiempo sigue corriendo si sales de la app.',
     'app.startAttempt': 'Intento {n} de {total}.',

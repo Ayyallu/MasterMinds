@@ -1,0 +1,86 @@
+# Releasing the mobile app (US-103)
+
+The app is in `mobile/`. This page lists what a store release needs. Everything marked "owner" needs an account, a key or a phone that is not in this repository.
+
+## What is supported
+
+- Android 7.0 (API 24) or newer, iOS 15 or newer. Both come from Flutter 3.50.4 and `mobile/ios/Runner.xcodeproj`.
+- Phones from 360 dp wide, text up to twice its normal size.
+
+## 1. Accounts and names (owner)
+
+- Google Play developer account and Apple Developer Program membership.
+- Application ID: `com.masterminds.app` on both systems. It cannot be changed after publishing.
+- The app icon is still Flutter's default and has to be replaced.
+
+## 2. Signing for Android (owner)
+
+Create the upload key on your own computer and keep a copy in a safe place.
+
+```bash
+keytool -genkey -v -keystore ~/masterminds-upload.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+```
+
+Then create `mobile/android/key.properties`. Git ignores it. Never commit it, send it in a chat or put it in an issue.
+
+```
+storeFile=/full/path/to/masterminds-upload.jks
+storePassword=...
+keyAlias=upload
+keyPassword=...
+```
+
+With this file the release build uses your key. Without it the build uses the debug key, which anyone has: such a build is only for trying out, and Google Play refuses it.
+
+iOS is signed in Xcode with your Apple team (Runner, Signing & Capabilities).
+
+## 3. Build
+
+Raise `version` in `mobile/pubspec.yaml` and `appVersion` in `mobile/lib/core/api_client.dart` together; a test compares them. The number after `+` must go up with every upload.
+
+```bash
+flutter build appbundle --release --dart-define=API_BASE_URL=https://YOUR-WEBSITE/api
+```
+
+```bash
+flutter build ipa --release --dart-define=API_BASE_URL=https://YOUR-WEBSITE/api
+```
+
+## 4. Check on real phones (owner)
+
+Use a synthetic college, one Android phone (if possible with 3 GB of memory) and one iPhone.
+
+1. Sign in, start an exam with 100 questions, move through them: each opens at once and scrolls smoothly.
+2. Answer a question, turn on flight mode, answer two more. The note says that they are saved on this device.
+3. Close the app completely, open it again, still in flight mode: the exam continues with all answers and the right time.
+4. Turn flight mode off: the note changes to "Saved" and the college sees all answers.
+5. Lock the phone for 10 seconds: the integrity timeline of the attempt shows it once, with the app as the device.
+6. Let the time run out once with and once without a connection.
+7. The app switcher shows no picture of the exam.
+8. Turn on TalkBack or VoiceOver and answer one question of each type.
+
+## 5. What the stores ask
+
+Answers for Google's "Data safety" and Apple's "App Privacy", as the app is today. Check them again when a story adds data.
+
+| Question | Answer |
+|---|---|
+| Data collected | Name, email (if there is one), roll number, exam answers and results. During an exam: IP address, app version and system, and when the student left the app |
+| Linked to the person | Yes |
+| Used for | Running the app only. No advertising, no analytics, no tracking |
+| Shared with others | No. The app has no third-party services; the AI chatbot is not in it |
+| Encrypted on the way | Yes, HTTPS only |
+| Permissions | Internet only |
+| Account deletion | Accounts are made by the college; the app does not create any. In-app deletion requests come with US-70 and US-105, before the app may create accounts |
+| Access for reviewers | A synthetic test college with a student account and an open exam. Enter the sign-in details in the store's form, never here |
+
+The privacy policy needs a public web page (owner).
+
+## 6. Oldest version that may still be used
+
+Set these on the backend when an old version must stop:
+
+- `MOBILE_MIN_VERSION`, for example `1.2.0`. Empty means that every version may be used.
+- `MOBILE_ANDROID_URL` and `MOBILE_IOS_URL`: the app's pages in the stores (`https://`).
+
+Older versions then ask for an update and start no new exam. An attempt in progress can always be finished. The app reads this from `GET /public/app`; without an answer nobody is stopped. Publish the new version first, and wait until both stores offer it.

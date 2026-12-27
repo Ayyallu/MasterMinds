@@ -35,6 +35,9 @@ class AuthRepository {
     (List<Object?> rows) => [for (final r in rows) College.fromJson(r! as Map<String, Object?>)],
   );
 
+  /// Which versions of this app may be used (US-103).
+  Future<Object?> supportedApp() => _api.get('/public/app');
+
   Future<College> college(String code) async =>
       _read(await _api.get('/public/colleges/${Uri.encodeComponent(code)}'), College.fromJson);
 

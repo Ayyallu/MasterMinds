@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:masterminds_app/app.dart';
+import 'package:masterminds_app/core/app_update.dart';
 import 'package:masterminds_app/core/strings.dart';
 import 'package:masterminds_app/features/auth/models.dart';
 import 'package:masterminds_app/features/exam/attempt.dart';
@@ -754,6 +755,66 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('3 / 4 marks'), findsOneWidget);
     });
+  });
+
+  group('version too old (US-103)', () {
+    TestApp old(WidgetTester tester, {required bool started}) {
+      final (app, _) = _make(tester, started: started);
+      app.api.on['GET /public/app'] = (_) => (
+        200,
+        {
+          'min_version': '99.0.0',
+          'android_url': 'https://store.example/android',
+          'ios_url': 'https://store.example/ios',
+        },
+      );
+      return app;
+    }
+
+    testWidgets('asks to update and starts nothing', (tester) async {
+      final app = old(tester, started: false);
+      await app.start(tester);
+      expect(find.text(tr('app.tooOld')), findsOneWidget);
+      expect(find.text('Start'), findsNothing);
+      await tester.tap(find.text(tr('app.update')));
+      await tester.pump();
+      expect(app.opened, [Uri.parse('https://store.example/android')]);
+    });
+
+    testWidgets('never stops an exam that is in progress', (tester) async {
+      final app = old(tester, started: true);
+      await _resume(tester, app);
+      expect(find.text('Pick one', findRichText: true), findsOneWidget);
+      expect(find.text(tr('app.tooOld')), findsNothing);
+    });
+
+    test('versions are compared by their numbers', () {
+      expect(isOlder('1.9.2', '1.10.0'), isTrue);
+      expect(isOlder('1.10.0', '1.9.2'), isFalse);
+      expect(isOlder('1.0.0', '1.0.0'), isFalse);
+      expect(isOlder('1.0.0', 'soon'), isFalse);
+    });
+  });
+
+  testWidgets('a 100-question exam builds only the question on screen (US-103)', (tester) async {
+    final (app, server) = _make(tester, started: true);
+    app.api.on['GET /attempts/21'] = (_) => (
+      200,
+      {
+        ...server._view(),
+        'questions': [
+          for (var i = 0; i < 100; i++)
+            server._question(1000 + i, 'single_mcq', 'Text \$x_{\$i}\$', ['A', 'B', 'C', 'D']),
+        ],
+      },
+    );
+    await _resume(tester, app);
+    final requests = app.api.requests.length;
+    for (var i = 0; i < 20; i++) {
+      await _next(tester);
+      expect(find.byType(MathText), findsNWidgets(5));
+    }
+    expect(app.api.requests, hasLength(requests)); // moving about asks nothing
   });
 
   group('formulas', () {

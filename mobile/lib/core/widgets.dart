@@ -145,9 +145,11 @@ final openUrlProvider = Provider<OpenUrl>(
 );
 
 /// Opens a page of the website, or says its address when that fails.
-Future<void> openWebsite(BuildContext context, WidgetRef ref, String path) async {
+Future<void> openWebsite(BuildContext context, WidgetRef ref, String path) =>
+    openAddress(context, ref, ref.read(configProvider).website(path));
+
+Future<void> openAddress(BuildContext context, WidgetRef ref, Uri url) async {
   final messenger = ScaffoldMessenger.of(context);
-  final url = ref.read(configProvider).website(path);
   var opened = false;
   try {
     opened = await ref.read(openUrlProvider)(url);
