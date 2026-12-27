@@ -35,25 +35,17 @@ class StartScreen extends ConsumerWidget {
 
 /// The account works, but this version has no screens for it yet.
 class UseWebsiteScreen extends ConsumerWidget {
-  const UseWebsiteScreen({super.key, required this.reason});
-  final WebsiteReason reason;
+  const UseWebsiteScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final staff = reason == WebsiteReason.staff;
     return Scaffold(
       body: PageColumn(
         children: [
-          Semantics(
-            header: true,
-            child: Text(
-              tr(staff ? 'app.staffTitle' : 'app.passwordTitle'),
-              style: theme.textTheme.headlineMedium,
-            ),
-          ),
+          Semantics(header: true, child: Text(tr('app.staffTitle'), style: theme.textTheme.headlineMedium)),
           const SizedBox(height: 12),
-          Text(tr(staff ? 'app.staffBody' : 'app.passwordBody')),
+          Text(tr('app.staffBody')),
           const SizedBox(height: 24),
           const WebsiteButton(path: '/login'),
           const SizedBox(height: 8),

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/theme.dart';
 import 'features/auth/login_screen.dart';
+import 'features/auth/password_screens.dart';
 import 'features/auth/session.dart';
 import 'features/auth/status_screens.dart';
 import 'features/student/student_home.dart';
@@ -34,11 +35,13 @@ final routerProvider = Provider<GoRouter>((ref) {
         case SessionStarting() || SessionUnreachable():
           return here.path == '/start' ? null : _with('/start', _from(here));
         case SignedOut(:final notice):
-          if (here.path == '/login') return null;
+          if (here.path == '/login' || here.path.startsWith('/login/')) return null;
           // Only a session that ended by itself leads back to the page.
           return notice == null ? '/login' : _with('/login', _from(here));
         case UseWebsite():
           return here.path == '/website' ? null : '/website';
+        case NewPasswordNeeded():
+          return here.path == '/new-password' ? null : _with('/new-password', _from(here));
         case SignedInStudent(:final resumed):
           if (_isStudentPage(here)) return null;
           final from = _from(here);
@@ -47,14 +50,20 @@ final routerProvider = Provider<GoRouter>((ref) {
     },
     routes: [
       GoRoute(path: '/start', builder: (_, _) => const StartScreen()),
-      GoRoute(path: '/login', builder: (_, _) => const LoginScreen()),
       GoRoute(
-        path: '/website',
-        builder: (_, _) => _ForSession<UseWebsite>((s) => UseWebsiteScreen(reason: s.reason)),
+        path: '/login',
+        builder: (_, _) => const LoginScreen(),
+        routes: [
+          GoRoute(path: 'forgot-password', builder: (_, _) => const ForgotPasswordScreen()),
+          GoRoute(path: 'reset-password', builder: (_, _) => const ResetPasswordScreen()),
+        ],
       ),
+      GoRoute(path: '/new-password', builder: (_, _) => const NewPasswordScreen()),
+      GoRoute(path: '/website', builder: (_, _) => const UseWebsiteScreen()),
       GoRoute(
         path: '/student',
         builder: (_, _) => _ForSession<SignedInStudent>((s) => StudentHome(session: s)),
+        routes: [GoRoute(path: 'password', builder: (_, _) => const ChangePasswordScreen())],
       ),
     ],
   );

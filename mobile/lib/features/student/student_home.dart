@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/strings.dart';
@@ -27,6 +28,12 @@ class StudentHome extends ConsumerWidget {
         Text(tr('app.homeBody')),
         const SizedBox(height: 24),
         const WebsiteButton(path: '/student'),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.lock_outline),
+          label: Text(tr('password.title')),
+          onPressed: () => context.go('/student/password'),
+        ),
       ],
     ),
   );

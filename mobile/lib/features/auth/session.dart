@@ -68,12 +68,16 @@ class SignedOut extends Session {
   final String? notice;
 }
 
-enum WebsiteReason { staff, newPassword }
-
-/// The account is fine, but this version has no screens for it yet.
+/// The account is fine, but this version has no screens for staff yet.
 class UseWebsite extends Session {
-  const UseWebsite(this.reason);
-  final WebsiteReason reason;
+  const UseWebsite();
+}
+
+/// An administrator reset the password: nothing else works until a new one
+/// is chosen.
+class NewPasswordNeeded extends Session {
+  const NewPasswordNeeded(this.college);
+  final ({int id, String code, String name}) college;
 }
 
 class SignedInStudent extends Session {
@@ -92,11 +96,13 @@ class SessionController extends Notifier<Session> {
   SessionApi get _api => ref.read(sessionApiProvider);
   LocalSettings get _settings => ref.read(settingsProvider);
 
-  int? _expiredUserId;
+  /// Who goes back to their page after signing in or choosing a password.
+  int? _returningUserId;
 
   @override
   Session build() {
     _api.onEnded = _expired;
+    _api.onForbidden = () => unawaited(_checkPassword());
     unawaited(Future.microtask(restore));
     return const SessionStarting();
   }
@@ -141,7 +147,7 @@ class SessionController extends Notifier<Session> {
       // The password was right and the account has a second factor: only
       // staff have one, and signing them in comes with US-97.
       if (e.status == 401 && e.message == 'MFA code required') {
-        state = const UseWebsite(WebsiteReason.staff);
+        state = const UseWebsite();
         return;
       }
       rethrow;
@@ -160,28 +166,70 @@ class SessionController extends Notifier<Session> {
   Future<void> _enter({String? preferCode}) async {
     final me = Me.parse(await _api.get('/auth/me'));
     final college = me.studentCollege(preferCode: preferCode);
-    if (college == null || me.mustChangePassword) {
+    if (college == null) {
       await _api.close();
-      state = UseWebsite(college == null ? WebsiteReason.staff : WebsiteReason.newPassword);
+      state = const UseWebsite();
       return;
     }
     await _api.keep();
-    state = SignedInStudent(me: me, college: college, resumed: me.id == _expiredUserId);
-    _expiredUserId = null;
+    if (me.mustChangePassword) {
+      state = NewPasswordNeeded(college);
+      return;
+    }
+    state = SignedInStudent(me: me, college: college, resumed: me.id == _returningUserId);
+    _returningUserId = null;
   }
 
   /// The server ended the session. Answers on this phone are kept: they are
   /// sent when the same student signs in again.
   void _expired() {
-    if (state case SignedInStudent(:final me)) _expiredUserId = me.id;
+    if (state case SignedInStudent(:final me)) _returningUserId = me.id;
     state = SignedOut(notice: tr('login.sessionExpired'));
   }
 
   Future<void> signOut() async {
     await ref.read(userDataProvider).delete();
     await _api.close();
-    _expiredUserId = null;
+    _returningUserId = null;
     state = const SignedOut();
+  }
+
+  bool _checking = false;
+
+  Future<void> _checkPassword() async {
+    final before = state;
+    if (_checking || before is! SignedInStudent) return;
+    _checking = true;
+    try {
+      final me = Me.parse(await _api.get('/auth/me'));
+      if (me.mustChangePassword && identical(state, before)) {
+        _returningUserId = me.id;
+        state = NewPasswordNeeded(before.college);
+      }
+    } on ApiException {
+      /* the refused request has shown its own message */
+    } finally {
+      _checking = false;
+    }
+  }
+
+  /// Signs out every other device; this phone stays signed in.
+  Future<void> changePassword({required String current, required String next}) async {
+    await _api.send(
+      'POST',
+      '/auth/password/change',
+      body: {'current_password': current, 'new_password': next},
+      keepSession: true,
+    );
+    if (state case NewPasswordNeeded(:final college)) {
+      try {
+        await _enter(preferCode: college.code);
+      } on SessionEnded {
+        /* _expired has opened the sign-in screen */
+      } on ApiException catch (e) {
+        state = SessionUnreachable(e.message); // changed; opening can be tried again
+      }
+    }
   }
 
   void backToSignIn() => state = const SignedOut();

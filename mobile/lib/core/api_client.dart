@@ -43,6 +43,7 @@ class ApiClient {
     Map<String, String>? query,
     Object? body,
     String? token,
+    String? refreshCookie,
     Duration? timeout,
   }) async {
     final request = http.Request(method, config.api(path, query))
@@ -50,6 +51,7 @@ class ApiClient {
           false // never carry a token to another address
       ..headers['Accept'] = 'application/json';
     if (token != null) request.headers['Authorization'] = 'Bearer $token';
+    if (refreshCookie != null) request.headers['Cookie'] = 'mm_refresh=$refreshCookie';
     if (body != null) {
       request.headers['Content-Type'] = 'application/json';
       request.body = jsonEncode(body);

@@ -62,6 +62,78 @@ class Notice extends StatelessWidget {
   }
 }
 
+class PasswordField extends StatefulWidget {
+  const PasswordField({
+    super.key,
+    required this.controller,
+    required this.label,
+    this.hint,
+    this.focusNode,
+    this.enabled = true,
+    this.isNew = false,
+    this.onSubmitted,
+  });
+  final TextEditingController controller;
+  final String label;
+  final String? hint;
+  final FocusNode? focusNode;
+  final bool enabled;
+
+  /// Lets the phone suggest a strong password instead of the saved one.
+  final bool isNew;
+
+  /// Set on the last field of a form.
+  final VoidCallback? onSubmitted;
+
+  @override
+  State<PasswordField> createState() => _PasswordFieldState();
+}
+
+class _PasswordFieldState extends State<PasswordField> {
+  bool _visible = false;
+
+  @override
+  Widget build(BuildContext context) => TextField(
+    controller: widget.controller,
+    focusNode: widget.focusNode,
+    decoration: InputDecoration(
+      labelText: widget.label,
+      helperText: widget.hint,
+      suffixIcon: IconButton(
+        tooltip: tr(_visible ? 'app.hidePassword' : 'app.showPassword'),
+        icon: Icon(_visible ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+        onPressed: () => setState(() => _visible = !_visible),
+      ),
+    ),
+    enabled: widget.enabled,
+    obscureText: !_visible,
+    autocorrect: false,
+    enableSuggestions: false,
+    textInputAction: widget.onSubmitted == null ? TextInputAction.next : TextInputAction.done,
+    autofillHints: [widget.isNew ? AutofillHints.newPassword : AutofillHints.password],
+    onSubmitted: widget.onSubmitted == null ? null : (_) => widget.onSubmitted!(),
+  );
+}
+
+/// The main button of a form; shows progress while [busy].
+class SubmitButton extends StatelessWidget {
+  const SubmitButton({super.key, required this.label, required this.busy, required this.onPressed});
+  final String label;
+  final bool busy;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => FilledButton(
+    onPressed: busy ? null : onPressed,
+    child: busy
+        ? SizedBox.square(
+            dimension: 22,
+            child: CircularProgressIndicator(strokeWidth: 2.5, semanticsLabel: tr('app.loading')),
+          )
+        : Text(label),
+  );
+}
+
 typedef OpenUrl = Future<bool> Function(Uri url);
 
 /// Opens the phone's browser; replaced in tests.

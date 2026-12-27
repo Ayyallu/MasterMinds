@@ -23,6 +23,13 @@ class AuthRepository {
     return Tokens.fromJson(json);
   }
 
+  /// The answer is the same whether or not the email has an account.
+  Future<void> requestReset(String email) =>
+      _api.post('/auth/password/reset-request', body: {'email': email.trim()});
+
+  Future<void> confirmReset({required String code, required String password}) =>
+      _api.post('/auth/password/reset-confirm', body: {'token': code, 'new_password': password});
+
   Future<List<College>> searchColleges(String term) async => _read(
     await _api.get('/public/colleges', query: {'q': term}),
     (List<Object?> rows) => [for (final r in rows) College.fromJson(r! as Map<String, Object?>)],

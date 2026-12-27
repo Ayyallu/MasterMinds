@@ -1,6 +1,6 @@
 # MasterMinds for Android and iOS
 
-One Flutter app on the existing API. Stories: `specs/masterminds_mobile_app_user_stories.md`. Built so far: US-66 (sign in) and US-67 (staying signed in).
+One Flutter app on the existing API. Stories: `specs/masterminds_mobile_app_user_stories.md`. Built so far: US-66 (sign in), US-67 (staying signed in) and US-68 (passwords).
 
 ## Run it
 

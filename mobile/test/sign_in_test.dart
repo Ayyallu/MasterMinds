@@ -265,16 +265,14 @@ void main() {
       expect(find.text('ABC College'), findsOneWidget);
     });
 
-    testWidgets('a reset password is replaced on the website', (tester) async {
+    testWidgets('a phone without a browser shows the address', (tester) async {
       final app = TestApp()..canOpen = false;
-      app.api.student(me: {'must_change_password': true});
+      app.api.on['POST /auth/login'] = (_) => (401, {'detail': 'MFA code required'});
       await app.start(tester);
-      await _signIn(tester, 'student@example.edu', 'pw');
-      expect(find.text(tr('app.passwordTitle')), findsOneWidget);
-      expect(app.tokens.value, isNull);
+      await _signIn(tester, 'admin@example.edu', 'pw');
       await tester.tap(find.text(tr('app.openWebsite')));
       await tester.pumpAndSettle();
-      expect(find.textContaining('https://mm.example/login'), findsOneWidget); // no browser
+      expect(find.textContaining('https://mm.example/login'), findsOneWidget);
     });
   });
 

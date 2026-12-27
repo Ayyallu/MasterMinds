@@ -18,11 +18,13 @@ import 'package:material_ui/material_ui.dart';
 import 'support.dart';
 
 /// Follows the server's rules: a refresh token works once, and using it
-/// again ends the session.
+/// again ends the session, unless the reply was lost.
 class RotatingServer {
   int generation = 1;
   int refreshes = 0;
   bool ended = false;
+  int loseReplies = 0;
+  bool _lost = false;
   int refreshStatus = 200;
   Completer<void>? hold;
   final List<String> log = [];
@@ -35,11 +37,14 @@ class RotatingServer {
       final sent = (jsonDecode(request.body) as Map)['refresh_token'];
       await hold?.future;
       if (refreshStatus != 200) return http.Response('{"detail":"x"}', refreshStatus);
-      if (ended || sent != 'r$generation') {
+      final repeat = _lost && sent == 'r${generation - 1}'; // B5
+      if (ended || (sent != 'r$generation' && !repeat)) {
         ended = true;
         return http.Response('{"detail":"Refresh token reuse detected; session revoked"}', 401);
       }
-      generation++;
+      if (!repeat) generation++;
+      _lost = loseReplies-- > 0;
+      if (_lost) throw http.ClientException('connection lost');
       return http.Response('{"access_token":"a$generation","refresh_token":"r$generation"}', 200);
     }
     if (path == '/auth/logout') {
@@ -66,6 +71,7 @@ void main() {
           SessionApi(
               ApiClient(AppConfig(Uri.parse('https://mm.example/api')), MockClient(server.call)),
               store,
+              retryPause: Duration.zero,
             )
             ..onEnded = (() => ends++)
             ..open(const Tokens(access: 'a1', refresh: 'r2'));
@@ -115,6 +121,25 @@ void main() {
         expect(server.refreshes, 1);
       });
     }
+
+    test('a lost reply is asked for again and brings the same tokens', () async {
+      server.loseReplies = 1;
+      expect(await api.get('/item'), '/item');
+      expect(server.refreshes, 2);
+      expect(store.value?.refresh, 'r3');
+      expect(ends, 0);
+    });
+
+    test('without a connection it asks twice, not for ever, and stays signed in', () async {
+      server.loseReplies = 9;
+      await expectLater(
+        api.get('/item'),
+        throwsA(isA<ApiException>().having((e) => e.isNetwork, 'n', isTrue)),
+      );
+      expect(server.refreshes, 2);
+      expect(api.isOpen, isTrue);
+      expect(ends, 0);
+    });
 
     test('signing out during a refresh also ends the new tokens', () async {
       server.hold = Completer();

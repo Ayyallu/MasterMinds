@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_client.dart';
@@ -28,7 +29,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   College? _college;
   String? _error;
   bool _busy = false;
-  bool _showPassword = false;
 
   @override
   void initState() {
@@ -155,37 +155,28 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               CollegeSearch(onPick: _pick),
               const SizedBox(height: 16),
             ],
-            TextField(
+            PasswordField(
               key: const Key('password'),
               controller: _password,
               focusNode: _passwordFocus,
-              decoration: InputDecoration(
-                labelText: tr('login.password'),
-                suffixIcon: IconButton(
-                  tooltip: tr(_showPassword ? 'app.hidePassword' : 'app.showPassword'),
-                  icon: Icon(_showPassword ? Icons.visibility_off_outlined : Icons.visibility_outlined),
-                  onPressed: () => setState(() => _showPassword = !_showPassword),
-                ),
-              ),
+              label: tr('login.password'),
               enabled: !_busy,
-              obscureText: !_showPassword,
-              autocorrect: false,
-              enableSuggestions: false,
-              textInputAction: TextInputAction.done,
-              autofillHints: const [AutofillHints.password],
-              onSubmitted: (_) => _submit(),
+              onSubmitted: _submit,
+            ),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: TextButton(
+                onPressed: _busy ? null : () => context.go('/login/forgot-password'),
+                child: Text(tr('forgotPassword.forgotYourPassword')),
+              ),
             ),
             if (_error case final error?) ...[const SizedBox(height: 16), Notice(error)],
             const SizedBox(height: 24),
-            FilledButton(
+            SubmitButton(
               key: const Key('sign-in'),
-              onPressed: _busy ? null : _submit,
-              child: _busy
-                  ? SizedBox.square(
-                      dimension: 22,
-                      child: CircularProgressIndicator(strokeWidth: 2.5, semanticsLabel: tr('app.loading')),
-                    )
-                  : Text(tr('login.submit')),
+              label: tr('login.submit'),
+              busy: _busy,
+              onPressed: _submit,
             ),
           ],
         ),

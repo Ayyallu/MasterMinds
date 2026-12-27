@@ -12,13 +12,19 @@ import 'models.dart';
 /// token works only once, and using it twice ends the session on every
 /// device, so there is never more than one refresh at a time.
 class SessionApi {
-  SessionApi(this._api, this._store);
+  SessionApi(this._api, this._store, {this.retryPause = const Duration(seconds: 2)});
+
+  final Duration retryPause;
 
   final ApiClient _api;
   final TokenStore _store;
 
   /// Called when the server has ended the session.
   void Function()? onEnded;
+
+  /// Called when a request is refused with 403: the password may have been
+  /// reset by an administrator in the meantime.
+  void Function()? onForbidden;
 
   Tokens? _tokens;
   Future<void>? _refreshing;
@@ -44,12 +50,30 @@ class SessionApi {
 
   Future<Object?> post(String path, {Object? body}) => send('POST', path, body: body);
 
-  Future<Object?> send(String method, String path, {Map<String, String>? query, Object? body}) async {
+  /// [keepSession] tells the server which session is this phone's, for a
+  /// password change: it ends all the others.
+  Future<Object?> send(
+    String method,
+    String path, {
+    Map<String, String>? query,
+    Object? body,
+    bool keepSession = false,
+  }) async {
+    Future<Object?> request(Tokens tokens) => _api.send(
+      method,
+      path,
+      query: query,
+      body: body,
+      token: tokens.access,
+      refreshCookie: keepSession ? tokens.refresh : null,
+    );
+
     final used = _tokens;
     if (used == null) throw SessionEnded();
     try {
-      return await _api.send(method, path, query: query, body: body, token: used.access);
+      return await request(used);
     } on ApiException catch (e) {
+      if (e.status == 403 && path != '/auth/me') onForbidden?.call();
       if (e.status != 401) rethrow;
     }
     // 401 means that the server did nothing, so any request may be repeated.
@@ -59,21 +83,13 @@ class SessionApi {
     }
     final fresh = _tokens;
     if (fresh == null || identical(used, fresh)) throw SessionEnded();
-    return _api.send(method, path, query: query, body: body, token: fresh.access);
+    return request(fresh);
   }
 
   Future<void> _refresh(Tokens old) async {
     final Tokens fresh;
     try {
-      fresh = Tokens.fromJson(
-        await _api.send(
-          'POST',
-          '/auth/refresh',
-          body: {'refresh_token': old.refresh},
-          // An answer that is given up on can cost the session: wait longer.
-          timeout: const Duration(seconds: 60),
-        ),
-      );
+      fresh = Tokens.fromJson(await _askForTokens(old));
     } on ApiException catch (e) {
       // Offline or a server problem: still signed in, try again later.
       if (e.status != 401 && e.status != 403) rethrow;
@@ -90,6 +106,26 @@ class SessionApi {
     }
     _tokens = fresh;
     await _save(fresh); // before anything else uses them
+  }
+
+  /// The reply can get lost after the server has replaced the token. Asked
+  /// again within 30 seconds, it sends the same new token (B5); later the old
+  /// one ends the session. So ask again at once, and only once.
+  Future<Object?> _askForTokens(Tokens old) async {
+    Future<Object?> ask() => _api.send(
+      'POST',
+      '/auth/refresh',
+      body: {'refresh_token': old.refresh},
+      timeout: const Duration(seconds: 20),
+    );
+    try {
+      return await ask();
+    } on ApiException catch (e) {
+      if (!e.isNetwork) rethrow;
+    }
+    await Future<void>.delayed(retryPause);
+    if (!identical(old, _tokens)) throw SessionEnded(); // signed out meanwhile
+    return ask();
   }
 
   Future<void> _save(Tokens tokens) async {
