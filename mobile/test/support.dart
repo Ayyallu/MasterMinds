@@ -39,6 +39,10 @@ class MemorySettings implements LocalSettings {
   @override
   Future<void> setRemindersFor(int? userId) async => remindersFor = userId;
   @override
+  String? messages;
+  @override
+  Future<void> setMessages(String json) async => messages = json;
+  @override
   String? language;
   @override
   Future<void> setLanguage(String code) async => language = code;
@@ -124,6 +128,10 @@ class FakePhone implements PhoneReminders {
   }) async => plans[id] = (at: at, title: title, body: body, payload: payload, onTime: onTime);
   @override
   Future<void> cancel(int id) async => plans.remove(id);
+  final List<({String title, String body, String payload})> shown = [];
+  @override
+  Future<void> show({required String title, required String body, required String payload}) async =>
+      shown.add((title: title, body: body, payload: payload));
   @override
   Future<void> cancelAll() async => plans.clear();
 }

@@ -9,6 +9,7 @@ import '../../core/config.dart';
 import '../../core/preferences.dart';
 import '../../core/storage.dart';
 import '../../core/strings.dart';
+import '../messages/messages.dart';
 import '../student/reminders.dart';
 import '../student/user_store.dart';
 import 'auth_repository.dart';
@@ -107,6 +108,7 @@ class SessionController extends Notifier<Session> {
   UserStore get _user => ref.read(userStoreProvider);
   LocalSettings get _settings => ref.read(settingsProvider);
   Reminders get _reminders => ref.read(remindersProvider.notifier);
+  Messages get _messages => ref.read(messagesProvider.notifier);
 
   /// Who goes back to their page after signing in or choosing a password.
   int? _returningUserId;
@@ -212,6 +214,7 @@ class SessionController extends Notifier<Session> {
       state = NewPasswordNeeded(college);
       return;
     }
+    unawaited(_messages.signedIn(me.id));
     state = _signedIn(me, college, resumed: me.id == _returningUserId);
     _returningUserId = null;
   }
@@ -249,8 +252,9 @@ class SessionController extends Notifier<Session> {
 
   Future<void> signOut() async {
     unawaited(_reminders.signedOut());
+    final pushDevice = _messages.signedOut();
     await _user.delete();
-    await _api.close();
+    await _api.close(pushDevice: pushDevice);
     _returningUserId = null;
     state = const SignedOut();
   }
@@ -296,6 +300,8 @@ class SessionController extends Notifier<Session> {
       } on ApiException catch (e) {
         state = SessionUnreachable(e.message); // changed; opening can be tried again
       }
+    } else if (state case SignedIn(:final me)) {
+      unawaited(_messages.signedIn(me.id)); // the server has forgotten all phones
     }
   }
 

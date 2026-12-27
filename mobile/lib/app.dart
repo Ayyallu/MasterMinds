@@ -273,8 +273,8 @@ class _MasterMindsAppState extends ConsumerState<MasterMindsApp> {
     super.dispose();
   }
 
-  /// A reminder leads to the home screen of its exam's college, once its
-  /// student is signed in (US-79). It never closes an open exam.
+  /// A reminder leads to the home screen of its exam's college (US-79), a
+  /// message to its exam or result (US-104), once its user is signed in. It never closes an open exam.
   Future<void> _openReminder() async {
     final reminders = ref.read(remindersProvider.notifier);
     final session = ref.read(sessionProvider);
@@ -284,13 +284,14 @@ class _MasterMindsAppState extends ConsumerState<MasterMindsApp> {
     final router = ref.read(routerProvider);
     final here = router.routerDelegate.currentConfiguration.uri.path;
     if (opened.userId != session.me.id || here.startsWith('/student/attempts/')) return;
-    final college = session.me.studentColleges.where((c) => c.id == opened.collegeId).firstOrNull;
+    final college = session.me.openColleges.where((c) => c.id == opened.collegeId).firstOrNull;
     try {
       if (college != null) await ref.read(sessionProvider.notifier).switchCollege(college);
     } on ApiException {
       /* the switcher on the home screen is there to try again */
     }
-    if (mounted && ref.read(sessionProvider) is SignedInStudent) router.go('/student');
+    // The router sends a page of the other role to this one's home.
+    if (mounted && ref.read(sessionProvider) is SignedIn) router.go(opened.page);
   }
 
   @override

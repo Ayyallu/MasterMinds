@@ -12,6 +12,8 @@ import '../auth/college_picker.dart' show CollegeLogo;
 import '../auth/models.dart';
 import '../auth/delete_account.dart';
 import '../auth/screen_choices.dart';
+import '../messages/message_choice.dart';
+import '../messages/messages.dart';
 import '../auth/session.dart';
 import '../auth/sign_out_button.dart';
 import '../student/college_title.dart';
@@ -352,6 +354,7 @@ class StaffSettings extends StatelessWidget {
         ),
         const SizedBox(height: 24),
         const ScreenChoices(),
+        const MessageChoice([MessageKind.approvals]),
         const SizedBox(height: 24),
         OutlinedButton.icon(
           icon: const Icon(Icons.lock_outline),

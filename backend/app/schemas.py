@@ -1,6 +1,8 @@
 """Pydantic request/response schemas for auth endpoints."""
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, EmailStr, Field, computed_field, model_validator
 
 
@@ -51,6 +53,14 @@ class RefreshRequest(BaseModel):
 class LogoutRequest(BaseModel):
     refresh_token: str | None = Field(default=None, min_length=1)
     all_sessions: bool = False
+    # The phone that gets messages (US-104); it gets none after signing out.
+    push_device: str | None = Field(default=None, max_length=255)
+
+
+class PushDeviceIn(BaseModel):
+    device_id: str = Field(min_length=1, max_length=255, pattern=r"^[A-Za-z0-9_:-]+$")
+    kinds: list[Literal["exams", "results", "approvals"]] = Field(max_length=3)
+    language: str = Field(max_length=8)
 
 
 class PasswordResetRequest(BaseModel):

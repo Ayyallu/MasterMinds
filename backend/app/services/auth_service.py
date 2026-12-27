@@ -36,6 +36,7 @@ from app.security import (
     verify_password_dummy,
     totp_timestep,
 )
+from app.services import push_service
 
 _settings = get_settings()
 
@@ -474,7 +475,7 @@ async def rotate_refresh(
 
 
 async def revoke_refresh(
-    session: AsyncSession, raw_refresh: str, *, all_sessions: bool
+    session: AsyncSession, raw_refresh: str, *, all_sessions: bool, push_device: str | None = None
 ) -> None:
     res = await session.execute(
         select(RefreshToken).where(RefreshToken.token_hash == hash_token(raw_refresh))
@@ -482,6 +483,8 @@ async def revoke_refresh(
     token = res.scalar_one_or_none()
     if token is None:
         return
+    if push_device or all_sessions:
+        await push_service.forget_devices(session, token.user_id, None if all_sessions else push_device)
     if all_sessions:
         rows = await session.execute(
             select(RefreshToken).where(
@@ -569,7 +572,9 @@ async def change_password(
 async def _revoke_all_user_tokens(
     session: AsyncSession, user_id: int, *, keep_hash: str | None = None
 ) -> None:
-    """Sign the user out everywhere and end their open set-password links."""
+    """Sign the user out everywhere and end their open set-password links. Their
+    phones get no messages until the app registers again."""
+    await push_service.forget_devices(session, user_id)
     await session.execute(
         update(PasswordResetToken)
         .where(PasswordResetToken.user_id == user_id, PasswordResetToken.used_at.is_(None))

@@ -38,12 +38,13 @@ class SessionApi {
     if (_tokens case final tokens?) await _save(tokens);
   }
 
-  /// Forgets the session on this phone, then tells the server.
-  Future<void> close() async {
+  /// Forgets the session on this phone, then tells the server, which also
+  /// stops the messages to [pushDevice].
+  Future<void> close({String? pushDevice}) async {
     final tokens = _tokens ?? await _store.read();
     _tokens = null;
     await _store.clear();
-    if (tokens != null) unawaited(_logout(tokens));
+    if (tokens != null) unawaited(_logout(tokens, pushDevice: pushDevice));
   }
 
   Future<Object?> get(String path, {Map<String, String>? query}) => send('GET', path, query: query);
@@ -144,9 +145,13 @@ class SessionApi {
     }
   }
 
-  Future<void> _logout(Tokens tokens) async {
+  Future<void> _logout(Tokens tokens, {String? pushDevice}) async {
     try {
-      await _api.send('POST', '/auth/logout', body: {'refresh_token': tokens.refresh});
+      await _api.send(
+        'POST',
+        '/auth/logout',
+        body: {'refresh_token': tokens.refresh, 'push_device': ?pushDevice},
+      );
     } on ApiException {
       /* offline: the refresh token expires by itself */
     }

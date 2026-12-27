@@ -24,6 +24,9 @@ enum RemindersState {
   bool get isChosen => this != off;
 }
 
+/// Where a tapped notification leads, and for whom.
+typedef Opened = ({int userId, int collegeId, String page});
+
 final clockProvider = Provider<DateTime Function()>((_) => DateTime.now);
 
 final remindersProvider = NotifierProvider<Reminders, RemindersState>(Reminders.new);
@@ -43,11 +46,15 @@ class Reminders extends Notifier<RemindersState> {
   List<StudentExam> _exams = const [];
   Future<void> _last = Future.value();
 
-  /// The reminder that was tapped, until the app has opened its exam.
-  Student? opened;
+  /// The reminder or message that was tapped, until the app has opened its
+  /// page.
+  Opened? opened;
 
   /// Set by the app: called when there is something in [opened].
   void Function()? onOpened;
+
+  /// Set by the messages (US-104): they are shown like reminders.
+  void Function(String payload)? onMessage;
 
   @override
   RemindersState build() {
@@ -71,8 +78,15 @@ class Reminders extends Notifier<RemindersState> {
 
   void _tapped(String payload) {
     final ids = payload.split(':').map(int.tryParse).nonNulls.toList();
-    if (ids.length != 2) return;
-    opened = (userId: ids[0], collegeId: ids[1]);
+    if (ids.length != 2 || payload.startsWith('{')) {
+      onMessage?.call(payload);
+      return;
+    }
+    open((userId: ids[0], collegeId: ids[1], page: '/student'));
+  }
+
+  void open(Opened tapped) {
+    opened = tapped;
     onOpened?.call();
   }
 

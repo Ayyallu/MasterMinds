@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/strings.dart';
 import '../../core/widgets.dart';
+import '../messages/messages.dart';
 import '../student/exam.dart' show showMarks;
 import 'attempt.dart';
 import 'exam_controller.dart';
@@ -33,8 +34,18 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
 
   ExamController get _exam => ref.read(examProvider(widget.examKey).notifier);
 
+  // Messages from the server wait until the exam is closed (US-104).
+  late final _messages = ref.read(messagesProvider.notifier);
+
+  @override
+  void initState() {
+    super.initState();
+    _messages.quiet(true);
+  }
+
   @override
   void dispose() {
+    _messages.quiet(false);
     _scroll.dispose();
     super.dispose();
   }
