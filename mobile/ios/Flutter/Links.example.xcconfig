@@ -1,0 +1,5 @@
+// Links in emails open the iPhone app (US-69). Copy to Links.xcconfig (not
+// committed) and set the website's host. The app must be signed by a team that
+// has "Associated Domains" turned on for this app.
+LINK_HOST = www.example.com
+CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements

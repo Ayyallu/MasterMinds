@@ -18,7 +18,10 @@ import 'session.dart';
 /// One sign-in form for everyone (US-66, as US-47 and US-48 on the website):
 /// an email, or a roll number together with a college.
 class LoginScreen extends ConsumerStatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({super.key, this.collegeCode});
+
+  /// The college of a link from an email.
+  final String? collegeCode;
 
   @override
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
@@ -37,7 +40,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     super.initState();
     if (ref.read(sessionProvider) case SignedOut(:final notice)) _error = notice;
     _college = ref.read(settingsProvider).lastCollege;
-    if (_college case final college?) unawaited(_check(college));
+    if (widget.collegeCode case final code? when code.toUpperCase() != _college?.code.toUpperCase()) {
+      unawaited(_linked(code));
+    } else if (_college case final college?) {
+      unawaited(_check(college));
+    }
   }
 
   @override
@@ -62,6 +69,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         _college = null;
         _error = tr('app.collegeGone');
       });
+    }
+  }
+
+  Future<void> _linked(String code) async {
+    try {
+      final college = await ref.read(authRepositoryProvider).college(code);
+      if (mounted) _pick(college);
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.status == 404 ? tr('login.linkUnknown') : e.message);
     }
   }
 

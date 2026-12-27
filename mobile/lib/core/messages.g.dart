@@ -319,6 +319,7 @@ const websiteMessages = <String, Map<String, String>>{
     'language.label': 'Language',
     'login.chooseCollege': 'Choose your college first.',
     'login.emailOrRoll': 'Email or roll number',
+    'login.linkUnknown': 'This college link isn\'t recognised. Find your college below.',
     'login.password': 'Password',
     'login.rollNumber': 'Roll number',
     'login.sessionExpired': 'Your session has expired. Sign in again to continue where you left off.',
@@ -793,6 +794,7 @@ const websiteMessages = <String, Map<String, String>>{
     'language.label': 'भाषा',
     'login.chooseCollege': 'पहले अपना कॉलेज चुनें।',
     'login.emailOrRoll': 'ईमेल या रोल नंबर',
+    'login.linkUnknown': 'यह कॉलेज लिंक पहचाना नहीं गया। नीचे अपना कॉलेज खोजें।',
     'login.password': 'पासवर्ड',
     'login.rollNumber': 'रोल नंबर',
     'login.sessionExpired':
@@ -1270,6 +1272,7 @@ const websiteMessages = <String, Map<String, String>>{
     'language.label': 'زبان',
     'login.chooseCollege': 'پہلے اپنا کالج منتخب کریں۔',
     'login.emailOrRoll': 'ای میل یا رول نمبر',
+    'login.linkUnknown': 'یہ کالج لنک پہچانا نہیں گیا۔ نیچے اپنا کالج تلاش کریں۔',
     'login.password': 'پاس ورڈ',
     'login.rollNumber': 'رول نمبر',
     'login.sessionExpired':
@@ -1748,6 +1751,7 @@ const websiteMessages = <String, Map<String, String>>{
     'language.label': 'Idioma',
     'login.chooseCollege': 'Primero elige tu institución.',
     'login.emailOrRoll': 'Correo o número de matrícula',
+    'login.linkUnknown': 'No reconocemos este enlace de institución. Busca tu institución abajo.',
     'login.password': 'Contraseña',
     'login.rollNumber': 'Número de matrícula',
     'login.sessionExpired': 'Tu sesión ha caducado. Vuelve a iniciar sesión para continuar donde lo dejaste.',

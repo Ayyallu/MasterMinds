@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -351,8 +353,16 @@ typedef OpenUrl = Future<bool> Function(Uri url);
 /// Opens the phone's browser; replaced in tests.
 final openUrlProvider = Provider<OpenUrl>(
   (ref) =>
-      (url) => launchUrl(url, mode: LaunchMode.externalApplication),
+      (url) => openOutside(url, website: ref.read(configProvider).website('/')),
 );
+
+/// Android would give a page of the website that is also an app link (US-69)
+/// back to the app, so it is sent to the browser. iOS does that by itself.
+Future<bool> openOutside(Uri url, {required Uri website}) async =>
+    defaultTargetPlatform == TargetPlatform.android && url.host == website.host
+    ? await _browser.invokeMethod<bool>('open', '$url') ?? false
+    : await launchUrl(url, mode: LaunchMode.externalApplication);
+const _browser = MethodChannel('masterminds/browser');
 
 /// Opens a page of the website, or says its address when that fails.
 Future<void> openWebsite(BuildContext context, WidgetRef ref, String path) =>

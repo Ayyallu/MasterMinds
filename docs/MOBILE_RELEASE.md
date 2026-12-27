@@ -46,6 +46,15 @@ flutter build appbundle --release --dart-define=API_BASE_URL=https://YOUR-WEBSIT
 flutter build ipa --release --dart-define=API_BASE_URL=https://YOUR-WEBSITE/api
 ```
 
+### Links in emails open the app (US-69, owner)
+
+Without this step the links keep opening the website.
+
+1. Android: copy the SHA-256 fingerprint of the app signing key from Play Console (Test and release, App integrity). For builds that you install yourself, add the one of the upload key from `keytool -list -v -keystore ~/masterminds-upload.jks -alias upload`. Fingerprints are public.
+2. iPhone: turn on "Associated Domains" for the app in the Apple developer account, copy `mobile/ios/Flutter/Links.example.xcconfig` to `Links.xcconfig` and set the website's host. Android takes the host from `API_BASE_URL`.
+3. Website (Cloudflare, variables of the worker): `ANDROID_APP_FINGERPRINTS` (several with commas) and `IOS_APP_ID` (Apple team id, a dot, `com.masterminds.app`).
+4. Check that `/.well-known/assetlinks.json` and `/.well-known/apple-app-site-association` of the website answer with JSON, then install the app again: phones read the files at installation.
+
 ## 4. Check on real phones (owner)
 
 Use a synthetic college, one Android phone (if possible with 3 GB of memory) and one iPhone.
@@ -59,6 +68,7 @@ Use a synthetic college, one Android phone (if possible with 3 GB of memory) and
 7. The app switcher shows no picture of the exam.
 8. Turn on TalkBack or VoiceOver and answer one question of each type.
 9. Turn on reminders with an exam that starts in 20 minutes, and restart the phone: the reminder comes 5 minutes later, shows the title and start time on the locked phone, and opens the app when tapped. On Android 14 or newer, try it with and without "Alarms & reminders" allowed.
+10. Tap the link of a password email: the app opens "Set your password" with the code filled in. In the app, "Open the website" on an exam opens the browser, not the app again.
 
 ## 5. What the stores ask
 

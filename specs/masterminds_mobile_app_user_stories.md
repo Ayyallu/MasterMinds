@@ -2,7 +2,7 @@
 
 > Request (2026-12-27): user stories for an Android and iOS app that uses the existing API and covers all of the product's logic.
 > Same format as `masterminds_college_user_stories.md`: Mike Cohn's use case plus Gherkin acceptance criteria. Numbering continues from US-65.
-> **Pri** is the build priority: P1 is the first release. Status: US-66 to US-68, US-71 to US-83, US-85, US-86, US-89, US-93, US-102 and B4 to B8 are built (`mobile/`). Of US-103 the version check and the release notes (`docs/MOBILE_RELEASE.md`) are built; the stores and real phones are open. The rest is proposed.
+> **Pri** is the build priority: P1 is the first release. Status: US-66 to US-69, US-71 to US-83, US-85, US-86, US-89, US-93, US-102 and B2, B4 to B8 are built (`mobile/`). Of US-103 the version check and the release notes (`docs/MOBILE_RELEASE.md`) are built; the stores and real phones are open. The rest is proposed.
 > Coverage: 40 stories. Of the API's 242 endpoints, 221 belong to a story and 21 stay on the website (listed at the end). In each **API** line, `{id}` is the college.
 
 ## Decisions (recommended defaults)
@@ -34,7 +34,7 @@ Everything else works with the API as it is.
 | # | Change | Stories | Needed first? |
 |---|---|---|---|
 | B1 | Account deletion request: an endpoint, a list for the College Admin and a public web page | US-70, US-105 | Yes, before accounts can be created in the app |
-| B2 | Two files on the website that let the phones trust its links (`assetlinks.json`, `apple-app-site-association`) | US-69 | No |
+| B2 | Two files on the website that let the phones trust its links (`assetlinks.json`, `apple-app-site-association`) | US-69 | No. Built; the owner sets the signatures |
 | B3 | Phone registration for push and a push sender on the existing outbox | US-104 | No |
 | B4 | Lowest supported app version, readable without signing in. Built: `GET /public/app` | US-103 | Recommended for the first release |
 | B5 | Refresh: for 30 seconds, answer a repeated refresh with the same new token when the reply was lost. Built | US-67 | Recommended for the first release |

@@ -7,6 +7,7 @@ import '../../core/api_client.dart';
 import '../../core/strings.dart';
 import '../../core/widgets.dart';
 import 'auth_repository.dart';
+import 'links.dart';
 import 'session.dart';
 import 'sign_out_button.dart';
 
@@ -269,7 +270,8 @@ String resetCode(String pasted) {
 }
 
 class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> with _Sending {
-  final _code = TextEditingController();
+  late final String? _linked = ref.read(linksProvider).takeToken();
+  late final _code = TextEditingController(text: _linked);
   final _next = TextEditingController();
   final _repeat = TextEditingController();
   bool _done = false;
@@ -311,20 +313,22 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> with 
             child: Text(context.tr('resetPassword.signIn')),
           ),
         ] else ...[
-          TextField(
-            key: const Key('code'),
-            controller: _code,
-            decoration: InputDecoration(
-              labelText: context.tr('resetPassword.resetCode'),
-              helperText: context.tr('resetPassword.pasteTheCodeFromYour'),
-              helperMaxLines: 3,
+          if (_linked == null) ...[
+            TextField(
+              key: const Key('code'),
+              controller: _code,
+              decoration: InputDecoration(
+                labelText: context.tr('resetPassword.resetCode'),
+                helperText: context.tr('resetPassword.pasteTheCodeFromYour'),
+                helperMaxLines: 3,
+              ),
+              enabled: !busy,
+              autocorrect: false,
+              enableSuggestions: false,
+              textInputAction: TextInputAction.next,
             ),
-            enabled: !busy,
-            autocorrect: false,
-            enableSuggestions: false,
-            textInputAction: TextInputAction.next,
-          ),
-          const SizedBox(height: 16),
+            const SizedBox(height: 16),
+          ],
           PasswordField(
             key: const Key('new-password'),
             controller: _next,

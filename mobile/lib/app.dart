@@ -8,6 +8,7 @@ import 'core/api_client.dart';
 import 'core/preferences.dart';
 import 'core/strings.dart';
 import 'core/theme.dart';
+import 'features/auth/links.dart';
 import 'features/auth/login_screen.dart';
 import 'features/auth/password_screens.dart';
 import 'features/auth/session.dart';
@@ -31,15 +32,21 @@ bool _isUnder(String home, Uri uri) =>
 
 bool _isPage(Uri uri) => _isUnder('/student', uri) || _isUnder('/staff', uri);
 
-/// The page to return to, carried through the sign-in screen.
-String? _from(Uri here) {
-  if (_isPage(here)) return '$here';
-  final from = Uri.tryParse(here.queryParameters['from'] ?? '');
-  return from != null && _isPage(from) ? '$from' : null;
+/// What the sign-in screen has to keep: the page to go to afterwards, and
+/// what a link from an email asked for (US-69).
+Map<String, String> _kept(Uri here) {
+  if (_isPage(here)) return {'from': '$here'};
+  final asked = here.queryParameters;
+  final from = Uri.tryParse(asked['from'] ?? '');
+  return {
+    if (from != null && _isPage(from)) 'from': '$from',
+    'link': ?asked['link'],
+    'college': ?asked['college'],
+  };
 }
 
-String _with(String path, String? from) =>
-    from == null ? path : '${Uri(path: path, queryParameters: {'from': from})}';
+String _with(String path, Map<String, String> kept) =>
+    kept.isEmpty ? path : '${Uri(path: path, queryParameters: kept)}';
 
 /// Every page follows the session, so no screen can be open without it.
 final routerProvider = Provider<GoRouter>((ref) {
@@ -50,22 +57,27 @@ final routerProvider = Provider<GoRouter>((ref) {
     refreshListenable: changed,
     redirect: (context, state) {
       final here = state.uri;
+      if (here.hasScheme || here.hasAuthority) return ref.read(linksProvider).open(here);
+      final kept = _kept(here);
+      final linked = here.queryParameters.containsKey('link');
+      // A password link works for everybody, signed in or not.
+      if (linked && here.path == '/login/reset-password') return null;
       switch (ref.read(sessionProvider)) {
         case SessionStarting() || SessionUnreachable():
-          return here.path == '/start' ? null : _with('/start', _from(here));
+          return here.path == '/start' ? null : _with('/start', kept);
         case SignedOut(:final notice):
           if (here.path == '/login' || here.path.startsWith('/login/')) return null;
-          // Only a session that ended by itself leads back to the page.
-          return notice == null ? '/login' : _with('/login', _from(here));
+          // Only a session that ended by itself, or a link, leads to a page.
+          return notice == null && !linked ? '/login' : _with('/login', kept);
         case UseWebsite():
           return here.path == '/website' ? null : '/website';
         case NewPasswordNeeded():
-          return here.path == '/new-password' ? null : _with('/new-password', _from(here));
+          return here.path == '/new-password' ? null : _with('/new-password', kept);
         case final SignedIn session:
           final home = session is SignedInStaff ? '/staff' : '/student';
           if (_isUnder(home, here)) return null;
-          final from = _from(here);
-          return session.resumed && from != null && _isUnder(home, Uri.parse(from)) ? from : home;
+          final from = kept['from'];
+          return (session.resumed || linked) && from != null && _isUnder(home, Uri.parse(from)) ? from : home;
       }
     },
     routes: [
@@ -73,10 +85,16 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/start', builder: (_, _) => const StartScreen()),
       GoRoute(
         path: '/login',
-        builder: (_, _) => const LoginScreen(),
+        builder: (_, state) {
+          final code = state.uri.queryParameters['college'];
+          return LoginScreen(key: ValueKey(code), collegeCode: code);
+        },
         routes: [
           GoRoute(path: 'forgot-password', builder: (_, _) => const ForgotPasswordScreen()),
-          GoRoute(path: 'reset-password', builder: (_, _) => const ResetPasswordScreen()),
+          GoRoute(
+            path: 'reset-password',
+            builder: (_, state) => ResetPasswordScreen(key: ValueKey(state.uri.queryParameters['link'])),
+          ),
         ],
       ),
       GoRoute(path: '/new-password', builder: (_, _) => const NewPasswordScreen()),
