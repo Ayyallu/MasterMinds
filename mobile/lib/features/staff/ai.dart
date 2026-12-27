@@ -6,12 +6,15 @@ import 'staff.dart';
 
 /// Making questions with AI (US-88).
 
-/// Which AI is used. The key itself is never sent.
+/// Which AI is used, for one college or the global library. The key itself
+/// is never sent.
 typedef AiStatus = ({String provider, String? model, bool configured, bool ownKey});
 
-final aiStatusProvider = FutureProvider.autoDispose.family<AiStatus, Staff>(
-  (ref, staff) async => readJson(
-    await ref.read(sessionApiProvider).get('/ai/status', query: {'institution_id': '${staff.collegeId}'}),
+final aiStatusProvider = FutureProvider.autoDispose.family<AiStatus, int?>(
+  (ref, collegeId) async => readJson(
+    await ref
+        .read(sessionApiProvider)
+        .get('/ai/status', query: collegeId == null ? null : {'institution_id': '$collegeId'}),
     (j) => (
       provider: j['provider']! as String,
       model: j['model'] as String?,

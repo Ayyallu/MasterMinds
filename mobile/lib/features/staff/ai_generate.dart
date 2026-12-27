@@ -32,8 +32,12 @@ const _maxInstructions = 500;
 /// known. The server makes and charges a request with the same key only once,
 /// so after a lost connection it is simply sent again.
 class AiGenerate extends ConsumerStatefulWidget {
-  const AiGenerate({super.key, required this.session});
-  final SignedInStaff session;
+  const AiGenerate({super.key, required this.userId, required this.staff});
+  final int userId;
+
+  /// Null makes questions for the global library (US-101), which knows no
+  /// courses, budget of a college or library to look in first.
+  final Staff? staff;
 
   @override
   ConsumerState<AiGenerate> createState() => _AiGenerateState();
@@ -75,10 +79,10 @@ class _AiGenerateState extends ConsumerState<AiGenerate> {
   Timer? _timer;
   late final AppLifecycleListener _lifecycle;
 
-  Staff get _staff => widget.session.staff;
+  Staff? get _staff => widget.staff;
   SessionApi get _api => ref.read(sessionApiProvider);
-  String get _path => '/institutions/${_staff.collegeId}';
-  String get _name => 'ai.${_staff.collegeId}';
+  String get _path => _staff == null ? '/global' : '/institutions/${_staff!.collegeId}';
+  String get _name => 'ai.${_staff?.collegeId ?? 'global'}';
 
   @override
   void initState() {
@@ -88,7 +92,7 @@ class _AiGenerateState extends ConsumerState<AiGenerate> {
         if (_pending != null) unawaited(_ask());
       },
     );
-    _pending = ref.read(userStoreProvider).form(_staff.userId, _name);
+    _pending = ref.read(userStoreProvider).form(widget.userId, _name);
     if (_pending != null) unawaited(Future.microtask(_ask));
   }
 
@@ -106,11 +110,12 @@ class _AiGenerateState extends ConsumerState<AiGenerate> {
 
   void _keep(Map<String, Object?>? pending) {
     _pending = pending;
-    ref.read(userStoreProvider).saveForm(_staff.userId, _name, pending);
+    ref.read(userStoreProvider).saveForm(widget.userId, _name, pending);
   }
 
   // --------------------------------------------------------------- requests
 
+  String get _title => _staff == null ? 'aiGenerate.generateGlobalCandidates' : 'adminAi.aiGeneration';
   int _number(TextEditingController c) => int.tryParse(c.text) ?? 0;
   int get _mixTotal => _mix.values.fold(0, (n, c) => n + _number(c));
   int get _splitTotal => _split.values.fold(0, (n, c) => n + _number(c));
@@ -120,16 +125,16 @@ class _AiGenerateState extends ConsumerState<AiGenerate> {
   ];
   List<Outcome> get _outcomes => _course == null
       ? const []
-      : ref.read(outcomesProvider((staff: _staff, courseId: _course!))).value ?? const [];
+      : ref.read(outcomesProvider((staff: _staff!, courseId: _course!))).value ?? const [];
   int get _chars => _document == null
       ? 0
       : _document!.sections.where((s) => _sections.contains(s.id)).fold(0, (n, s) => n + s.chars);
   int get _maxChars => _course == null
       ? 0
-      : ref.read(syllabusProvider((staff: _staff, courseId: _course!))).value?.maxChars ?? 0;
+      : ref.read(syllabusProvider((staff: _staff!, courseId: _course!))).value?.maxChars ?? 0;
 
   /// The library knows subjects, not mixes or syllabus pages.
-  bool get _libraryFirst => _subject.text.trim().isNotEmpty && !_mixed && _document == null;
+  bool get _libraryFirst => _staff != null && _subject.text.trim().isNotEmpty && !_mixed && _document == null;
 
   String? _check() {
     if (_mixed) {
@@ -244,7 +249,8 @@ class _AiGenerateState extends ConsumerState<AiGenerate> {
       _error = null;
     });
     try {
-      final known = pending['job'] as int?;
+      // Asked again with the same key, the server answers with the same job.
+      final known = _staff == null ? null : pending['job'] as int?;
       final answer = known == null
           ? await _api.send(
               'POST',
@@ -280,11 +286,15 @@ class _AiGenerateState extends ConsumerState<AiGenerate> {
     }
   }
 
-  void _refresh() => ref
-    ..invalidate(aiBudgetProvider(_staff))
-    ..invalidate(libraryStatsProvider(_staff))
-    ..invalidate(questionsProvider)
-    ..invalidate(dashboardProvider(_staff));
+  void _refresh() {
+    ref.invalidate(questionsProvider);
+    if (_staff case final staff?) {
+      ref
+        ..invalidate(aiBudgetProvider(staff))
+        ..invalidate(libraryStatsProvider(staff))
+        ..invalidate(dashboardProvider(staff));
+    }
+  }
 
   Future<void> _useLibrary({required bool makeRest}) async {
     final picked = _offer!.questions;
@@ -329,16 +339,16 @@ class _AiGenerateState extends ConsumerState<AiGenerate> {
     final course = _course;
     final outcomes = course == null
         ? const <Outcome>[]
-        : ref.watch(outcomesProvider((staff: _staff, courseId: course))).value ?? const <Outcome>[];
+        : ref.watch(outcomesProvider((staff: _staff!, courseId: course))).value ?? const <Outcome>[];
     final syllabus = course == null
         ? null
-        : ref.watch(syllabusProvider((staff: _staff, courseId: course))).value;
+        : ref.watch(syllabusProvider((staff: _staff!, courseId: course))).value;
 
     if (_pending != null) return _page([_waiting(context)]);
     if (_offer case final offer?) return _page([_offerCard(context, offer)]);
     if (_job case final job?) return _page(_result(context, job));
     return FormPage(
-      title: context.tr('adminAi.aiGeneration'),
+      title: context.tr(_title),
       confirm: context.tr(_libraryFirst ? 'aiGenerate.checkLibraryGenerate' : 'aiGenerate.generate'),
       check: _check,
       send: _start,
@@ -347,7 +357,7 @@ class _AiGenerateState extends ConsumerState<AiGenerate> {
         ..._budget(context),
         ..._form(context, outcomes, syllabus),
         ..._provider(context),
-        if (ref.watch(libraryStatsProvider(_staff)).value case final stats?) ...[
+        if (_staff == null ? null : ref.watch(libraryStatsProvider(_staff!)).value case final stats?) ...[
           PageHeading(context.tr('adminAi.libraryReuse')),
           FactsCard({
             context.tr('adminAi.reusedFromLibraryNoAi'): '${stats.reused}',
@@ -360,7 +370,7 @@ class _AiGenerateState extends ConsumerState<AiGenerate> {
   }
 
   Widget _page(List<Widget> children) => Scaffold(
-    appBar: AppBar(title: Text(context.tr('adminAi.aiGeneration'))),
+    appBar: AppBar(title: Text(context.tr(_title))),
     body: SafeArea(
       child: PageList(
         onRefresh: () async {
@@ -491,7 +501,9 @@ class _AiGenerateState extends ConsumerState<AiGenerate> {
           children: [
             if (job.stored > 0)
               FilledButton(
-                onPressed: () => context.go('/staff/questions?status=in_review&mine=true'),
+                onPressed: () => _staff == null
+                    ? Navigator.pop(context)
+                    : context.go('/staff/questions?status=in_review&mine=true'),
                 child: Text(context.tr('aiGenerate.reviewNewCandidates')),
               ),
             OutlinedButton(
@@ -510,28 +522,29 @@ class _AiGenerateState extends ConsumerState<AiGenerate> {
     ];
   }
 
-  List<Widget> _budget(BuildContext context) => switch (ref.watch(aiBudgetProvider(_staff)).value) {
-    final b? when b.warning && !b.ownKey => [
-      Notice(
-        [
-          context.tr(b.usedUp ? 'adminAi.thisMonthsAiBudgetIs' : 'adminAi.n80OfThisMonthsAi'),
-          context.tr('adminAi.ofSpentIncludingRequestsIn', {
-            'rupees': b.spent,
-            'rupees2': b.budget,
-            'percent_used': showNumber(b.percent),
-          }),
-          context
-              .tr(b.usedUp ? 'adminAi.newAiGenerationIsPaused' : 'adminAi.reuseQuestionsFromTheLibrary')
-              .trim(),
-        ].join(' '),
-        isError: b.usedUp,
-      ),
-    ],
-    _ => const [],
-  };
+  List<Widget> _budget(BuildContext context) =>
+      switch (_staff == null ? null : ref.watch(aiBudgetProvider(_staff!)).value) {
+        final b? when b.warning && !b.ownKey => [
+          Notice(
+            [
+              context.tr(b.usedUp ? 'adminAi.thisMonthsAiBudgetIs' : 'adminAi.n80OfThisMonthsAi'),
+              context.tr('adminAi.ofSpentIncludingRequestsIn', {
+                'rupees': b.spent,
+                'rupees2': b.budget,
+                'percent_used': showNumber(b.percent),
+              }),
+              context
+                  .tr(b.usedUp ? 'adminAi.newAiGenerationIsPaused' : 'adminAi.reuseQuestionsFromTheLibrary')
+                  .trim(),
+            ].join(' '),
+            isError: b.usedUp,
+          ),
+        ],
+        _ => const [],
+      };
 
   List<Widget> _provider(BuildContext context) => [
-    if (ref.watch(aiStatusProvider(_staff)).value case final s?)
+    if (ref.watch(aiStatusProvider(_staff?.collegeId)).value case final s?)
       if (s.provider == 'mock')
         Notice(
           [
@@ -561,7 +574,9 @@ class _AiGenerateState extends ConsumerState<AiGenerate> {
 
   List<Widget> _form(BuildContext context, List<Outcome> outcomes, SyllabusList? syllabus) {
     void redraw(String _) => setState(() {});
-    final courses = ref.watch(coursesProvider(_staff)).value ?? const [];
+    final courses = _staff == null
+        ? const <(int, String)>[]
+        : ref.watch(coursesProvider(_staff!)).value ?? const [];
     final readable = [...?syllabus?.documents.where((d) => d.isReadable)];
     return [
       Card(
@@ -727,7 +742,9 @@ class _AiGenerateState extends ConsumerState<AiGenerate> {
         decoration: InputDecoration(
           labelText: context.tr('aiGenerate.subjectOptional'),
           hintText: context.tr('aiGenerate.eGPhysics'),
-          helperText: _subject.text.trim().isEmpty ? context.tr('aiGenerate.tipEnterASubjectTo') : null,
+          helperText: _staff != null && _subject.text.trim().isEmpty
+              ? context.tr('aiGenerate.tipEnterASubjectTo')
+              : null,
           helperMaxLines: 4,
           counterText: '',
         ),

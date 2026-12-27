@@ -19,7 +19,10 @@ import 'features/auth/status_screens.dart';
 import 'features/chat/chat_screen.dart';
 import 'features/exam/exam_screen.dart';
 import 'features/exam/result_screen.dart';
+import 'features/platform/ai_cost.dart';
 import 'features/platform/colleges.dart';
+import 'features/platform/reports.dart';
+import 'features/platform/library.dart';
 import 'features/platform/platform_home.dart';
 import 'features/platform/requests.dart';
 import 'features/platform/users.dart';
@@ -41,6 +44,7 @@ import 'features/staff/exam_form.dart';
 import 'features/staff/exam_results.dart';
 import 'features/staff/invitations.dart';
 import 'features/staff/question_bank.dart';
+import 'features/staff/staff.dart';
 import 'features/staff/staff_home.dart';
 import 'features/staff/staff_lists.dart';
 import 'features/staff/people_import.dart';
@@ -142,6 +146,22 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: 'users',
             builder: (_, _) => _ForAdmin((s) => Users(session: s)),
+          ),
+          GoRoute(path: 'ai-usage', builder: (_, _) => _ForAdmin((_) => const PlatformAiUsage())),
+          GoRoute(path: 'ai-budgets', builder: (_, _) => _ForAdmin((_) => const AiBudgets())),
+          GoRoute(
+            path: 'ai-keys',
+            builder: (_, _) => _ForAdmin((_) => const AiKeys(path: '/admin/ai/keys', isPlatform: true)),
+          ),
+          GoRoute(path: 'chatbot', builder: (_, _) => _ForAdmin((_) => const ChatbotColleges())),
+          GoRoute(path: 'audit', builder: (_, _) => _ForAdmin((_) => const PlatformAuditLog())),
+          GoRoute(
+            path: 'reports',
+            builder: (_, _) => _ForAdmin((s) => PlatformReports(session: s)),
+          ),
+          GoRoute(
+            path: 'library',
+            builder: (_, _) => _ForAdmin((s) => GlobalLibrary(session: s)),
           ),
           GoRoute(path: 'requests', builder: (_, _) => _ForAdmin((_) => const CollegeRequests())),
           GoRoute(
@@ -269,7 +289,11 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: 'ai',
-            builder: (_, _) => _ForStaff((s) => AiGenerate(session: s)),
+            builder: (_, _) => _ForStaff((s) => AiGenerate(userId: s.me.id, staff: s.staff)),
+          ),
+          GoRoute(
+            path: 'library',
+            builder: (_, _) => _ForStaff((s) => GlobalLibrary(session: s, staff: s.staff)),
           ),
           GoRoute(
             path: 'questions',

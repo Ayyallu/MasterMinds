@@ -11,6 +11,7 @@ import '../auth/session.dart';
 import '../auth/sign_out_button.dart';
 import '../staff/audit_log.dart' show actionText;
 import '../staff/staff_home.dart' show NumberTiles;
+import 'library.dart';
 import 'platform.dart';
 
 /// Colleges, requests and AI cost at a glance (US-98).
@@ -20,8 +21,15 @@ class PlatformHome extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(platformBoardProvider);
     final tooOld = ref.watch(appUpdateProvider).value != null;
+    // A reviewer has one task, which is the home screen then (US-101).
+    if (!session.me.isSuperAdmin && !tooOld) {
+      return GlobalLibrary(
+        session: session,
+        drawer: PlatformMenu(session: session),
+      );
+    }
+    final state = tooOld ? null : ref.watch(platformBoardProvider);
     Future<void> refresh() async {
       try {
         ref.invalidate(platformBoardProvider);
@@ -42,16 +50,16 @@ class PlatformHome extends ConsumerWidget {
               context.tr('admin.welcome', {'v': session.me.fullName.split(' ').first}),
               large: true,
             ),
-            Text(context.tr('app.superAdmin'), style: mutedText(context)),
+            Text(platformRole(context, session), style: mutedText(context)),
             const UpdateNotice(),
             if (!tooOld) ...[
-              if (state.error case final error? when !state.isLoading) ...[
+              if (state?.error case final error? when !state!.isLoading) ...[
                 Notice(error is ApiException ? error.message : context.tr('app.serverError')),
                 FilledButton(onPressed: refresh, child: Text(context.tr('app.retry'))),
               ],
-              if (state.value case final board?)
+              if (state?.value case final board?)
                 ..._content(context, board)
-              else if (state.isLoading)
+              else if (state?.isLoading ?? false)
                 const PageLoading(),
             ],
           ],
@@ -158,7 +166,17 @@ class PlatformMenu extends ConsumerWidget {
                 page(Icons.account_balance_outlined, 'adminInstitutions.institutions', '/platform/colleges'),
                 page(Icons.inbox_outlined, 'admin.registrationRequests', '/platform/requests'),
                 page(Icons.manage_accounts_outlined, 'adminUsers.users', '/platform/users'),
-              ],
+                page(Icons.public, 'adminGlobal.globalLibrary', '/platform/library'),
+                const Divider(),
+                page(Icons.insights_outlined, 'adminAiUsage.aiUsage2', '/platform/ai-usage'),
+                page(Icons.currency_rupee, 'adminAiBudgets.aiBudgets', '/platform/ai-budgets'),
+                page(Icons.key_outlined, 'aiKeys.title', '/platform/ai-keys'),
+                page(Icons.chat_outlined, 'chatbot.title', '/platform/chatbot'),
+                const Divider(),
+                page(Icons.bar_chart, 'app.examReports', '/platform/reports'),
+                page(Icons.history, 'adminAudit.auditLog', '/platform/audit'),
+              ] else
+                page(Icons.public, 'adminGlobal.globalLibrary', '/platform'),
               const Divider(),
               page(Icons.settings_outlined, 'app.settings', '/platform/settings'),
               ListTile(

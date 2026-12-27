@@ -307,6 +307,7 @@ class StaffMenu extends StatelessWidget {
                 page(Icons.assignment_outlined, 'adminLayout.exams', '/staff/exams'),
                 page(Icons.rate_review_outlined, 'adminQuestions.questionBank', '/staff/questions'),
                 page(Icons.auto_awesome_outlined, 'adminAi.aiGeneration', '/staff/ai'),
+                page(Icons.public, 'adminGlobal.globalLibrary', '/staff/library'),
                 page(Icons.menu_book_outlined, 'adminCourses.courses', '/staff/courses'),
                 if (session.me.chatColleges.contains(session.college.id))
                   page(Icons.flag_outlined, 'adminLayout.chatReports', '/staff/reports'),

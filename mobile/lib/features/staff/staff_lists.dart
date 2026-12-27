@@ -15,13 +15,16 @@ import 'staff.dart';
 /// The lists behind the numbers of the home screen (US-82).
 
 class StaffExamCard extends StatelessWidget {
-  const StaffExamCard(this.exam, {super.key});
+  const StaffExamCard(this.exam, {super.key, this.onTap});
   final StaffExam exam;
+
+  /// Opens the exam by default.
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) => InfoCard(
     title: exam.title,
-    onTap: () => context.push('/staff/exams/${exam.id}'),
+    onTap: onTap ?? () => context.push('/staff/exams/${exam.id}'),
     pill: StatusPill(statusText(context, exam.status), live: exam.status == 'live'),
     lines: [
       if (exam.offering != null || exam.type != null)
@@ -91,6 +94,7 @@ class ListPage<T> extends ConsumerWidget {
     this.header,
     this.footer,
     this.add,
+    this.drawer,
   });
   final String title;
   final AsyncValue<List<T>> state;
@@ -100,6 +104,9 @@ class ListPage<T> extends ConsumerWidget {
   final Widget Function(T) row;
   final Widget? header;
   final Widget? footer;
+
+  /// For a page that is a home screen.
+  final Widget? drawer;
 
   /// The button for a new row, with its text.
   final (String, VoidCallback)? add;
@@ -126,6 +133,7 @@ class ListPage<T> extends ConsumerWidget {
           ),
         ],
       ),
+      drawer: drawer,
       floatingActionButton: switch (add) {
         (final label, final onPressed) => FloatingActionButton.extended(
           onPressed: onPressed,

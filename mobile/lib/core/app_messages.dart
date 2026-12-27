@@ -215,6 +215,11 @@ const appMessages = <String, Map<String, String>>{
     'app.nothingHere': 'Nothing here.',
     'app.fieldRequired': 'Fill in: {field}',
     'app.newStaff': 'New staff',
+    'app.examReports': 'Exam reports',
+    'app.accessRecorded': 'Opening a report of a college is recorded in its audit log.',
+    'app.allShared': 'All shared questions',
+    'app.addedToPool': 'Added. It can now be used in new exams of your college.',
+    'app.removedFromPool': 'Removed. New exams will not use it; existing exams keep it.',
     'app.cancel': 'Cancel',
   },
   'hi': {
@@ -429,6 +434,11 @@ const appMessages = <String, Map<String, String>>{
     'app.nothingHere': 'यहाँ कुछ नहीं है।',
     'app.fieldRequired': 'भरें: {field}',
     'app.newStaff': 'नया स्टाफ़',
+    'app.examReports': 'परीक्षा रिपोर्ट',
+    'app.accessRecorded': 'किसी कॉलेज की रिपोर्ट खोलना उसके ऑडिट लॉग में दर्ज होता है।',
+    'app.allShared': 'सभी साझा प्रश्न',
+    'app.addedToPool': 'जोड़ा गया। अब इसे आपके कॉलेज की नई परीक्षाओं में इस्तेमाल किया जा सकता है।',
+    'app.removedFromPool': 'हटाया गया। नई परीक्षाएँ इसका उपयोग नहीं करेंगी; मौजूदा परीक्षाओं में यह रहेगा।',
     'app.cancel': 'रद्द करें',
   },
   'ur': {
@@ -646,6 +656,12 @@ const appMessages = <String, Map<String, String>>{
     'app.nothingHere': 'یہاں کچھ نہیں ہے۔',
     'app.fieldRequired': 'پُر کریں: {field}',
     'app.newStaff': 'نیا عملہ',
+    'app.examReports': 'امتحانات کی رپورٹیں',
+    'app.accessRecorded': 'کسی کالج کی رپورٹ کھولنا اس کے آڈٹ لاگ میں درج ہوتا ہے۔',
+    'app.allShared': 'تمام مشترکہ سوالات',
+    'app.addedToPool': 'شامل کر دیا گیا۔ اب اسے آپ کے کالج کے نئے امتحانات میں استعمال کیا جا سکتا ہے۔',
+    'app.removedFromPool':
+        'ہٹا دیا گیا۔ نئے امتحانات اسے استعمال نہیں کریں گے؛ موجودہ امتحانات میں یہ باقی رہے گا۔',
     'app.cancel': 'منسوخ کریں',
   },
   'es': {
@@ -863,6 +879,11 @@ const appMessages = <String, Map<String, String>>{
     'app.nothingHere': 'No hay nada aquí.',
     'app.fieldRequired': 'Completa: {field}',
     'app.newStaff': 'Personal nuevo',
+    'app.examReports': 'Informes de exámenes',
+    'app.accessRecorded': 'Abrir un informe de una universidad queda registrado en su registro de auditoría.',
+    'app.allShared': 'Todas las preguntas compartidas',
+    'app.addedToPool': 'Añadida. Ya se puede usar en los nuevos exámenes de su universidad.',
+    'app.removedFromPool': 'Quitada. Los nuevos exámenes no la usarán; los existentes la conservan.',
     'app.cancel': 'Cancelar',
   },
 };
