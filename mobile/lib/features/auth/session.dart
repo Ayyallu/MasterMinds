@@ -58,8 +58,7 @@ class SignedOut extends Session {
   final String? notice;
 }
 
-/// The account is fine, but this version has no screens for it yet: platform
-/// accounts, and staff with a second factor.
+/// The account is fine, but there is no college or role to open for it.
 class UseWebsite extends Session {
   const UseWebsite();
 }
@@ -67,27 +66,52 @@ class UseWebsite extends Session {
 /// An administrator reset the password: nothing else works until a new one
 /// is chosen.
 class NewPasswordNeeded extends Session {
-  const NewPasswordNeeded(this.college);
-  final ({int id, String code, String name}) college;
+  const NewPasswordNeeded(this.collegeCode);
+
+  /// Null for a platform account.
+  final String? collegeCode;
 }
 
-/// Someone works in one of their colleges.
+/// A Super Admin has to set up the second factor first (US-97).
+class MfaNeeded extends Session {
+  const MfaNeeded();
+}
+
 sealed class SignedIn extends Session {
-  const SignedIn({required this.me, required this.college, this.resumed = false});
+  const SignedIn({required this.me, this.resumed = false});
+  final Me me;
 
   /// The same person whose session had expired: go back to their page.
   final bool resumed;
-  final Me me;
+
+  /// The first page of their role.
+  String get home;
+}
+
+/// Someone works in one of their colleges.
+sealed class SignedInCollege extends SignedIn {
+  const SignedInCollege({required super.me, required this.college, super.resumed});
   final ({int id, String code, String name}) college;
 }
 
-class SignedInStudent extends SignedIn {
+/// A Super Admin, or a Central Academic Reviewer without a college.
+class SignedInPlatform extends SignedIn {
+  const SignedInPlatform({required super.me, super.resumed});
+  @override
+  String get home => '/platform';
+}
+
+class SignedInStudent extends SignedInCollege {
   const SignedInStudent({required super.me, required super.college, super.resumed});
+  @override
+  String get home => '/student';
 }
 
 /// Faculty, Head of Department or College Admin in this college (US-82).
-class SignedInStaff extends SignedIn {
+class SignedInStaff extends SignedInCollege {
   const SignedInStaff({required super.me, required super.college, super.resumed});
+  @override
+  String get home => '/staff';
   bool get isAdmin => me.isAdminIn(college.id);
 
   /// College Admins decide everything, a Head of Department what belongs to
@@ -96,7 +120,7 @@ class SignedInStaff extends SignedIn {
       isAdmin || (me.hodByCollege[college.id]?.contains(departmentId) ?? false);
 }
 
-SignedIn _signedIn(Me me, ({int id, String code, String name}) college, {bool resumed = false}) =>
+SignedInCollege _signedIn(Me me, ({int id, String code, String name}) college, {bool resumed = false}) =>
     me.isStaffIn(college.id)
     ? SignedInStaff(me: me, college: college, resumed: resumed)
     : SignedInStudent(me: me, college: college, resumed: resumed);
@@ -170,21 +194,24 @@ class SessionController extends Notifier<Session> {
     if (state is SessionUnreachable) await restore();
   }
 
+  /// What the server answers when the password was right and the account has
+  /// a second factor.
+  static bool needsCode(ApiException e) => e.status == 401 && e.message == 'MFA code required';
+
   /// Throws an [ApiException] with the message to show.
-  Future<void> signIn({required String identifier, required String password, College? college}) async {
+  Future<void> signIn({
+    required String identifier,
+    required String password,
+    College? college,
+    SecondFactor? second,
+  }) async {
     final byEmail = AuthRepository.isEmail(identifier);
-    final Tokens tokens;
-    try {
-      tokens = await _auth.login(identifier: identifier, password: password, college: college);
-    } on ApiException catch (e) {
-      // The password was right and the account has a second factor: only
-      // staff can have one, and signing them in comes with US-97.
-      if (e.status == 401 && e.message == 'MFA code required') {
-        state = const UseWebsite();
-        return;
-      }
-      rethrow;
-    }
+    final tokens = await _auth.login(
+      identifier: identifier,
+      password: password,
+      college: college,
+      second: second,
+    );
     if (!byEmail && college != null) await _settings.setLastCollege(college);
     // Kept on the phone only after `_enter` accepted the account.
     _api.open(tokens);
@@ -201,23 +228,32 @@ class SessionController extends Notifier<Session> {
 
   Future<void> _open(Me me, {String? preferCode}) async {
     final college = me.collegeToOpen(preferCode: preferCode);
-    if (college == null) {
+    if (college == null && !me.isSuperAdmin && !me.isReviewer) {
       await _api.close();
       state = const UseWebsite();
       return;
     }
     // In this order: were the app killed in between, one person's tokens must
     // never be next to another's saved list.
-    await _user.openFor(me, college.code);
+    await _user.openFor(me, college?.code);
     unawaited(_reminders.signedIn(me.id));
     await _api.keep();
-    unawaited(ref.read(languageProvider.notifier).signedIn(me, college.code));
+    unawaited(ref.read(languageProvider.notifier).signedIn(me, college?.code));
     if (me.mustChangePassword) {
-      state = NewPasswordNeeded(college);
+      state = NewPasswordNeeded(college?.code);
       return;
     }
-    unawaited(_messages.signedIn(me.id));
-    state = _signedIn(me, college, resumed: me.id == _returningUserId);
+    if (me.mfaSetupRequired) {
+      state = const MfaNeeded();
+      return;
+    }
+    final resumed = me.id == _returningUserId;
+    if (college == null) {
+      state = SignedInPlatform(me: me, resumed: resumed);
+    } else {
+      unawaited(_messages.signedIn(me.id));
+      state = _signedIn(me, college, resumed: resumed);
+    }
     _returningUserId = null;
   }
 
@@ -225,7 +261,7 @@ class SessionController extends Notifier<Session> {
   /// the account. Throws an [ApiException] with the message to show.
   Future<void> switchCollege(({int id, String code, String name}) college) async {
     final before = state;
-    if (before is! SignedIn || college.id == before.college.id) return;
+    if (before is! SignedInCollege || college.id == before.college.id) return;
     try {
       final me = Me.parse(await _api.send('PUT', '/auth/me/college', body: {'institution_id': college.id}));
       if (identical(state, before)) await _open(me, preferCode: college.code);
@@ -236,7 +272,7 @@ class SessionController extends Notifier<Session> {
   }
 
   /// The person's colleges or roles changed on the server.
-  Future<void> _reload(SignedIn before) async {
+  Future<void> _reload(SignedInCollege before) async {
     try {
       final me = Me.parse(await _api.get('/auth/me'));
       if (identical(state, before)) await _open(me, preferCode: before.college.code);
@@ -272,12 +308,19 @@ class SessionController extends Notifier<Session> {
       final me = Me.parse(await _api.get('/auth/me'));
       if (me.mustChangePassword && identical(state, before)) {
         _returningUserId = me.id;
-        state = NewPasswordNeeded(before.college);
-      } else if (identical(state, before) &&
-          !setEquals(
-            {...?me.rolesByCollege[before.college.id], ...?me.hodByCollege[before.college.id]},
-            {...?before.me.rolesByCollege[before.college.id], ...?before.me.hodByCollege[before.college.id]},
-          )) {
+        state = NewPasswordNeeded(before is SignedInCollege ? before.college.code : null);
+      } else if (!identical(state, before)) {
+        return;
+      } else if (before is! SignedInCollege) {
+        final was = before.me;
+        // Their role changed, or another Super Admin reset their second factor.
+        if (me.mfaSetupRequired || me.isSuperAdmin != was.isSuperAdmin || me.isReviewer != was.isReviewer) {
+          await _open(me);
+        }
+      } else if (!setEquals(
+        {...?me.rolesByCollege[before.college.id], ...?me.hodByCollege[before.college.id]},
+        {...?before.me.rolesByCollege[before.college.id], ...?before.me.hodByCollege[before.college.id]},
+      )) {
         await _open(me, preferCode: before.college.code); // their role changed
       }
     } on ApiException {
@@ -295,16 +338,27 @@ class SessionController extends Notifier<Session> {
       body: {'current_password': current, 'new_password': next},
       keepSession: true,
     );
-    if (state case NewPasswordNeeded(:final college)) {
+    if (state case NewPasswordNeeded(:final collegeCode)) {
       try {
-        await _enter(preferCode: college.code);
+        await _enter(preferCode: collegeCode);
       } on SessionEnded {
         /* _expired has opened the sign-in screen */
       } on ApiException catch (e) {
         state = SessionUnreachable(e.message); // changed; opening can be tried again
       }
-    } else if (state case SignedIn(:final me)) {
+    } else if (state case SignedInCollege(:final me)) {
       unawaited(_messages.signedIn(me.id)); // the server has forgotten all phones
+    }
+  }
+
+  /// The second factor works now.
+  Future<void> mfaDone() async {
+    try {
+      await _enter();
+    } on SessionEnded {
+      /* _expired has opened the sign-in screen */
+    } on ApiException catch (e) {
+      state = SessionUnreachable(e.message);
     }
   }
 

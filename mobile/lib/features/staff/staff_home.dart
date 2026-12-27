@@ -96,7 +96,7 @@ class _StaffHomeState extends ConsumerState<StaffHome> {
     String exams(String status) => '/staff/exams?status=$status';
     int count(String status) => d.counts[status] ?? 0;
     return [
-      _Tiles([
+      NumberTiles([
         (context.tr('admin.awaitingApproval'), count('awaiting_approval'), exams('awaiting_approval')),
         if (d.studentsWaiting case final n?) (context.tr('app.studentsWaiting'), n, '/staff/students'),
         (context.tr('admin.live'), count('live'), exams('live')),
@@ -167,8 +167,8 @@ String _role(BuildContext context, SignedInStaff session, {required bool isHod})
 );
 
 /// Two numbers beside each other, or one when the text is large.
-class _Tiles extends StatelessWidget {
-  const _Tiles(this.tiles);
+class NumberTiles extends StatelessWidget {
+  const NumberTiles(this.tiles, {super.key});
   final List<(String, int, String)> tiles;
 
   @override

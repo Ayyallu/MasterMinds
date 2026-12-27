@@ -41,7 +41,7 @@ final _deletionProvider = FutureProvider.autoDispose.family<List<_College>, int>
 /// website's `/delete-account`.
 class DeleteAccountScreen extends ConsumerStatefulWidget {
   const DeleteAccountScreen({super.key, required this.session});
-  final SignedIn session;
+  final SignedInCollege session;
 
   @override
   ConsumerState<DeleteAccountScreen> createState() => _DeleteAccountScreenState();

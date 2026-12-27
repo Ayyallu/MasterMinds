@@ -12,12 +12,17 @@ import 'features/auth/delete_account.dart';
 import 'features/auth/join_screens.dart';
 import 'features/auth/links.dart';
 import 'features/auth/login_screen.dart';
+import 'features/auth/mfa.dart';
 import 'features/auth/password_screens.dart';
 import 'features/auth/session.dart';
 import 'features/auth/status_screens.dart';
 import 'features/chat/chat_screen.dart';
 import 'features/exam/exam_screen.dart';
 import 'features/exam/result_screen.dart';
+import 'features/platform/colleges.dart';
+import 'features/platform/platform_home.dart';
+import 'features/platform/requests.dart';
+import 'features/platform/platform_settings.dart';
 import 'features/staff/academic_page.dart';
 import 'features/staff/ai_generate.dart';
 import 'features/staff/ai_keys.dart';
@@ -46,7 +51,7 @@ import 'features/student/student_home.dart';
 bool _isUnder(String home, Uri uri) =>
     !uri.hasScheme && !uri.hasAuthority && (uri.path == home || uri.path.startsWith('$home/'));
 
-bool _isPage(Uri uri) => _isUnder('/student', uri) || _isUnder('/staff', uri);
+bool _isPage(Uri uri) => ['/student', '/staff', '/platform'].any((home) => _isUnder(home, uri));
 
 /// What the sign-in screen has to keep: the page to go to afterwards, and
 /// what a link from an email asked for (US-69).
@@ -89,8 +94,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           return here.path == '/website' ? null : '/website';
         case NewPasswordNeeded():
           return here.path == '/new-password' ? null : _with('/new-password', kept);
+        case MfaNeeded():
+          return here.path == '/second-factor' ? null : _with('/second-factor', kept);
         case final SignedIn session:
-          final home = session is SignedInStaff ? '/staff' : '/student';
+          final home = session.home;
           if (_isUnder(home, here)) return null;
           final from = kept['from'];
           return (session.resumed || linked) && from != null && _isUnder(home, Uri.parse(from)) ? from : home;
@@ -119,6 +126,32 @@ final routerProvider = Provider<GoRouter>((ref) {
         ],
       ),
       GoRoute(path: '/new-password', builder: (_, _) => const NewPasswordScreen()),
+      GoRoute(path: '/second-factor', builder: (_, _) => const MfaNeededScreen()),
+      GoRoute(
+        path: '/platform',
+        builder: (_, _) => _ForPlatform((s) => PlatformHome(session: s)),
+        routes: [
+          GoRoute(
+            path: 'colleges',
+            builder: (_, state) {
+              final status = state.uri.queryParameters['status'];
+              return _ForAdmin((_) => Colleges(key: ValueKey(status), status: status));
+            },
+          ),
+          GoRoute(path: 'requests', builder: (_, _) => _ForAdmin((_) => const CollegeRequests())),
+          GoRoute(
+            path: 'settings',
+            builder: (_, _) => _ForPlatform((s) => PlatformSettings(session: s)),
+            routes: [
+              GoRoute(path: 'password', builder: (_, _) => const ChangePasswordScreen()),
+              GoRoute(
+                path: 'super-admins',
+                builder: (_, _) => _ForAdmin((s) => SuperAdmins(session: s)),
+              ),
+            ],
+          ),
+        ],
+      ),
       GoRoute(path: '/website', builder: (_, _) => const UseWebsiteScreen()),
       GoRoute(
         path: '/staff',
@@ -343,6 +376,18 @@ class _ForUserState<T extends SignedIn> extends ConsumerState<_ForUser<T>> {
 }
 
 typedef _ForStudent = _ForUser<SignedInStudent>;
+typedef _ForPlatform = _ForUser<SignedInPlatform>;
+
+/// Pages of the Super Admin that a reviewer cannot use.
+class _ForAdmin extends StatelessWidget {
+  const _ForAdmin(this.page);
+  final Widget Function(SignedInPlatform) page;
+
+  @override
+  Widget build(BuildContext context) =>
+      _ForPlatform((s) => s.me.isSuperAdmin ? page(s) : PlatformHome(session: s));
+}
+
 typedef _ForStaff = _ForUser<SignedInStaff>;
 
 class MasterMindsApp extends ConsumerStatefulWidget {

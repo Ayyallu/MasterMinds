@@ -23,7 +23,14 @@ enum FileKind {
     ['csv', 'txt'],
     ['text/csv', 'text/comma-separated-values', 'text/plain', 'application/csv', 'application/vnd.ms-excel'],
     ['public.comma-separated-values-text', 'public.plain-text'],
-  );
+  ),
+
+  /// A logo.
+  picture(['png', 'jpg', 'jpeg', 'webp'], ['image/png', 'image/jpeg', 'image/webp'], [
+    'public.png',
+    'public.jpeg',
+    'org.webmproject.webp',
+  ]);
 
   const FileKind(this.extensions, this.mimeTypes, this.appleTypes);
   final List<String> extensions;

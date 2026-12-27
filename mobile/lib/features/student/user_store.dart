@@ -40,7 +40,7 @@ abstract class UserStore {
   int lateAnswers = 0;
 
   /// [me] is signed in. Deletes what an earlier person left.
-  Future<void> openFor(Me me, String collegeCode) async {
+  Future<void> openFor(Me me, String? collegeCode) async {
     if (_owner != me.id) {
       final saved = {for (final part in parts) part: await _load(part)};
       // Each part names its owner; only this person's are kept.

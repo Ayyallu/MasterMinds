@@ -214,8 +214,8 @@ void main() {
     });
   });
 
-  group('not in this release', () {
-    testWidgets('platform accounts are sent to the website and keep no session', (tester) async {
+  group('no college to open', () {
+    testWidgets('the website is offered and no session kept', (tester) async {
       final app = TestApp();
       app.api.student(me: {'roles_by_institution': <String, Object?>{}, 'colleges': <Object>[]});
       await app.start(tester);
@@ -233,17 +233,9 @@ void main() {
       expect(_submit, findsOneWidget);
     });
 
-    testWidgets('an account with a second factor uses the website', (tester) async {
-      final app = TestApp();
-      app.api.on['POST /auth/login'] = (_) => (401, {'detail': 'MFA code required'});
-      await app.start(tester);
-      await _signIn(tester, 'admin@example.edu', 'pw');
-      expect(find.text(tr('app.staffTitle')), findsOneWidget);
-    });
-
     testWidgets('a phone without a browser shows the address', (tester) async {
       final app = TestApp()..canOpen = false;
-      app.api.on['POST /auth/login'] = (_) => (401, {'detail': 'MFA code required'});
+      app.api.student(me: {'roles_by_institution': <String, Object?>{}, 'colleges': <Object>[]});
       await app.start(tester);
       await _signIn(tester, 'admin@example.edu', 'pw');
       await tester.tap(find.text(tr('app.openWebsite')));
