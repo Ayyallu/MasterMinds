@@ -1,0 +1,70 @@
+class Tokens {
+  const Tokens({required this.access, this.refresh});
+  final String access;
+  final String? refresh;
+}
+
+/// What the public lookup returns for an active college (US-48).
+class College {
+  const College({required this.code, required this.name, this.city, this.hasLogo = false});
+
+  final String code;
+  final String name;
+  final String? city;
+  final bool hasLogo;
+
+  factory College.fromJson(Map<String, Object?> json) => College(
+    code: json['code']! as String,
+    name: json['name']! as String,
+    city: json['city'] as String?,
+    hasLogo: json['has_logo'] as bool? ?? false,
+  );
+
+  Map<String, Object?> toJson() => {'code': code, 'name': name, 'city': city, 'has_logo': hasLogo};
+}
+
+/// The parts of `/auth/me` this version uses.
+class Me {
+  const Me({
+    required this.id,
+    required this.fullName,
+    required this.colleges,
+    required this.rolesByCollege,
+    this.lastCollegeId,
+    this.mustChangePassword = false,
+  });
+
+  final int id;
+  final String fullName;
+  final List<({int id, String code, String name})> colleges;
+  final Map<int, List<String>> rolesByCollege;
+  final int? lastCollegeId;
+  final bool mustChangePassword;
+
+  factory Me.fromJson(Map<String, Object?> json) => Me(
+    id: json['id']! as int,
+    fullName: json['full_name']! as String,
+    colleges: [
+      for (final c in (json['colleges'] as List<Object?>? ?? const []).cast<Map<String, Object?>>())
+        (id: c['id']! as int, code: c['code']! as String, name: c['name']! as String),
+    ],
+    rolesByCollege: {
+      for (final e in (json['roles_by_institution'] as Map<String, Object?>? ?? const {}).entries)
+        int.parse(e.key): (e.value! as List<Object?>).cast<String>(),
+    },
+    lastCollegeId: json['last_institution_id'] as int?,
+    mustChangePassword: json['must_change_password'] as bool? ?? false,
+  );
+
+  /// The college to open as a student: the one just used to sign in, else the
+  /// last one used, else the first. Null when they are a student nowhere.
+  /// Only per-college roles count (US-49): staff in one college can be a
+  /// student in another.
+  ({int id, String code, String name})? studentCollege({String? preferCode}) {
+    final mine = colleges.where((c) => rolesByCollege[c.id]?.contains('student') ?? false).toList();
+    if (mine.isEmpty) return null;
+    return mine.where((c) => c.code == preferCode).firstOrNull ??
+        mine.where((c) => c.id == lastCollegeId).firstOrNull ??
+        mine.first;
+  }
+}

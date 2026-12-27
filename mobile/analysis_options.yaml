@@ -1,0 +1,17 @@
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  exclude:
+    - build/**
+    - android/**
+    - ios/**
+
+formatter:
+  page_width: 110
+
+linter:
+  rules:
+    - unawaited_futures
+    - avoid_print
+    - prefer_const_constructors
+    - prefer_single_quotes

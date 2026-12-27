@@ -36,8 +36,11 @@ Multi-tenant online examination platform for schools and colleges.
 
 **All phases (1 → 11) are implemented and verified.**
 
-## Android and iOS app (proposed, nothing built)
+## Android and iOS app (in progress)
 - Stories US-66 to US-105 in `specs/masterminds_mobile_app_user_stories.md`: one Flutter app on the existing API, students first. It lists every endpoint per story, the backend and website changes needed (B1 to B9), and what stays on the website. New API endpoints should be added to a story there or to its "Left on the website" list.
+- Code in `mobile/` (Flutter 3.50.4, Riverpod, GoRouter; `material_ui` replaces `flutter/material.dart`); how to run and rules in `mobile/README.md`. CI: `.github/workflows/mobile.yml` (format, analyse, tests, Android and unsigned iOS build).
+- **US-66 sign in (built):** `lib/features/auth/session.dart` holds the session and `lib/app.dart` routes by it. `API_BASE_URL` (build setting) is the website's `/api` and must be https. The refresh token comes in the JSON body and both tokens are kept only in the Keychain/Keystore. Staff, accounts with a second factor and accounts that must choose a new password are signed out again and sent to the website. The remembered college is forgotten only on a 404, so it survives being offline. Not yet: refreshing the session after 15 minutes (US-67; until then the user signs in again).
+- App texts reuse the website's keys (`lib/core/strings.dart`): changing a shared `login.*` or `picker.*` text in `frontend/messages/en*.ts` fails `mobile/test/core_test.dart` until both match.
 
 ## College data model migration (US-34)
 - Product is for colleges/universities (`specs/masterminds_college_user_stories.md`, ADRs in `docs/adr/`). Migration `0014_college_model` adds `programmes`, `programme_courses`, `batches`, `sections`, `course_offerings`, `offering_sections`, `offering_faculty`, `course_registrations`, `student_profiles`; `courses.credits/course_type/regulation`; `exams.course_offering_id/exam_type/weightage`. Downgrade drops only these.
@@ -448,6 +451,7 @@ See `docs/PRODUCT_DECISIONS.md`. In short: no plan limits or usage display; stud
 ```
 backend/     FastAPI app, async DB, Alembic migrations, tests
 frontend/    Next.js + TypeScript app
+mobile/      Flutter app for Android and iOS
 docker-compose.yml   local Postgres
 ```
 
