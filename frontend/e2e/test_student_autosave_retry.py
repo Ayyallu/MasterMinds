@@ -66,7 +66,7 @@ class FakeApi:
             route.fulfill(status=404, json={"detail": f"Unexpected {method} {path}"}, headers=CORS)
 
 
-def _open_attempt(page: Page, api: FakeApi) -> None:
+def _open_attempt(page: Page, api: FakeApi | TwoQuestionApi) -> None:
     page.add_init_script("localStorage.setItem('mm_access_token', 'playwright-access-token');")
     page.route(f"{API_ORIGIN}/**", api.handle)
     # Accept the "leave exam?" prompt so a reload can go ahead.
@@ -128,6 +128,87 @@ def test_submit_waits_for_unsaved_answers(page: Page) -> None:
     expect(page.get_by_role("heading", name="Exam submitted")).to_be_visible()
     assert api.submitted is True
     assert api.saved[-1] == {"selected_option_ids": [802]}
+
+
+class TwoQuestionApi:
+    """Two questions; the server refuses every answer in `refuse` with a 400."""
+
+    def __init__(self, questions: list[dict], refuse: list[dict]) -> None:
+        self.questions = questions
+        self.refuse = refuse
+        self.puts: list[tuple[int, dict]] = []
+        self.saved: dict[int, dict] = {}
+        self.submitted = False
+
+    def handle(self, route) -> None:
+        request = route.request
+        path, method = urlparse(request.url).path.removeprefix("/api"), request.method
+        payload = _attempt() | {"questions": self.questions}
+        if path == "/attempts/601" and method == "GET":
+            route.fulfill(status=200, json=payload, headers=CORS)
+        elif path.startswith("/attempts/601/answers/") and method == "PUT":
+            qid, body = int(path.rsplit("/", 1)[1]), request.post_data_json
+            self.puts.append((qid, body))
+            if body in self.refuse:
+                route.fulfill(status=400, json={"detail": "This answer was refused"}, headers=CORS)
+                return
+            self.saved[qid] = body
+            route.fulfill(status=200, json={"question_version_id": qid, "answer_version": 1}, headers=CORS)
+        elif path == "/attempts/601/submit" and method == "POST":
+            self.submitted = True
+            payload.update({"status": "submitted", "submitted_at": _iso(0), "seconds_remaining": 0})
+            route.fulfill(status=200, json=payload, headers=CORS)
+        else:
+            route.fulfill(status=404, json={"detail": f"Unexpected {method} {path}"}, headers=CORS)
+
+
+def _mcq(qid: int, text: str, first_option: int) -> dict:
+    return {"question_version_id": qid, "type": "single_mcq", "text": text, "marks": 1, "answer": None,
+            "options": [{"id": first_option, "text": "Yes"}, {"id": first_option + 1, "text": "No"}]}
+
+
+def test_answer_refused_with_400_does_not_block_the_others(page: Page) -> None:
+    api = TwoQuestionApi(
+        [_mcq(701, "What is 2 + 2?", 801), _mcq(702, "Is 7 prime?", 811)],
+        refuse=[{"selected_option_ids": [801]}],
+    )
+    _open_attempt(page, api)
+    page.get_by_label("Yes", exact=True).check()
+    expect(page.get_by_text("This answer was refused")).to_be_visible()
+
+    page.get_by_role("button", name="Next", exact=True).click()
+    expect(page.get_by_text("Is 7 prime?")).to_be_visible()
+    with page.expect_response("**/attempts/601/answers/702"):
+        page.get_by_label("Yes", exact=True).check()
+    expect(page.get_by_text("Saved", exact=True)).to_be_visible()
+    assert api.saved == {702: {"selected_option_ids": [811]}}
+    # The refused answer is parked, not sent again and again.
+    assert [qid for qid, _ in api.puts] == [701, 702]
+
+    page.get_by_role("button", name="Review & submit").click()
+    page.get_by_role("button", name="Submit exam", exact=True).last.click()
+    expect(page.get_by_role("heading", name="Exam submitted")).to_be_visible()
+    assert api.submitted is True
+
+
+def test_number_check_matches_the_server_limits(page: Page) -> None:
+    # Same limits as backend/app/numbers.py: 40 characters, exponent within +/-30.
+    question = {"question_version_id": 701, "type": "numerical", "text": "What is 2 + 2?", "marks": 1,
+                "options": [], "answer": None}
+    api = TwoQuestionApi([question], refuse=[])
+    _open_attempt(page, api)
+    box = page.get_by_label("Numerical answer")
+    hint = page.get_by_text("Enter a number, e.g. 3.14")
+    for value in ("1e99", "1e31", "10e30", "1e-31", "0.1e-30", "1" * 41, "1" * 32, "1e" + "9" * 30):
+        box.fill(value)
+        expect(hint).to_be_visible()
+        page.wait_for_timeout(600)  # longer than the autosave pause
+        assert api.puts == [], value
+    for value in ("1e30", "0.1e31", "1e-30", "10e-31", "0e99", "-0.5", "1" * 31, " " * 5 + "0" * 39 + "7"):
+        box.fill(value)
+        expect(hint).to_have_count(0)
+        page.wait_for_timeout(700)
+        assert api.saved.get(701) == {"numerical_value": value}, value
 
 
 def _iso(minutes: int) -> str:

@@ -43,6 +43,10 @@ type Attempt = {
 };
 type Answer = { selected_option_ids?: number[]; numerical_value?: string };
 
+const RESYNC_RETRY_MS = 5000;
+/** Date and performance.now() moving this far apart means sleep or a changed clock. */
+const CLOCK_JUMP_MS = 3000;
+
 function formatTime(seconds: number) {
   const s = Math.max(0, seconds);
   const h = Math.floor(s / 3600);
@@ -53,9 +57,23 @@ function formatTime(seconds: number) {
   return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
 }
 
-/** A complete decimal number the server will accept (e.g. "3", "-0.5", "1e3"). */
+const MAX_NUMBER_LENGTH = 40;
+const MAX_NUMBER_EXPONENT = 30;
+
+/**
+ * A complete decimal number the server will accept (e.g. "3", "-0.5", "1e3").
+ * Keep the limits the same as `parse_bounded` in backend/app/numbers.py.
+ */
 function isValidNumber(v: string): boolean {
-  return /^\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*$/.test(v);
+  const text = v.trim();
+  const m = /^[-+]?(?:(\d+)(?:\.(\d*))?|\.(\d+))(?:[eE]([-+]?\d+))?$/.exec(text);
+  if (!m || text.length > MAX_NUMBER_LENGTH) return false;
+  const whole = m[1] ?? "";
+  const firstNonZero = (whole + (m[2] ?? m[3] ?? "")).search(/[1-9]/);
+  if (firstNonZero < 0) return true; // zero
+  // Power of ten of the first significant digit: 2 for "123", -2 for "0.05".
+  const exponent = whole.length - 1 - firstNonZero + Number(m[4] ?? 0);
+  return Math.abs(exponent) <= MAX_NUMBER_EXPONENT;
 }
 
 /** US-51: flags are a personal reminder, kept on this device only. */
@@ -109,17 +127,36 @@ export default function StudentAttemptPage() {
   const answersRef = useRef<Record<number, Answer>>({});
   // JSON of each answer as last confirmed by the server — avoids re-sending.
   const lastSaved = useRef<Record<string, string>>({});
-  // Answers the server refused (422), by JSON, so one bad value does not block
+  // Answers the server refused (400 or 422), by JSON, so one bad value does not block
   // the rest of the queue; editing that answer makes it eligible again.
   const rejected = useRef<Record<string, string>>({});
   const flushInFlight = useRef<Promise<boolean> | null>(null);
   const flushRef = useRef<() => Promise<boolean>>(async () => true);
   const failures = useRef(0);
   const retryTimer = useRef<number | null>(null);
+  // The end of the attempt on the performance.now() scale, so a wrong device
+  // clock cannot change the time left.
+  const endsAt = useRef(0);
+  // Add to Date.now() to get the server's time.
+  const serverOffset = useRef(0);
+  const syncId = useRef(0);
+  const syncTimer = useRef<number | null>(null);
+  // Failed automatic submits, and the earliest next try (performance.now()).
+  const submitFailures = useRef(0);
+  const submitNotBefore = useRef(0);
 
   useEffect(() => {
     answersRef.current = answers;
   }, [answers]);
+
+  /** Take the time left from a response that has just arrived. */
+  const setClock = useCallback((data: Attempt) => {
+    const leftMs = data.seconds_remaining * 1000;
+    endsAt.current = performance.now() + leftMs;
+    const offset = Date.parse(data.deadline_at) - leftMs - Date.now();
+    serverOffset.current = Number.isFinite(offset) ? offset : 0;
+    setRemaining(data.seconds_remaining);
+  }, []);
 
   const loadAttempt = useCallback(async () => {
     if (!getToken()) {
@@ -129,7 +166,7 @@ export default function StudentAttemptPage() {
     try {
       const data = await api<Attempt>(`/attempts/${attemptId}`);
       setAttempt(data);
-      setRemaining(data.seconds_remaining);
+      setClock(data);
       const restored: Record<number, Answer> = {};
       for (const question of data.questions) {
         if (question.answer) restored[question.question_version_id] = question.answer;
@@ -156,11 +193,37 @@ export default function StudentAttemptPage() {
     } finally {
       setLoading(false);
     }
-  }, [attemptId]);
+  }, [attemptId, setClock]);
 
   useEffect(() => {
     void loadAttempt();
   }, [loadAttempt]);
+
+  /**
+   * Correct the timer from the server. Takes only the clock from the response:
+   * its answers can be older than those saved while it was on its way.
+   */
+  const syncClock = useCallback(async () => {
+    if (submittedRef.current) return;
+    if (syncTimer.current !== null) window.clearTimeout(syncTimer.current);
+    syncTimer.current = null;
+    const id = ++syncId.current; // only the newest request counts
+    try {
+      const data = await api<Attempt>(`/attempts/${attemptId}`);
+      if (id !== syncId.current || submittedRef.current) return;
+      if (data.status === "in_progress") {
+        setClock(data);
+      } else {
+        // The server already closed this attempt (deadline or Close exam).
+        submittedRef.current = true;
+        clearPending(attemptId);
+        void loadAttempt();
+      }
+    } catch (err) {
+      if (id !== syncId.current || !isRetryable(err)) return;
+      syncTimer.current = window.setTimeout(() => void syncClock(), RESYNC_RETRY_MS);
+    }
+  }, [attemptId, loadAttempt, setClock]);
 
   const isReady = useCallback((a: Answer, id: number) => {
     if (a.numerical_value !== undefined && a.numerical_value.trim() !== "" && !isValidNumber(a.numerical_value)) return false;
@@ -199,7 +262,7 @@ export default function StudentAttemptPage() {
               await api(`/attempts/${attemptId}/answers/${id}`, { method: "PUT", body });
               lastSaved.current[String(id)] = sent;
             } catch (err) {
-              if (err instanceof ApiError && err.status === 422) {
+              if (err instanceof ApiError && (err.status === 400 || err.status === 422)) {
                 rejected.current[String(id)] = sent;
                 setError(err.message);
                 continue;
@@ -256,16 +319,20 @@ export default function StudentAttemptPage() {
   const attemptStatus = attempt?.status;
   useEffect(() => {
     if (attemptStatus !== "in_progress") return;
-    return watchTabLeaving(attemptId);
+    return watchTabLeaving(attemptId, () => serverOffset.current);
   }, [attemptStatus, attemptId]);
 
-  // Retry at once when the connection or the tab comes back.
+  // Retry at once when the connection or the tab comes back, and correct the
+  // timer: performance.now() can stand still while the device sleeps.
   useEffect(() => {
     if (!attempt || attempt.status !== "in_progress") return;
     const retryNow = () => {
       if (submittedRef.current) return;
       failures.current = 0;
+      submitFailures.current = 0;
+      submitNotBefore.current = 0;
       void flushRef.current();
+      void syncClock();
     };
     const onVisible = () => {
       if (document.visibilityState === "visible") retryNow();
@@ -276,11 +343,13 @@ export default function StudentAttemptPage() {
       window.removeEventListener("online", retryNow);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [attempt]);
+  }, [attempt, syncClock]);
 
   useEffect(
     () => () => {
       if (retryTimer.current !== null) window.clearTimeout(retryTimer.current);
+      if (syncTimer.current !== null) window.clearTimeout(syncTimer.current);
+      syncId.current += 1; // ignore a sync still on its way
     },
     [],
   );
@@ -319,6 +388,12 @@ export default function StudentAttemptPage() {
         setSaveState("submitted");
       } catch (err) {
         submittedRef.current = false;
+        if (automatic) {
+          // Spread the retries (half to one and a half times the delay): a
+          // whole class reaches the deadline in the same second.
+          submitFailures.current += 1;
+          submitNotBefore.current = performance.now() + backoffMs(submitFailures.current) * (0.5 + Math.random());
+        }
         setError(err instanceof Error ? err.message : tr("exam.submitFailed"));
         setSaveState(retryTimer.current !== null ? "retrying" : "failed");
       } finally {
@@ -330,11 +405,15 @@ export default function StudentAttemptPage() {
 
   useEffect(() => {
     if (!attempt || attempt.status !== "in_progress") return;
-    const deadlineMs = Date.parse(attempt.deadline_at);
+    let lastGap = Date.now() - performance.now();
     const tick = () => {
-      const seconds = Math.max(0, Math.ceil((deadlineMs - Date.now()) / 1000));
+      // Waking up with the tab still open fires no visibilitychange.
+      const gap = Date.now() - performance.now();
+      if (Math.abs(gap - lastGap) > CLOCK_JUMP_MS) void syncClock();
+      lastGap = gap;
+      const seconds = Math.max(0, Math.ceil((endsAt.current - performance.now()) / 1000));
       setRemaining(seconds);
-      if (seconds <= 0) {
+      if (seconds <= 0 && performance.now() >= submitNotBefore.current) {
         window.clearInterval(timer);
         void submitAttempt(true);
       }
@@ -342,7 +421,7 @@ export default function StudentAttemptPage() {
     const timer = window.setInterval(tick, 1000);
     tick();
     return () => window.clearInterval(timer);
-  }, [attempt, submitAttempt]);
+  }, [attempt, submitAttempt, syncClock]);
 
   useEffect(() => {
     if (!attempt || attempt.status !== "in_progress" || submittedRef.current) return;
