@@ -31,6 +31,7 @@ These were chosen on the product owner's instruction ("use your recommendations"
 | K. Sign-in and UI/UX redesign | US-47, US-48, US-49, US-50, US-51, US-52, US-53 |
 | L. Load testing and capacity | US-54, US-55, US-56 |
 | M. College AI chatbot (proposed) | US-60, US-61, US-62, US-63, US-64, US-65 |
+| N to S. Android and iOS app (proposed) | US-66 to US-105, in `masterminds_mobile_app_user_stories.md` |
 
 **Suggested order:**
 1. **P1 foundation:** US-34 (data migration plan), US-28 to US-32, US-47, US-48, US-50.

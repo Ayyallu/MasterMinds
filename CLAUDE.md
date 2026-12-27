@@ -36,6 +36,9 @@ Multi-tenant online examination platform for schools and colleges.
 
 **All phases (1 → 11) are implemented and verified.**
 
+## Android and iOS app (proposed, nothing built)
+- Stories US-66 to US-105 in `specs/masterminds_mobile_app_user_stories.md`: one Flutter app on the existing API, students first. It lists every endpoint per story, the backend and website changes needed (B1 to B9), and what stays on the website. New API endpoints should be added to a story there or to its "Left on the website" list.
+
 ## College data model migration (US-34)
 - Product is for colleges/universities (`specs/masterminds_college_user_stories.md`, ADRs in `docs/adr/`). Migration `0014_college_model` adds `programmes`, `programme_courses`, `batches`, `sections`, `course_offerings`, `offering_sections`, `offering_faculty`, `course_registrations`, `student_profiles`; `courses.credits/course_type/regulation`; `exams.course_offering_id/exam_type/weightage`. Downgrade drops only these.
 - `app/college_backfill.py`: `sync(conn)` maps the old model per ADR-0001 (one legacy programme `_LEGACY` per college; batch per grade level + "Unassigned year"; each class group → section + course offering; enrolments → registrations; teacher assignments → offering faculty; exam offering from its class group; student profile from latest active enrolment, `legacy_derived`). Rows are matched on `legacy_*` ids, so it is idempotent and re-runnable; old tables are only read; admin edits in the new model (non-legacy offerings, non-derived profiles, manually added faculty) are kept. `verify(conn)` reports ids only, never names/emails.
