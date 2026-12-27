@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -7,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:masterminds_app/app.dart';
 import 'package:masterminds_app/core/config.dart';
+import 'package:masterminds_app/core/files.dart';
 import 'package:masterminds_app/core/storage.dart';
 import 'package:masterminds_app/core/widgets.dart';
 import 'package:masterminds_app/features/auth/models.dart';
@@ -38,6 +40,10 @@ class MemorySettings implements LocalSettings {
   int? remindersFor;
   @override
   Future<void> setRemindersFor(int? userId) async => remindersFor = userId;
+  @override
+  String? messages;
+  @override
+  Future<void> setMessages(String json) async => messages = json;
   @override
   String? language;
   @override
@@ -124,6 +130,10 @@ class FakePhone implements PhoneReminders {
   }) async => plans[id] = (at: at, title: title, body: body, payload: payload, onTime: onTime);
   @override
   Future<void> cancel(int id) async => plans.remove(id);
+  final List<({String title, String body, String payload})> shown = [];
+  @override
+  Future<void> show({required String title, required String body, required String payload}) async =>
+      shown.add((title: title, body: body, payload: payload));
   @override
   Future<void> cancelAll() async => plans.clear();
 }
@@ -132,6 +142,23 @@ typedef Reply = (int status, Object? body);
 
 /// A stand-in for the API with synthetic data. Replies follow the real
 /// server's shapes and messages.
+class FakeFiles implements PhoneFiles {
+  final List<({String name, String type, Uint8List bytes})> shared = [];
+  final List<({String name, Uint8List pdf})> printed = [];
+  PickedFile? chosen;
+  int cleaned = 0;
+
+  @override
+  Future<void> share(String name, String mimeType, Uint8List bytes, {Object? from}) async =>
+      shared.add((name: name, type: mimeType, bytes: bytes));
+  @override
+  Future<void> printPdf(String name, Uint8List pdf) async => printed.add((name: name, pdf: pdf));
+  @override
+  Future<PickedFile?> pick(FileKind kind, {required int maxBytes}) async => chosen;
+  @override
+  Future<void> clean() async => cleaned++;
+}
+
 class FakeApi {
   final List<http.Request> requests = [];
   final Map<String, Reply Function(http.Request)> on = {};
@@ -144,6 +171,7 @@ class FakeApi {
     if (offline) throw http.ClientException('no route');
     final key = '${request.method} ${request.url.path.replaceFirst('/api', '')}';
     final (status, body) = on[key]?.call(request) ?? (404, {'detail': 'Not Found: $key'});
+    if (body is Uint8List) return http.Response.bytes(body, status);
     return http.Response(
       body == null ? '' : jsonEncode(body),
       status,
@@ -205,6 +233,7 @@ class TestApp {
   bool canOpen = true;
   final MemoryUser data = MemoryUser();
   final FakePhone phone = FakePhone();
+  final FakeFiles files = FakeFiles();
   final List<Override> overrides = [];
 
   ProviderContainer container(WidgetTester tester) =>
@@ -227,6 +256,7 @@ class TestApp {
           httpClientProvider.overrideWithValue(MockClient(api.call)),
           userStoreProvider.overrideWithValue(data),
           phoneRemindersProvider.overrideWithValue(phone),
+          phoneFilesProvider.overrideWithValue(files),
           ...overrides,
           openUrlProvider.overrideWithValue((url) async {
             opened.add(url);

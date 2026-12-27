@@ -30,7 +30,8 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          # Android's lint needs 21; with 17 it stops on the Firebase plugins.
+          java-version: '21'
       - name: Install Flutter
         run: |
           git clone --quiet --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter "$RUNNER_TEMP/flutter"

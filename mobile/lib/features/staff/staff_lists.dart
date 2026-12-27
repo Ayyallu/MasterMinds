@@ -15,13 +15,16 @@ import 'staff.dart';
 /// The lists behind the numbers of the home screen (US-82).
 
 class StaffExamCard extends StatelessWidget {
-  const StaffExamCard(this.exam, {super.key});
+  const StaffExamCard(this.exam, {super.key, this.onTap});
   final StaffExam exam;
+
+  /// Opens the exam by default.
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) => InfoCard(
     title: exam.title,
-    onTap: () => context.push('/staff/exams/${exam.id}'),
+    onTap: onTap ?? () => context.push('/staff/exams/${exam.id}'),
     pill: StatusPill(statusText(context, exam.status), live: exam.status == 'live'),
     lines: [
       if (exam.offering != null || exam.type != null)
@@ -39,6 +42,46 @@ class StaffExamCard extends StatelessWidget {
 
 /// A list with its loading, error and empty states, and the way to the
 /// website.
+/// Something loaded, as a page that can be pulled down to load again.
+class LoadedList<T> extends StatelessWidget {
+  const LoadedList({
+    super.key,
+    required this.state,
+    required this.refresh,
+    required this.content,
+    this.header = const [],
+  });
+
+  /// Stays while something else is loaded, such as filters.
+  final List<Widget> header;
+  final AsyncValue<T> state;
+  final Future<Object?> Function() refresh;
+  final List<Widget> Function(T) content;
+
+  @override
+  Widget build(BuildContext context) {
+    Future<void> again() async {
+      try {
+        await refresh();
+      } on ApiException {
+        /* shown below */
+      }
+    }
+
+    return PageList(
+      onRefresh: again,
+      children: [
+        ...header,
+        if (state.error case final error? when !state.isLoading) ...[
+          Notice(error is ApiException ? error.message : context.tr('app.serverError')),
+          FilledButton(onPressed: again, child: Text(context.tr('app.retry'))),
+        ],
+        if (state.value case final value?) ...content(value) else if (state.isLoading) const PageLoading(),
+      ],
+    );
+  }
+}
+
 class ListPage<T> extends ConsumerWidget {
   const ListPage({
     super.key,
@@ -51,6 +94,7 @@ class ListPage<T> extends ConsumerWidget {
     this.header,
     this.footer,
     this.add,
+    this.drawer,
   });
   final String title;
   final AsyncValue<List<T>> state;
@@ -60,6 +104,9 @@ class ListPage<T> extends ConsumerWidget {
   final Widget Function(T) row;
   final Widget? header;
   final Widget? footer;
+
+  /// For a page that is a home screen.
+  final Widget? drawer;
 
   /// The button for a new row, with its text.
   final (String, VoidCallback)? add;
@@ -86,6 +133,7 @@ class ListPage<T> extends ConsumerWidget {
           ),
         ],
       ),
+      drawer: drawer,
       floatingActionButton: switch (add) {
         (final label, final onPressed) => FloatingActionButton.extended(
           onPressed: onPressed,
@@ -140,6 +188,7 @@ class StaffExams extends ConsumerWidget {
       website: '/admin/exams',
       empty: context.tr('app.noExams'),
       row: StaffExamCard.new,
+      add: (context.tr('adminExams.createExam'), () => context.push('/staff/exams/new')),
       header: FilterChips(
         values: [null, ...statusTexts.keys],
         chosen: chosen,

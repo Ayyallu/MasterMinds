@@ -8,6 +8,8 @@ import '../../core/widgets.dart';
 import '../auth/delete_account.dart';
 import '../auth/screen_choices.dart';
 import '../auth/session.dart';
+import '../messages/message_choice.dart';
+import '../messages/messages.dart';
 import 'exam.dart';
 import 'reminder_choice.dart';
 
@@ -55,6 +57,7 @@ class ProfileScreen extends ConsumerWidget {
           const ScreenChoices(),
           const SizedBox(height: 24),
           const ReminderChoice(),
+          const MessageChoice([MessageKind.exams, MessageKind.results]),
           const SizedBox(height: 24),
           OutlinedButton.icon(
             icon: const Icon(Icons.lock_outline),

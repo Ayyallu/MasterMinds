@@ -49,11 +49,17 @@ void main() {
       expect(code, isNot(matches(RegExp(r'\bprint\('))), reason: file.path);
       expect(code, isNot(matches(RegExp('Proxy-Secret|nvapi-|sk-ant-'))), reason: file.path);
       final settings = [for (final m in RegExp(r"fromEnvironment\('([^']+)'").allMatches(code)) m[1]];
-      expect(
-        settings.where((s) => s != 'API_BASE_URL' && s != 'dart.vm.product'),
-        isEmpty,
-        reason: file.path,
-      );
+      // The FIREBASE_ ones only name the project and are part of every app
+      // that uses Firebase; the key for sending is on the server.
+      const known = {
+        'API_BASE_URL',
+        'dart.vm.product',
+        'FIREBASE_API_KEY',
+        'FIREBASE_APP_ID',
+        'FIREBASE_SENDER_ID',
+        'FIREBASE_PROJECT_ID',
+      };
+      expect(settings.where((s) => !known.contains(s)), isEmpty, reason: file.path);
     }
   });
 

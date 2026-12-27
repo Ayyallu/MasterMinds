@@ -1,5 +1,6 @@
 // Shared by the tests of the staff screens.
 import 'package:flutter_test/flutter_test.dart';
+import 'package:masterminds_app/core/dialogs.dart';
 import 'package:masterminds_app/features/auth/models.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -151,3 +152,42 @@ Future<void> tapOn(WidgetTester tester, Finder finder) async {
   await tester.tap(finder);
   await tester.pumpAndSettle();
 }
+
+/// Chooses [option] in the field [label], which opens a list.
+Future<void> choose(WidgetTester tester, String label, Pattern option, {int at = 0}) async {
+  await tapOn(tester, find.widgetWithText(PickField, label).at(at));
+  await tapOn(tester, find.descendant(of: find.byType(Dialog), matching: find.textContaining(option)).first);
+}
+
+Future<void> type(WidgetTester tester, String label, String text, {int at = 0}) async {
+  final field = find.widgetWithText(TextField, label).at(at);
+  await tester.ensureVisible(field);
+  await tester.enterText(field, text);
+  await tester.pumpAndSettle();
+}
+
+Map<String, Object?> offeringRow(int id, String code, {String? name, List<Object> faculty = const []}) => {
+  'id': id,
+  'name': '$code A',
+  'course_id': id,
+  'course_code': code,
+  'course_name': name ?? 'Operating Systems',
+  'term_id': 1,
+  'term_name': 'Odd 2026',
+  'registration_mode': 'section',
+  'is_legacy': false,
+  'sections': [
+    {'id': 1, 'label': '2026 CSE A'},
+  ],
+  'faculty': faculty,
+  'registered_count': 42,
+  'exam_count': 0,
+};
+
+Map<String, Object?> outcomeList(Map<int, String> codes, {bool canManage = true}) => {
+  'can_manage': canManage,
+  'outcomes': [
+    for (final MapEntry(:key, :value) in codes.entries)
+      {'id': key, 'code': value, 'description': 'About $value'},
+  ],
+};

@@ -8,6 +8,7 @@ import '../../core/widgets.dart';
 import '../auth/session.dart';
 import 'labels.dart';
 import 'question_card.dart';
+import 'question_form.dart';
 import 'questions.dart';
 import 'staff.dart';
 import 'staff_lists.dart';
@@ -112,13 +113,30 @@ class _QuestionBankState extends ConsumerState<QuestionBank> {
     if (sent != null) _ended(sent.error, 'adminQuestions.sharedItBecomesVisibleTo');
   }
 
+  /// A page of its own that nothing leads to later: the entries hold the
+  /// answer, so they are not kept on the phone.
+  Future<void> _write([Question? q]) async {
+    final saved = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => QuestionForm(staff: _staff, question: q),
+      ),
+    );
+    if (saved != true || !mounted) return;
+    // A new question and a new version are drafts.
+    setState(() => _filter = _withStatus('draft'));
+    _ended(null, q == null ? 'adminQuestions.questionCreatedAsDraft' : 'adminQuestions.savedAsANewDraft');
+  }
+
   Map<String, Future<void> Function()> _more(Question q) => q.retired
       ? {
+          'adminQuestions.edit': () async => showMessage(context, tr('app.restoreFirst'), isError: true),
           if (_isAdmin)
             'retireQuestion.restore': () =>
                 _do(q, '$_path/questions/${q.id}/restore', 'retireQuestion.restored'),
         }
       : {
+          'adminQuestions.edit': () => _write(q),
           if (_isAdmin || q.status == 'draft' || q.status == 'rejected')
             'adminQuestions.tags': () => _tags(q),
           if (_isAdmin && q.status == 'approved' && q.byAi)
@@ -133,7 +151,17 @@ class _QuestionBankState extends ConsumerState<QuestionBank> {
       q,
       key: ValueKey(q.versionId),
       menu: more.isEmpty ? null : MoreMenu(more, enabled: idle),
-      actions: q.status != 'in_review' || !q.canReview || q.retired
+      actions: q.retired
+          ? null
+          : q.status == 'draft'
+          ? SubmitButton(
+              label: context.tr('adminQuestions.submitForReview'),
+              busy: _busy == q.versionId,
+              onPressed: () => idle
+                  ? _do(q, '$_path/versions/${q.versionId}/submit', 'adminQuestions.submittedForReview')
+                  : null,
+            )
+          : q.status != 'in_review' || !q.canReview
           ? null
           : ButtonRow([
               OutlinedButton(
@@ -192,6 +220,7 @@ class _QuestionBankState extends ConsumerState<QuestionBank> {
       website: '/admin/questions',
       empty: context.tr('adminQuestions.noQuestionsMatch'),
       row: _row,
+      add: (context.tr('adminQuestions.newQuestion'), _write),
       header: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 8,

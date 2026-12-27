@@ -12,7 +12,9 @@ import '../../core/strings.dart';
 import '../../core/widgets.dart';
 import 'auth_repository.dart';
 import 'college_picker.dart';
+import 'mfa.dart';
 import 'models.dart';
+import 'password_screens.dart' show PageTitle;
 import 'session.dart';
 
 /// One sign-in form for everyone (US-66, as US-47 and US-48 on the website):
@@ -35,6 +37,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   String? _error;
   bool _busy = false;
 
+  /// The password was right and a second factor is asked for (US-97).
+  bool _needsCode = false;
+  bool _useRecovery = false;
+  final _code = TextEditingController();
+
   @override
   void initState() {
     super.initState();
@@ -51,6 +58,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   void dispose() {
     _identifier.dispose();
     _password.dispose();
+    _code.dispose();
     _passwordFocus.dispose();
     super.dispose();
   }
@@ -106,6 +114,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         ? tr('login.chooseCollege')
         : _password.text.isEmpty
         ? tr('app.enterPassword')
+        : _needsCode && _code.text.trim().isEmpty
+        ? tr('app.enterSecondCode')
         : null;
     if (problem != null) {
       setState(() => _error = problem);
@@ -118,10 +128,23 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     try {
       await ref
           .read(sessionProvider.notifier)
-          .signIn(identifier: identifier, password: _password.text, college: _college);
+          .signIn(
+            identifier: identifier,
+            password: _password.text,
+            college: _college,
+            second: _needsCode ? (code: _code.text.trim(), isRecovery: _useRecovery) : null,
+          );
       TextInput.finishAutofillContext(); // offer to save the password
     } on ApiException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (!mounted) return;
+      setState(() {
+        if (SessionController.needsCode(e)) {
+          _needsCode = true;
+        } else {
+          _error = e.message;
+          _code.clear(); // each code works once
+        }
+      });
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -131,6 +154,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final college = _college;
+    if (_needsCode) return _secondStep(context);
     return Scaffold(
       body: AutofillGroup(
         child: PageColumn(
@@ -209,4 +233,54 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       ),
     );
   }
+
+  Widget _secondStep(BuildContext context) => Scaffold(
+    body: PageColumn(
+      children: [
+        const BrandMark(),
+        const SizedBox(height: 24),
+        PageTitle(context.tr('mfaSetup.multiFactorAuthentication'), context.tr('login.enterTotp')),
+        CodeField(
+          key: ValueKey(_useRecovery),
+          controller: _code,
+          label: context.tr(_useRecovery ? 'login.recovery' : 'login.totp'),
+          hint: context.tr(_useRecovery ? 'login.recoveryHint' : 'login.totpHint'),
+          isRecovery: _useRecovery,
+          enabled: !_busy,
+          onSubmitted: _submit,
+        ),
+        if (_error case final error?) ...[const SizedBox(height: 16), Notice(error)],
+        const SizedBox(height: 24),
+        SubmitButton(
+          key: const Key('sign-in'),
+          label: context.tr('login.submit'),
+          busy: _busy,
+          onPressed: _submit,
+        ),
+        const SizedBox(height: 8),
+        TextButton(
+          onPressed: _busy
+              ? null
+              : () => setState(() {
+                  _useRecovery = !_useRecovery;
+                  _error = null;
+                  _code.clear();
+                }),
+          child: Text(context.tr(_useRecovery ? 'login.useApp' : 'login.useRecovery')),
+        ),
+        TextButton(
+          onPressed: _busy
+              ? null
+              : () => setState(() {
+                  _needsCode = false;
+                  _useRecovery = false;
+                  _error = null;
+                  _code.clear();
+                  _password.clear();
+                }),
+          child: Text(context.tr('app.backToSignIn')),
+        ),
+      ],
+    ),
+  );
 }

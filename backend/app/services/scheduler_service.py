@@ -162,6 +162,7 @@ async def run_tick(
     try:
         # Notices queued by this tick are stamped after `now`, so send with the later clock.
         emailed = await notification_service.deliver_pending(maker, max(now, datetime.now(timezone.utc)))
+        await notification_service.deliver_push(maker, max(now, datetime.now(timezone.utc)))
     except Exception:  # email must never stop exam processing
         emailed = 0
         logger.exception("scheduler: sending notifications failed")

@@ -1,0 +1,492 @@
+import 'dart:convert';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/api_client.dart';
+import '../../core/dialogs.dart';
+import '../../core/form_page.dart';
+import '../../core/format.dart';
+import '../../core/strings.dart';
+import '../../core/widgets.dart';
+import '../auth/session.dart';
+import 'exams.dart';
+import 'labels.dart';
+import 'questions.dart';
+import 'staff.dart';
+
+const examTypes = ['CIA-1', 'CIA-2', 'Mid-semester', 'End-semester', 'Quiz', 'Practical'];
+
+/// A new exam, or a draft to change (US-84).
+class ExamForm extends ConsumerWidget {
+  const ExamForm({super.key, required this.session, this.examId});
+  final SignedInStaff session;
+  final int? examId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final id = examId;
+    if (id == null) return _Form(staff: session.staff);
+    final provider = examDetailProvider((staff: session.staff, id: id));
+    final state = ref.watch(provider);
+    if (state.value case final exam?) return _Form(staff: session.staff, exam: exam);
+    return Scaffold(
+      appBar: AppBar(title: Text(context.tr('examForm.editDraftExam'))),
+      body: PageList(
+        onRefresh: () async => ref.invalidate(provider),
+        children: [
+          if (state.error case final error? when !state.isLoading) ...[
+            Notice(error is ApiException ? error.message : context.tr('app.serverError')),
+            FilledButton(onPressed: () => ref.invalidate(provider), child: Text(context.tr('app.retry'))),
+          ] else
+            const PageLoading(),
+        ],
+      ),
+    );
+  }
+}
+
+class _Rule {
+  _Rule({String count = '5', this.type, this.difficulty, this.bloom, this.outcome, this.topic})
+    : count = TextEditingController(text: count);
+
+  _Rule.fromJson(Map<String, Object?> j)
+    : count = TextEditingController(text: j['count'] as String? ?? ''),
+      type = j['type'] as String?,
+      difficulty = j['difficulty'] as String?,
+      bloom = j['bloom'] as String?,
+      outcome = j['outcome'] as int?,
+      topic = j['topic'] as int?;
+
+  final TextEditingController count;
+  String? type;
+  String? difficulty;
+  String? bloom;
+  int? outcome;
+
+  /// Set by other clients; kept as it is.
+  final int? topic;
+
+  Map<String, Object?> toJson() => {
+    'count': count.text,
+    'type': type,
+    'difficulty': difficulty,
+    'bloom': bloom,
+    'outcome': outcome,
+    'topic': topic,
+  };
+}
+
+class _Form extends ConsumerStatefulWidget {
+  const _Form({required this.staff, this.exam});
+  final Staff staff;
+  final ExamDetail? exam;
+
+  @override
+  ConsumerState<_Form> createState() => _FormState();
+}
+
+class _FormState extends ConsumerState<_Form> {
+  final _title = TextEditingController();
+  final _weightage = TextEditingController();
+  final _minutes = TextEditingController();
+  final _attempts = TextEditingController();
+  final _lateEntry = TextEditingController();
+  int? _offering;
+  String? _type;
+  bool _afterClose = false;
+  bool _randomize = true;
+  bool _negative = false;
+  List<_Rule> _rules = [];
+
+  /// The entries before anything was typed.
+  late final Map<String, Object?> _first = _start(widget.exam);
+  bool _restored = false;
+
+  String get _name => widget.exam == null ? 'exam.new.${widget.staff.collegeId}' : 'exam.${widget.exam!.id}';
+
+  @override
+  void initState() {
+    super.initState();
+    _fill(_first);
+    final saved = ref.read(userStoreProvider).form(widget.staff.userId, _name);
+    // Not when the exam was changed elsewhere in the meantime.
+    if (saved == null || jsonEncode(saved['from']) != jsonEncode(_first)) return;
+    try {
+      _fill(saved['entries']! as Map<String, Object?>);
+      _restored = true;
+    } on Object {
+      _fill(_first); // written by another version
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final c in [_title, _weightage, _minutes, _attempts, _lateEntry, ..._rules.map((r) => r.count)]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  static Map<String, Object?> _start(ExamDetail? e) => {
+    'title': e?.title ?? '',
+    'offering': e?.offeringId,
+    'type': e?.type,
+    'weightage': e?.weightage == null ? '' : showNumber(e!.weightage!),
+    'minutes': '${e?.minutes ?? 60}',
+    'attempts': '${e?.attempts ?? 1}',
+    'late': '${e?.lateEntry ?? 0}',
+    'after_close': e?.releasedAfterClose ?? false,
+    'randomize': e?.randomize ?? true,
+    'negative': e?.negativeMarking ?? false,
+    'rules': [
+      if (e == null || e.rules.isEmpty)
+        _Rule(count: '10').toJson()
+      else
+        for (final r in e.rules)
+          _Rule(
+            count: '${r.count}',
+            type: r.type,
+            difficulty: r.difficulty,
+            bloom: r.bloom,
+            outcome: r.outcomeId,
+            topic: r.topicId,
+          ).toJson(),
+    ],
+  };
+
+  void _fill(Map<String, Object?> j) {
+    _title.text = j['title']! as String;
+    _offering = j['offering'] as int?;
+    _type = j['type'] as String?;
+    _weightage.text = j['weightage']! as String;
+    _minutes.text = j['minutes']! as String;
+    _attempts.text = j['attempts']! as String;
+    _lateEntry.text = j['late']! as String;
+    _afterClose = j['after_close']! as bool;
+    _randomize = j['randomize']! as bool;
+    _negative = j['negative']! as bool;
+    _rules = [for (final r in j['rules']! as List<Object?>) _Rule.fromJson(r! as Map<String, Object?>)];
+  }
+
+  Map<String, Object?> _entries() => {
+    'title': _title.text,
+    'offering': _offering,
+    'type': _type,
+    'weightage': _weightage.text,
+    'minutes': _minutes.text,
+    'attempts': _attempts.text,
+    'late': _lateEntry.text,
+    'after_close': _afterClose,
+    'randomize': _randomize,
+    'negative': _negative,
+    'rules': [for (final r in _rules) r.toJson()],
+  };
+
+  /// Every change goes to the phone at once: it may close the app any time.
+  void _change([VoidCallback? change]) {
+    setState(change ?? () {});
+    final entries = _entries();
+    ref
+        .read(userStoreProvider)
+        .saveForm(
+          widget.staff.userId,
+          _name,
+          jsonEncode(entries) == jsonEncode(_first) ? null : {'from': _first, 'entries': entries},
+        );
+  }
+
+  void _startAgain() {
+    ref.read(userStoreProvider).saveForm(widget.staff.userId, _name, null);
+    setState(() {
+      _fill(_first);
+      _restored = false;
+    });
+  }
+
+  Offering? _chosen(List<Offering> offerings) => offerings.where((o) => o.id == _offering).firstOrNull;
+
+  void _chooseOffering(int? id, List<Offering> offerings) {
+    final before = _chosen(offerings)?.courseId;
+    _change(() {
+      _offering = id;
+      // Outcomes belong to one course.
+      if (_chosen(offerings)?.courseId != before) {
+        for (final rule in _rules) {
+          rule.outcome = null;
+        }
+      }
+    });
+  }
+
+  /// With a point, also when the phone's keyboard has a comma.
+  num? get _weight {
+    final text = _weightage.text.trim().replaceAll(',', '.');
+    return RegExp(r'^\d{1,3}(\.\d{1,2})?$').hasMatch(text) ? num.parse(text) : null;
+  }
+
+  String? _check() {
+    if (_title.text.trim().isEmpty) return tr('app.titleRequired');
+    if (_offering == null) return tr('examForm.selectACourseOfferingBefore');
+    if (_type == null) return tr('examForm.chooseAnExamType');
+    final weight = _weight;
+    if (weight == null || weight > 100) return tr('examForm.enterAWeightageBetween0');
+    return wholeNumberProblem(tr('examForm.durationMin'), _minutes.text) ??
+        wholeNumberProblem(tr('examForm.attemptLimit'), _attempts.text) ??
+        wholeNumberProblem(tr('examForm.lateEntryMin'), _lateEntry.text, min: 0, max: 1440) ??
+        [
+          for (final (i, rule) in _rules.indexed)
+            wholeNumberProblem(tr('app.rule', {'n': '${i + 1}'}), rule.count.text),
+        ].nonNulls.firstOrNull;
+  }
+
+  Future<void> _send() async {
+    final body = {
+      'title': _title.text.trim(),
+      'course_offering_id': _offering,
+      'exam_type': _type,
+      'weightage': _weight,
+      'duration_minutes': int.parse(_minutes.text),
+      'attempt_limit': int.parse(_attempts.text),
+      'late_entry_minutes': int.parse(_lateEntry.text),
+      'randomize': _randomize,
+      'negative_marking': _negative,
+      'result_release_rule': _afterClose ? 'after_close' : 'manual',
+      // Left out for a new exam: the server uses the college's time zone.
+      'timezone': ?widget.exam?.zone,
+      'distribution': [
+        for (final r in _rules)
+          {
+            'count': int.parse(r.count.text),
+            'type': ?r.type,
+            'difficulty': ?r.difficulty,
+            'topic_id': ?r.topic,
+            'bloom_level': ?r.bloom,
+            'co_id': ?r.outcome,
+          },
+      ],
+    };
+    final api = ref.read(sessionApiProvider);
+    final path = '/institutions/${widget.staff.collegeId}/exams';
+    final exam = widget.exam;
+    final answer = exam == null
+        ? await api.post(path, body: body)
+        : await api.put('$path/${exam.id}', body: body);
+    ref.read(userStoreProvider).saveForm(widget.staff.userId, _name, null);
+    if (!mounted) return;
+    ref
+      ..invalidate(staffExamsProvider(widget.staff))
+      ..invalidate(dashboardProvider(widget.staff));
+    showMessage(context, tr('app.examSaved'));
+    if (exam != null) {
+      context.pop();
+    } else {
+      context.pushReplacement('/staff/exams/${readJson(answer, (j) => j['id']! as int)}');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = ref.watch(offeringsProvider(widget.staff));
+    final offerings = state.value ?? const <Offering>[];
+    final courseId = _chosen(offerings)?.courseId;
+    final outcomes = courseId == null
+        ? const <Outcome>[]
+        : ref.watch(outcomesProvider((staff: widget.staff, courseId: courseId))).value ?? const <Outcome>[];
+    final total = _rules.fold(0, (n, r) => n + (int.tryParse(r.count.text) ?? 0));
+    final late = int.tryParse(_lateEntry.text) ?? 0;
+    return FormPage(
+      title: context.tr(widget.exam == null ? 'examForm.createExam' : 'examForm.editDraftExam'),
+      confirm: context.tr(widget.exam == null ? 'examForm.createDraft' : 'examForm.saveChanges'),
+      check: _check,
+      send: _send,
+      children: [
+        if (_restored)
+          InfoCard(
+            title: context.tr('app.entriesBack'),
+            lines: const [],
+            action: OutlinedButton(onPressed: _startAgain, child: Text(context.tr('app.startAgain'))),
+          ),
+        if (widget.exam?.sentBackBecause case final reason?)
+          Notice('${context.tr('reviewReason.examSentBack')} $reason', isError: false),
+        TextField(
+          controller: _title,
+          onChanged: (_) => _change(),
+          maxLength: 255,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: InputDecoration(
+            labelText: context.tr('examForm.examTitle'),
+            hintText: context.tr('examForm.eGCs301Cia1'),
+            counterText: '',
+          ),
+        ),
+        if (state.error case final error? when !state.isLoading) ...[
+          Notice(error is ApiException ? error.message : context.tr('examForm.couldNotLoadCourseOfferings')),
+          OutlinedButton(
+            onPressed: () => ref.invalidate(offeringsProvider(widget.staff)),
+            child: Text(context.tr('app.retry')),
+          ),
+        ] else if (state.hasValue && offerings.isEmpty)
+          Notice(context.tr('examForm.noCourseOfferingsAreAvailable'), isError: false)
+        else
+          ChoiceField<int>(
+            label: context.tr('examForm.courseOffering'),
+            value: _offering,
+            options: [
+              for (final o in offerings)
+                (
+                  o.id,
+                  joinParts(context, [o.name, if (o.details.isNotEmpty) o.details]) +
+                      context.tr('examForm.student', {'registered_count': '${o.students}'}),
+                ),
+            ],
+            onChanged: state.hasValue ? (id) => _chooseOffering(id, offerings) : null,
+          ),
+        ChoiceField<String>(
+          label: context.tr('examForm.examType'),
+          value: _type,
+          options: [for (final type in examTypes) (type, type)],
+          onChanged: (type) => _change(() => _type = type),
+        ),
+        NumberField(
+          label: context.tr('examForm.weightage'),
+          helper: context.tr('examForm.shareOfTheCoursesFinal'),
+          controller: _weightage,
+          decimal: true,
+          onChanged: (_) => _change(),
+        ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 12,
+          children: [
+            Expanded(
+              child: NumberField(
+                label: context.tr('examForm.durationMin'),
+                controller: _minutes,
+                onChanged: (_) => _change(),
+              ),
+            ),
+            Expanded(
+              child: NumberField(
+                label: context.tr('examForm.attemptLimit'),
+                controller: _attempts,
+                onChanged: (_) => _change(),
+              ),
+            ),
+          ],
+        ),
+        NumberField(
+          label: context.tr('examForm.lateEntryMin'),
+          helper: late > 0
+              ? context.tr('examForm.studentsCannotStartMoreThan', {'lateEntry': '$late'})
+              : context.tr('examForm.n0StudentsCanStartAny'),
+          controller: _lateEntry,
+          onChanged: (_) => _change(),
+        ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 6,
+          children: [
+            ChoiceField<bool>(
+              label: context.tr('examForm.resultRelease'),
+              value: _afterClose,
+              options: [
+                (false, context.tr('examForm.manual')),
+                (true, context.tr('examForm.automaticAfterClose')),
+              ],
+              onChanged: (value) => _change(() => _afterClose = value ?? false),
+            ),
+            Text(
+              context.tr(
+                _afterClose
+                    ? 'examForm.scoredAndPublishedAutomaticallyWhen'
+                    : 'examForm.anInstitutionAdminPublishesResults',
+              ),
+              style: mutedText(context),
+            ),
+          ],
+        ),
+        Card(
+          child: Column(
+            children: [
+              SwitchListTile(
+                title: Text(context.tr('examForm.randomizePerStudent')),
+                value: _randomize,
+                onChanged: (value) => _change(() => _randomize = value),
+              ),
+              SwitchListTile(
+                title: Text(context.tr('examForm.negativeMarking')),
+                value: _negative,
+                onChanged: (value) => _change(() => _negative = value),
+              ),
+            ],
+          ),
+        ),
+        PageHeading(context.tr('examForm.blueprintQuestion', {'totalQuestions': '$total'})),
+        Text(context.tr('examForm.eachRuleDrawsApprovedQuestions'), style: mutedText(context)),
+        for (final (i, rule) in _rules.indexed) _ruleCard(context, i, rule, outcomes),
+        OutlinedButton.icon(
+          onPressed: () => _change(() => _rules.add(_Rule())),
+          icon: const Icon(Icons.add),
+          label: Text(context.tr('examForm.addRule')),
+        ),
+      ],
+    );
+  }
+
+  Widget _ruleCard(BuildContext context, int i, _Rule rule, List<Outcome> outcomes) => InfoCard(
+    key: ObjectKey(rule),
+    title: context.tr('app.rule', {'n': '${i + 1}'}),
+    menu: _rules.length < 2
+        ? null
+        : IconButton(
+            tooltip: context.tr('examForm.removeRule'),
+            icon: const Icon(Icons.close),
+            onPressed: () => _change(() => _rules.removeAt(i)),
+          ),
+    lines: [
+      const SizedBox(height: 4),
+      NumberField(
+        label: context.tr('app.numberOfQuestions'),
+        controller: rule.count,
+        onChanged: (_) => _change(),
+      ),
+      const SizedBox(height: 4),
+      ChoiceField<String>(
+        label: context.tr('questionForm.type'),
+        value: rule.type,
+        none: context.tr('examForm.anyType'),
+        options: choices(context, typeTexts),
+        onChanged: (value) => _change(() => rule.type = value),
+      ),
+      const SizedBox(height: 4),
+      ChoiceField<String>(
+        label: context.tr('questionForm.difficulty'),
+        value: rule.difficulty,
+        none: context.tr('examForm.anyLevel'),
+        options: choices(context, difficultyTexts),
+        onChanged: (value) => _change(() => rule.difficulty = value),
+      ),
+      const SizedBox(height: 4),
+      ChoiceField<String>(
+        label: context.tr('questionForm.bloomsLevel'),
+        value: rule.bloom,
+        none: context.tr('examForm.anyBloomsLevel'),
+        options: choices(context, bloomTexts),
+        onChanged: (value) => _change(() => rule.bloom = value),
+      ),
+      if (outcomes.isNotEmpty) ...[
+        const SizedBox(height: 4),
+        ChoiceField<int>(
+          label: context.tr('questionForm.courseOutcome'),
+          value: rule.outcome,
+          none: context.tr('examForm.anyOutcome'),
+          options: [for (final o in outcomes) (o.id, '${o.code} ${o.description}')],
+          onChanged: (value) => _change(() => rule.outcome = value),
+        ),
+      ],
+      if (rule.topic != null) IconLine(Icons.label_outline, context.tr('questionForm.topic')),
+    ],
+  );
+}

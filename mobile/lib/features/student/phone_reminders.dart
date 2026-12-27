@@ -5,7 +5,7 @@ import 'package:timezone/timezone.dart' as tz;
 
 import '../../core/strings.dart';
 
-/// The phone's own notifications. Nothing goes through a server.
+/// The phone's own notifications.
 abstract interface class PhoneReminders {
   /// Never asks for permission. [onOpened] gets the payload of a tapped
   /// notification, also of the one that started the app.
@@ -31,11 +31,17 @@ abstract interface class PhoneReminders {
   });
   Future<void> cancel(int id);
 
+  /// Shows a message from the server now (US-104).
+  Future<void> show({required String title, required String body, required String payload});
+
   /// Planned and shown ones.
   Future<void> cancelAll();
 }
 
 class LocalPhoneReminders implements PhoneReminders {
+  /// Also in AndroidManifest.xml and in `backend/app/push.py`.
+  static const _messages = 'messages';
+
   final _plugin = FlutterLocalNotificationsPlugin();
 
   AndroidFlutterLocalNotificationsPlugin? get _android =>
@@ -59,6 +65,10 @@ class LocalPhoneReminders implements PhoneReminders {
         ),
       ),
       onDidReceiveNotificationResponse: opened,
+    );
+    // The phone shows messages from the server in it (US-104).
+    await _android?.createNotificationChannel(
+      AndroidNotificationChannel(_messages, tr('app.messages'), importance: Importance.high),
     );
     final launch = await _plugin.getNotificationAppLaunchDetails();
     if (launch?.didNotificationLaunchApp ?? false) opened(launch!.notificationResponse);
@@ -117,6 +127,23 @@ class LocalPhoneReminders implements PhoneReminders {
     androidScheduleMode: onTime
         ? AndroidScheduleMode.exactAllowWhileIdle
         : AndroidScheduleMode.inexactAllowWhileIdle,
+  );
+
+  @override
+  Future<void> show({required String title, required String body, required String payload}) => _plugin.show(
+    id: 0x40000000 + payload.hashCode % 0x3fffffff, // the same message once, next to the reminders
+    title: title,
+    body: body,
+    payload: payload,
+    notificationDetails: NotificationDetails(
+      android: AndroidNotificationDetails(
+        _messages,
+        tr('app.messages'),
+        importance: Importance.high,
+        priority: Priority.high,
+      ),
+      iOS: const DarwinNotificationDetails(),
+    ),
   );
 
   @override

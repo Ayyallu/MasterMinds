@@ -64,6 +64,10 @@ class Me {
     this.language,
     this.chatColleges = const {},
     this.hodByCollege = const {},
+    this.isSuperAdmin = false,
+    this.isReviewer = false,
+    this.mfaEnabled = false,
+    this.mfaSetupRequired = false,
   });
 
   final int id;
@@ -81,6 +85,14 @@ class Me {
 
   /// The departments they head, by college.
   final Map<int, List<int>> hodByCollege;
+
+  /// The platform's own roles, in no college (US-97 to US-101).
+  final bool isSuperAdmin;
+  final bool isReviewer;
+  final bool mfaEnabled;
+
+  /// A Super Admin can do nothing else before the second factor is set up.
+  final bool mfaSetupRequired;
 
   /// An answer of an unexpected shape is a server problem, not a crash.
   static Me parse(Object? json) {
@@ -106,6 +118,10 @@ class Me {
       for (final e in (json['hod_by_institution'] as Map<String, Object?>? ?? const {}).entries)
         int.parse(e.key): (e.value! as List<Object?>).cast<int>(),
     },
+    isSuperAdmin: json['is_super_admin'] as bool? ?? false,
+    isReviewer: (json['platform_roles'] as List<Object?>? ?? const []).contains('central_academic_reviewer'),
+    mfaEnabled: json['mfa_enabled'] as bool? ?? false,
+    mfaSetupRequired: json['mfa_setup_required'] as bool? ?? false,
     lastCollegeId: json['last_institution_id'] as int?,
     mustChangePassword: json['must_change_password'] as bool? ?? false,
     language: json['language'] as String?,
@@ -125,6 +141,8 @@ class Me {
     'roles_by_institution': {for (final e in rolesByCollege.entries) '${e.key}': e.value},
     'hod_by_institution': {for (final e in hodByCollege.entries) '${e.key}': e.value},
     'last_institution_id': lastCollegeId,
+    'is_super_admin': isSuperAdmin,
+    'platform_roles': [if (isReviewer) 'central_academic_reviewer'],
     'must_change_password': mustChangePassword,
     'language': language,
   };
@@ -146,7 +164,8 @@ class Me {
   /// The college to open: the one just used to sign in, else the last one
   /// used, else the first. Null for platform accounts without a college.
   ({int id, String code, String name})? collegeToOpen({String? preferCode}) {
-    final mine = openColleges;
+    // A Super Admin works for the whole platform, never as one college's staff.
+    final mine = isSuperAdmin ? const <Never>[] : openColleges;
     if (mine.isEmpty) return null;
     return mine.where((c) => c.code == preferCode).firstOrNull ??
         mine.where((c) => c.id == lastCollegeId).firstOrNull ??

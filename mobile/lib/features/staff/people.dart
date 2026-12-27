@@ -77,28 +77,31 @@ typedef ProgrammeChoice = ({int id, String name, int semesters, List<BatchChoice
 final placesProvider = FutureProvider.autoDispose.family<List<ProgrammeChoice>, Staff>(
   (ref, staff) async => readJson(
     await ref.read(sessionApiProvider).get('/institutions/${staff.collegeId}/students/options'),
-    (j) => [
-      for (final p in (j['programmes']! as List<Object?>).cast<Map<String, Object?>>())
-        (
-          id: p['id']! as int,
-          name: '${p['code']} ${p['name']}',
-          semesters: p['semesters'] as int? ?? 12,
-          batches: [
-            for (final b in (p['batches']! as List<Object?>).cast<Map<String, Object?>>())
-              (
-                id: b['id']! as int,
-                name: b['name']! as String,
-                semester: b['current_semester'] as int?,
-                sections: [
-                  for (final s in (b['sections']! as List<Object?>).cast<Map<String, Object?>>())
-                    (s['id']! as int, s['name']! as String),
-                ],
-              ),
-          ],
-        ),
-    ],
+    readProgrammes,
   ),
 );
+
+/// `programmes` of an answer, with their batches and sections.
+List<ProgrammeChoice> readProgrammes(Map<String, Object?> j) => [
+  for (final p in (j['programmes']! as List<Object?>).cast<Map<String, Object?>>())
+    (
+      id: p['id']! as int,
+      name: '${p['code']} ${p['name']}',
+      semesters: p['semesters'] as int? ?? 12,
+      batches: [
+        for (final b in (p['batches']! as List<Object?>).cast<Map<String, Object?>>())
+          (
+            id: b['id']! as int,
+            name: b['name']! as String,
+            semester: b['current_semester'] as int?,
+            sections: [
+              for (final s in (b['sections']! as List<Object?>).cast<Map<String, Object?>>())
+                (s['id']! as int, s['name']! as String),
+            ],
+          ),
+      ],
+    ),
+];
 
 typedef ExtraTime = ({int id, String? exam, int percent, int? minutes});
 

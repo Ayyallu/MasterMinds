@@ -13,6 +13,8 @@ typedef QuestionRule = ({
   String? bloom,
   String? outcome,
   bool topic,
+  int? topicId,
+  int? outcomeId,
 });
 
 class ExamDetail extends StaffExam {
@@ -30,6 +32,7 @@ class ExamDetail extends StaffExam {
   final Map<String, Object?> json;
 
   late final int? departmentId = json['department_id'] as int?;
+  late final int? offeringId = json['course_offering_id'] as int?;
   late final num? weightage = json['weightage'] as num?;
   late final int questions = json['num_questions']! as int;
   late final int minutes = json['duration_minutes']! as int;
@@ -49,6 +52,8 @@ class ExamDetail extends StaffExam {
         bloom: r['bloom_level'] as String?,
         outcome: r['co_code'] as String?,
         topic: r['topic_id'] != null,
+        topicId: r['topic_id'] as int?,
+        outcomeId: r['co_id'] as int?,
       ),
   ];
 
@@ -56,7 +61,13 @@ class ExamDetail extends StaffExam {
     final exam = ExamDetail.fromJson(j);
     // Reads every value now, so that a wrong shape is an error here.
     [
-      exam.departmentId, exam.weightage, exam.questions, exam.minutes, exam.attempts, exam.lateEntry, //
+      exam.departmentId,
+      exam.offeringId,
+      exam.weightage,
+      exam.questions,
+      exam.minutes,
+      exam.attempts,
+      exam.lateEntry, //
       exam.negativeMarking, exam.randomize, exam.zone, exam.sentBackBecause, exam.rules,
     ].length;
     return exam;

@@ -69,6 +69,10 @@ abstract interface class LocalSettings {
   int? get remindersFor;
   Future<void> setRemindersFor(int? userId);
 
+  /// Who gets which messages on this phone, as JSON (US-104).
+  String? get messages;
+  Future<void> setMessages(String json);
+
   /// Who agreed to send questions to which AI company (US-80).
   String? get chatConsent;
   Future<void> setChatConsent(String consent);
@@ -86,13 +90,14 @@ class PrefsLocalSettings implements LocalSettings {
   static const _language = 'mm_lang';
   static const _theme = 'mm_theme';
   static const _reminders = 'mm_reminders';
+  static const _messages = 'mm_messages';
   static const _chatConsent = 'mm_chat_consent';
   final SharedPreferencesWithCache _prefs;
 
   static Future<PrefsLocalSettings> open() async => PrefsLocalSettings(
     await SharedPreferencesWithCache.create(
       cacheOptions: const SharedPreferencesWithCacheOptions(
-        allowList: {_college, _installed, _language, _theme, _reminders, _chatConsent},
+        allowList: {_college, _installed, _language, _theme, _reminders, _messages, _chatConsent},
       ),
     ),
   );
@@ -131,6 +136,12 @@ class PrefsLocalSettings implements LocalSettings {
   @override
   Future<void> setRemindersFor(int? userId) =>
       userId == null ? _prefs.remove(_reminders) : _prefs.setInt(_reminders, userId);
+
+  @override
+  String? get messages => _prefs.getString(_messages);
+
+  @override
+  Future<void> setMessages(String json) => _prefs.setString(_messages, json);
 
   @override
   String? get chatConsent => _prefs.getString(_chatConsent);

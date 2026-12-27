@@ -151,7 +151,11 @@ void main() {
       lessThan(tester.getTopLeft(find.textContaining('Not mine', findRichText: true)).dy),
     );
     // Faculty cannot retire, share or tag what is in review.
-    expect(find.byTooltip('More actions'), findsNothing);
+    await tapOn(tester, find.byTooltip('More actions').first);
+    expect(find.text('Edit'), findsOneWidget);
+    expect(find.text('Retire'), findsNothing);
+    await tester.tapAt(Offset.zero);
+    await tester.pumpAndSettle();
   });
 
   testWidgets('changes tags, or says why not', (tester) async {

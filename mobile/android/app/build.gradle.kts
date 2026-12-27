@@ -15,17 +15,23 @@ val uploadKey = Properties().apply {
     if (uploadKeyFile.exists()) uploadKeyFile.inputStream().use { load(it) }
 }
 
-// The website whose links open the app (US-69): the host of API_BASE_URL.
-val linkHost = (findProperty("dart-defines") as String?).orEmpty().split(",")
+val dartDefines = (findProperty("dart-defines") as String?).orEmpty().split(",")
     .map { String(Base64.getDecoder().decode(it)) }
-    .firstOrNull { it.startsWith("API_BASE_URL=https://") }
-    ?.let { URI(it.substringAfter("=")).host } ?: "links.invalid"
+    .associate { it.substringBefore("=") to it.substringAfter("=", "") }
+
+// The website whose links open the app (US-69): the host of API_BASE_URL.
+val linkHost = dartDefines["API_BASE_URL"]?.takeIf { it.startsWith("https://") }
+    ?.let { URI(it).host } ?: "links.invalid"
 
 android {
     namespace = "com.masterminds.app"
     // Needed by flutter_local_notifications; older phones stay supported.
     compileSdk = maxOf(37, flutter.compileSdkVersion)
     ndkVersion = flutter.ndkVersion
+
+    buildFeatures {
+        resValues = true
+    }
 
     compileOptions {
         // For flutter_local_notifications.
@@ -37,6 +43,16 @@ android {
     defaultConfig {
         applicationId = "com.masterminds.app"
         manifestPlaceholders["linkHost"] = linkHost
+        // Firebase reads these when a message arrives while the app is closed
+        // (US-104). Without them there are no messages.
+        for ((name, define) in mapOf(
+            "google_app_id" to "FIREBASE_APP_ID",
+            "google_api_key" to "FIREBASE_API_KEY",
+            "gcm_defaultSenderId" to "FIREBASE_SENDER_ID",
+            "project_id" to "FIREBASE_PROJECT_ID",
+        )) {
+            dartDefines[define]?.takeIf { it.isNotEmpty() }?.let { resValue("string", name, it) }
+        }
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

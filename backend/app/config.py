@@ -75,6 +75,8 @@ class Settings(BaseSettings):
     mobile_min_version: str = ""
     mobile_android_url: str = ""
     mobile_ios_url: str = ""
+    # Messages on phones (US-104): the JSON key of a Firebase service account.
+    fcm_service_account: str = Field(default="", repr=False)
 
     # Login rate limiting (per identifier+IP, in-process window).
     login_max_attempts: int = 5

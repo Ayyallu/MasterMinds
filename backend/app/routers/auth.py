@@ -8,6 +8,7 @@ from app import rate_limit
 from app.config import get_settings
 from app.db import get_session
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from app.dependencies import (
     enforce_tenant_scope,
@@ -18,6 +19,7 @@ from app.dependencies import (
 )
 from app.models import Institution, User
 from app.schemas import (
+    PushDeviceIn,
     ActiveCollegeIn,
     LanguageIn,
     CollegeRef,
@@ -45,7 +47,7 @@ from app.security import (
 )
 from app.net import client_ip
 from app.email import send_email, templates as email_templates
-from app.services import auth_service
+from app.services import auth_service, push_service
 from app.services.auth_service import AuthError
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -185,7 +187,8 @@ async def logout(
     token = _presented_refresh(request, payload.refresh_token if payload else None)
     if token:
         await auth_service.revoke_refresh(
-            session, token, all_sessions=bool(payload and payload.all_sessions)
+            session, token, all_sessions=bool(payload and payload.all_sessions),
+            push_device=payload.push_device if payload else None,
         )
         await session.commit()
     out = Response(status_code=status.HTTP_204_NO_CONTENT)
@@ -229,6 +232,22 @@ async def set_active_college(
         await session.commit()
     out = current.model_copy(update={"last_institution_id": payload.institution_id})
     return MeOut(**out.model_dump(), colleges=await _colleges(session, current.institution_ids))
+
+
+@router.put("/me/push-device", status_code=status.HTTP_204_NO_CONTENT, response_class=Response)
+async def set_push_device(
+    payload: PushDeviceIn,
+    current: CurrentUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    """The phone this person is signed in on, and what it shows (US-104)."""
+    await push_service.save_device(session, current.id, payload.device_id, payload.kinds, payload.language)
+    try:
+        await session.commit()
+    except IntegrityError:  # the same phone, sent twice at once
+        await session.rollback()
+        raise HTTPException(status_code=409, detail="Please try again")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.put("/me/language", response_model=MeOut)

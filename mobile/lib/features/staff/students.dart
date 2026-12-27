@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_client.dart';
@@ -151,7 +152,18 @@ class _StudentRecordsState extends ConsumerState<StudentRecords> with PageAction
             ),
             onSubmitted: _search,
           ),
-          FilterButton(count: set, onPressed: _openFilters),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilterButton(count: set, onPressed: _openFilters),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.upload_file_outlined),
+                onPressed: () => context.push('/staff/people/import'),
+                label: Text(context.tr('cohorts.import')),
+              ),
+            ],
+          ),
           if (page != null)
             Text(context.tr('cohorts.studentS', {'total': '${page.total}'}), style: mutedText(context)),
         ],

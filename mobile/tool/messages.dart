@@ -12,7 +12,7 @@ import 'dart:io';
 const languages = ['en', 'hi', 'ur', 'es'];
 const _target = 'lib/core/messages.g.dart';
 
-final _used = RegExp(r"'([a-zA-Z]\w*\.(?!dart')\w+)'");
+final _used = RegExp(r"'([a-zA-Z]\w*(?:\.(?!dart')\w+)+)'");
 final _entry = RegExp(r'^\s*("[\w.]+"):\s*("(?:[^"\\]|\\.)*")', multiLine: true);
 
 Map<String, String> _catalogue(String language) {

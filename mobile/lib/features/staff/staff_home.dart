@@ -12,6 +12,8 @@ import '../auth/college_picker.dart' show CollegeLogo;
 import '../auth/models.dart';
 import '../auth/delete_account.dart';
 import '../auth/screen_choices.dart';
+import '../messages/message_choice.dart';
+import '../messages/messages.dart';
 import '../auth/session.dart';
 import '../auth/sign_out_button.dart';
 import '../student/college_title.dart';
@@ -94,7 +96,7 @@ class _StaffHomeState extends ConsumerState<StaffHome> {
     String exams(String status) => '/staff/exams?status=$status';
     int count(String status) => d.counts[status] ?? 0;
     return [
-      _Tiles([
+      NumberTiles([
         (context.tr('admin.awaitingApproval'), count('awaiting_approval'), exams('awaiting_approval')),
         if (d.studentsWaiting case final n?) (context.tr('app.studentsWaiting'), n, '/staff/students'),
         (context.tr('admin.live'), count('live'), exams('live')),
@@ -165,8 +167,8 @@ String _role(BuildContext context, SignedInStaff session, {required bool isHod})
 );
 
 /// Two numbers beside each other, or one when the text is large.
-class _Tiles extends StatelessWidget {
-  const _Tiles(this.tiles);
+class NumberTiles extends StatelessWidget {
+  const NumberTiles(this.tiles, {super.key});
   final List<(String, int, String)> tiles;
 
   @override
@@ -279,48 +281,58 @@ class StaffMenu extends StatelessWidget {
           );
           Widget page(IconData icon, String key, String path) =>
               item(icon, context.tr(key), () => context.go(path));
-          return ListView(
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Row(
-                  spacing: 12,
-                  children: [
-                    CollegeLogo(college ?? College(code: session.college.code, name: session.college.name)),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(session.me.fullName, style: Theme.of(context).textTheme.titleMedium),
-                          Text(session.college.name, style: mutedText(context)),
-                        ],
+          return SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    spacing: 12,
+                    children: [
+                      CollegeLogo(college ?? College(code: session.college.code, name: session.college.name)),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(session.me.fullName, style: Theme.of(context).textTheme.titleMedium),
+                            Text(session.college.name, style: mutedText(context)),
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              const Divider(),
-              page(Icons.assignment_outlined, 'adminLayout.exams', '/staff/exams'),
-              page(Icons.rate_review_outlined, 'adminQuestions.questionBank', '/staff/questions'),
-              if (session.isAdmin) ...[
-                page(Icons.school_outlined, 'adminPeople.students', '/staff/people'),
-                page(Icons.how_to_reg_outlined, 'app.studentsWaiting', '/staff/students'),
-                page(Icons.groups_outlined, 'app.staff', '/staff/members'),
-                page(Icons.mail_outline, 'adminPeople.invitations', '/staff/invitations'),
+                const Divider(),
+                page(Icons.assignment_outlined, 'adminLayout.exams', '/staff/exams'),
+                page(Icons.rate_review_outlined, 'adminQuestions.questionBank', '/staff/questions'),
+                page(Icons.auto_awesome_outlined, 'adminAi.aiGeneration', '/staff/ai'),
+                page(Icons.public, 'adminGlobal.globalLibrary', '/staff/library'),
+                page(Icons.menu_book_outlined, 'adminCourses.courses', '/staff/courses'),
+                if (session.me.chatColleges.contains(session.college.id))
+                  page(Icons.flag_outlined, 'adminLayout.chatReports', '/staff/reports'),
+                if (session.isAdmin) ...[
+                  page(Icons.school_outlined, 'adminPeople.students', '/staff/people'),
+                  page(Icons.how_to_reg_outlined, 'app.studentsWaiting', '/staff/students'),
+                  page(Icons.groups_outlined, 'app.staff', '/staff/members'),
+                  page(Icons.mail_outline, 'adminPeople.invitations', '/staff/invitations'),
+                  page(Icons.account_tree_outlined, 'adminAcademic.academicStructure', '/staff/academic'),
+                  page(Icons.tune, 'app.collegeSettings', '/staff/college'),
+                ],
+                const Divider(),
+                page(Icons.settings_outlined, 'app.settings', '/staff/settings'),
+                item(
+                  Icons.open_in_new,
+                  context.tr('app.openWebsite'),
+                  () => openWebsite(context, ref, '/admin'),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.logout),
+                  title: Text(context.tr('common.signOut')),
+                  onTap: () => askSignOut(context, ref),
+                ),
               ],
-              const Divider(),
-              page(Icons.settings_outlined, 'app.settings', '/staff/settings'),
-              item(
-                Icons.open_in_new,
-                context.tr('app.openWebsite'),
-                () => openWebsite(context, ref, '/admin'),
-              ),
-              ListTile(
-                leading: const Icon(Icons.logout),
-                title: Text(context.tr('common.signOut')),
-                onTap: () => askSignOut(context, ref),
-              ),
-            ],
+            ),
           );
         },
       ),
@@ -352,6 +364,7 @@ class StaffSettings extends StatelessWidget {
         ),
         const SizedBox(height: 24),
         const ScreenChoices(),
+        const MessageChoice([MessageKind.approvals]),
         const SizedBox(height: 24),
         OutlinedButton.icon(
           icon: const Icon(Icons.lock_outline),

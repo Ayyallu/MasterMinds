@@ -55,6 +55,20 @@ Without this step the links keep opening the website.
 3. Website (Cloudflare, variables of the worker): `ANDROID_APP_FINGERPRINTS` (several with commas) and `IOS_APP_ID` (Apple team id, a dot, `com.masterminds.app`).
 4. Check that `/.well-known/assetlinks.json` and `/.well-known/apple-app-site-association` of the website answer with JSON, then install the app again: phones read the files at installation.
 
+### Messages on phones (US-104, owner)
+
+Without this step the app shows nothing about messages, and emails go on as before.
+
+1. Create a project in the Firebase console, without Google Analytics, and add an Android and an iOS app, both `com.masterminds.app`.
+2. iPhone: turn on "Push Notifications" for the app in the Apple developer account, create an APNs key there and upload it in Firebase (Project settings, Cloud Messaging).
+3. Build with four more settings from Firebase's project settings; the app ID and the API key differ between Android and iPhone. They are part of every app and not secret:
+
+```bash
+flutter build appbundle --release --dart-define=API_BASE_URL=https://YOUR-WEBSITE/api --dart-define=FIREBASE_PROJECT_ID=... --dart-define=FIREBASE_SENDER_ID=... --dart-define=FIREBASE_APP_ID=... --dart-define=FIREBASE_API_KEY=...
+```
+
+4. Server (Render, environment): create a key for a service account that may only send messages ("Firebase Cloud Messaging API Admin") and put the whole JSON, on one line, in `FCM_SERVICE_ACCOUNT`. This one is a secret: never in the app, the repository or a chat.
+
 ## 4. Check on real phones (owner)
 
 Use a synthetic college, one Android phone (if possible with 3 GB of memory) and one iPhone.
@@ -70,6 +84,10 @@ Use a synthetic college, one Android phone (if possible with 3 GB of memory) and
 9. Turn on reminders with an exam that starts in 20 minutes, and restart the phone: the reminder comes 5 minutes later, shows the title and start time on the locked phone, and opens the app when tapped. On Android 14 or newer, try it with and without "Alarms & reminders" allowed.
 10. Tap the link of a password email: the app opens "Set your password" with the code filled in. In the app, "Open the website" on an exam opens the browser, not the app again.
 
+11. Messages: turn on "Results" on the profile screen, close the app and publish a result. The message comes within a minute or two, has no marks and opens the result. Publish another during an open attempt: it comes after submitting. Sign out: nothing comes any more.
+12. As a College Admin: export a result as CSV and share it, print a mark sheet (also with a name in Hindi or Urdu), upload a syllabus PDF and import a student CSV file.
+13. As a Super Admin without a second factor: "Open in the authenticator app" adds the account, and the code signs in.
+
 ## 5. What the stores ask
 
 Answers for Google's "Data safety" and Apple's "App Privacy", as the app is today. Check them again when a story adds data.
@@ -79,9 +97,9 @@ Answers for Google's "Data safety" and Apple's "App Privacy", as the app is toda
 | Data collected | Name, email (if there is one), roll number, exam answers and results. Questions to the chatbot, where the college uses it. During an exam: IP address, app version and system, and when the student left the app |
 | Linked to the person | Yes |
 | Used for | Running the app only. No advertising, no analytics, no tracking |
-| Shared with others | Only the chatbot: the question, the latest ones of the same chat and pages of the college's material go from our server to the AI company named in the app, after the student agreed. No name, roll number or email. The app itself has no third-party services |
+| Shared with others | Only the chatbot: the question, the latest ones of the same chat and pages of the college's material go from our server to the AI company named in the app, after the student agreed. No name, roll number or email. If someone turns messages on: Google Firebase (and Apple on iPhones) gets an ID of the installation and the text of each message, which has the exam's title and never marks. The app has no other third-party services |
 | Encrypted on the way | Yes, HTTPS only |
-| Permissions | Internet. For exam reminders only: notifications (asked when the student turns reminders on), vibration, start after a restart, and exact alarms (Google Play may ask why: an exam reminder is useless after the start) |
+| Permissions | Internet and network state. For exam reminders and messages only: notifications (asked when someone turns them on), staying awake while a message arrives, vibration, start after a restart, and exact alarms (Google Play may ask why: an exam reminder is useless after the start) |
 | Account deletion | In the app: Profile (staff: Settings) -> Delete my account. On the web, also without the app: `https://<website>/delete-account`. The college decides about each request; what it keeps is listed on both pages |
 | Access for reviewers | A synthetic test college with a student account, an open exam and a faculty account. Enter the sign-in details in the store's form, never here |
 

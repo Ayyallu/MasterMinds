@@ -12,18 +12,42 @@ import 'features/auth/delete_account.dart';
 import 'features/auth/join_screens.dart';
 import 'features/auth/links.dart';
 import 'features/auth/login_screen.dart';
+import 'features/auth/mfa.dart';
 import 'features/auth/password_screens.dart';
 import 'features/auth/session.dart';
 import 'features/auth/status_screens.dart';
 import 'features/chat/chat_screen.dart';
 import 'features/exam/exam_screen.dart';
 import 'features/exam/result_screen.dart';
+import 'features/platform/ai_cost.dart';
+import 'features/platform/colleges.dart';
+import 'features/platform/reports.dart';
+import 'features/platform/library.dart';
+import 'features/platform/platform_home.dart';
+import 'features/platform/requests.dart';
+import 'features/platform/users.dart';
+import 'features/platform/platform_settings.dart';
+import 'features/staff/academic_page.dart';
+import 'features/staff/ai_generate.dart';
+import 'features/staff/ai_keys.dart';
+import 'features/staff/ai_usage.dart';
+import 'features/staff/audit_log.dart';
+import 'features/staff/chat_reports.dart';
+import 'features/staff/chatbot_settings.dart';
+import 'features/staff/college_settings.dart';
+import 'features/staff/course_detail.dart';
+import 'features/staff/course_list.dart';
+import 'features/staff/exam_analysis.dart';
+import 'features/staff/offering_form.dart';
 import 'features/staff/exam_detail.dart';
+import 'features/staff/exam_form.dart';
 import 'features/staff/exam_results.dart';
 import 'features/staff/invitations.dart';
 import 'features/staff/question_bank.dart';
+import 'features/staff/staff.dart';
 import 'features/staff/staff_home.dart';
 import 'features/staff/staff_lists.dart';
+import 'features/staff/people_import.dart';
 import 'features/staff/students.dart';
 import 'features/student/profile_screen.dart';
 import 'features/student/reminders.dart';
@@ -32,7 +56,7 @@ import 'features/student/student_home.dart';
 bool _isUnder(String home, Uri uri) =>
     !uri.hasScheme && !uri.hasAuthority && (uri.path == home || uri.path.startsWith('$home/'));
 
-bool _isPage(Uri uri) => _isUnder('/student', uri) || _isUnder('/staff', uri);
+bool _isPage(Uri uri) => ['/student', '/staff', '/platform'].any((home) => _isUnder(home, uri));
 
 /// What the sign-in screen has to keep: the page to go to afterwards, and
 /// what a link from an email asked for (US-69).
@@ -75,8 +99,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           return here.path == '/website' ? null : '/website';
         case NewPasswordNeeded():
           return here.path == '/new-password' ? null : _with('/new-password', kept);
+        case MfaNeeded():
+          return here.path == '/second-factor' ? null : _with('/second-factor', kept);
         case final SignedIn session:
-          final home = session is SignedInStaff ? '/staff' : '/student';
+          final home = session.home;
           if (_isUnder(home, here)) return null;
           final from = kept['from'];
           return (session.resumed || linked) && from != null && _isUnder(home, Uri.parse(from)) ? from : home;
@@ -105,6 +131,52 @@ final routerProvider = Provider<GoRouter>((ref) {
         ],
       ),
       GoRoute(path: '/new-password', builder: (_, _) => const NewPasswordScreen()),
+      GoRoute(path: '/second-factor', builder: (_, _) => const MfaNeededScreen()),
+      GoRoute(
+        path: '/platform',
+        builder: (_, _) => _ForPlatform((s) => PlatformHome(session: s)),
+        routes: [
+          GoRoute(
+            path: 'colleges',
+            builder: (_, state) {
+              final status = state.uri.queryParameters['status'];
+              return _ForAdmin((_) => Colleges(key: ValueKey(status), status: status));
+            },
+          ),
+          GoRoute(
+            path: 'users',
+            builder: (_, _) => _ForAdmin((s) => Users(session: s)),
+          ),
+          GoRoute(path: 'ai-usage', builder: (_, _) => _ForAdmin((_) => const PlatformAiUsage())),
+          GoRoute(path: 'ai-budgets', builder: (_, _) => _ForAdmin((_) => const AiBudgets())),
+          GoRoute(
+            path: 'ai-keys',
+            builder: (_, _) => _ForAdmin((_) => const AiKeys(path: '/admin/ai/keys', isPlatform: true)),
+          ),
+          GoRoute(path: 'chatbot', builder: (_, _) => _ForAdmin((_) => const ChatbotColleges())),
+          GoRoute(path: 'audit', builder: (_, _) => _ForAdmin((_) => const PlatformAuditLog())),
+          GoRoute(
+            path: 'reports',
+            builder: (_, _) => _ForAdmin((s) => PlatformReports(session: s)),
+          ),
+          GoRoute(
+            path: 'library',
+            builder: (_, _) => _ForAdmin((s) => GlobalLibrary(session: s)),
+          ),
+          GoRoute(path: 'requests', builder: (_, _) => _ForAdmin((_) => const CollegeRequests())),
+          GoRoute(
+            path: 'settings',
+            builder: (_, _) => _ForPlatform((s) => PlatformSettings(session: s)),
+            routes: [
+              GoRoute(path: 'password', builder: (_, _) => const ChangePasswordScreen()),
+              GoRoute(
+                path: 'super-admins',
+                builder: (_, _) => _ForAdmin((s) => SuperAdmins(session: s)),
+              ),
+            ],
+          ),
+        ],
+      ),
       GoRoute(path: '/website', builder: (_, _) => const UseWebsiteScreen()),
       GoRoute(
         path: '/staff',
@@ -127,6 +199,10 @@ final routerProvider = Provider<GoRouter>((ref) {
                 _ForStaff((s) => StaffExams(session: s, status: state.uri.queryParameters['status'])),
             routes: [
               GoRoute(
+                path: 'new',
+                builder: (_, _) => _ForStaff((s) => ExamForm(session: s)),
+              ),
+              GoRoute(
                 path: ':id',
                 redirect: (_, state) =>
                     int.tryParse(state.pathParameters['id']!) == null ? '/staff/exams' : null,
@@ -134,6 +210,18 @@ final routerProvider = Provider<GoRouter>((ref) {
                   (s) => ExamDetailScreen(session: s, examId: int.parse(state.pathParameters['id']!)),
                 ),
                 routes: [
+                  GoRoute(
+                    path: 'edit',
+                    builder: (_, state) => _ForStaff(
+                      (s) => ExamForm(session: s, examId: int.parse(state.pathParameters['id']!)),
+                    ),
+                  ),
+                  GoRoute(
+                    path: 'analysis',
+                    builder: (_, state) => _ForStaff(
+                      (s) => ExamAnalysis(session: s, examId: int.parse(state.pathParameters['id']!)),
+                    ),
+                  ),
                   GoRoute(
                     path: 'results',
                     builder: (_, state) => _ForStaff(
@@ -143,6 +231,69 @@ final routerProvider = Provider<GoRouter>((ref) {
                 ],
               ),
             ],
+          ),
+          GoRoute(
+            path: 'college',
+            builder: (_, _) => _ForStaff((s) => CollegeSettings(session: s)),
+            routes: [
+              GoRoute(
+                path: 'languages',
+                builder: (_, _) => _ForStaff((s) => CollegeLanguages(session: s)),
+              ),
+              GoRoute(
+                path: 'chatbot',
+                builder: (_, _) => _ForStaff((s) => ChatbotSettings(session: s)),
+              ),
+              GoRoute(
+                path: 'ai-keys',
+                builder: (_, _) => _ForStaff((s) => AiKeys(path: '/institutions/${s.college.id}/ai/keys')),
+              ),
+              GoRoute(
+                path: 'ai-usage',
+                builder: (_, _) => _ForStaff((s) => CollegeAiUsage(collegeId: s.college.id)),
+              ),
+              GoRoute(
+                path: 'audit',
+                builder: (_, _) =>
+                    _ForStaff((s) => AuditLog(path: '/institutions/${s.college.id}/audit-events')),
+              ),
+            ],
+          ),
+          GoRoute(
+            path: 'academic',
+            builder: (_, _) => _ForStaff((s) => AcademicPage(session: s)),
+          ),
+          GoRoute(
+            path: 'reports',
+            builder: (_, _) => _ForStaff((s) => ChatReports(session: s)),
+          ),
+          GoRoute(
+            path: 'courses',
+            builder: (_, _) => _ForStaff((s) => CourseList(session: s)),
+            routes: [
+              GoRoute(
+                path: 'new',
+                builder: (_, _) => _ForStaff((s) => OfferingForm(session: s)),
+              ),
+              GoRoute(
+                path: ':id',
+                builder: (_, state) => _ForStaff(
+                  (s) => CourseDetail(
+                    key: ValueKey(state.pathParameters['id']),
+                    session: s,
+                    id: int.parse(state.pathParameters['id']!),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          GoRoute(
+            path: 'ai',
+            builder: (_, _) => _ForStaff((s) => AiGenerate(userId: s.me.id, staff: s.staff)),
+          ),
+          GoRoute(
+            path: 'library',
+            builder: (_, _) => _ForStaff((s) => GlobalLibrary(session: s, staff: s.staff)),
           ),
           GoRoute(
             path: 'questions',
@@ -157,6 +308,13 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: 'people',
             builder: (_, _) => _ForStaff((s) => StudentRecords(session: s)),
+            routes: [
+              GoRoute(
+                path: 'import',
+                builder: (_, _) =>
+                    _ForStaff((s) => PeopleImport(path: '/institutions/${s.college.id}/students/import')),
+              ),
+            ],
           ),
           GoRoute(
             path: 'members',
@@ -248,6 +406,18 @@ class _ForUserState<T extends SignedIn> extends ConsumerState<_ForUser<T>> {
 }
 
 typedef _ForStudent = _ForUser<SignedInStudent>;
+typedef _ForPlatform = _ForUser<SignedInPlatform>;
+
+/// Pages of the Super Admin that a reviewer cannot use.
+class _ForAdmin extends StatelessWidget {
+  const _ForAdmin(this.page);
+  final Widget Function(SignedInPlatform) page;
+
+  @override
+  Widget build(BuildContext context) =>
+      _ForPlatform((s) => s.me.isSuperAdmin ? page(s) : PlatformHome(session: s));
+}
+
 typedef _ForStaff = _ForUser<SignedInStaff>;
 
 class MasterMindsApp extends ConsumerStatefulWidget {
@@ -273,8 +443,8 @@ class _MasterMindsAppState extends ConsumerState<MasterMindsApp> {
     super.dispose();
   }
 
-  /// A reminder leads to the home screen of its exam's college, once its
-  /// student is signed in (US-79). It never closes an open exam.
+  /// A reminder leads to the home screen of its exam's college (US-79), a
+  /// message to its exam or result (US-104), once its user is signed in. It never closes an open exam.
   Future<void> _openReminder() async {
     final reminders = ref.read(remindersProvider.notifier);
     final session = ref.read(sessionProvider);
@@ -284,13 +454,14 @@ class _MasterMindsAppState extends ConsumerState<MasterMindsApp> {
     final router = ref.read(routerProvider);
     final here = router.routerDelegate.currentConfiguration.uri.path;
     if (opened.userId != session.me.id || here.startsWith('/student/attempts/')) return;
-    final college = session.me.studentColleges.where((c) => c.id == opened.collegeId).firstOrNull;
+    final college = session.me.openColleges.where((c) => c.id == opened.collegeId).firstOrNull;
     try {
       if (college != null) await ref.read(sessionProvider.notifier).switchCollege(college);
     } on ApiException {
       /* the switcher on the home screen is there to try again */
     }
-    if (mounted && ref.read(sessionProvider) is SignedInStudent) router.go('/student');
+    // The router sends a page of the other role to this one's home.
+    if (mounted && ref.read(sessionProvider) is SignedIn) router.go(opened.page);
   }
 
   @override

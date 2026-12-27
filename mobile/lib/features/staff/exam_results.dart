@@ -1,17 +1,21 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_client.dart';
 import '../../core/dialogs.dart';
+import '../../core/files.dart';
 import '../../core/format.dart';
 import '../../core/strings.dart';
 import '../../core/widgets.dart';
 import '../auth/session.dart';
-import 'exam_detail.dart' show ActionBar, FactsCard;
+import 'exam_detail.dart' show FactsCard;
 import 'exams.dart';
+import 'exports.dart';
 import 'labels.dart';
+import 'mark_sheet.dart';
 import 'results.dart';
 import 'staff.dart';
 
@@ -137,11 +141,16 @@ class _ExamResultsState extends ConsumerState<ExamResults> {
       appBar: AppBar(
         title: Text(context.tr('app.results')),
         actions: [
-          IconButton(
-            tooltip: context.tr('app.openWebsite'),
-            icon: const Icon(Icons.open_in_new),
-            onPressed: () => openWebsite(context, ref, '/admin/results?exam=${widget.examId}'),
-          ),
+          MoreMenu({
+            if (report != null)
+              'adminResults.exportCsv': () => shareFile(
+                context,
+                ref,
+                path: '${examPath(_key)}/report.csv',
+                name: fileName(report.title, '-report.csv'),
+              ),
+            'app.openWebsite': () => openWebsite(context, ref, '/admin/results?exam=${widget.examId}'),
+          }),
         ],
       ),
       bottomNavigationBar:
@@ -176,7 +185,6 @@ class _ExamResultsState extends ConsumerState<ExamResults> {
   }
 
   List<Widget> _content(BuildContext context, ExamReport report) {
-    final missing = context.tr(report.held ? 'reportView.absent' : 'reportView.notStarted');
     final rows = report.rows.where((r) => _found(r.name, r.rollNumber)).toList();
     final absent = report.absentees.where((a) => _found(a.name, a.rollNumber)).toList();
     return [
@@ -188,13 +196,22 @@ class _ExamResultsState extends ConsumerState<ExamResults> {
           live: report.status == 'live',
         ),
       ),
-      FactsCard({
-        context.tr('reportView.participants'): '${report.rows.length}',
-        context.tr('reportView.completed'): '${report.completed}',
-        missing:
-            '${report.absentees.length} ${context.tr('reportView.ofExpected', {'n': '${report.expected}'})}',
-        context.tr('reportView.averageScore'): report.average == null ? '-' : '${report.average}%',
-      }),
+      ReportFacts(report),
+      ButtonRow([
+        OutlinedButton(
+          onPressed: () => context.push('/staff/exams/${widget.examId}/analysis'),
+          child: Text(context.tr('app.questionAnalysis')),
+        ),
+        if (report.sheet case final sheet?)
+          OutlinedButton(
+            onPressed: () => openFileScreen(context, () async {
+              final files = ref.read(phoneFilesProvider);
+              final pdf = await markSheetPdf(context, report, sheet);
+              await files.printPdf(fileName(report.title, '-mark-sheet'), pdf);
+            }),
+            child: Text(context.tr('marksheet.open')),
+          ),
+      ]),
       if (report.rows.length + report.absentees.length > 8)
         TextField(
           decoration: InputDecoration(
@@ -205,7 +222,16 @@ class _ExamResultsState extends ConsumerState<ExamResults> {
         ),
       PageHeading(context.tr('reportView.perStudentResults')),
       if (report.rows.isEmpty) Text(context.tr('reportView.noParticipantsYet'), style: mutedText(context)),
-      for (final row in rows) _student(context, report, row),
+      for (final row in rows)
+        ReportCard(
+          key: ValueKey(row.attemptId),
+          report,
+          row,
+          menu: switch (_more(report, row)) {
+            final more when more.isNotEmpty => MoreMenu(more, enabled: _busy == null),
+            _ => null,
+          },
+        ),
       if (absent.isNotEmpty) ...[
         PageHeading(context.tr(report.held ? 'reportView.absentStudents' : 'reportView.notStartedStudents')),
         for (final a in absent)
@@ -216,14 +242,39 @@ class _ExamResultsState extends ConsumerState<ExamResults> {
       ],
     ];
   }
+}
 
-  Widget _student(BuildContext context, ExamReport report, ReportRow row) {
-    final more = _more(report, row);
+/// The numbers at the top of a report.
+class ReportFacts extends StatelessWidget {
+  const ReportFacts(this.report, {super.key});
+  final ExamReport report;
+
+  @override
+  Widget build(BuildContext context) {
+    final missing = context.tr(report.held ? 'reportView.absent' : 'reportView.notStarted');
+    return FactsCard({
+      context.tr('reportView.participants'): '${report.rows.length}',
+      context.tr('reportView.completed'): '${report.completed}',
+      missing:
+          '${report.absentees.length} ${context.tr('reportView.ofExpected', {'n': '${report.expected}'})}',
+      context.tr('reportView.averageScore'): report.average == null ? '-' : '${report.average}%',
+    });
+  }
+}
+
+/// One attempt in a report.
+class ReportCard extends StatelessWidget {
+  const ReportCard(this.report, this.row, {super.key, this.menu});
+  final ExamReport report;
+  final ReportRow row;
+  final Widget? menu;
+
+  @override
+  Widget build(BuildContext context) {
     final total = row.total ?? 0;
     return InfoCard(
-      key: ValueKey(row.attemptId),
       title: row.name,
-      menu: more.isEmpty ? null : MoreMenu(more, enabled: _busy == null),
+      menu: menu,
       lines: [
         if (row.rollNumber case final number?) IconLine(Icons.badge_outlined, number),
         Text(

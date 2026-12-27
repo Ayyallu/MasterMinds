@@ -507,6 +507,9 @@ async def submit_for_approval(
     if not exam.distribution:
         raise AuthError("Blueprint distribution is required before submission", 400)
     exam.status = ExamStatus.awaiting_approval.value
+    await notification_service.exam_waiting(
+        session, exam, department_id=await exam_department_id(session, exam), actor_id=current.id,
+    )
     await record_audit(
         session, "exam.submitted", actor_user_id=current.id,
         institution_id=institution_id, target=str(exam_id),

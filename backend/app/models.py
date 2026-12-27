@@ -1786,6 +1786,23 @@ class AuditEvent(Base):
     )
 
 
+class PushDevice(Base):
+    """A phone that gets messages (US-104), for whoever is signed in on it."""
+
+    __tablename__ = "push_devices"
+    __table_args__ = (UniqueConstraint("device_id", name="uq_push_device"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    # The Firebase installation id. It is only useful with our Firebase key.
+    device_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    kinds: Mapped[list] = mapped_column(JSON, nullable=False)  # push_service.KINDS
+    language: Mapped[str] = mapped_column(String(8), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class Notification(Base):
     """Email outbox (gap #1, 2026-12-22): one row per person per event.
 
@@ -1807,6 +1824,7 @@ class Notification(Base):
     user_id: Mapped[int] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
+    channel: Mapped[str] = mapped_column(String(8), nullable=False, default="email", server_default="email")  # or push
     kind: Mapped[str] = mapped_column(String(40), nullable=False)
     payload: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     dedupe_key: Mapped[str] = mapped_column(String(200), nullable=False)

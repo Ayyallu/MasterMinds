@@ -48,7 +48,14 @@ class LanguageController extends Notifier<ScreenLanguage> {
       _set(effectiveLanguage(ref.read(settingsProvider).language, college), _options(college));
 
   /// After signing in. Without a connection the language stays as it is.
-  Future<void> signedIn(Me me, String collegeCode) async {
+  Future<void> signedIn(Me me, String? collegeCode) async {
+    if (collegeCode == null) {
+      // A platform account belongs to no college, so nothing limits its choice.
+      return _set(
+        languageNames.containsKey(me.language) ? me.language! : currentLanguage,
+        languageNames.keys.toList(),
+      );
+    }
     final version = _version;
     try {
       final college = await ref.read(authRepositoryProvider).college(collegeCode);

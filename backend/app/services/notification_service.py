@@ -1,4 +1,5 @@
-"""Exam, result, review and registration emails (gap #1, 2026-12-22).
+"""Exam, result, review and registration emails (gap #1, 2026-12-22), and the
+same events as messages on the phone (US-104, ``push_service``).
 
 Events write one ``Notification`` row per person in the same transaction as the
 change, so a rolled-back change sends nothing and the scheduler's automatic
@@ -12,6 +13,7 @@ so reviewing a batch of questions does not send a batch of emails.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
@@ -43,12 +45,15 @@ from app.models import (
     UserRole,
     UserStatus,
 )
+from app.services import push_service
 
 log = logging.getLogger("masterminds.notifications")
+PUSH_KINDS = {kind for kinds in push_service.KINDS.values() for kind in kinds}
 
 EXAM_SCHEDULED = "exam_scheduled"
 RESULTS_PUBLISHED = "results_published"
 EXAM_DECISION = "exam_decision"
+EXAM_WAITING = "exam_waiting"  # phones only
 QUESTION_REVIEWED = "question_reviewed"
 REGISTRATION_DECISION = "registration_decision"
 
@@ -57,6 +62,9 @@ MAX_ATTEMPTS = 5           # then the row is marked failed
 STALE_CLAIM = timedelta(minutes=15)
 QUESTION_DELAY = timedelta(minutes=5)
 KEEP_FOR = timedelta(days=30)
+PUSH_LIMIT = 500           # phones only; PUSH_AT_ONCE at the same time
+PUSH_AT_ONCE = 10
+HOLD = timedelta(minutes=1)
 
 _last_purge: datetime | None = None
 
@@ -82,19 +90,26 @@ async def _queue(
     payload: dict,
     dedupe: str,
     delay: timedelta | None = None,
+    email: bool = True,
 ) -> int:
-    """Insert one row per person; a row whose dedupe key exists is left alone."""
+    """Insert one row per person, and one more for people with a phone that gets
+    messages. A row whose dedupe key exists is left alone."""
     ids = sorted(set(user_ids))
     if not ids:
         return 0
     when = _utcnow() + (delay or timedelta(0))
+    targets = [("email", "", uid) for uid in ids] if email else []
+    if kind in PUSH_KINDS:
+        targets += [("push", "push:", uid) for uid in await push_service.with_devices(session, ids)]
+    if not targets:
+        return 0
     rows = [
         {
             "institution_id": institution_id, "user_id": uid, "kind": kind, "payload": payload,
-            "dedupe_key": f"{dedupe}:{uid}"[:200], "status": "pending", "attempts": 0,
+            "channel": channel, "dedupe_key": f"{prefix}{dedupe}:{uid}"[:200], "status": "pending", "attempts": 0,
             "not_before": when, "created_at": _utcnow(),
         }
-        for uid in ids
+        for channel, prefix, uid in targets
     ]
     if session.get_bind().dialect.name == "postgresql":
         from sqlalchemy.dialects.postgresql import insert
@@ -103,7 +118,7 @@ async def _queue(
     await session.execute(
         insert(Notification).values(rows).on_conflict_do_nothing(index_elements=["dedupe_key"])
     )
-    return len(rows)
+    return len(ids)
 
 
 async def _college_students(session: AsyncSession, institution_id: int) -> set[int]:
@@ -174,6 +189,16 @@ async def results_published(session: AsyncSession, exam: Exam) -> int:
     )
 
 
+async def exam_waiting(session: AsyncSession, exam: Exam, *, department_id: int | None, actor_id: int) -> int:
+    """Tell the phones of those who may approve the exam (not whoever sent it)."""
+    return await _queue(
+        session, kind=EXAM_WAITING,
+        user_ids=await push_service.approver_ids(session, exam, department_id) - {actor_id},
+        institution_id=exam.institution_id, payload={"exam_id": exam.id},
+        dedupe=f"{EXAM_WAITING}:{exam.id}:{_utcnow().isoformat()}", email=False,
+    )
+
+
 async def exam_decided(session: AsyncSession, exam: Exam, *, approved: bool, actor_id: int) -> int:
     """Tell the author an exam was approved or sent back (not when they decided it themselves)."""
     author = exam.created_by_user_id
@@ -212,15 +237,27 @@ async def registration_decided(
 
 # --- Delivery -----------------------------------------------------------------
 
+def exam_changed(exam: Exam, start_at: str | None) -> bool:
+    """Whether a "scheduled" notice queued for start_at is out of date."""
+    start = _aware(exam.start_at)
+    return exam.status not in (ExamStatus.scheduled.value, ExamStatus.live.value) or (
+        (start.isoformat() if start else "unscheduled") != start_at
+    )
+
+
 def _when(dt: datetime | None, zone: str | None) -> str:
+    return local_time(dt, zone, "%a %d %b %Y, %H:%M") if dt else "when it is scheduled"
+
+
+def local_time(dt: datetime | None, zone: str | None, pattern: str) -> str:
     dt = _aware(dt)
     if dt is None:
-        return "when it is scheduled"
+        return ""
     try:
         tz = ZoneInfo(zone or "UTC")
     except Exception:  # noqa: BLE001 - an unknown zone falls back to UTC
         tz, zone = ZoneInfo("UTC"), "UTC"
-    return dt.astimezone(tz).strftime("%a %d %b %Y, %H:%M") + f" ({zone or 'UTC'})"
+    return dt.astimezone(tz).strftime(pattern) + f" ({zone or 'UTC'})"
 
 
 async def _course_label(session: AsyncSession, exam: Exam) -> str | None:
@@ -283,10 +320,7 @@ async def _build(session: AsyncSession, rows: list[Notification]) -> list[tuple[
             continue
         course = await _course_label(session, exam)
         if row.kind == EXAM_SCHEDULED:
-            start = _aware(exam.start_at)
-            if exam.status not in (ExamStatus.scheduled.value, ExamStatus.live.value) or (
-                (start.isoformat() if start else "unscheduled") != row.payload.get("start_at")
-            ):
+            if exam_changed(exam, row.payload.get("start_at")):
                 out.append(([row.id], None, "exam was rescheduled or reopened"))
                 continue
             msg = email_templates.exam_scheduled(
@@ -333,20 +367,21 @@ async def _build(session: AsyncSession, rows: list[Notification]) -> list[tuple[
     return out
 
 
-async def deliver_pending(maker: async_sessionmaker[AsyncSession], now: datetime | None = None) -> int:
-    """Send due notifications. Safe to run on several instances at once. Returns emails sent."""
-    now = now or _utcnow()
+async def _claim(maker: async_sessionmaker[AsyncSession], now: datetime, channel: str, limit: int) -> list[int]:
+    """Due rows, taken by this instance only."""
     async with maker() as s:
         await s.execute(
             update(Notification)
-            .where(Notification.status == "sending", Notification.claimed_at < now - STALE_CLAIM)
+            .where(Notification.channel == channel, Notification.status == "sending",
+                   Notification.claimed_at < now - STALE_CLAIM)
             .values(status="pending")
         )
         res = await s.execute(
             select(Notification)
-            .where(Notification.status == "pending", Notification.not_before <= now)
+            .where(Notification.channel == channel, Notification.status == "pending",
+                   Notification.not_before <= now)
             .order_by(Notification.id)
-            .limit(CLAIM_LIMIT)
+            .limit(limit)
             .with_for_update(skip_locked=True)
         )
         claimed = list(res.scalars().all())
@@ -354,7 +389,69 @@ async def deliver_pending(maker: async_sessionmaker[AsyncSession], now: datetime
             row.status = "sending"
             row.claimed_at = now
         await s.commit()
-        ids = [r.id for r in claimed]
+        return [r.id for r in claimed]
+
+
+async def _finish(
+    maker: async_sessionmaker[AsyncSession], now: datetime, ids: list[int],
+    outcome: dict[int, tuple[str, str | None]],
+) -> dict[str, int]:
+    """Writes down what happened to claimed rows; returns the counts."""
+    async with maker() as s:
+        rows = list((await s.execute(select(Notification).where(Notification.id.in_(ids)))).scalars())
+        for row in rows:
+            status, err = outcome.get(row.id, ("retry", "Not processed"))
+            row.last_error = err
+            if status == "retry":
+                row.attempts += 1
+                if row.attempts >= MAX_ATTEMPTS:
+                    row.status = "failed"
+                else:
+                    row.status = "pending"
+                    row.not_before = now + timedelta(minutes=2 ** row.attempts)
+            elif status == "hold":
+                row.status = "pending"
+                row.not_before = now + HOLD
+            else:
+                row.status = status
+                if status == "sent":
+                    row.sent_at = now
+        await s.commit()
+    counts: dict[str, int] = defaultdict(int)
+    for status, _ in outcome.values():
+        counts[status] += 1
+    return dict(counts)
+
+
+async def deliver_push(maker: async_sessionmaker[AsyncSession], now: datetime | None = None) -> int:
+    """Send due messages to phones. Returns how many were sent."""
+    now = now or _utcnow()
+    ids = await _claim(maker, now, "push", PUSH_LIMIT)
+    if not ids:
+        return 0
+    places = asyncio.Semaphore(PUSH_AT_ONCE)
+    outcome: dict[int, tuple[str, str | None]] = {}
+
+    async def one(row_id: int) -> None:
+        async with places, maker() as s:
+            row = await s.get(Notification, row_id)
+            if row is None:  # the account was deleted meanwhile
+                return
+            try:
+                outcome[row_id] = await push_service.deliver(s, row, now)
+            except Exception as exc:  # noqa: BLE001 - one bad row must not stop the others
+                log.warning("push row %s: %s", row_id, type(exc).__name__)
+
+    await asyncio.gather(*(one(i) for i in ids))
+    counts = await _finish(maker, now, ids, outcome)
+    log.info("phone messages: rows %s", counts)
+    return counts.get("sent", 0)
+
+
+async def deliver_pending(maker: async_sessionmaker[AsyncSession], now: datetime | None = None) -> int:
+    """Send due emails. Safe to run on several instances at once. Returns emails sent."""
+    now = now or _utcnow()
+    ids = await _claim(maker, now, "email", CLAIM_LIMIT)
     sent = 0
     if ids:
         outcome: dict[int, tuple[str, str | None]] = {}
@@ -374,27 +471,8 @@ async def deliver_pending(maker: async_sessionmaker[AsyncSession], now: datetime
                     outcome.update({i: ("sent", None) for i in row_ids})
                 else:
                     outcome.update({i: ("retry", "Email could not be delivered") for i in row_ids})
-        async with maker() as s:
-            rows = list((await s.execute(select(Notification).where(Notification.id.in_(ids)))).scalars())
-            for row in rows:
-                status, err = outcome.get(row.id, ("retry", "Not processed"))
-                row.last_error = err
-                if status == "retry":
-                    row.attempts += 1
-                    if row.attempts >= MAX_ATTEMPTS:
-                        row.status = "failed"
-                    else:
-                        row.status = "pending"
-                        row.not_before = now + timedelta(minutes=2 ** row.attempts)
-                else:
-                    row.status = status
-                    if status == "sent":
-                        row.sent_at = now
-            await s.commit()
-        counts = defaultdict(int)
-        for status, _ in outcome.values():
-            counts[status] += 1
-        log.info("notifications: %d email(s) sent; rows %s", sent, dict(counts))
+        counts = await _finish(maker, now, ids, outcome)
+        log.info("notifications: %d email(s) sent; rows %s", sent, counts)
     await _purge(maker, now)
     return sent
 

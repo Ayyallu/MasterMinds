@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:masterminds_app/core/dialogs.dart';
 import 'package:masterminds_app/core/format.dart';
 import 'package:masterminds_app/core/strings.dart';
-import 'package:masterminds_app/features/staff/exam_detail.dart' show ActionBar;
+import 'package:masterminds_app/core/widgets.dart' show ActionBar;
 import 'package:masterminds_app/features/student/reminders.dart' show clockProvider;
 import 'package:material_ui/material_ui.dart';
 import 'package:timezone/timezone.dart' as tz;
@@ -103,7 +103,7 @@ void main() {
     await app.start(tester);
     await _menu(tester);
     expect(find.widgetWithText(ListTile, 'Students waiting for approval'), findsOneWidget);
-    await tester.tap(find.widgetWithText(ListTile, 'Open the website'));
+    await tapOn(tester, find.widgetWithText(ListTile, 'Open the website'));
     await tester.pumpAndSettle();
     expect('${app.opened.single}', 'https://mm.example/admin');
   });
@@ -112,8 +112,7 @@ void main() {
     final app = staffApp('teacher');
     await app.start(tester);
     await _menu(tester);
-    await tester.tap(find.widgetWithText(ListTile, 'Settings'));
-    await tester.pumpAndSettle();
+    await tapOn(tester, find.widgetWithText(ListTile, 'Settings'));
     expect(find.byKey(const Key('theme')), findsOneWidget);
     expect(find.text('Exam reminders'), findsNothing);
     await tapOn(tester, find.text(tr('password.title')));

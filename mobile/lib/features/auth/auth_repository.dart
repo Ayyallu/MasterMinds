@@ -2,6 +2,9 @@ import '../../core/api_client.dart';
 import '../../core/strings.dart';
 import 'models.dart';
 
+/// A code of the authenticator app, or one of the saved recovery codes.
+typedef SecondFactor = ({String code, bool isRecovery});
+
 /// The sign-in endpoints of the API.
 class AuthRepository {
   const AuthRepository(this._api);
@@ -11,13 +14,19 @@ class AuthRepository {
 
   /// The refresh token comes in the body because the app does not send
   /// `X-Refresh-Cookie` (that is for browsers).
-  Future<Tokens> login({required String identifier, required String password, College? college}) async {
+  Future<Tokens> login({
+    required String identifier,
+    required String password,
+    College? college,
+    SecondFactor? second,
+  }) async {
     final id = identifier.trim();
     final json = await _api.post(
       '/auth/login',
       body: {
         if (isEmail(id)) 'email': id else ...{'institution_code': college!.code, 'register_number': id},
         'password': password,
+        if (second != null) second.isRecovery ? 'recovery_code' : 'totp_code': second.code,
       },
     );
     return Tokens.fromJson(json);
