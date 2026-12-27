@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_client.dart';
 import '../auth/session.dart';
 import '../auth/session_api.dart';
+import '../exam/leave_log.dart';
 import 'exam.dart';
 
 /// Whose list it is: one person's list can never be shown to another.
@@ -24,6 +27,7 @@ final examsProvider = FutureProvider.autoDispose.family<ExamList, Student>((ref,
     final exams = all.where((e) => e.collegeId == student.collegeId).toList();
     final now = DateTime.now();
     store.settle(student.userId, all);
+    unawaited(ref.read(leaveLogProvider).sendAll(student.userId));
     await store.saveExams(student.userId, exams, now);
     return ExamList(exams, now);
   } on SessionEnded {

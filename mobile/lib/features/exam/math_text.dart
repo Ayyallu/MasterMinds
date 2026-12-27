@@ -78,6 +78,10 @@ class MathText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The formula font looks smaller than the text; the website enlarges it by
+    // the same factor.
+    final size = style?.fontSize ?? DefaultTextStyle.of(context).style.fontSize ?? 14;
+    final formula = (style ?? const TextStyle()).copyWith(fontSize: size * 1.21);
     final blocks = <Widget>[];
     var line = <InlineSpan>[];
     void endLine() {
@@ -93,7 +97,7 @@ class MathText extends StatelessWidget {
         // Wide formulas scroll inside their own box.
         blocks.add(Math.tex(part.text, displayMode: true, textStyle: style, parseOptions: _options));
       } else {
-        line.add(MathSpan(part.text, parseOptions: _options));
+        line.add(MathSpan(part.text, style: formula, parseOptions: _options));
       }
     }
     endLine();

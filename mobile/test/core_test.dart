@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -22,6 +24,16 @@ Matcher _fails(int status, [String? message]) => throwsA(
 );
 
 void main() {
+  test('the device name for exam attempts carries the app\'s version', () async {
+    expect(File('pubspec.yaml').readAsStringSync(), contains('version: $appVersion+'));
+    late http.Request sent;
+    await _api((request) async {
+      sent = request;
+      return http.Response('{}', 200);
+    }).get('/health');
+    expect(sent.headers['User-Agent'], 'MasterMinds app/$appVersion (android)');
+  });
+
   group('server address', () {
     AppConfig read(String value, {bool development = false}) =>
         AppConfig.fromEnvironment(value: value, development: development);

@@ -1,0 +1,213 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/api_client.dart';
+import '../../core/strings.dart';
+import '../../core/widgets.dart';
+import '../auth/session.dart';
+import '../student/exam.dart' show showMarks;
+import 'exam_controller.dart' show ExamKey;
+import 'math_text.dart';
+
+typedef ResultQuestion = ({
+  String text,
+  List<({String text, bool chosen})> options,
+  bool isNumber,
+  String? number,
+  bool answered,
+  num marks,
+  num awarded,
+  bool? correct,
+});
+
+/// `GET /attempts/{id}/result`: this student's own answers, never the key.
+class Result {
+  Result.fromJson(Map<String, Object?> j)
+    : title = j['exam_title'] as String? ?? '',
+      number = j['attempt_no'] as int?,
+      total = j['total_marks']! as num,
+      awarded = j['awarded_marks']! as num,
+      questions = [
+        for (final q in (j['questions']! as List<Object?>).cast<Map<String, Object?>>())
+          (
+            text: q['text'] as String? ?? '',
+            options: [
+              for (final o in (q['options'] as List<Object?>? ?? const []).cast<Map<String, Object?>>())
+                (text: o['text']! as String, chosen: o['selected']! as bool),
+            ],
+            isNumber: q['type'] == 'numerical',
+            number: q['your_answer'] as String?,
+            answered: q['answered']! as bool,
+            marks: q['marks']! as num,
+            awarded: q['awarded']! as num,
+            correct: q['correct'] as bool?,
+          ),
+      ];
+
+  final String title;
+  final int? number;
+  final num total;
+  final num awarded;
+  final List<ResultQuestion> questions;
+}
+
+/// Loaded each time it is opened, because a college can correct marks; it is
+/// not kept on the phone.
+final resultProvider = FutureProvider.autoDispose.family<Result, ExamKey>((ref, key) async {
+  final json = await ref.watch(sessionApiProvider).get('/attempts/${key.attemptId}/result');
+  try {
+    return Result.fromJson(json! as Map<String, Object?>);
+  } on Object {
+    throw ApiException(0, tr('app.serverError'));
+  }
+});
+
+/// A released result (US-78).
+class ResultScreen extends ConsumerWidget {
+  const ResultScreen({super.key, required this.examKey});
+  final ExamKey examKey;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Scaffold(
+    appBar: AppBar(title: Text(context.tr('result.title'))),
+    body: switch (ref.watch(resultProvider(examKey))) {
+      AsyncData(value: final result) => PageColumn(
+        alignment: Alignment.topCenter,
+        children: [
+          _Total(result),
+          for (final (i, question) in result.questions.indexed) _QuestionCard(i + 1, question),
+          const SizedBox(height: 16),
+          Text(context.tr('result.noKeyNote'), style: Theme.of(context).textTheme.bodySmall),
+        ],
+      ),
+      // The server says why: not released, or not scored.
+      AsyncError(:final error, isLoading: false) => PageColumn(
+        alignment: Alignment.topCenter,
+        children: [
+          Notice(error is ApiException ? error.message : context.tr('result.loadFailed')),
+          const SizedBox(height: 16),
+          OutlinedButton(
+            onPressed: () => ref.invalidate(resultProvider(examKey)),
+            child: Text(context.tr('app.retry')),
+          ),
+        ],
+      ),
+      _ => Center(child: CircularProgressIndicator(semanticsLabel: context.tr('result.loading'))),
+    },
+  );
+}
+
+class _Total extends StatelessWidget {
+  const _Total(this.result);
+  final Result result;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          (result.title.isEmpty ? context.tr('result.exam') : result.title) +
+              (result.number == null ? '' : context.tr('result.attemptN', {'n': '${result.number}'})),
+          style: theme.textTheme.titleMedium,
+        ),
+        Text(
+          '${showMarks(result.awarded)} ${context.tr('result.marksOf', {'total': showMarks(result.total)})}',
+          key: const Key('total'),
+          style: theme.textTheme.headlineMedium,
+        ),
+        const SizedBox(height: 16),
+        Semantics(
+          header: true,
+          child: Text(context.tr('result.yourAnswers'), style: theme.textTheme.titleLarge),
+        ),
+      ],
+    );
+  }
+}
+
+class _QuestionCard extends StatelessWidget {
+  const _QuestionCard(this.number, this.question);
+  final int number;
+  final ResultQuestion question;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final (icon, label) = switch (question.correct) {
+      true => (Icons.check_circle, 'result.correct'),
+      false => (Icons.cancel, 'result.incorrect'),
+      null => (Icons.info, 'result.reviewed'),
+    };
+    return Card(
+      margin: const EdgeInsets.only(top: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 10,
+          children: [
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 12,
+              runSpacing: 4,
+              children: [
+                Text(
+                  context.tr('result.questionN', {'n': '$number'}),
+                  style: TextStyle(color: scheme.onSurfaceVariant),
+                ),
+                Wrap(
+                  spacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Icon(icon, size: 18, color: question.correct == false ? scheme.error : scheme.primary),
+                    Text(context.tr(label)),
+                    Text(
+                      '${showMarks(question.awarded)} / ${showMarks(question.marks)}',
+                      textDirection: TextDirection.ltr,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            MathText(question.text, style: theme.textTheme.bodyLarge),
+            for (final option in question.options)
+              MergeSemantics(
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: option.chosen ? scheme.primary : scheme.outlineVariant,
+                      width: option.chosen ? 2 : 1,
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      MathText(option.text, style: theme.textTheme.bodyLarge),
+                      if (option.chosen)
+                        Text(
+                          context.tr('result.yourAnswer'),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.primary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            if (!question.answered)
+              Text(context.tr('result.notAnswered'), style: TextStyle(color: scheme.onSurfaceVariant))
+            else if (question.isNumber)
+              Text('${context.tr('result.yourAnswerIs')}\u2068${question.number}\u2069'),
+          ],
+        ),
+      ),
+    );
+  }
+}

@@ -65,12 +65,14 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: _TimeLeft(_exam.secondsLeft),
-          actions: [
-            Flexible(
-              child: Padding(padding: const EdgeInsetsDirectional.only(end: 16), child: _SaveNote(state)),
-            ),
-          ],
+          // The time keeps its full width; only the note beside it can shrink.
+          title: Row(
+            spacing: 12,
+            children: [
+              _TimeLeft(_exam.secondsLeft),
+              Expanded(child: _SaveNote(state)),
+            ],
+          ),
         ),
         body: Column(
           children: [
@@ -199,6 +201,7 @@ class _TimeLeft extends StatelessWidget {
         key: const Key('time-left'),
         semanticsLabel: context.tr('app.timeLeft', {'time': time}),
         textDirection: TextDirection.ltr,
+        softWrap: false,
         style: TextStyle(
           color: value <= 300 ? Theme.of(context).colorScheme.error : null,
           fontFeatures: const [FontFeature.tabularFigures()],
@@ -225,6 +228,7 @@ class _SaveNote extends StatelessWidget {
     key: const Key('save-note'),
     textAlign: TextAlign.end,
     maxLines: 2,
+    overflow: TextOverflow.ellipsis,
     style: Theme.of(context).textTheme.bodySmall?.copyWith(
       color: state.save == SaveStatus.failed
           ? Theme.of(context).colorScheme.error

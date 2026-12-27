@@ -13,6 +13,7 @@ import '../student/exams.dart';
 import '../student/user_store.dart';
 import 'attempt.dart';
 import 'exam_clock.dart';
+import 'leave_log.dart';
 
 enum SaveStatus { saved, saving, waiting, failed }
 
@@ -124,7 +125,7 @@ class ExamController extends Notifier<ExamState> {
   /// Opened without the server: its answers are not known.
   bool _fromCopy = false;
   bool _ended = false;
-  ({Duration running, DateTime now})? _hidden;
+  ({Duration running, DateTime now, DateTime? serverTime})? _hidden;
   late KeepAliveLink _alive;
 
   int get _userId => key.student.userId;
@@ -132,6 +133,7 @@ class ExamController extends Notifier<ExamState> {
   SessionApi get _api => ref.read(sessionApiProvider);
   UserStore get _store => ref.read(userStoreProvider);
   ExamClock get _clock => ref.read(examClockProvider);
+  LeaveLog get _leaves => ref.read(leaveLogProvider);
 
   @override
   ExamState build() {
@@ -207,6 +209,7 @@ class ExamController extends Notifier<ExamState> {
     } else {
       _setTime(Duration(seconds: attempt.secondsLeft), sure: true, at: at);
       _store.saveAttempt(_userId, attempt, _clock.now);
+      unawaited(_leaves.send(_userId, _id));
     }
     _remember();
     _ticker ??= Timer.periodic(const Duration(seconds: 1), (_) => _tick());
@@ -345,6 +348,7 @@ class ExamController extends Notifier<ExamState> {
       } else {
         // Its answers can be older than those sent in the meantime.
         _setTime(Duration(seconds: attempt.secondsLeft), sure: true);
+        unawaited(_leaves.send(_userId, _id));
       }
       return true;
     } on SessionEnded {
@@ -362,7 +366,11 @@ class ExamController extends Notifier<ExamState> {
 
   void _onHide() {
     if (!(state.attempt?.isOpen ?? false)) return;
-    _hidden = (running: _clock.running, now: _clock.now);
+    _hidden = (
+      running: _clock.running,
+      now: _clock.now,
+      serverTime: state.attempt!.deadline?.subtract(_timeLeft),
+    );
     unawaited(_send()); // the system may close the app
   }
 
@@ -372,8 +380,12 @@ class ExamController extends Notifier<ExamState> {
     if (hidden == null || _ended) return;
     // Add the time that the running clock missed while the phone slept, so
     // the timer is right at once; then ask the server.
-    final slept = _clock.now.difference(hidden.now) - (_clock.running - hidden.running);
+    final ran = _clock.running - hidden.running;
+    final slept = _clock.now.difference(hidden.now) - ran;
     if (slept > Duration.zero) _setTime(_timeLeft - slept, sure: _clockSure && slept.inSeconds < 3);
+    if (hidden.serverTime case final start?) {
+      _leaves.add(_userId, _id, start, slept > Duration.zero ? ran + slept : ran);
+    }
     _failures = _submitFailures = 0;
     _submitNotBefore = Duration.zero;
     unawaited(_send());
@@ -445,6 +457,7 @@ class ExamController extends Notifier<ExamState> {
       timer?.cancel();
     }
     _store.removeAttempt(_userId, _id);
+    unawaited(_leaves.send(_userId, _id));
     state = ExamState(attempt: attempt, late: late);
     ref.invalidate(examsProvider(key.student));
     _alive.close();

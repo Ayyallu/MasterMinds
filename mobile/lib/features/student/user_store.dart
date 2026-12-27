@@ -22,7 +22,8 @@ abstract class UserStore {
   static const userPart = 'mm_user';
   static const attemptsPart = 'mm_attempts';
   static const answersPart = 'mm_answers';
-  static const parts = [userPart, attemptsPart, answersPart];
+  static const eventsPart = 'mm_events';
+  static const parts = [userPart, attemptsPart, answersPart, eventsPart];
 
   Future<String?> readText(String part);
   Future<void> writeText(String part, String text);
@@ -50,7 +51,7 @@ abstract class UserStore {
         if (!mine) await deleteText(part);
       }
       _owner = me.id;
-      for (final part in [attemptsPart, answersPart]) {
+      for (final part in [attemptsPart, answersPart, eventsPart]) {
         if (_data[part]!.isNotEmpty) await _write(part);
       }
     }
@@ -190,6 +191,22 @@ abstract class UserStore {
     for (final part in [attemptsPart, answersPart]) {
       if (_data[part]!.remove('$id') != null) unawaited(_write(part));
     }
+  }
+
+  // ------------------------------------------------- leaving the app (US-77)
+
+  List<int> attemptsWithEvents(int userId) =>
+      _owner == userId ? _data[eventsPart]!.keys.map(int.tryParse).nonNulls.toList() : const [];
+
+  List<Map<String, Object?>> events(int userId, int attemptId) =>
+      _owner == userId && _data[eventsPart]!['$attemptId'] is List
+      ? (_data[eventsPart]!['$attemptId']! as List<Object?>).whereType<Map<String, Object?>>().toList()
+      : [];
+
+  void saveEvents(int userId, int attemptId, List<Map<String, Object?>> events) {
+    if (_owner != userId) return;
+    events.isEmpty ? _data[eventsPart]!.remove('$attemptId') : _data[eventsPart]!['$attemptId'] = events;
+    unawaited(_write(eventsPart));
   }
 
   // ---------------------------------------------------------------- storage

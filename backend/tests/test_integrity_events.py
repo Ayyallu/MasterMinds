@@ -56,6 +56,18 @@ async def test_tab_leaving_is_recorded_and_shown_to_admins(client, env, factory)
     assert (await client.get(f"{base}/attempts/{aid}/integrity", headers=fac)).status_code == 403
 
 
+async def test_opening_an_attempt_on_another_device_is_recorded(client, env):
+    # The mobile app resumes with GET /attempts/{id} (US-77).
+    now = datetime.now(timezone.utc)
+    eid = await _exam(client, env, start=now - timedelta(minutes=5), end=now + timedelta(hours=2))
+    aid, h = await _start(client, env, eid)
+    phone = {**h, "User-Agent": "MasterMinds app/0.1.0 (android)"}
+    for _ in range(2):
+        assert (await client.get(f"/attempts/{aid}", headers=phone)).status_code == 200
+    tl = (await client.get(f"{env['base']}/attempts/{aid}/integrity", headers=env["admin"])).json()
+    assert [e["user_agent"] for e in tl["events"]] == ["Browser-A", "MasterMinds app/0.1.0 (android)"]
+
+
 async def test_events_after_the_attempt_ended_are_refused(client, env):
     now = datetime.now(timezone.utc)
     eid = await _exam(client, env, start=now - timedelta(minutes=5), end=now + timedelta(hours=2))

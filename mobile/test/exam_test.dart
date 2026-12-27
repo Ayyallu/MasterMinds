@@ -1,6 +1,7 @@
 // US-74 to US-76: starting, answering and submitting an exam.
 import 'dart:convert';
 
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:masterminds_app/app.dart';
@@ -572,6 +573,189 @@ void main() {
     });
   });
 
+  group('leaving the app (US-77)', () {
+    Future<void> leave(WidgetTester tester, Duration time) async {
+      _hide(tester);
+      clock.slept += time;
+      _show(tester);
+      await _wait(tester);
+    }
+
+    List<Map<String, Object?>> events(TestApp app) => [
+      for (final request in app.api.to('POST /attempts/21/integrity-events'))
+        ...((jsonDecode(request.body) as Map<String, Object?>)['events']! as List<Object?>).cast(),
+    ];
+
+    testWidgets('3 seconds or more is one event in the server\'s time', (tester) async {
+      final (app, _) = _make(tester, started: true);
+      clock.changed = const Duration(days: 2); // a wrong phone clock
+      app.api.on['POST /attempts/21/integrity-events'] = (_) => (200, {'accepted': 1});
+      await _resume(tester, app);
+      await leave(tester, const Duration(milliseconds: 2400));
+      expect(events(app), isEmpty);
+      await leave(tester, const Duration(seconds: 40));
+      final event = events(app).single;
+      expect(event['kind'], 'left_tab');
+      expect(event['duration_seconds'], 40);
+      expect(event['client_event_id'], matches(RegExp(r'^[a-z0-9]{32}$')));
+      final start = DateTime.parse(event['started_at']! as String);
+      expect(start.difference(DateTime.utc(2026, 12, 27, 4, 31)).inSeconds, inInclusiveRange(0, 10));
+      expect(app.data.saved[UserStore.eventsPart], isNot(contains('left_tab')));
+    });
+
+    testWidgets('offline events wait and are sent in groups of 50, once', (tester) async {
+      final (app, _) = _make(tester, started: true);
+      app.api.on['POST /attempts/21/integrity-events'] = (_) => (200, {'accepted': 1});
+      await _resume(tester, app);
+      app.api.offline = true;
+      for (var i = 0; i < 60; i++) {
+        await leave(tester, const Duration(seconds: 4));
+      }
+      expect(app.data.saved[UserStore.eventsPart], contains('left_tab'));
+      app.api
+        ..offline = false
+        ..requests.clear();
+      await _wait(tester, 6000);
+      expect(app.api.to('POST /attempts/21/integrity-events'), hasLength(2));
+      expect({for (final e in events(app)) e['client_event_id']}, hasLength(60));
+    });
+
+    for (final status in [404, 409, 422]) {
+      testWidgets('$status deletes them', (tester) async {
+        final (app, _) = _make(tester, started: true);
+        app.api.on['POST /attempts/21/integrity-events'] = (_) => (status, {'detail': 'No'});
+        await _resume(tester, app);
+        await leave(tester, const Duration(seconds: 9));
+        await leave(tester, const Duration(seconds: 1));
+        expect(events(app), hasLength(1));
+        expect(app.data.saved[UserStore.eventsPart], isNot(contains('left_tab')));
+        expect(find.text('Pick one', findRichText: true), findsOneWidget);
+      });
+    }
+
+    testWidgets('are sent from the home screen when the exam ended meanwhile', (tester) async {
+      final (app, server) = _make(tester, started: true);
+      await _resume(tester, app);
+      app.api.offline = true;
+      await leave(tester, const Duration(seconds: 9));
+      await tester.pumpWidget(const SizedBox());
+      server.status = 'submitted';
+      app.api
+        ..offline = false
+        ..on['POST /attempts/21/integrity-events'] = (_) => (200, {'accepted': 1});
+      await app.start(tester);
+      expect(events(app), hasLength(1));
+    });
+  });
+
+  group('result (US-78)', () {
+    const released = {
+      'attempt_id': 21,
+      'exam_id': 1,
+      'exam_title': 'Unit test',
+      'attempt_no': 1,
+      'total_marks': 4,
+      'awarded_marks': 1.5,
+      'questions': [
+        {
+          'version_id': 101,
+          'type': 'single_mcq',
+          'text': 'Pick one',
+          'options': [
+            {'id': 1010, 'text': 'Red', 'selected': true},
+            {'id': 1011, 'text': 'Blue', 'selected': false},
+          ],
+          'your_answer': null,
+          'answered': true,
+          'marks': 2,
+          'awarded': 0,
+          'correct': false,
+        },
+        {
+          'version_id': 103,
+          'type': 'numerical',
+          'text': 'Half of minus one',
+          'options': <Object>[],
+          'your_answer': '-0.5',
+          'answered': true,
+          'marks': 1,
+          'awarded': 1,
+          'correct': true,
+        },
+        {
+          'version_id': 104,
+          'type': 'numerical',
+          'text': 'Skipped',
+          'options': <Object>[],
+          'your_answer': null,
+          'answered': false,
+          'marks': 1,
+          'awarded': 0,
+          'correct': false,
+        },
+      ],
+    };
+
+    Future<void> open(WidgetTester tester, TestApp app) async {
+      await app.start(tester);
+      ProviderScope.containerOf(tester.element(find.byType(MasterMindsApp)))
+          .read(routerProvider)
+          .go('/student/results/21');
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('marks, own answers and what was skipped, but never the key', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final (app, _) = _make(tester);
+      app.api.on['GET /attempts/21/result'] = (_) => (200, released);
+      app.api.on['GET /student/exams'] = (_) => (
+        200,
+        [
+          {
+            ...ExamServer(app)._row(),
+            'status': 'published',
+            'results_published': true,
+            'can_start': false,
+            'attempts': [
+              {'id': 21, 'attempt_no': 1, 'status': 'submitted', 'awarded_marks': 1.5, 'total_marks': 4},
+            ],
+          },
+        ],
+      );
+      await app.start(tester);
+      await tester.tap(find.text('View result'));
+      await tester.pumpAndSettle();
+      expect(find.text('1.5 / 4 marks'), findsOneWidget);
+      expect(find.text('Your answer'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('Red\nYour answer')), findsOneWidget);
+      expect(find.textContaining('-0.5'), findsOneWidget);
+      expect(find.text('Not answered'), findsOneWidget);
+      expect(find.text('Incorrect'), findsNWidgets(2));
+      expect(app.data.saved.values.join(), isNot(contains('Pick one'))); // not kept
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+      semantics.dispose();
+    });
+
+    testWidgets('not released: says so and shows no zero', (tester) async {
+      final (app, _) = _make(tester);
+      app.api.on['GET /attempts/21/result'] = (_) => (403, {'detail': 'Results are not released yet'});
+      await open(tester, app);
+      expect(find.text('Results are not released yet'), findsOneWidget);
+      expect(find.byKey(const Key('total')), findsNothing);
+    });
+
+    testWidgets('not scored: the server\'s message; corrected marks after a retry', (tester) async {
+      final (app, _) = _make(tester);
+      app.api.on['GET /attempts/21/result'] = (_) => (404, {'detail': 'No score available'});
+      await open(tester, app);
+      expect(find.text('No score available'), findsOneWidget);
+      app.api.on['GET /attempts/21/result'] = (_) => (200, {...released, 'awarded_marks': 3});
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+      expect(find.text('3 / 4 marks'), findsOneWidget);
+    });
+  });
+
   group('formulas', () {
     test('are found as on the website', () {
       expect(splitMath(r'Costs $5 and $6'), [(math: false, text: r'Costs $5 and $6', display: false)]);
@@ -633,6 +817,11 @@ void main() {
       await _wait(tester);
       app.api.offline = true;
       await _tap(tester, find.text('Red', findRichText: true));
+      // The save note is at its longest and must not cover the time.
+      final time = tester.renderObject<RenderParagraph>(
+        find.descendant(of: find.byKey(const Key('time-left')), matching: find.byType(RichText)),
+      );
+      expect(time.size.width, greaterThanOrEqualTo(time.getMaxIntrinsicWidth(double.infinity)));
       await expectLater(tester, meetsGuideline(textContrastGuideline));
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
       await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));

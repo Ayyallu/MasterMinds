@@ -10,6 +10,7 @@ import 'features/auth/password_screens.dart';
 import 'features/auth/session.dart';
 import 'features/auth/status_screens.dart';
 import 'features/exam/exam_screen.dart';
+import 'features/exam/result_screen.dart';
 import 'features/student/profile_screen.dart';
 import 'features/student/student_home.dart';
 
@@ -78,6 +79,18 @@ final routerProvider = Provider<GoRouter>((ref) {
             redirect: (_, state) => int.tryParse(state.pathParameters['id']!) == null ? '/student' : null,
             builder: (_, state) => _ForStudent(
               (s) => ExamScreen(
+                examKey: (
+                  student: (userId: s.me.id, collegeId: s.college.id),
+                  attemptId: int.parse(state.pathParameters['id']!),
+                ),
+              ),
+            ),
+          ),
+          GoRoute(
+            path: 'results/:id',
+            redirect: (_, state) => int.tryParse(state.pathParameters['id']!) == null ? '/student' : null,
+            builder: (_, state) => _ForStudent(
+              (s) => ResultScreen(
                 examKey: (
                   student: (userId: s.me.id, collegeId: s.college.id),
                   attemptId: int.parse(state.pathParameters['id']!),

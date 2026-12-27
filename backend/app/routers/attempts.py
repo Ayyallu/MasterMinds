@@ -54,6 +54,7 @@ async def start_attempt(
 @router.get("/attempts/{attempt_id}")
 async def get_attempt(
     attempt_id: int,
+    request: Request,
     current: CurrentUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ):
@@ -62,6 +63,9 @@ async def get_attempt(
         attempt = await attempt_service.get_view(session, current, attempt_id)
     except AuthError as exc:
         raise _err(exc)
+    if attempt.status == "in_progress":
+        # The app resumes with this request, never with a start (US-77).
+        await integrity_service.record_device(session, attempt, client_ip(request), request.headers.get("user-agent"))
     out = await attempt_service.build_output(session, attempt)
     await session.commit()  # persist any auto-finalize on expiry
     return out

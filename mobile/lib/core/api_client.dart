@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:http/http.dart' as http;
 
 import 'config.dart';
@@ -21,6 +22,9 @@ class ApiException implements Exception {
   @override
   String toString() => 'ApiException($status)';
 }
+
+/// The version in `pubspec.yaml`.
+const appVersion = '0.1.0';
 
 /// Sends JSON to the MasterMinds API. It never retries by itself and never
 /// logs: requests carry passwords and tokens.
@@ -50,6 +54,10 @@ class ApiClient {
       ..followRedirects =
           false // never carry a token to another address
       ..headers['Accept'] = 'application/json';
+    // Shown to College Admins as the device of an exam attempt (US-77).
+    if (!kIsWeb) {
+      request.headers['User-Agent'] = 'MasterMinds app/$appVersion (${defaultTargetPlatform.name})';
+    }
     if (token != null) request.headers['Authorization'] = 'Bearer $token';
     if (refreshCookie != null) request.headers['Cookie'] = 'mm_refresh=$refreshCookie';
     if (body != null) {

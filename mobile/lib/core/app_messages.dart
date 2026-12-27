@@ -2,6 +2,7 @@
 /// by native speakers, like the website's. A missing text shows in English.
 const appMessages = <String, Map<String, String>>{
   'en': {
+    'app.viewResult': 'View result',
     'app.startTime': 'You have {n} minutes once you start. The time runs on if you leave the app.',
     'app.startAttempt': 'Attempt {n} of {total}.',
     'app.recorded': 'During an exam, leaving the app for 3 seconds or more is recorded, along with the device you use. Your college may review this.',
@@ -54,6 +55,7 @@ const appMessages = <String, Map<String, String>>{
     'app.cancel': 'Cancel',
   },
   'hi': {
+    'app.viewResult': 'परिणाम देखें',
     'app.startTime': 'शुरू करने के बाद आपके पास {n} मिनट हैं। ऐप छोड़ने पर भी समय चलता रहता है।',
     'app.startAttempt': '{total} में से प्रयास {n}।',
     'app.recorded': 'परीक्षा के दौरान 3 सेकंड या अधिक के लिए ऐप छोड़ना और आपका उपकरण दर्ज किया जाता है। आपका कॉलेज इसे देख सकता है।',
@@ -103,6 +105,7 @@ const appMessages = <String, Map<String, String>>{
     'app.cancel': 'रद्द करें',
   },
   'ur': {
+    'app.viewResult': 'نتیجہ دیکھیں',
     'app.startTime': 'شروع کرنے کے بعد آپ کے پاس {n} منٹ ہیں۔ ایپ چھوڑنے پر بھی وقت چلتا رہتا ہے۔',
     'app.startAttempt': '{total} میں سے کوشش {n}۔',
     'app.recorded': 'امتحان کے دوران 3 سیکنڈ یا زیادہ کے لیے ایپ چھوڑنا اور آپ کا آلہ ریکارڈ کیا جاتا ہے۔ آپ کا کالج اسے دیکھ سکتا ہے۔',
@@ -153,6 +156,7 @@ const appMessages = <String, Map<String, String>>{
     'app.cancel': 'منسوخ کریں',
   },
   'es': {
+    'app.viewResult': 'Ver resultado',
     'app.startTime': 'Tienes {n} minutos desde que empieces. El tiempo sigue corriendo si sales de la app.',
     'app.startAttempt': 'Intento {n} de {total}.',
     'app.recorded': 'Durante un examen se registra si sales de la app 3 segundos o más, junto con el dispositivo que usas. Tu universidad puede revisarlo.',

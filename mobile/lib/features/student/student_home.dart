@@ -177,6 +177,13 @@ class _StudentHomeState extends ConsumerState<StudentHome> {
                   'total': showMarks(attempt.total!),
                 })
               : null,
+          action: OutlinedButton(
+            onPressed: () => context.go('/student/results/${attempt.id}'),
+            child: Text(
+              context.tr('app.viewResult'),
+              semanticsLabel: context.tr('student.viewResultOf', {'title': exam.title}),
+            ),
+          ),
         ),
       for (final exam in waiting)
         _Row(

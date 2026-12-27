@@ -2,7 +2,7 @@
 
 > Request (2026-12-27): user stories for an Android and iOS app that uses the existing API and covers all of the product's logic.
 > Same format as `masterminds_college_user_stories.md`: Mike Cohn's use case plus Gherkin acceptance criteria. Numbering continues from US-65.
-> **Pri** is the build priority: P1 is the first release. Status: US-66 to US-68, US-72, US-73, US-102 and B5 are built (`mobile/`), the rest is proposed.
+> **Pri** is the build priority: P1 is the first release. Status: US-66 to US-68, US-72 to US-78, US-102, B5 and B6 are built (`mobile/`), the rest is proposed.
 > Coverage: 40 stories. Of the API's 241 endpoints, 220 belong to a story and 21 stay on the website (listed at the end). In each **API** line, `{id}` is the college.
 
 ## Decisions (recommended defaults)
@@ -38,7 +38,7 @@ Everything else works with the API as it is.
 | B3 | Phone registration for push and a push sender on the existing outbox | US-104 | No |
 | B4 | Lowest supported app version, readable without signing in | US-103 | Recommended for the first release |
 | B5 | Refresh: for 30 seconds, answer a repeated refresh with the same new token when the reply was lost. Built | US-67 | Recommended for the first release |
-| B6 | The web proxy passes on `User-Agent`. Today it is dropped, so the integrity timeline cannot show the student's browser either | US-77 | Recommended for the first release |
+| B6 | The web proxy passes on `User-Agent`, so the integrity timeline can show the app or browser. Built | US-77 | Recommended for the first release |
 | B7 | `GET /student/chat` names the AI provider, so the consent screen can say who receives the question | US-80 | Yes, before the chatbot in the iOS app |
 | B8 | Reporting a chatbot answer about the college (today 409) | US-81 | Yes, before the chatbot in the Android app |
 | B9 | `GET /student/exams` adds the late-entry limit, so Start can be turned off in time | US-73, US-74 | No: the server refuses correctly today |
