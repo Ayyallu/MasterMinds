@@ -2,7 +2,7 @@
 
 > Request (2026-12-27): user stories for an Android and iOS app that uses the existing API and covers all of the product's logic.
 > Same format as `masterminds_college_user_stories.md`: Mike Cohn's use case plus Gherkin acceptance criteria. Numbering continues from US-65.
-> **Pri** is the build priority: P1 is the first release. Status: US-66 to US-89, US-93, US-102, US-104, US-105 and B1 to B8 are built (`mobile/`). Of US-103 the version check and the release notes (`docs/MOBILE_RELEASE.md`) are built; the stores and real phones are open. The rest is proposed.
+> **Pri** is the build priority: P1 is the first release. Status: US-66 to US-93, US-102, US-104, US-105 and B1 to B8 are built (`mobile/`). Of US-103 the version check and the release notes (`docs/MOBILE_RELEASE.md`) are built; the stores and real phones are open. The rest is proposed.
 > Coverage: 40 stories. Of the API's 242 endpoints, 221 belong to a story and 21 stay on the website (listed at the end). In each **API** line, `{id}` is the college.
 
 ## Decisions (recommended defaults)

@@ -19,6 +19,11 @@ import 'features/chat/chat_screen.dart';
 import 'features/exam/exam_screen.dart';
 import 'features/exam/result_screen.dart';
 import 'features/staff/ai_generate.dart';
+import 'features/staff/chat_reports.dart';
+import 'features/staff/course_detail.dart';
+import 'features/staff/course_list.dart';
+import 'features/staff/exam_analysis.dart';
+import 'features/staff/offering_form.dart';
 import 'features/staff/exam_detail.dart';
 import 'features/staff/exam_form.dart';
 import 'features/staff/exam_results.dart';
@@ -147,12 +152,42 @@ final routerProvider = Provider<GoRouter>((ref) {
                     ),
                   ),
                   GoRoute(
+                    path: 'analysis',
+                    builder: (_, state) => _ForStaff(
+                      (s) => ExamAnalysis(session: s, examId: int.parse(state.pathParameters['id']!)),
+                    ),
+                  ),
+                  GoRoute(
                     path: 'results',
                     builder: (_, state) => _ForStaff(
                       (s) => ExamResults(session: s, examId: int.parse(state.pathParameters['id']!)),
                     ),
                   ),
                 ],
+              ),
+            ],
+          ),
+          GoRoute(
+            path: 'reports',
+            builder: (_, _) => _ForStaff((s) => ChatReports(session: s)),
+          ),
+          GoRoute(
+            path: 'courses',
+            builder: (_, _) => _ForStaff((s) => CourseList(session: s)),
+            routes: [
+              GoRoute(
+                path: 'new',
+                builder: (_, _) => _ForStaff((s) => OfferingForm(session: s)),
+              ),
+              GoRoute(
+                path: ':id',
+                builder: (_, state) => _ForStaff(
+                  (s) => CourseDetail(
+                    key: ValueKey(state.pathParameters['id']),
+                    session: s,
+                    id: int.parse(state.pathParameters['id']!),
+                  ),
+                ),
               ),
             ],
           ),

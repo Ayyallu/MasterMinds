@@ -112,8 +112,7 @@ void main() {
     final app = staffApp('teacher');
     await app.start(tester);
     await _menu(tester);
-    await tester.tap(find.widgetWithText(ListTile, 'Settings'));
-    await tester.pumpAndSettle();
+    await tapOn(tester, find.widgetWithText(ListTile, 'Settings'));
     expect(find.byKey(const Key('theme')), findsOneWidget);
     expect(find.text('Exam reminders'), findsNothing);
     await tapOn(tester, find.text(tr('password.title')));

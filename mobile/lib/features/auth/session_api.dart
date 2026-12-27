@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import '../../core/api_client.dart';
 import '../../core/storage.dart';
@@ -55,6 +56,14 @@ class SessionApi {
 
   Future<Object?> delete(String path) => send('DELETE', path);
 
+  /// The bytes of a file.
+  Future<Uint8List> download(String path, {Map<String, String>? query}) async =>
+      (await send('GET', path, query: query, raw: true, timeout: _forFiles))! as Uint8List;
+
+  Future<Object?> upload(String path, Upload file) => send('POST', path, file: file, timeout: _forFiles);
+
+  static const _forFiles = Duration(minutes: 3);
+
   /// [keepSession] tells the server which session is this phone's, for a
   /// password change: it ends all the others.
   Future<Object?> send(
@@ -64,6 +73,8 @@ class SessionApi {
     Object? body,
     bool keepSession = false,
     Duration? timeout,
+    Upload? file,
+    bool raw = false,
   }) async {
     Future<Object?> request(Tokens tokens) => _api.send(
       method,
@@ -73,6 +84,8 @@ class SessionApi {
       token: tokens.access,
       refreshCookie: keepSession ? tokens.refresh : null,
       timeout: timeout,
+      file: file,
+      raw: raw,
     );
 
     final used = _tokens;

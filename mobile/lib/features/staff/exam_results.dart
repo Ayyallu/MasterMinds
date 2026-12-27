@@ -1,17 +1,21 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_client.dart';
 import '../../core/dialogs.dart';
+import '../../core/files.dart';
 import '../../core/format.dart';
 import '../../core/strings.dart';
 import '../../core/widgets.dart';
 import '../auth/session.dart';
 import 'exam_detail.dart' show FactsCard;
 import 'exams.dart';
+import 'exports.dart';
 import 'labels.dart';
+import 'mark_sheet.dart';
 import 'results.dart';
 import 'staff.dart';
 
@@ -137,11 +141,16 @@ class _ExamResultsState extends ConsumerState<ExamResults> {
       appBar: AppBar(
         title: Text(context.tr('app.results')),
         actions: [
-          IconButton(
-            tooltip: context.tr('app.openWebsite'),
-            icon: const Icon(Icons.open_in_new),
-            onPressed: () => openWebsite(context, ref, '/admin/results?exam=${widget.examId}'),
-          ),
+          MoreMenu({
+            if (report != null)
+              'adminResults.exportCsv': () => shareFile(
+                context,
+                ref,
+                path: '${examPath(_key)}/report.csv',
+                name: fileName(report.title, '-report.csv'),
+              ),
+            'app.openWebsite': () => openWebsite(context, ref, '/admin/results?exam=${widget.examId}'),
+          }),
         ],
       ),
       bottomNavigationBar:
@@ -195,6 +204,21 @@ class _ExamResultsState extends ConsumerState<ExamResults> {
             '${report.absentees.length} ${context.tr('reportView.ofExpected', {'n': '${report.expected}'})}',
         context.tr('reportView.averageScore'): report.average == null ? '-' : '${report.average}%',
       }),
+      ButtonRow([
+        OutlinedButton(
+          onPressed: () => context.push('/staff/exams/${widget.examId}/analysis'),
+          child: Text(context.tr('app.questionAnalysis')),
+        ),
+        if (report.sheet case final sheet?)
+          OutlinedButton(
+            onPressed: () => openFileScreen(context, () async {
+              final files = ref.read(phoneFilesProvider);
+              final pdf = await markSheetPdf(context, report, sheet);
+              await files.printPdf(fileName(report.title, '-mark-sheet'), pdf);
+            }),
+            child: Text(context.tr('marksheet.open')),
+          ),
+      ]),
       if (report.rows.length + report.absentees.length > 8)
         TextField(
           decoration: InputDecoration(

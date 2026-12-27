@@ -98,7 +98,16 @@ final questionsProvider = FutureProvider.autoDispose
       ),
     );
 
-typedef Offering = ({int id, String name, int courseId, String course, String details, int students});
+typedef Offering = ({
+  int id,
+  String name,
+  int courseId,
+  String course,
+  String details,
+  int students,
+  bool isElective,
+  bool isOld,
+});
 
 /// The course offerings this person sees: faculty only those they teach.
 final offeringsProvider = FutureProvider.autoDispose.family<List<Offering>, Staff>(
@@ -115,6 +124,8 @@ final offeringsProvider = FutureProvider.autoDispose.family<List<Offering>, Staf
           (s! as Map<String, Object?>)['label']! as String,
       ].join(' · '),
       students: j['registered_count'] as int? ?? 0,
+      isElective: j['registration_mode'] == 'selected',
+      isOld: j['is_legacy'] as bool? ?? false,
     ),
   ),
 );
@@ -126,16 +137,30 @@ final coursesProvider = FutureProvider.autoDispose.family<List<(int, String)>, S
     ..sort((a, b) => a.$2.compareTo(b.$2));
 });
 
-typedef Outcome = ({int id, String code, String description});
+typedef Outcome = ({int id, String code, String description, int questions});
+typedef CourseKey = ({Staff staff, int courseId});
+typedef OutcomeList = ({bool canManage, List<Outcome> outcomes});
 
-final outcomesProvider = FutureProvider.autoDispose.family<List<Outcome>, ({Staff staff, int courseId})>(
+String coursePath(CourseKey key) => '/institutions/${key.staff.collegeId}/courses/${key.courseId}';
+
+final outcomeListProvider = FutureProvider.autoDispose.family<OutcomeList, CourseKey>(
   (ref, key) async => readJson(
-    await ref
-        .read(sessionApiProvider)
-        .get('/institutions/${key.staff.collegeId}/courses/${key.courseId}/outcomes'),
-    (j) => [
-      for (final o in (j['outcomes']! as List<Object?>).cast<Map<String, Object?>>())
-        (id: o['id']! as int, code: o['code']! as String, description: o['description']! as String),
-    ],
+    await ref.read(sessionApiProvider).get('${coursePath(key)}/outcomes'),
+    (j) => (
+      canManage: j['can_manage'] as bool? ?? false,
+      outcomes: [
+        for (final o in (j['outcomes']! as List<Object?>).cast<Map<String, Object?>>())
+          (
+            id: o['id']! as int,
+            code: o['code']! as String,
+            description: o['description']! as String,
+            questions: o['question_count'] as int? ?? 0,
+          ),
+      ],
+    ),
   ),
+);
+
+final outcomesProvider = FutureProvider.autoDispose.family<List<Outcome>, CourseKey>(
+  (ref, key) async => (await ref.watch(outcomeListProvider(key).future)).outcomes,
 );

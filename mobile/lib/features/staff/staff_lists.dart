@@ -39,6 +39,36 @@ class StaffExamCard extends StatelessWidget {
 
 /// A list with its loading, error and empty states, and the way to the
 /// website.
+/// Something loaded, as a page that can be pulled down to load again.
+class LoadedList<T> extends StatelessWidget {
+  const LoadedList({super.key, required this.state, required this.refresh, required this.content});
+  final AsyncValue<T> state;
+  final Future<Object?> Function() refresh;
+  final List<Widget> Function(T) content;
+
+  @override
+  Widget build(BuildContext context) {
+    Future<void> again() async {
+      try {
+        await refresh();
+      } on ApiException {
+        /* shown below */
+      }
+    }
+
+    return PageList(
+      onRefresh: again,
+      children: [
+        if (state.error case final error? when !state.isLoading) ...[
+          Notice(error is ApiException ? error.message : context.tr('app.serverError')),
+          FilledButton(onPressed: again, child: Text(context.tr('app.retry'))),
+        ],
+        if (state.value case final value?) ...content(value) else if (state.isLoading) const PageLoading(),
+      ],
+    );
+  }
+}
+
 class ListPage<T> extends ConsumerWidget {
   const ListPage({
     super.key,

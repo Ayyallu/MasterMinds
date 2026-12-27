@@ -281,49 +281,55 @@ class StaffMenu extends StatelessWidget {
           );
           Widget page(IconData icon, String key, String path) =>
               item(icon, context.tr(key), () => context.go(path));
-          return ListView(
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Row(
-                  spacing: 12,
-                  children: [
-                    CollegeLogo(college ?? College(code: session.college.code, name: session.college.name)),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(session.me.fullName, style: Theme.of(context).textTheme.titleMedium),
-                          Text(session.college.name, style: mutedText(context)),
-                        ],
+          return SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    spacing: 12,
+                    children: [
+                      CollegeLogo(college ?? College(code: session.college.code, name: session.college.name)),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(session.me.fullName, style: Theme.of(context).textTheme.titleMedium),
+                            Text(session.college.name, style: mutedText(context)),
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              const Divider(),
-              page(Icons.assignment_outlined, 'adminLayout.exams', '/staff/exams'),
-              page(Icons.rate_review_outlined, 'adminQuestions.questionBank', '/staff/questions'),
-              page(Icons.auto_awesome_outlined, 'adminAi.aiGeneration', '/staff/ai'),
-              if (session.isAdmin) ...[
-                page(Icons.school_outlined, 'adminPeople.students', '/staff/people'),
-                page(Icons.how_to_reg_outlined, 'app.studentsWaiting', '/staff/students'),
-                page(Icons.groups_outlined, 'app.staff', '/staff/members'),
-                page(Icons.mail_outline, 'adminPeople.invitations', '/staff/invitations'),
+                const Divider(),
+                page(Icons.assignment_outlined, 'adminLayout.exams', '/staff/exams'),
+                page(Icons.rate_review_outlined, 'adminQuestions.questionBank', '/staff/questions'),
+                page(Icons.auto_awesome_outlined, 'adminAi.aiGeneration', '/staff/ai'),
+                page(Icons.menu_book_outlined, 'adminCourses.courses', '/staff/courses'),
+                if (session.me.chatColleges.contains(session.college.id))
+                  page(Icons.flag_outlined, 'adminLayout.chatReports', '/staff/reports'),
+                if (session.isAdmin) ...[
+                  page(Icons.school_outlined, 'adminPeople.students', '/staff/people'),
+                  page(Icons.how_to_reg_outlined, 'app.studentsWaiting', '/staff/students'),
+                  page(Icons.groups_outlined, 'app.staff', '/staff/members'),
+                  page(Icons.mail_outline, 'adminPeople.invitations', '/staff/invitations'),
+                ],
+                const Divider(),
+                page(Icons.settings_outlined, 'app.settings', '/staff/settings'),
+                item(
+                  Icons.open_in_new,
+                  context.tr('app.openWebsite'),
+                  () => openWebsite(context, ref, '/admin'),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.logout),
+                  title: Text(context.tr('common.signOut')),
+                  onTap: () => askSignOut(context, ref),
+                ),
               ],
-              const Divider(),
-              page(Icons.settings_outlined, 'app.settings', '/staff/settings'),
-              item(
-                Icons.open_in_new,
-                context.tr('app.openWebsite'),
-                () => openWebsite(context, ref, '/admin'),
-              ),
-              ListTile(
-                leading: const Icon(Icons.logout),
-                title: Text(context.tr('common.signOut')),
-                onTap: () => askSignOut(context, ref),
-              ),
-            ],
+            ),
           );
         },
       ),

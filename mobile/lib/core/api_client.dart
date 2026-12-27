@@ -37,10 +37,14 @@ List<T> readJsonList<T>(Object? json, T Function(Map<String, Object?>) parse) =>
   'list': json,
 }, (j) => [for (final e in j['list']! as List<Object?>) parse(e! as Map<String, Object?>)]);
 
+/// A file to upload, with the other fields of its form.
+typedef Upload = ({String name, List<int> bytes, Map<String, String> fields});
+
 /// The version in `pubspec.yaml`.
 const appVersion = '0.1.0';
 
-/// Sends JSON to the MasterMinds API. It never retries by itself and never
+/// Sends JSON or a file to the MasterMinds API. With `raw` the answer is a
+/// file, returned as its bytes. It never retries by itself and never
 /// logs: requests carry passwords and tokens.
 class ApiClient {
   ApiClient(this.config, this._http, {this.timeout = const Duration(seconds: 30)});
@@ -63,21 +67,32 @@ class ApiClient {
     String? token,
     String? refreshCookie,
     Duration? timeout,
+    Upload? file,
+    bool raw = false,
   }) async {
-    final request = http.Request(method, config.api(path, query))
+    final uri = config.api(path, query);
+    final http.BaseRequest request;
+    if (file != null) {
+      request = http.MultipartRequest(method, uri)
+        ..fields.addAll(file.fields)
+        ..files.add(http.MultipartFile.fromBytes('file', file.bytes, filename: file.name));
+    } else if (body != null) {
+      request = http.Request(method, uri)
+        ..headers['Content-Type'] = 'application/json'
+        ..body = jsonEncode(body);
+    } else {
+      request = http.Request(method, uri);
+    }
+    request
       ..followRedirects =
           false // never carry a token to another address
-      ..headers['Accept'] = 'application/json';
+      ..headers['Accept'] = raw ? '*/*' : 'application/json';
     // Shown to College Admins as the device of an exam attempt (US-77).
     if (!kIsWeb) {
       request.headers['User-Agent'] = 'MasterMinds app/$appVersion (${defaultTargetPlatform.name})';
     }
     if (token != null) request.headers['Authorization'] = 'Bearer $token';
     if (refreshCookie != null) request.headers['Cookie'] = 'mm_refresh=$refreshCookie';
-    if (body != null) {
-      request.headers['Content-Type'] = 'application/json';
-      request.body = jsonEncode(body);
-    }
 
     final http.Response response;
     try {
@@ -86,6 +101,8 @@ class ApiClient {
       // No connection, a refused certificate, a reset or a timeout.
       throw ApiException(0, tr('app.network'));
     }
+
+    if (raw && response.statusCode == 200) return response.bodyBytes;
 
     Object? data;
     try {

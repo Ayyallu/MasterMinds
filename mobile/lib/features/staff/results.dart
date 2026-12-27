@@ -45,7 +45,11 @@ class ExamReport {
       absentees = [
         for (final a in (j['absentees']! as List<Object?>).cast<Map<String, Object?>>())
           (name: a['student_name'] as String? ?? '', rollNumber: a['register_number'] as String?),
-      ];
+      ],
+      sheet = switch (j['marksheet']) {
+        final Map<String, Object?> sheet => MarkSheet.fromJson(sheet),
+        _ => null,
+      };
 
   final String title;
   final String status;
@@ -58,6 +62,7 @@ class ExamReport {
   final bool showsIntegrity;
   final List<ReportRow> rows;
   final List<Absentee> absentees;
+  final MarkSheet? sheet;
 
   /// In percent; null when nothing is scored.
   int? get average {
@@ -68,6 +73,127 @@ class ExamReport {
     return scored.isEmpty ? null : (scored.reduce((a, b) => a + b) / scored.length * 100).round();
   }
 }
+
+typedef MarkLine = ({String name, String? rollNumber, int? marks, String status});
+
+/// One line per student, as handed in on paper (US-90).
+class MarkSheet {
+  MarkSheet.fromJson(Map<String, Object?> j)
+    : college = j['college_name'] as String? ?? '',
+      course = [?j['course_code'] as String?, ?j['course_name'] as String?].join(' '),
+      offering = j['offering_name'] as String?,
+      examType = j['exam_type'] as String?,
+      start = readTime(j['start_at']),
+      zone = j['time_zone'] as String?,
+      total = j['total_marks'] as int?,
+      lines = [
+        for (final r in (j['rows']! as List<Object?>).cast<Map<String, Object?>>())
+          (
+            name: r['student_name'] as String? ?? '',
+            rollNumber: r['register_number'] as String?,
+            marks: r['awarded_marks'] as int?,
+            status: r['status']! as String,
+          ),
+      ];
+
+  final String college;
+  final String course;
+  final String? offering;
+  final String? examType;
+  final DateTime? start;
+  final String? zone;
+  final int? total;
+  final List<MarkLine> lines;
+}
+
+typedef Attainment = ({
+  String? name,
+  String? about,
+  int questions,
+  num? average,
+  int reached,
+  int students,
+  num? percent,
+});
+typedef AnalysedOption = ({String text, bool correct, int chosen, num percent});
+typedef AnalysedQuestion = ({
+  int number,
+  String text,
+  String? outcome,
+  String? bloom,
+  int students,
+  int correct,
+  int blank,
+  num? facility,
+  num? discrimination,
+  List<String> flags,
+  List<AnalysedOption> options,
+});
+typedef Analysis = ({
+  int students,
+  num target,
+  num? average,
+  bool hasDiscrimination,
+  int discriminationFrom,
+  List<AnalysedQuestion> questions,
+  List<Attainment> outcomes,
+  List<Attainment> bloom,
+});
+
+/// Only for staff: it shows the right answers.
+final analysisProvider = FutureProvider.autoDispose.family<Analysis, ({ExamKey exam, int target})>((
+  ref,
+  key,
+) async {
+  Iterable<Map<String, Object?>> rows(Object? list) => (list! as List<Object?>).cast();
+  Attainment attainment(Map<String, Object?> r) => (
+    name: r['code'] as String? ?? (r['level'] == null ? null : r['level']! as String),
+    about: r['description'] as String?,
+    questions: r['questions']! as int,
+    average: r['average_percent'] as num?,
+    reached: r['students_at_target']! as int,
+    students: r['students']! as int,
+    percent: r['attainment_percent'] as num?,
+  );
+  return readJson(
+    await ref
+        .read(sessionApiProvider)
+        .get('${examPath(key.exam)}/analysis', query: {'target': '${key.target}'}),
+    (j) => (
+      students: j['students']! as int,
+      target: j['target_percent']! as num,
+      average: j['average_percent'] as num?,
+      hasDiscrimination: j['discrimination_available']! as bool,
+      discriminationFrom: j['min_students_for_discrimination']! as int,
+      questions: [
+        for (final q in rows(j['items']))
+          (
+            number: q['no']! as int,
+            text: q['text']! as String,
+            outcome: q['co_code'] as String?,
+            bloom: q['bloom_level'] as String?,
+            students: q['students']! as int,
+            correct: q['correct']! as int,
+            blank: q['omitted']! as int,
+            facility: q['facility'] as num?,
+            discrimination: q['discrimination'] as num?,
+            flags: [...(q['flags']! as List<Object?>).cast<String>()],
+            options: [
+              for (final o in rows(q['options']))
+                (
+                  text: o['text']! as String,
+                  correct: o['is_correct']! as bool,
+                  chosen: o['chosen']! as int,
+                  percent: o['percent']! as num,
+                ),
+            ],
+          ),
+      ],
+      outcomes: [for (final r in rows(j['by_co'])) attainment(r)],
+      bloom: [for (final r in rows(j['by_bloom'])) attainment(r)],
+    ),
+  );
+});
 
 final reportProvider = FutureProvider.autoDispose.family<ExamReport, ExamKey>(
   (ref, key) async =>

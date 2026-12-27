@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import '../../core/api_client.dart';
 import '../../core/config.dart';
+import '../../core/files.dart';
 import '../../core/preferences.dart';
 import '../../core/storage.dart';
 import '../../core/strings.dart';
@@ -124,6 +125,7 @@ class SessionController extends Notifier<Session> {
   /// Opens the app where the user left off.
   Future<void> restore() async {
     state = const SessionStarting();
+    unawaited(ref.read(phoneFilesProvider).clean());
     final store = ref.read(tokenStoreProvider);
     if (await _settings.takeFirstRun()) {
       await store.clear();
@@ -252,6 +254,7 @@ class SessionController extends Notifier<Session> {
 
   Future<void> signOut() async {
     unawaited(_reminders.signedOut());
+    unawaited(ref.read(phoneFilesProvider).clean());
     final pushDevice = _messages.signedOut();
     await _user.delete();
     await _api.close(pushDevice: pushDevice);

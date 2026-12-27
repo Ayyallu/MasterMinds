@@ -377,34 +377,40 @@ class _ExamDetailScreenState extends ConsumerState<ExamDetailScreen> {
 
 /// Names and values below each other, so that long ones wrap.
 class FactsCard extends StatelessWidget {
-  const FactsCard(this.facts, {super.key});
+  const FactsCard(this.facts, {super.key}) : _plain = false;
+
+  /// Without a card, for use inside one.
+  const FactsCard.plain(this.facts, {super.key}) : _plain = true;
   final Map<String, String> facts;
+  final bool _plain;
 
   @override
-  Widget build(BuildContext context) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        spacing: 10,
-        children: [
-          for (final MapEntry(:key, :value) in facts.entries)
-            MergeSemantics(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 12,
-                children: [
-                  Expanded(flex: 4, child: Text(key, style: mutedText(context))),
-                  Expanded(
-                    flex: 5,
-                    child: Text(value, style: const TextStyle(fontWeight: FontWeight.w600)),
-                  ),
-                ],
-              ),
+  Widget build(BuildContext context) {
+    final rows = Column(
+      spacing: 10,
+      children: [
+        for (final MapEntry(:key, :value) in facts.entries)
+          MergeSemantics(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 12,
+              children: [
+                Expanded(flex: 4, child: Text(key, style: mutedText(context))),
+                Expanded(
+                  flex: 5,
+                  child: Text(value, style: const TextStyle(fontWeight: FontWeight.w600)),
+                ),
+              ],
             ),
-        ],
-      ),
-    ),
-  );
+          ),
+      ],
+    );
+    return _plain
+        ? rows
+        : Card(
+            child: Padding(padding: const EdgeInsets.all(16), child: rows),
+          );
+  }
 }
 
 /// Marks per course outcome and Bloom's level; levels without questions are

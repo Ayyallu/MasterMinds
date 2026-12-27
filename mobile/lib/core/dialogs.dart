@@ -391,3 +391,52 @@ class TimelineEntry extends StatelessWidget {
     ),
   );
 }
+
+/// Asks to tick a box before something is sent.
+class ConfirmedDialog extends StatefulWidget {
+  const ConfirmedDialog({
+    super.key,
+    required this.title,
+    required this.body,
+    required this.tick,
+    required this.confirm,
+    required this.send,
+    this.children = const [],
+    this.check,
+  });
+  final String title;
+  final String body;
+  final String tick;
+  final String confirm;
+  final Future<void> Function() send;
+
+  /// Between the text and the box.
+  final List<Widget> children;
+  final String? Function()? check;
+
+  @override
+  State<ConfirmedDialog> createState() => _ConfirmedDialogState();
+}
+
+class _ConfirmedDialogState extends State<ConfirmedDialog> {
+  bool _ticked = false;
+
+  @override
+  Widget build(BuildContext context) => FormDialog(
+    title: widget.title,
+    confirm: widget.confirm,
+    check: () => widget.check?.call() ?? (_ticked ? null : tr('app.confirmFirst')),
+    send: widget.send,
+    children: [
+      Text(widget.body),
+      ...widget.children,
+      CheckboxListTile(
+        contentPadding: EdgeInsets.zero,
+        controlAffinity: ListTileControlAffinity.leading,
+        title: Text(widget.tick),
+        value: _ticked,
+        onChanged: (on) => setState(() => _ticked = on!),
+      ),
+    ],
+  );
+}
