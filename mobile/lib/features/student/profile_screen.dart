@@ -117,7 +117,18 @@ class _Record extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: 12,
           children: [
-            Text('${profile['full_name'] ?? ''}', style: theme.textTheme.titleLarge),
+            Row(
+              spacing: 14,
+              children: [
+                CircleAvatar(
+                  radius: 24,
+                  backgroundColor: theme.colorScheme.primaryContainer,
+                  child: Icon(Icons.person, color: theme.colorScheme.onPrimaryContainer),
+                ),
+                Expanded(child: Text('${profile['full_name'] ?? ''}', style: theme.textTheme.titleLarge)),
+              ],
+            ),
+            const Divider(height: 8),
             for (final MapEntry(:key, :value) in rows.entries)
               if (value != null && value != '')
                 MergeSemantics(

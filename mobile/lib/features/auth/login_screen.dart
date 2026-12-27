@@ -119,14 +119,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       body: AutofillGroup(
         child: PageColumn(
           children: [
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: Text(
-                'MasterMinds',
-                style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.primary),
-              ),
-            ),
-            const SizedBox(height: 8),
+            const BrandMark(),
+            const SizedBox(height: 24),
             Semantics(
               header: true,
               child: Text(context.tr('login.title'), style: theme.textTheme.headlineMedium),

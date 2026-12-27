@@ -64,6 +64,93 @@ class Notice extends StatelessWidget {
   }
 }
 
+/// A short status such as "Live"; the words carry the meaning, not the colour.
+class StatusPill extends StatelessWidget {
+  const StatusPill(this.text, {super.key, this.live = false});
+  final String text;
+  final bool live;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final ink = live ? scheme.onPrimaryContainer : scheme.onSurfaceVariant;
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        color: live ? scheme.primaryContainer : scheme.surfaceContainerLow,
+        shape: const StadiumBorder(),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 6,
+          children: [
+            if (live) Icon(Icons.circle, size: 8, color: scheme.primary),
+            Flexible(
+              child: Text(
+                text,
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: ink, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A line of secondary text with a small icon.
+class IconLine extends StatelessWidget {
+  const IconLine(this.icon, this.text, {super.key});
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.onSurfaceVariant;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 8,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 1),
+          child: Icon(icon, size: 18, color: color),
+        ),
+        Expanded(
+          child: Text(text, style: TextStyle(color: color)),
+        ),
+      ],
+    );
+  }
+}
+
+/// The app's sign.
+class BrandMark extends StatelessWidget {
+  const BrandMark({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      spacing: 10,
+      children: [
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: theme.colorScheme.primary,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Icon(Icons.school, size: 22, color: theme.colorScheme.onPrimary),
+          ),
+        ),
+        Flexible(child: Text('MasterMinds', style: theme.textTheme.titleMedium)),
+      ],
+    );
+  }
+}
+
 class PasswordField extends StatefulWidget {
   const PasswordField({
     super.key,

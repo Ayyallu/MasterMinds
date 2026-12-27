@@ -76,6 +76,10 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
         ),
         body: Column(
           children: [
+            // How far the student is; the bar below says it in words.
+            ExcludeSemantics(
+              child: LinearProgressIndicator(value: state.answered / attempt.questions.length, minHeight: 3),
+            ),
             if (state.warning case final minutes?)
               _Banner(Notice(context.tr(minutes == 1 ? 'app.oneMinuteLeft' : 'app.fiveMinutesLeft'))),
             if (state.timeUp) _Banner(Notice(context.tr('app.timeUp'), isError: false)),
@@ -283,7 +287,10 @@ class _QuestionView extends StatelessWidget {
             ),
           ],
         ),
-        MathText(question.text, style: theme.textTheme.titleMedium),
+        MathText(
+          question.text,
+          style: theme.textTheme.bodyLarge?.copyWith(fontSize: 17, height: 1.5, fontWeight: FontWeight.w500),
+        ),
         if (question.isNumber)
           _NumberField(
             value: answer?.number ?? '',
@@ -458,7 +465,7 @@ class _BottomBar extends StatelessWidget {
     final flagged = state.flags.isEmpty ? '' : context.tr('exam.flaggedN', {'n': '${state.flags.length}'});
     return Material(
       color: Theme.of(context).colorScheme.surface,
-      elevation: 3,
+      shape: Border(top: BorderSide(color: Theme.of(context).colorScheme.outlineVariant)),
       child: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(8),

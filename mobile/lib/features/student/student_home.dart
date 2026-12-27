@@ -165,7 +165,7 @@ class _StudentHomeState extends ConsumerState<StudentHome> {
         if (upcoming.isEmpty && running.isEmpty)
           _Empty(context.tr('student.noUpcoming'), context.tr('student.noUpcomingBody'))
         else
-          Text(context.tr('app.recorded'), style: _muted(context)),
+          IconLine(Icons.info_outline, context.tr('app.recorded')),
         for (final course in courses) ...[
           Text(course.isEmpty ? other : course, style: Theme.of(context).textTheme.titleSmall),
           for (final exam in byCourse[course]!) _ExamCard(exam, student: _student, offline: list.offline),
@@ -176,10 +176,13 @@ class _StudentHomeState extends ConsumerState<StudentHome> {
           _Row(
             title: exam.title,
             lines: [
-              _parts(context, [
-                exam.course.isEmpty ? other : exam.course,
-                if (exam.attemptLimit > 1) context.tr('student.attemptN', {'n': '${attempt.number}'}),
-              ]),
+              Text(
+                _parts(context, [
+                  exam.course.isEmpty ? other : exam.course,
+                  if (exam.attemptLimit > 1) context.tr('student.attemptN', {'n': '${attempt.number}'}),
+                ]),
+                style: _muted(context),
+              ),
             ],
             strong: attempt.marks != null && attempt.total != null
                 ? context.tr('app.marks', {
@@ -198,7 +201,10 @@ class _StudentHomeState extends ConsumerState<StudentHome> {
         for (final exam in waiting)
           _Row(
             title: exam.title,
-            lines: [exam.course.isEmpty ? other : exam.course, context.tr('app.notReleased')],
+            lines: [
+              Text(exam.course.isEmpty ? other : exam.course, style: _muted(context)),
+              IconLine(Icons.hourglass_empty, context.tr('app.notReleased')),
+            ],
           ),
       ],
     ];
@@ -216,7 +222,7 @@ class _Heading extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
     header: true,
     child: Padding(
-      padding: const EdgeInsets.only(top: 8),
+      padding: EdgeInsets.only(top: large ? 4 : 12),
       child: Text(
         text,
         style: large ? Theme.of(context).textTheme.headlineSmall : Theme.of(context).textTheme.titleLarge,
@@ -231,15 +237,21 @@ class _Empty extends StatelessWidget {
   final String body;
 
   @override
-  Widget build(BuildContext context) => _Row(title: title, lines: [body]);
+  Widget build(BuildContext context) => _Row(
+    title: title,
+    icon: Icons.event_available_outlined,
+    lines: [Text(body, style: _muted(context))],
+  );
 }
 
 /// A card with its text above its action, so that nothing is cut off when the
 /// text is large.
 class _Row extends StatelessWidget {
-  const _Row({required this.title, required this.lines, this.strong, this.action});
+  const _Row({required this.title, required this.lines, this.pill, this.icon, this.strong, this.action});
   final String title;
-  final List<String> lines;
+  final List<Widget> lines;
+  final Widget? pill;
+  final IconData? icon;
   final String? strong;
   final Widget? action;
 
@@ -247,18 +259,23 @@ class _Row extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Card(
-      margin: EdgeInsets.zero,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 6,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 8,
           children: [
+            if (icon case final icon?)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Icon(icon, color: theme.colorScheme.onSurfaceVariant),
+              ),
+            if (pill case final pill?) Align(alignment: AlignmentDirectional.centerStart, child: pill),
             Text(title, style: theme.textTheme.titleMedium),
-            for (final line in lines) Text(line, style: _muted(context)),
+            ...lines,
             if (strong case final strong?)
-              Text(strong, style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.primary)),
-            if (action case final action?) Align(alignment: AlignmentDirectional.centerEnd, child: action),
+              Text(strong, style: theme.textTheme.titleLarge?.copyWith(color: theme.colorScheme.primary)),
+            if (action case final action?) Padding(padding: const EdgeInsets.only(top: 8), child: action),
           ],
         ),
       ),
@@ -279,21 +296,32 @@ class _ExamCard extends ConsumerWidget {
     final left = exam.attempts.length < exam.attemptLimit;
     return _Row(
       title: exam.title,
+      pill: switch (exam.status) {
+        'live' => StatusPill(context.tr('app.live'), live: true),
+        'scheduled' => StatusPill(context.tr('app.scheduled')),
+        _ => null,
+      },
       lines: [
-        if (showCourse && exam.course.isNotEmpty) exam.course,
-        _parts(context, [
-          ?exam.type,
-          context.tr('common.minutes', {'n': '${exam.durationMinutes}'}),
-          if (exam.status == 'live') context.tr('app.live'),
-          if (exam.status == 'scheduled') context.tr('app.scheduled'),
-        ]),
-        if (exam.startAt case final start?) context.tr('student.opens', {'when': showTime(context, start)}),
-        if (exam.endAt case final end?) context.tr('app.closes', {'when': showTime(context, end)}),
-        if (exam.isWaiting) context.tr('app.notReleased'),
+        if (showCourse && exam.course.isNotEmpty) Text(exam.course, style: _muted(context)),
+        IconLine(
+          Icons.timer_outlined,
+          _parts(context, [
+            ?exam.type,
+            context.tr('common.minutes', {'n': '${exam.durationMinutes}'}),
+          ]),
+        ),
+        if (exam.startAt case final start?)
+          IconLine(
+            Icons.calendar_today_outlined,
+            context.tr('student.opens', {'when': showTime(context, start)}),
+          ),
+        if (exam.endAt case final end?)
+          IconLine(Icons.event_busy_outlined, context.tr('app.closes', {'when': showTime(context, end)})),
+        if (exam.isWaiting) IconLine(Icons.hourglass_empty, context.tr('app.notReleased')),
         if (running == null && !left)
-          context.tr('app.noAttempts')
+          IconLine(Icons.info_outline, context.tr('app.noAttempts'))
         else if (running == null && !exam.canStart)
-          context.tr('student.notOpen'),
+          IconLine(Icons.info_outline, context.tr('student.notOpen')),
       ],
       action: running != null
           ? FilledButton(

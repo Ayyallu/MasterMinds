@@ -78,7 +78,8 @@ void main() {
     expect(_y(tester, 'MA101 Maths'), lessThan(_y(tester, 'Unit test B')));
     expect(find.text('Other exams'), findsOneWidget);
     expect(find.text('Another college'), findsNothing);
-    expect(_in('Unit test A', find.text('CIA-1 · 60 min · Live')), findsOneWidget);
+    expect(_in('Unit test A', find.text('CIA-1 · 60 min')), findsOneWidget);
+    expect(_in('Unit test A', find.text('Live')), findsOneWidget);
     expect(_in('Second OS test', find.text('Not open yet')), findsOneWidget);
     expect(_in('Second OS test', find.text('Start')), findsNothing);
   });

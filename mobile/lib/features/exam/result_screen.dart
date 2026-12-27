@@ -107,17 +107,39 @@ class _Total extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          (result.title.isEmpty ? context.tr('result.exam') : result.title) +
-              (result.number == null ? '' : context.tr('result.attemptN', {'n': '${result.number}'})),
-          style: theme.textTheme.titleMedium,
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Row(
+              spacing: 16,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 6,
+                    children: [
+                      Text(
+                        (result.title.isEmpty ? context.tr('result.exam') : result.title) +
+                            (result.number == null
+                                ? ''
+                                : context.tr('result.attemptN', {'n': '${result.number}'})),
+                        style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+                      ),
+                      Text(
+                        '${showMarks(result.awarded)} '
+                        '${context.tr('result.marksOf', {'total': showMarks(result.total)})}',
+                        key: const Key('total'),
+                        style: theme.textTheme.headlineSmall,
+                      ),
+                    ],
+                  ),
+                ),
+                if (result.total > 0) _Percent(result.awarded / result.total),
+              ],
+            ),
+          ),
         ),
-        Text(
-          '${showMarks(result.awarded)} ${context.tr('result.marksOf', {'total': showMarks(result.total)})}',
-          key: const Key('total'),
-          style: theme.textTheme.headlineMedium,
-        ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 24),
         Semantics(
           header: true,
           child: Text(context.tr('result.yourAnswers'), style: theme.textTheme.titleLarge),
@@ -125,6 +147,40 @@ class _Total extends StatelessWidget {
       ],
     );
   }
+}
+
+/// The share of the marks, as on the website.
+class _Percent extends StatelessWidget {
+  const _Percent(this.share);
+  final double share;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: 76,
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        ExcludeSemantics(
+          child: CircularProgressIndicator(
+            value: share.clamp(0, 1),
+            strokeWidth: 7,
+            strokeCap: StrokeCap.round,
+            backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.all(14),
+          child: FittedBox(
+            child: Text(
+              '${(share * 100).round()}%',
+              textDirection: TextDirection.ltr,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _QuestionCard extends StatelessWidget {
