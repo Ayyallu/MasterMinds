@@ -68,3 +68,10 @@ String attemptStatusText(BuildContext context, String status) => _word(context, 
   'submitted': 'app.attemptSubmitted',
   'expired': 'app.attemptExpired',
 }, status)!;
+
+String memberStatusText(BuildContext context, String status) => _word(context, const {
+  'active': 'adminPeople.active',
+  'pending': 'adminPeople.pendingApproval',
+  'rejected': 'adminPeople.rejectedDisabled',
+  'disabled': 'adminPeople.rejectedDisabled',
+}, status)!;

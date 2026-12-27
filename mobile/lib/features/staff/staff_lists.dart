@@ -3,10 +3,12 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_client.dart';
+import '../../core/dialogs.dart';
 import '../../core/format.dart';
 import '../../core/strings.dart';
 import '../../core/widgets.dart';
 import '../auth/session.dart';
+import 'actions.dart';
 import 'labels.dart';
 import 'staff.dart';
 
@@ -47,6 +49,8 @@ class ListPage<T> extends ConsumerWidget {
     required this.empty,
     required this.row,
     this.header,
+    this.footer,
+    this.add,
   });
   final String title;
   final AsyncValue<List<T>> state;
@@ -55,6 +59,10 @@ class ListPage<T> extends ConsumerWidget {
   final String empty;
   final Widget Function(T) row;
   final Widget? header;
+  final Widget? footer;
+
+  /// The button for a new row, with its text.
+  final (String, VoidCallback)? add;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -78,6 +86,14 @@ class ListPage<T> extends ConsumerWidget {
           ),
         ],
       ),
+      floatingActionButton: switch (add) {
+        (final label, final onPressed) => FloatingActionButton.extended(
+          onPressed: onPressed,
+          icon: const Icon(Icons.add),
+          label: Text(label),
+        ),
+        _ => null,
+      },
       body: SafeArea(
         child: PageList(
           onRefresh: again,
@@ -93,14 +109,15 @@ class ListPage<T> extends ConsumerWidget {
               Text(empty, style: mutedText(context))
             else
               for (final item in items) row(item),
+            ?footer,
+            // So that the button never covers the last row.
+            if (add != null) const SizedBox(height: 72),
           ],
         ),
       ),
     );
   }
 }
-
-Staff _staff(SignedInStaff session) => (userId: session.me.id, collegeId: session.college.id);
 
 class StaffExams extends ConsumerWidget {
   const StaffExams({super.key, required this.session, this.status});
@@ -111,7 +128,7 @@ class StaffExams extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final provider = staffExamsProvider(_staff(session));
+    final provider = staffExamsProvider(session.staff);
     final state = ref.watch(provider);
     final chosen = statusTexts.containsKey(status) ? status : null;
     return ListPage<StaffExam>(
@@ -133,13 +150,41 @@ class StaffExams extends ConsumerWidget {
   }
 }
 
-class StudentsWaiting extends ConsumerWidget {
+/// Students who registered themselves; the College Admin decides (US-93).
+class StudentsWaiting extends ConsumerStatefulWidget {
   const StudentsWaiting({super.key, required this.session});
   final SignedInStaff session;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final provider = studentsWaitingProvider(_staff(session));
+  ConsumerState<StudentsWaiting> createState() => _StudentsWaitingState();
+}
+
+class _StudentsWaitingState extends ConsumerState<StudentsWaiting> with PageActions {
+  @override
+  void reload() => ref
+    ..invalidate(studentsWaitingProvider)
+    ..invalidate(dashboardProvider);
+
+  Future<void> _decide(WaitingStudent s, String how, String done) => act(
+    '$how ${s.id}',
+    () => api.post('/institutions/${widget.session.college.id}/memberships/$how', body: {'user_id': s.id}),
+    done: done,
+  );
+
+  Future<void> _reject(WaitingStudent s) async {
+    if (await askFirst(
+      context,
+      title: tr('adminPeople.rejectRegistration'),
+      body: tr('adminPeople.willNotBeAbleTo', {'full_name': s.name, 'v': s.rollNumber ?? s.email ?? ''}),
+      confirm: tr('adminPeople.reject'),
+    )) {
+      await _decide(s, 'reject', 'app.studentRejected');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final provider = studentsWaitingProvider(widget.session.staff);
     return ListPage<WaitingStudent>(
       title: context.tr('app.studentsWaiting'),
       state: ref.watch(provider),
@@ -147,6 +192,7 @@ class StudentsWaiting extends ConsumerWidget {
       website: '/admin/people',
       empty: context.tr('app.noStudentsWaiting'),
       row: (student) => InfoCard(
+        key: ValueKey(student.id),
         title: student.name,
         lines: [
           if (student.rollNumber case final number?) IconLine(Icons.badge_outlined, number),
@@ -154,6 +200,17 @@ class StudentsWaiting extends ConsumerWidget {
           if (student.registeredAt case final at?)
             IconLine(Icons.schedule, context.tr('app.registeredAt', {'when': showTime(context, at)})),
         ],
+        action: ButtonRow([
+          OutlinedButton(
+            onPressed: busy == null ? () => _reject(student) : null,
+            child: Text(context.tr('adminPeople.reject')),
+          ),
+          SubmitButton(
+            label: context.tr('adminPeople.approve'),
+            busy: busy == 'approve ${student.id}',
+            onPressed: () => _decide(student, 'approve', 'app.studentApproved'),
+          ),
+        ]),
       ),
     );
   }
@@ -189,5 +246,45 @@ class FilterChips extends StatelessWidget {
           ),
       ],
     ),
+  );
+}
+
+class FilterButton extends StatelessWidget {
+  const FilterButton({super.key, required this.count, required this.onPressed});
+
+  /// How many filters are set.
+  final int count;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => OutlinedButton.icon(
+    onPressed: onPressed,
+    icon: const Icon(Icons.tune),
+    label: Text(count == 0 ? context.tr('app.filters') : '${context.tr('app.filters')} ($count)'),
+  );
+}
+
+class PageButtons extends StatelessWidget {
+  const PageButtons({super.key, required this.page, required this.pages, required this.onPage});
+  final int page;
+  final int pages;
+  final ValueChanged<int> onPage;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisAlignment: MainAxisAlignment.center,
+    children: [
+      IconButton(
+        tooltip: context.tr('cohorts.previous'),
+        icon: const Icon(Icons.chevron_left),
+        onPressed: page > 1 ? () => onPage(page - 1) : null,
+      ),
+      Text('$page / $pages'),
+      IconButton(
+        tooltip: context.tr('cohorts.next'),
+        icon: const Icon(Icons.chevron_right),
+        onPressed: page < pages ? () => onPage(page + 1) : null,
+      ),
+    ],
   );
 }

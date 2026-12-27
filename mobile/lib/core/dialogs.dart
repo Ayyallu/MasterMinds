@@ -26,6 +26,24 @@ Future<bool> askFirst(
     ) ??
     false;
 
+/// Says something that needs more than a line at the bottom.
+Future<void> tell(BuildContext context, String title, List<String> lines) => showDialog<void>(
+  context: context,
+  builder: (context) => AlertDialog(
+    scrollable: true,
+    title: Text(title),
+    content: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      spacing: 12,
+      children: [for (final line in lines) Text(line)],
+    ),
+    actions: [
+      FilledButton(onPressed: () => Navigator.pop(context), child: Text(context.tr('adminPeople.done'))),
+    ],
+  ),
+);
+
 /// How a dialog that sends something ended; null when it was closed.
 typedef Sent = ({ApiException? error});
 
@@ -39,8 +57,12 @@ class FormDialog extends StatefulWidget {
     required this.confirm,
     required this.check,
     required this.send,
+    this.keepOnConflict = false,
   });
   final String title;
+
+  /// Whether a 409 is about the entries, such as a number that is in use.
+  final bool keepOnConflict;
   final List<Widget> children;
   final String confirm;
 
@@ -68,7 +90,7 @@ class _FormDialogState extends State<FormDialog> {
       if (mounted) Navigator.pop<Sent>(context, (error: null));
     } on ApiException catch (e) {
       if (!mounted) return;
-      if (e.isTemporary || e.status == 400 || e.status == 422) {
+      if (e.isTemporary || e.status == 400 || e.status == 422 || (e.status == 409 && widget.keepOnConflict)) {
         setState(() {
           _error = e.message;
           _busy = false;

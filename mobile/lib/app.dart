@@ -17,9 +17,11 @@ import 'features/exam/exam_screen.dart';
 import 'features/exam/result_screen.dart';
 import 'features/staff/exam_detail.dart';
 import 'features/staff/exam_results.dart';
+import 'features/staff/invitations.dart';
 import 'features/staff/question_bank.dart';
 import 'features/staff/staff_home.dart';
 import 'features/staff/staff_lists.dart';
+import 'features/staff/students.dart';
 import 'features/student/profile_screen.dart';
 import 'features/student/reminders.dart';
 import 'features/student/student_home.dart';
@@ -120,6 +122,18 @@ final routerProvider = Provider<GoRouter>((ref) {
                 mine: state.uri.queryParameters['mine'] == 'true',
               ),
             ),
+          ),
+          GoRoute(
+            path: 'people',
+            builder: (_, _) => _ForStaff((s) => StudentRecords(session: s)),
+          ),
+          GoRoute(
+            path: 'members',
+            builder: (_, _) => _ForStaff((s) => StaffMembers(session: s)),
+          ),
+          GoRoute(
+            path: 'invitations',
+            builder: (_, _) => _ForStaff((s) => Invitations(session: s)),
           ),
           GoRoute(
             path: 'students',

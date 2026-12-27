@@ -301,7 +301,12 @@ class StaffMenu extends StatelessWidget {
               const Divider(),
               page(Icons.assignment_outlined, 'adminLayout.exams', '/staff/exams'),
               page(Icons.rate_review_outlined, 'adminQuestions.questionBank', '/staff/questions'),
-              if (session.isAdmin) page(Icons.how_to_reg_outlined, 'app.studentsWaiting', '/staff/students'),
+              if (session.isAdmin) ...[
+                page(Icons.school_outlined, 'adminPeople.students', '/staff/people'),
+                page(Icons.how_to_reg_outlined, 'app.studentsWaiting', '/staff/students'),
+                page(Icons.groups_outlined, 'app.staff', '/staff/members'),
+                page(Icons.mail_outline, 'adminPeople.invitations', '/staff/invitations'),
+              ],
               const Divider(),
               page(Icons.settings_outlined, 'app.settings', '/staff/settings'),
               item(

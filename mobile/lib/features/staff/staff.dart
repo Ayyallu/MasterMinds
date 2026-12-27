@@ -8,6 +8,10 @@ import '../auth/session.dart';
 /// One person in one college, so that nobody sees another's numbers.
 typedef Staff = ({int userId, int collegeId});
 
+extension StaffOf on SignedInStaff {
+  Staff get staff => (userId: me.id, collegeId: college.id);
+}
+
 class StaffExam {
   const StaffExam({
     required this.id,
