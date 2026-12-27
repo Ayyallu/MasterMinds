@@ -20,7 +20,12 @@ import 'features/exam/exam_screen.dart';
 import 'features/exam/result_screen.dart';
 import 'features/staff/academic_page.dart';
 import 'features/staff/ai_generate.dart';
+import 'features/staff/ai_keys.dart';
+import 'features/staff/ai_usage.dart';
+import 'features/staff/audit_log.dart';
 import 'features/staff/chat_reports.dart';
+import 'features/staff/chatbot_settings.dart';
+import 'features/staff/college_settings.dart';
 import 'features/staff/course_detail.dart';
 import 'features/staff/course_list.dart';
 import 'features/staff/exam_analysis.dart';
@@ -166,6 +171,33 @@ final routerProvider = Provider<GoRouter>((ref) {
                     ),
                   ),
                 ],
+              ),
+            ],
+          ),
+          GoRoute(
+            path: 'college',
+            builder: (_, _) => _ForStaff((s) => CollegeSettings(session: s)),
+            routes: [
+              GoRoute(
+                path: 'languages',
+                builder: (_, _) => _ForStaff((s) => CollegeLanguages(session: s)),
+              ),
+              GoRoute(
+                path: 'chatbot',
+                builder: (_, _) => _ForStaff((s) => ChatbotSettings(session: s)),
+              ),
+              GoRoute(
+                path: 'ai-keys',
+                builder: (_, _) => _ForStaff((s) => AiKeys(path: '/institutions/${s.college.id}/ai/keys')),
+              ),
+              GoRoute(
+                path: 'ai-usage',
+                builder: (_, _) => _ForStaff((s) => CollegeAiUsage(collegeId: s.college.id)),
+              ),
+              GoRoute(
+                path: 'audit',
+                builder: (_, _) =>
+                    _ForStaff((s) => AuditLog(path: '/institutions/${s.college.id}/audit-events')),
               ),
             ],
           ),

@@ -41,7 +41,16 @@ class StaffExamCard extends StatelessWidget {
 /// website.
 /// Something loaded, as a page that can be pulled down to load again.
 class LoadedList<T> extends StatelessWidget {
-  const LoadedList({super.key, required this.state, required this.refresh, required this.content});
+  const LoadedList({
+    super.key,
+    required this.state,
+    required this.refresh,
+    required this.content,
+    this.header = const [],
+  });
+
+  /// Stays while something else is loaded, such as filters.
+  final List<Widget> header;
   final AsyncValue<T> state;
   final Future<Object?> Function() refresh;
   final List<Widget> Function(T) content;
@@ -59,6 +68,7 @@ class LoadedList<T> extends StatelessWidget {
     return PageList(
       onRefresh: again,
       children: [
+        ...header,
         if (state.error case final error? when !state.isLoading) ...[
           Notice(error is ApiException ? error.message : context.tr('app.serverError')),
           FilledButton(onPressed: again, child: Text(context.tr('app.retry'))),

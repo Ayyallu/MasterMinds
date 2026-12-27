@@ -15,11 +15,15 @@ class UploadDialog extends ConsumerStatefulWidget {
     required this.title,
     required this.help,
     required this.maxBytes,
+    this.example = 'courseSyllabus.cs301SyllabusUnit3Notes',
     required this.send,
   });
   final String title;
   final String help;
   final int maxBytes;
+
+  /// A title as an example; a text key.
+  final String example;
   final Future<void> Function(Upload) send;
 
   @override
@@ -92,7 +96,7 @@ class _UploadDialogState extends ConsumerState<UploadDialog> {
         maxLength: 200,
         decoration: InputDecoration(
           labelText: context.tr('courseSyllabus.titleOptional'),
-          hintText: context.tr('courseSyllabus.cs301SyllabusUnit3Notes'),
+          hintText: context.tr(widget.example),
           counterText: '',
         ),
       ),

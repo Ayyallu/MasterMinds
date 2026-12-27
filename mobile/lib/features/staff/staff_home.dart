@@ -316,6 +316,7 @@ class StaffMenu extends StatelessWidget {
                   page(Icons.groups_outlined, 'app.staff', '/staff/members'),
                   page(Icons.mail_outline, 'adminPeople.invitations', '/staff/invitations'),
                   page(Icons.account_tree_outlined, 'adminAcademic.academicStructure', '/staff/academic'),
+                  page(Icons.tune, 'app.collegeSettings', '/staff/college'),
                 ],
                 const Divider(),
                 page(Icons.settings_outlined, 'app.settings', '/staff/settings'),
