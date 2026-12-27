@@ -7,30 +7,10 @@ import '../../core/format.dart';
 import '../../core/strings.dart';
 import '../../core/widgets.dart';
 import '../auth/session.dart';
-import '../exam/math_text.dart';
+import 'labels.dart';
 import 'staff.dart';
 
-/// The lists behind the numbers of the home screen (US-82). They only show;
-/// deciding comes with US-83, US-85, US-86 and US-93.
-
-const _statusTexts = {
-  'draft': 'app.statusDraft',
-  'awaiting_approval': 'admin.awaitingApproval',
-  'approved': 'app.statusApproved',
-  'scheduled': 'admin.scheduled',
-  'live': 'admin.live',
-  'closed': 'app.statusClosed',
-  'results_pending': 'app.statusPending',
-  'published': 'app.statusPublished',
-  'archived': 'app.statusArchived',
-  'cancelled': 'app.statusCancelled',
-};
-
-/// A status that a newer server has is shown as it is.
-String _status(BuildContext context, String status) => switch (_statusTexts[status]) {
-  final key? => context.tr(key),
-  null => status,
-};
+/// The lists behind the numbers of the home screen (US-82).
 
 class StaffExamCard extends StatelessWidget {
   const StaffExamCard(this.exam, {super.key});
@@ -39,7 +19,8 @@ class StaffExamCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => InfoCard(
     title: exam.title,
-    pill: StatusPill(_status(context, exam.status), live: exam.status == 'live'),
+    onTap: () => context.push('/staff/exams/${exam.id}'),
+    pill: StatusPill(statusText(context, exam.status), live: exam.status == 'live'),
     lines: [
       if (exam.offering != null || exam.type != null)
         Text(joinParts(context, [?exam.offering, ?exam.type]), style: mutedText(context)),
@@ -55,9 +36,10 @@ class StaffExamCard extends StatelessWidget {
 }
 
 /// A list with its loading, error and empty states, and the way to the
-/// website for changes.
-class _ListPage<T> extends ConsumerWidget {
-  const _ListPage({
+/// website.
+class ListPage<T> extends ConsumerWidget {
+  const ListPage({
+    super.key,
     required this.title,
     required this.state,
     required this.refresh,
@@ -109,10 +91,8 @@ class _ListPage<T> extends ConsumerWidget {
               if (state.isLoading) const PageLoading(),
             ] else if (items.isEmpty)
               Text(empty, style: mutedText(context))
-            else ...[
+            else
               for (final item in items) row(item),
-              Text(context.tr('app.onWebsite'), style: mutedText(context)),
-            ],
           ],
         ),
       ),
@@ -133,8 +113,8 @@ class StaffExams extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final provider = staffExamsProvider(_staff(session));
     final state = ref.watch(provider);
-    final chosen = _statusTexts.containsKey(status) ? status : null;
-    return _ListPage<StaffExam>(
+    final chosen = statusTexts.containsKey(status) ? status : null;
+    return ListPage<StaffExam>(
       title: context.tr('adminLayout.exams'),
       state: state.whenData(
         (exams) => [...exams.where((e) => chosen == null ? e.status != 'archived' : e.status == chosen)],
@@ -143,71 +123,11 @@ class StaffExams extends ConsumerWidget {
       website: '/admin/exams',
       empty: context.tr('app.noExams'),
       row: StaffExamCard.new,
-      header: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          spacing: 8,
-          children: [
-            // The chosen one first, so that it is always in view.
-            for (final value in {chosen, null, ..._statusTexts.keys})
-              ChoiceChip(
-                label: Text(value == null ? context.tr('app.allStatuses') : _status(context, value)),
-                selected: value == chosen,
-                selectedColor: Theme.of(context).colorScheme.primaryContainer,
-                onSelected: (_) => context.go(value == null ? '/staff/exams' : '/staff/exams?status=$value'),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class QuestionsInReview extends ConsumerWidget {
-  const QuestionsInReview({super.key, required this.session});
-  final SignedInStaff session;
-
-  static const _types = {
-    'single_mcq': 'questionForm.singleChoice',
-    'multi_mcq': 'questionForm.multiSelect',
-    'true_false': 'questionForm.trueFalse',
-    'numerical': 'questionForm.numerical',
-  };
-  static const _difficulties = {
-    'easy': 'questionForm.easy',
-    'medium': 'questionForm.medium',
-    'hard': 'questionForm.hard',
-  };
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final provider = questionsInReviewProvider((staff: _staff(session), isAdmin: session.isAdmin));
-    return _ListPage<ReviewQuestion>(
-      title: context.tr(session.isAdmin ? 'admin.questionsInReview' : 'admin.myQuestionsInReview'),
-      state: ref.watch(provider),
-      refresh: () => ref.refresh(provider.future),
-      website: '/admin/questions',
-      empty: context.tr('app.noQuestionsInReview'),
-      row: (q) => Card(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 8,
-            children: [
-              MathText(q.text, style: Theme.of(context).textTheme.bodyLarge),
-              Text(
-                joinParts(context, [
-                  if (_types[q.type] case final key?) context.tr(key),
-                  if (_difficulties[q.difficulty] case final key?) context.tr(key),
-                  '${context.tr('questionForm.marks')}: ${q.marks}',
-                  ?q.outcome,
-                ]),
-                style: mutedText(context),
-              ),
-            ],
-          ),
-        ),
+      header: FilterChips(
+        values: [null, ...statusTexts.keys],
+        chosen: chosen,
+        label: (value) => value == null ? context.tr('app.allStatuses') : statusText(context, value),
+        onChosen: (value) => context.go(value == null ? '/staff/exams' : '/staff/exams?status=$value'),
       ),
     );
   }
@@ -220,7 +140,7 @@ class StudentsWaiting extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final provider = studentsWaitingProvider(_staff(session));
-    return _ListPage<WaitingStudent>(
+    return ListPage<WaitingStudent>(
       title: context.tr('app.studentsWaiting'),
       state: ref.watch(provider),
       refresh: () => ref.refresh(provider.future),
@@ -237,4 +157,37 @@ class StudentsWaiting extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// One of a few values in a row that scrolls.
+class FilterChips extends StatelessWidget {
+  const FilterChips({
+    super.key,
+    required this.values,
+    required this.chosen,
+    required this.label,
+    required this.onChosen,
+  });
+  final List<String?> values;
+  final String? chosen;
+  final String Function(String?) label;
+  final ValueChanged<String?> onChosen;
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    scrollDirection: Axis.horizontal,
+    child: Row(
+      spacing: 8,
+      children: [
+        // The chosen one first, so that it is always in view.
+        for (final value in {chosen, ...values})
+          ChoiceChip(
+            label: Text(label(value)),
+            selected: value == chosen,
+            selectedColor: Theme.of(context).colorScheme.primaryContainer,
+            onSelected: (_) => onChosen(value),
+          ),
+      ],
+    ),
+  );
 }

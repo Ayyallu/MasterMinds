@@ -210,6 +210,12 @@ class TestApp {
   ProviderContainer container(WidgetTester tester) =>
       ProviderScope.containerOf(tester.element(find.byType(MasterMindsApp)));
 
+  /// Opens a page, like a link would.
+  Future<void> go(WidgetTester tester, String path) async {
+    container(tester).read(routerProvider).go(path);
+    await tester.pumpAndSettle();
+  }
+
   Future<void> start(WidgetTester tester) async {
     await tester.pumpWidget(
       ProviderScope(

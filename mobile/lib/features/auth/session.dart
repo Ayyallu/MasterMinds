@@ -87,6 +87,11 @@ class SignedInStudent extends SignedIn {
 class SignedInStaff extends SignedIn {
   const SignedInStaff({required super.me, required super.college, super.resumed});
   bool get isAdmin => me.isAdminIn(college.id);
+
+  /// College Admins decide everything, a Head of Department what belongs to
+  /// their department. The server checks it again.
+  bool decidesFor(int? departmentId) =>
+      isAdmin || (me.hodByCollege[college.id]?.contains(departmentId) ?? false);
 }
 
 SignedIn _signedIn(Me me, ({int id, String code, String name}) college, {bool resumed = false}) =>
@@ -263,8 +268,8 @@ class SessionController extends Notifier<Session> {
         state = NewPasswordNeeded(before.college);
       } else if (identical(state, before) &&
           !setEquals(
-            {...?me.rolesByCollege[before.college.id]},
-            {...?before.me.rolesByCollege[before.college.id]},
+            {...?me.rolesByCollege[before.college.id], ...?me.hodByCollege[before.college.id]},
+            {...?before.me.rolesByCollege[before.college.id], ...?before.me.hodByCollege[before.college.id]},
           )) {
         await _open(me, preferCode: before.college.code); // their role changed
       }

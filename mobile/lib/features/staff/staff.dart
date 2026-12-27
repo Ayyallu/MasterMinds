@@ -32,12 +32,12 @@ class StaffExam {
     status: j['status']! as String,
     offering: j['offering_name'] as String? ?? j['class_group_name'] as String?,
     type: j['exam_type'] as String?,
-    startAt: _time(j['start_at']),
-    endAt: _time(j['end_at']),
+    startAt: readTime(j['start_at']),
+    endAt: readTime(j['end_at']),
   );
 }
 
-DateTime? _time(Object? value) => value is String ? DateTime.tryParse(value) : null;
+DateTime? readTime(Object? value) => value is String ? DateTime.tryParse(value) : null;
 
 typedef TaughtCourse = ({String title, String details, int students});
 typedef AiUse = ({int jobs, int questions, String spent, int unpriced});
@@ -128,30 +128,8 @@ final staffExamsProvider = FutureProvider.autoDispose.family<List<StaffExam>, St
 );
 
 /// The answer has the answer keys too; they are not read.
-typedef ReviewQuestion = ({int id, String text, String type, String difficulty, num marks, String? outcome});
-
 /// College Admins see the college's, others their own, as the number on the
 /// home screen counts them.
-final questionsInReviewProvider = FutureProvider.autoDispose
-    .family<List<ReviewQuestion>, ({Staff staff, bool isAdmin})>(
-      (ref, key) async => readJsonList(
-        await ref
-            .read(sessionApiProvider)
-            .post(
-              '/institutions/${key.staff.collegeId}/questions/search',
-              body: {'status': 'in_review', 'mine': !key.isAdmin},
-            ),
-        (j) => (
-          id: j['version_id']! as int,
-          text: j['text']! as String,
-          type: j['type']! as String,
-          difficulty: j['difficulty'] as String? ?? '',
-          marks: j['marks'] as num? ?? 1,
-          outcome: j['co_code'] as String?,
-        ),
-      ),
-    );
-
 typedef WaitingStudent = ({int id, String name, String? email, String? rollNumber, DateTime? registeredAt});
 
 final studentsWaitingProvider = FutureProvider.autoDispose.family<List<WaitingStudent>, Staff>(
@@ -164,7 +142,7 @@ final studentsWaitingProvider = FutureProvider.autoDispose.family<List<WaitingSt
       name: j['full_name']! as String,
       email: j['email'] as String?,
       rollNumber: j['register_number'] as String?,
-      registeredAt: _time(j['joined_at']),
+      registeredAt: readTime(j['joined_at']),
     ),
   ),
 );

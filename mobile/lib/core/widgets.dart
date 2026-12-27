@@ -219,6 +219,7 @@ class InfoCard extends StatelessWidget {
     this.icon,
     this.strong,
     this.action,
+    this.onTap,
   });
   final String title;
   final List<Widget> lines;
@@ -226,31 +227,40 @@ class InfoCard extends StatelessWidget {
   final IconData? icon;
   final String? strong;
   final Widget? action;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 8,
-          children: [
-            if (icon case final icon?)
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: Icon(icon, color: theme.colorScheme.onSurfaceVariant),
-              ),
-            if (pill case final pill?) Align(alignment: AlignmentDirectional.centerStart, child: pill),
-            Text(title, style: theme.textTheme.titleMedium),
-            ...lines,
-            if (strong case final strong?)
-              Text(strong, style: theme.textTheme.titleLarge?.copyWith(color: theme.colorScheme.primary)),
-            if (action case final action?) Padding(padding: const EdgeInsets.only(top: 8), child: action),
-          ],
-        ),
+    final content = Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          if (icon case final icon?)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Icon(icon, color: theme.colorScheme.onSurfaceVariant),
+            ),
+          if (pill case final pill?) Align(alignment: AlignmentDirectional.centerStart, child: pill),
+          Text(title, style: theme.textTheme.titleMedium),
+          ...lines,
+          if (strong case final strong?)
+            Text(strong, style: theme.textTheme.titleLarge?.copyWith(color: theme.colorScheme.primary)),
+          if (action case final action?) Padding(padding: const EdgeInsets.only(top: 8), child: action),
+        ],
       ),
+    );
+    return Card(
+      child: onTap == null
+          ? content
+          : MergeSemantics(
+              child: Semantics(
+                button: true,
+                child: InkWell(onTap: onTap, child: content),
+              ),
+            ),
     );
   }
 }
@@ -363,3 +373,47 @@ class WebsiteButton extends ConsumerWidget {
     onPressed: () => openWebsite(context, ref, path),
   );
 }
+
+/// Buttons side by side; below each other when the text is large.
+class ButtonRow extends StatelessWidget {
+  const ButtonRow(this.buttons, {super.key});
+  final List<Widget> buttons;
+
+  @override
+  Widget build(BuildContext context) => MediaQuery.textScalerOf(context).scale(16) > 22
+      ? Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 8,
+          children: buttons,
+        )
+      : Row(spacing: 12, children: [for (final button in buttons) Expanded(child: button)]);
+}
+
+/// The rarer actions, by the key of their text.
+class MoreMenu extends StatelessWidget {
+  const MoreMenu(this.actions, {super.key, this.enabled = true});
+  final Map<String, Future<void> Function()> actions;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) => PopupMenuButton<Future<void> Function()>(
+    tooltip: context.tr('app.moreActions'),
+    enabled: enabled,
+    onSelected: (action) => action(),
+    itemBuilder: (context) => [
+      for (final MapEntry(:key, :value) in actions.entries)
+        PopupMenuItem(value: value, child: Text(context.tr(key))),
+    ],
+  );
+}
+
+/// How something ended, at the bottom of the screen. A refusal stays longer.
+void showMessage(BuildContext context, String text, {bool isError = false}) => ScaffoldMessenger.of(context)
+  ..hideCurrentSnackBar()
+  ..showSnackBar(
+    SnackBar(
+      content: Text(text),
+      duration: Duration(seconds: isError ? 10 : 4),
+    ),
+  );

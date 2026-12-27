@@ -17,6 +17,9 @@ ThemeData appTheme(Brightness brightness) {
     surfaceContainerHighest: dark ? const Color(0xFF2A3553) : const Color(0xFFE9EDF5),
     primaryContainer: dark ? const Color(0xFF232B52) : const Color(0xFFEEF0FF),
     onPrimaryContainer: dark ? const Color(0xFFC7D2FE) : const Color(0xFF3730A3),
+    // The chosen half of the day in the time picker.
+    tertiaryContainer: dark ? const Color(0xFF232B52) : const Color(0xFFEEF0FF),
+    onTertiaryContainer: dark ? const Color(0xFFC7D2FE) : const Color(0xFF3730A3),
     surfaceContainerLow: dark ? const Color(0xFF172038) : const Color(0xFFF5F7FB),
     outline: dark ? const Color(0xFF8992AD) : const Color(0xFF7A8499),
     outlineVariant: dark ? const Color(0xFF2A3553) : const Color(0xFFE0E5EE),
