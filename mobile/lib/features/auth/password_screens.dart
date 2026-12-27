@@ -12,14 +12,14 @@ import 'session.dart';
 import 'sign_out_button.dart';
 
 /// What is wrong with a new password, or null. The server checks it again.
-String? _problem(String password, String repeated, {required String mismatch}) {
+String? passwordProblem(String password, String repeated, {required String mismatch}) {
   final length = password.runes.length;
   if (length < 8 || length > 128) return tr('app.passwordLength');
   return password == repeated ? null : tr(mismatch);
 }
 
 /// A form that sends something and shows why it did not work.
-mixin _Sending<T extends ConsumerStatefulWidget> on ConsumerState<T> {
+mixin Sending<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   bool busy = false;
   String? error;
   int? errorStatus;
@@ -50,8 +50,8 @@ mixin _Sending<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   }
 }
 
-class _Title extends StatelessWidget {
-  const _Title(this.title, this.subtitle);
+class PageTitle extends StatelessWidget {
+  const PageTitle(this.title, this.subtitle, {super.key});
   final String title;
   final String subtitle;
 
@@ -79,7 +79,7 @@ class _ChangeForm extends ConsumerStatefulWidget {
   ConsumerState<_ChangeForm> createState() => _ChangeFormState();
 }
 
-class _ChangeFormState extends ConsumerState<_ChangeForm> with _Sending {
+class _ChangeFormState extends ConsumerState<_ChangeForm> with Sending {
   final _current = TextEditingController();
   final _next = TextEditingController();
   final _repeat = TextEditingController();
@@ -95,7 +95,7 @@ class _ChangeFormState extends ConsumerState<_ChangeForm> with _Sending {
   Future<void> _submit() async {
     final problem = _current.text.isEmpty
         ? tr('app.enterPassword')
-        : _problem(_next.text, _repeat.text, mismatch: 'password.mismatch');
+        : passwordProblem(_next.text, _repeat.text, mismatch: 'password.mismatch');
     if (problem != null) return fail(problem);
     final done = await run(
       () => ref.read(sessionProvider.notifier).changePassword(current: _current.text, next: _next.text),
@@ -175,7 +175,7 @@ class NewPasswordScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => Scaffold(
     body: PageColumn(
       children: [
-        _Title(context.tr('mustChange.title'), context.tr('mustChange.subtitle')),
+        PageTitle(context.tr('mustChange.title'), context.tr('mustChange.subtitle')),
         Notice(context.tr('mustChange.hint'), isError: false),
         const SizedBox(height: 24),
         const _ChangeForm(),
@@ -193,7 +193,7 @@ class ForgotPasswordScreen extends ConsumerStatefulWidget {
   ConsumerState<ForgotPasswordScreen> createState() => _ForgotPasswordScreenState();
 }
 
-class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> with _Sending {
+class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> with Sending {
   final _email = TextEditingController();
   bool _sent = false;
 
@@ -214,7 +214,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> wit
     appBar: AppBar(),
     body: PageColumn(
       children: [
-        _Title(
+        PageTitle(
           context.tr('forgotPassword.forgotYourPassword'),
           context.tr('forgotPassword.enterTheEmailAddressYou'),
         ),
@@ -269,7 +269,7 @@ String resetCode(String pasted) {
   return RegExp('[?#&]token=([^&#]+)').firstMatch(text)?.group(1) ?? text;
 }
 
-class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> with _Sending {
+class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> with Sending {
   late final String? _linked = ref.read(linksProvider).takeToken();
   late final _code = TextEditingController(text: _linked);
   final _next = TextEditingController();
@@ -288,7 +288,7 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> with 
     final code = resetCode(_code.text);
     final problem = code.isEmpty
         ? tr('app.enterCode')
-        : _problem(_next.text, _repeat.text, mismatch: 'resetPassword.theTwoPasswordsDontMatch');
+        : passwordProblem(_next.text, _repeat.text, mismatch: 'resetPassword.theTwoPasswordsDontMatch');
     if (problem != null) return fail(problem);
     final done = await run(
       () => ref.read(authRepositoryProvider).confirmReset(code: code, password: _next.text),
@@ -301,7 +301,7 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> with 
     appBar: AppBar(),
     body: PageColumn(
       children: [
-        _Title(
+        PageTitle(
           context.tr('resetPassword.setYourPassword'),
           context.tr('resetPassword.chooseANewPasswordFor'),
         ),

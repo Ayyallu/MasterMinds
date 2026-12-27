@@ -195,6 +195,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               busy: _busy,
               onPressed: _submit,
             ),
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: _busy ? null : () => context.go('/login/register'),
+              child: Text(context.tr('studentRegister.createYourStudentAccount')),
+            ),
+            TextButton(
+              onPressed: _busy ? null : () => context.go('/login/invite'),
+              child: Text(context.tr('app.haveInvitation')),
+            ),
           ],
         ),
       ),

@@ -10,7 +10,7 @@
  * Keep the paths the same as in mobile/lib/features/auth/links.dart.
  */
 const ANDROID_PACKAGE = "com.masterminds.app";
-export const APP_PATHS = ["/login", "/reset-password", "/student", "/admin/questions", "/admin/exams/*"];
+export const APP_PATHS = ["/login", "/reset-password", "/invite", "/student", "/admin/questions", "/admin/exams/*"];
 
 type Settings = Record<string, string | undefined>;
 

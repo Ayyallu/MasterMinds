@@ -1,6 +1,6 @@
 # MasterMinds for Android and iOS
 
-One Flutter app on the existing API. Stories: `specs/masterminds_mobile_app_user_stories.md`. Built so far: US-66 (sign in), US-67 (staying signed in), US-68 (passwords), US-72 (language and theme), US-73 (home) and US-102 (data on the phone).
+One Flutter app on the existing API. Stories: `specs/masterminds_mobile_app_user_stories.md`. The status line there lists what is built.
 
 ## Run it
 

@@ -35,6 +35,7 @@ from app.routers import dashboard as dashboard_router
 from app.routers import chat as chat_router
 from app.routers import syllabus as syllabus_router
 from app.routers import accommodations as accommodations_router
+from app.routers import deletion as deletion_router
 from app.routers import programmes as programmes_router
 from app.routers import cohorts as cohorts_router
 from app.routers import offerings as offerings_router
@@ -266,3 +267,4 @@ app.include_router(dashboard_router.router)
 app.include_router(syllabus_router.router)
 app.include_router(chat_router.router)
 app.include_router(accommodations_router.router)
+app.include_router(deletion_router.router)

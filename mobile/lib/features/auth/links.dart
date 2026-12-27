@@ -12,7 +12,7 @@ class Links {
   String? _token;
   int _count = 0;
 
-  /// The one-time code of the last password link. It is given once and is
+  /// The one-time code of the last password or invitation link. It is given once and is
   /// never part of an address in the app, so it is in no history or log.
   String? takeToken() {
     final token = _token;
@@ -25,9 +25,9 @@ class Links {
   String open(Uri link) {
     if (!link.isScheme(_website.scheme) || link.origin != _website.origin) return '/start';
     final query = link.queryParameters;
-    if (link.path == '/reset-password') {
+    if (link.path case '/reset-password' || '/invite') {
       _token = query['token'];
-      return '/login/reset-password?link=${++_count}';
+      return '/login${link.path}?link=${++_count}';
     }
     final next = link.path == '/login' ? Uri.tryParse(query['next'] ?? '') : link;
     return '${Uri(path: link.path == '/login' ? '/login' : '/start', queryParameters: {'link': '1', 'from': ?_page(next?.path ?? ''), 'college': ?query['college']})}';

@@ -10,6 +10,7 @@ import '../../core/strings.dart';
 import '../../core/widgets.dart';
 import '../auth/college_picker.dart' show CollegeLogo;
 import '../auth/models.dart';
+import '../auth/delete_account.dart';
 import '../auth/screen_choices.dart';
 import '../auth/session.dart';
 import '../auth/sign_out_button.dart';
@@ -357,6 +358,8 @@ class StaffSettings extends StatelessWidget {
           label: Text(context.tr('password.title')),
           onPressed: () => context.go('/staff/settings/password'),
         ),
+        const SizedBox(height: 8),
+        DeleteAccountButton(onPressed: () => context.go('/staff/settings/delete-account')),
       ],
     ),
   );

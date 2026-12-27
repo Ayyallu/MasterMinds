@@ -120,6 +120,9 @@ const appMessages = <String, Map<String, String>>{
     'app.studentApproved': 'Student approved.',
     'app.studentRejected': 'Registration rejected.',
     'app.passwordLinkExplain': 'They get a new link to set a password. It works once and expires in 7 days.',
+    'app.haveInvitation': 'I have an invitation',
+    'app.registerExplain': 'Your college must approve you before you can sign in.',
+    'app.askNewInvitation': 'Ask your college for a new invitation.',
     'app.cancel': 'Cancel',
   },
   'hi': {
@@ -241,6 +244,9 @@ const appMessages = <String, Map<String, String>>{
     'app.studentApproved': 'छात्र स्वीकृत।',
     'app.studentRejected': 'पंजीकरण अस्वीकृत।',
     'app.passwordLinkExplain': 'उन्हें पासवर्ड सेट करने के लिए नया लिंक मिलेगा। यह एक बार काम करता है और 7 दिन में समाप्त हो जाता है।',
+    'app.haveInvitation': 'मेरे पास निमंत्रण है',
+    'app.registerExplain': 'साइन इन करने से पहले कॉलेज को आपको स्वीकृत करना होगा।',
+    'app.askNewInvitation': 'अपने कॉलेज से नया निमंत्रण माँगें।',
     'app.cancel': 'रद्द करें',
   },
   'ur': {
@@ -363,6 +369,9 @@ const appMessages = <String, Map<String, String>>{
     'app.studentRejected': 'رجسٹریشن مسترد ہو گئی۔',
     'app.passwordLinkExplain':
         'انہیں پاس ورڈ مقرر کرنے کے لیے نیا لنک ملے گا۔ یہ ایک بار کام کرتا ہے اور 7 دن میں ختم ہو جاتا ہے۔',
+    'app.haveInvitation': 'میرے پاس دعوت نامہ ہے',
+    'app.registerExplain': 'سائن ان کرنے سے پہلے کالج کی منظوری ضروری ہے۔',
+    'app.askNewInvitation': 'اپنے کالج سے نیا دعوت نامہ مانگیں۔',
     'app.cancel': 'منسوخ کریں',
   },
   'es': {
@@ -484,6 +493,9 @@ const appMessages = <String, Map<String, String>>{
     'app.studentRejected': 'Registro rechazado.',
     'app.passwordLinkExplain':
         'Recibe un enlace nuevo para crear una contraseña. Funciona una vez y caduca en 7 días.',
+    'app.haveInvitation': 'Tengo una invitación',
+    'app.registerExplain': 'Tu institución debe aprobarte antes de que puedas iniciar sesión.',
+    'app.askNewInvitation': 'Pide a tu institución una nueva invitación.',
     'app.cancel': 'Cancelar',
   },
 };

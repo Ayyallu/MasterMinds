@@ -15,7 +15,9 @@ Future<void> _signIn(WidgetTester tester, String identifier, String password) as
   await tester.enterText(_identifier, identifier);
   await tester.enterText(_password, password);
   await tester.pump();
+  await tester.pumpAndSettle(); // typing scrolls as well
   await tester.ensureVisible(_submit);
+  await tester.pumpAndSettle();
   await tester.tap(_submit);
   await tester.pumpAndSettle();
 }

@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { useMe } from "@/components/SessionProvider";
 import { MfaCard } from "@/components/MfaSetup";
 import { PasswordCard } from "@/components/ChangePassword";
+import { DeleteAccountCard } from "@/components/DeleteAccount";
 import {
   Alert,
   AsyncView,
@@ -30,6 +31,7 @@ export default function SettingsPage() {
       <PageHeader title={tr("adminSettings.security")} subtitle={tr("adminSettings.manageYourPasswordAndMulti")} />
       <div className="grid grid-cards" style={{ alignItems: "start" }}>
         <PasswordCard />
+        {!me.is_super_admin && <DeleteAccountCard />}
         {me.is_super_admin && <MfaCard enabled={Boolean(me.mfa_enabled)} />}
         {me.is_super_admin && me.mfa_enabled && <SuperAdminsCard meId={me.id} />}
       </div>

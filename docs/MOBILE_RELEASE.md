@@ -82,7 +82,7 @@ Answers for Google's "Data safety" and Apple's "App Privacy", as the app is toda
 | Shared with others | Only the chatbot: the question, the latest ones of the same chat and pages of the college's material go from our server to the AI company named in the app, after the student agreed. No name, roll number or email. The app itself has no third-party services |
 | Encrypted on the way | Yes, HTTPS only |
 | Permissions | Internet. For exam reminders only: notifications (asked when the student turns reminders on), vibration, start after a restart, and exact alarms (Google Play may ask why: an exam reminder is useless after the start) |
-| Account deletion | Accounts are made by the college; the app does not create any. In-app deletion requests come with US-70 and US-105, before the app may create accounts |
+| Account deletion | In the app: Profile (staff: Settings) -> Delete my account. On the web, also without the app: `https://<website>/delete-account`. The college decides about each request; what it keeps is listed on both pages |
 | Access for reviewers | A synthetic test college with a student account, an open exam and a faculty account. Enter the sign-in details in the store's form, never here |
 
 The privacy policy needs a public web page (owner).

@@ -535,18 +535,27 @@ async def confirm_password_reset(
     await _revoke_all_user_tokens(session, user.id)
 
 
+async def _check_own_password(user: User, password: str) -> str:
+    # A stolen access token must not allow unlimited guesses at the password.
+    key = f"password-change|{user.id}"
+    if await rate_limit.is_limited(key, PASSWORD_CHANGE_MAX_ATTEMPTS, CODE_WINDOW_SECONDS):
+        raise AuthError("Too many attempts; try again later.", status_code=429)
+    if not await verify_password_async(password, user.hashed_password):
+        raise AuthError("Current password is incorrect", status_code=400)
+    return key
+
+
+async def confirm_own_password(user: User, password: str) -> None:
+    await rate_limit.reset(await _check_own_password(user, password))
+
+
 async def change_password(
     session: AsyncSession, user: User, current: str, new_password: str,
     keep_refresh: str | None = None,
 ) -> None:
     """Change your own password. Every other session is signed out; the one
     holding `keep_refresh` (the browser making the change) stays signed in."""
-    # A stolen access token must not allow unlimited guesses at the password.
-    key = f"password-change|{user.id}"
-    if await rate_limit.is_limited(key, PASSWORD_CHANGE_MAX_ATTEMPTS, CODE_WINDOW_SECONDS):
-        raise AuthError("Too many attempts; try again later.", status_code=429)
-    if not await verify_password_async(current, user.hashed_password):
-        raise AuthError("Current password is incorrect", status_code=400)
+    key = await _check_own_password(user, current)
     if user.must_change_password and new_password == current:
         raise AuthError("Choose a password different from the one you were given", status_code=400)
     await rate_limit.reset(key)

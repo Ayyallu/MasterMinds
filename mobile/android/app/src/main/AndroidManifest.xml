@@ -42,6 +42,7 @@
                 <data android:scheme="https" android:host="${linkHost}"/>
                 <data android:path="/login"/>
                 <data android:path="/reset-password"/>
+                <data android:path="/invite"/>
                 <data android:path="/student"/>
                 <data android:path="/admin/questions"/>
                 <data android:pathPattern="/admin/exams/.*"/>

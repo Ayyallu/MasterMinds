@@ -2,7 +2,7 @@
 
 > Request (2026-12-27): user stories for an Android and iOS app that uses the existing API and covers all of the product's logic.
 > Same format as `masterminds_college_user_stories.md`: Mike Cohn's use case plus Gherkin acceptance criteria. Numbering continues from US-65.
-> **Pri** is the build priority: P1 is the first release. Status: US-66 to US-69, US-71 to US-83, US-85, US-86, US-89, US-93, US-102 and B2, B4 to B8 are built (`mobile/`). Of US-103 the version check and the release notes (`docs/MOBILE_RELEASE.md`) are built; the stores and real phones are open. The rest is proposed.
+> **Pri** is the build priority: P1 is the first release. Status: US-66 to US-83, US-85, US-86, US-89, US-93, US-102, US-105 and B1, B2, B4 to B8 are built (`mobile/`). Of US-103 the version check and the release notes (`docs/MOBILE_RELEASE.md`) are built; the stores and real phones are open. The rest is proposed.
 > Coverage: 40 stories. Of the API's 242 endpoints, 221 belong to a story and 21 stay on the website (listed at the end). In each **API** line, `{id}` is the college.
 
 ## Decisions (recommended defaults)
@@ -1757,5 +1757,6 @@ Lowest priority: these tasks are rare and mostly done at a desk. They are here s
 | `GET /health`, `POST /internal/scheduler/tick` | Server operation, not for users |
 | `GET /auth/tenant/{institution_id}/context` | Technical check, not used by the website either |
 | `POST /registrations` | A college applies once, on the public website |
+| `GET /institutions/{id}/deletion-requests`, `PUT .../deletion-requests/records-kept`, `POST .../deletion-requests/{rid}/complete`, `POST .../deletion-requests/{rid}/decline` | Deleting a person's data cannot be undone; the College Admin decides at a desk (US-105) |
 | `GET POST /institutions/{id}/grade-levels`, `GET POST /institutions/{id}/class-groups`, `GET POST /institutions/{id}/teacher-assignments`, `POST /institutions/{id}/enrollments`, `POST /institutions/{id}/enrollments/transfer`, `POST /institutions/{id}/roster/import`, `DELETE PUT /institutions/{id}/grade-levels/{obj_id}`, `DELETE PUT /institutions/{id}/class-groups/{obj_id}`, `GET /institutions/{id}/class-groups/available-for-exam`, `DELETE /institutions/{id}/teacher-assignments/{assignment_id}` | Old class-group model. It stays on the website (owner decision 3); the app uses programmes, batches, sections and offerings |
 | `POST /institutions/{id}/documents`, `GET /institutions/{id}/documents/{document_id}/download` | Old uploads, replaced by the course syllabus (US-43) |

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api_client.dart';
 import '../../core/strings.dart';
 import '../../core/widgets.dart';
+import '../auth/delete_account.dart';
 import '../auth/screen_choices.dart';
 import '../auth/session.dart';
 import 'exam.dart';
@@ -60,6 +61,8 @@ class ProfileScreen extends ConsumerWidget {
             label: Text(context.tr('password.title')),
             onPressed: () => context.go('/student/password'),
           ),
+          const SizedBox(height: 8),
+          DeleteAccountButton(onPressed: () => context.go('/student/delete-account')),
         ],
       ),
     );

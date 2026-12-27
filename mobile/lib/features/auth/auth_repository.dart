@@ -30,6 +30,27 @@ class AuthRepository {
   Future<void> confirmReset({required String code, required String password}) =>
       _api.post('/auth/password/reset-confirm', body: {'token': code, 'new_password': password});
 
+  /// A student who registers waits for the college's approval (US-70).
+  Future<void> register({
+    required College college,
+    required String rollNumber,
+    required String name,
+    required String password,
+    String? email,
+  }) => _api.post(
+    '/students/self-register',
+    body: {
+      'institution_code': college.code,
+      'register_number': rollNumber,
+      'full_name': name,
+      'password': password,
+      'email': ?email,
+    },
+  );
+
+  Future<void> acceptInvitation({required String code, required String name, required String password}) =>
+      _api.post('/invitations/accept', body: {'token': code, 'full_name': name, 'password': password});
+
   Future<List<College>> searchColleges(String term) async => _read(
     await _api.get('/public/colleges', query: {'q': term}),
     (List<Object?> rows) => [for (final r in rows) College.fromJson(r! as Map<String, Object?>)],

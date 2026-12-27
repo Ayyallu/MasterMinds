@@ -8,6 +8,8 @@ import 'core/api_client.dart';
 import 'core/preferences.dart';
 import 'core/strings.dart';
 import 'core/theme.dart';
+import 'features/auth/delete_account.dart';
+import 'features/auth/join_screens.dart';
 import 'features/auth/links.dart';
 import 'features/auth/login_screen.dart';
 import 'features/auth/password_screens.dart';
@@ -60,8 +62,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (here.hasScheme || here.hasAuthority) return ref.read(linksProvider).open(here);
       final kept = _kept(here);
       final linked = here.queryParameters.containsKey('link');
-      // A password link works for everybody, signed in or not.
-      if (linked && here.path == '/login/reset-password') return null;
+      // A link with a code works for everybody, signed in or not.
+      if (linked && const {'/login/reset-password', '/login/invite'}.contains(here.path)) return null;
       switch (ref.read(sessionProvider)) {
         case SessionStarting() || SessionUnreachable():
           return here.path == '/start' ? null : _with('/start', kept);
@@ -90,6 +92,11 @@ final routerProvider = Provider<GoRouter>((ref) {
           return LoginScreen(key: ValueKey(code), collegeCode: code);
         },
         routes: [
+          GoRoute(path: 'register', builder: (_, _) => const RegisterScreen()),
+          GoRoute(
+            path: 'invite',
+            builder: (_, state) => InviteScreen(key: ValueKey(state.uri.queryParameters['link'])),
+          ),
           GoRoute(path: 'forgot-password', builder: (_, _) => const ForgotPasswordScreen()),
           GoRoute(
             path: 'reset-password',
@@ -106,7 +113,13 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: 'settings',
             builder: (_, _) => _ForStaff((s) => StaffSettings(session: s)),
-            routes: [GoRoute(path: 'password', builder: (_, _) => const ChangePasswordScreen())],
+            routes: [
+              GoRoute(path: 'password', builder: (_, _) => const ChangePasswordScreen()),
+              GoRoute(
+                path: 'delete-account',
+                builder: (_, _) => _ForStaff((s) => DeleteAccountScreen(session: s)),
+              ),
+            ],
           ),
           GoRoute(
             path: 'exams',
@@ -164,6 +177,10 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, _) => _ForStudent((s) => StudentHome(session: s)),
         routes: [
           GoRoute(path: 'password', builder: (_, _) => const ChangePasswordScreen()),
+          GoRoute(
+            path: 'delete-account',
+            builder: (_, _) => _ForStudent((s) => DeleteAccountScreen(session: s)),
+          ),
           GoRoute(
             path: 'profile',
             builder: (_, _) => _ForStudent((s) => ProfileScreen(session: s)),
