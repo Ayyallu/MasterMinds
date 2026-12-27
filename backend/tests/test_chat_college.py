@@ -130,7 +130,7 @@ async def test_an_exam_of_one_course_leaves_college_information_open(client, fac
     await _lock(sessionmaker, inst, course)
     turn = (await client.post(ASK, json=_body(inst, None), headers=h["stu"])).json()
     assert turn["status"] == "answered"
-    assert (await client.post(f"/student/chat/turns/{turn['id']}/report", json={"reason": "Old date"}, headers=h["stu"])).status_code == 409
+    assert (await client.post(f"/student/chat/turns/{turn['id']}/report", json={"reason": "Old date"}, headers=h["stu"])).status_code == 200
     # An exam for the whole college closes everything.
     now = datetime.now(timezone.utc)
     async with sessionmaker() as s:

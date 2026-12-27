@@ -9,6 +9,7 @@ from app.ai.answering import _ANSWER_SYSTEM
 from app.models import AuditEvent, ChatReport, ChatThread, Department, Document, RoleName, User
 from app.services import chat_report_service, chat_thread_service
 from tests.test_ai_generic_generation import _login
+from tests.test_chat_college import _publish
 from tests.test_chat_limits import _ready, ai  # noqa: F401  (fixture)
 from tests.test_chat_sharing import _student, storage_root  # noqa: F401  (fixture)
 from tests.test_chat_threads import ASK, _body, _lock
@@ -172,3 +173,50 @@ async def test_report_outlives_the_chat_but_not_180_days(client, factory, sessio
     await chat_thread_service.sweep(sessionmaker, now + timedelta(days=181))
     async with sessionmaker() as s:
         assert await s.scalar(select(func.count()).select_from(ChatReport)) == 0
+
+
+async def test_answers_about_the_college_go_to_its_admins_only(client, factory, sessionmaker, storage_root, ai):  # noqa: F811
+    """US-81 (B8)."""
+    inst, course, _, h, stu = await _ready(client, factory, sessionmaker)
+    await _publish(client, inst, h)
+    turn = await _asked(client, inst, None, h["stu"], "When may I enter the hall?")
+    r = await _report(client, turn, h["stu"])
+    assert r.status_code == 200, r.text
+    assert (await _report(client, turn, h["stu"])).status_code == 409
+
+    r = await _list(client, inst, h["admin"])
+    [row] = r.json()["reports"]
+    assert (row["course_id"], row["course_code"], row["course_name"], row["answer"]) == (None, None, None, turn["answer"])
+    async with sessionmaker() as s:
+        person = await s.get(User, stu)
+    assert "user_id" not in row and person.full_name not in r.text and person.email not in r.text
+    # Faculty, also a Head of Department, and another college's admin do not get it.
+    async with sessionmaker() as s:
+        s.add(Department(institution_id=inst.id, name="CSE",
+                         hod_user_id=await s.scalar(select(User.id).where(User.email == "lim_fac@example.com"))))
+        await s.commit()
+    base = f"/institutions/{inst.id}/chat/reports/{row['id']}"
+    fix = {"correction": "Up to 15 minutes after the start."}
+    share = {"question": "When may I enter the hall?", "no_exam_questions": True}
+    assert (await _list(client, inst, h["fac"])).json() == {"waiting": 0, "reports": []}
+    assert (await client.post(f"{base}/correct", json=fix, headers=h["fac"])).status_code == 404
+    assert (await client.post(f"{base}/course-material", json=share, headers=h["fac"])).status_code == 404
+    inst2, _, _, h2, _ = await _ready(client, factory, sessionmaker, "LIN", priced=False)
+    r = await client.post(f"/institutions/{inst2.id}/chat/reports/{row['id']}/correct", json=fix, headers=h2["admin"])
+    assert r.status_code == 404
+
+    # Corrected, shown to the student, and published as college information.
+    assert (await client.post(f"{base}/correct", json=fix, headers=h["admin"])).status_code == 200
+    seen = (await client.get(f"/student/chat/threads/{turn['thread_id']}", headers=h["stu"])).json()["turns"][0]
+    assert seen["report"]["correction"] == fix["correction"]
+    r = await client.post(f"{base}/course-material", json=share, headers=h["admin"])
+    assert r.status_code == 200 and r.json()["in_course_material"] is True
+    r = await client.post(f"{base}/correct", json=fix, headers=h["admin"])
+    assert r.status_code == 409 and "college information" in r.json()["detail"]
+    docs = (await client.get(f"/institutions/{inst.id}/chat/documents", headers=h["admin"])).json()["documents"]
+    added = next(d for d in docs if d["title"].startswith(chat_report_service.TITLE))
+    assert added["published_at"]
+    await _asked(client, inst, None, h["stu"], "When may I enter?")
+    assert fix["correction"] in ai.sent[-1]
+    assert (await client.delete(f"/institutions/{inst.id}/chat/documents/{added['id']}", headers=h["admin"])).status_code == 204
+    assert (await _list(client, inst, h["admin"], True)).json()["reports"][0]["in_course_material"] is False

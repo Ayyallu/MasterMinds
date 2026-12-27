@@ -159,7 +159,7 @@ Changes to existing tables:
 | `GET/PUT /institutions/{id}/chat/settings` | College Admin |
 | `PUT /institutions/{id}/courses/{cid}/syllabus/{did}/sharing` | College Admin, the course's HoD and faculty |
 | `POST /institutions/{id}/courses/{cid}/chat/try` | Same people; not saved, counted against the budget |
-| `GET /institutions/{id}/chat/reports`, `POST .../{rid}/correct`, `POST .../{rid}/course-material` | College Admin, the course's HoD and faculty (US-64) |
+| `GET /institutions/{id}/chat/reports`, `POST .../{rid}/correct`, `POST .../{rid}/course-material` | College Admin, the course's HoD and faculty (US-64); about the college: College Admin only (US-81) |
 | `GET/POST /institutions/{id}/chat/documents`, `PUT/DELETE .../{did}`, `POST /institutions/{id}/chat/try` | College Admin (US-65) |
 
 Refusals: 404 for anything not yours, 409 with `locked_until` during an exam,

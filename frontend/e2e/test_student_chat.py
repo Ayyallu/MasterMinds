@@ -235,6 +235,21 @@ def test_report_an_answer_and_see_the_correction(page: Page) -> None:
     assert_accessible(page, "corrected answer")
 
 
+def test_report_an_answer_about_the_college(page: Page) -> None:
+    """US-81: it goes to the College Admins, and the dialog says so."""
+    api = FakeChat()
+    api.college = {"locked": False, "locked_until": None}
+    _open(page, api)
+    page.get_by_label("Ask about").select_option(label="My college")
+    _ask(page, "When may I enter the hall?")
+    page.get_by_role("log").get_by_role("button", name="Report this answer").click()
+    dialog = page.get_by_role("dialog")
+    expect(dialog.get_by_text("go to your college's administrators")).to_be_visible()
+    dialog.get_by_label("What is wrong with it?").fill("Old rule")
+    dialog.get_by_role("button", name="Send report").click()
+    expect(page.get_by_role("log")).to_contain_text("Reported. A correction will appear here.")
+
+
 def test_ask_about_the_college(page: Page) -> None:
     api = FakeChat()
     api.college = {"locked": False, "locked_until": None}
@@ -245,7 +260,7 @@ def test_ask_about_the_college(page: Page) -> None:
     log = page.get_by_role("log")
     _ask(page, "How late can I enter an exam hall?")
     expect(log).to_contain_text("Exam rules, Part 1, published Dec 1, 2026")
-    expect(log.get_by_role("button", name="Report this answer")).to_have_count(0)
+    expect(log.get_by_role("button", name="Report this answer")).to_have_count(1)
     api.reply = {"status": "not_found", "answer": "", "sources": []}
     _ask(page, "What are the hostel fees?")
     expect(log).to_contain_text("Your college has not published anything about this")

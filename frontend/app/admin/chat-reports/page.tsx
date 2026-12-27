@@ -1,7 +1,8 @@
 "use client";
 
 /* US-64: chatbot answers that students reported, for the course's faculty,
-   its Head of Department and College Admins. It never says who sent them. */
+   its Head of Department and College Admins; those about the college go to
+   College Admins only (US-81). It never says who sent them. */
 import { useState } from "react";
 import { api } from "@/lib/api";
 import { tr } from "@/lib/i18n";
@@ -13,8 +14,8 @@ import {
 
 type Report = {
   id: number;
-  course_code: string;
-  course_name: string;
+  course_code: string | null; // null: about the college itself (US-81)
+  course_name: string | null;
   question: string;
   answer: string;
   sources: { title: string; label: string }[];
@@ -60,7 +61,7 @@ export default function ChatReportsPage() {
                   <li key={r.id}>
                     <Card className="stack gap-3">
                       <div className="row between wrap gap-2">
-                        <span className="strong">{r.course_code} {r.course_name}</span>
+                        <span className="strong">{r.course_code ? `${r.course_code} ${r.course_name}` : tr("collegeDocs.title")}</span>
                         <span className="muted text-sm">{new Date(r.created_at).toLocaleDateString(undefined, { dateStyle: "medium" })}</span>
                       </div>
                       <Part label={tr("chatReports.question")} text={r.question} />
@@ -73,14 +74,14 @@ export default function ChatReportsPage() {
                       {r.correction && <Part label={tr("chatReports.correction")} text={r.correction} />}
                       <div className="row wrap gap-2">
                         {r.in_course_material ? (
-                          <Badge tone="success">{tr("chatReports.inMaterial")}</Badge>
+                          <Badge tone="success">{tr(r.course_code ? "chatReports.inMaterial" : "chatReports.inCollege")}</Badge>
                         ) : (
                           <>
                             <Button size="sm" variant={r.correction ? "secondary" : "primary"} onClick={() => setOpen({ report: r, action: "correct" })}>
                               {tr(r.correction ? "chatReports.change" : "chatReports.write")}
                             </Button>
                             {r.correction && (
-                              <Button size="sm" onClick={() => setOpen({ report: r, action: "material" })}>{tr("chatReports.add")}</Button>
+                              <Button size="sm" onClick={() => setOpen({ report: r, action: "material" })}>{tr(r.course_code ? "chatReports.add" : "chatReports.addCollege")}</Button>
                             )}
                           </>
                         )}
@@ -111,7 +112,7 @@ export default function ChatReportsPage() {
           url={`${base}/${open.report.id}/course-material`}
           onClose={() => setOpen(null)}
           onDone={() => {
-            toast.push(tr("chatReports.added"), "success");
+            toast.push(tr(open.report.course_code ? "chatReports.added" : "chatReports.addedCollege"), "success");
             setOpen(null);
             state.reload();
           }}
@@ -192,13 +193,13 @@ function MaterialDialog({ report, url, onClose, onDone }: DialogProps) {
             disabled={!confirmed || question.trim().length < 3}
             onClick={() => void send({ question, no_exam_questions: confirmed })}
           >
-            {tr("chatReports.add")}
+            {tr(report.course_code ? "chatReports.add" : "chatReports.addCollege")}
           </Button>
         </>
       }
     >
       <div className="stack gap-3">
-        <p style={{ margin: 0 }}>{tr("chatReports.addHelp")}</p>
+        <p style={{ margin: 0 }}>{tr(report.course_code ? "chatReports.addHelp" : "chatReports.addHelpCollege")}</p>
         <Field label={tr("chatReports.question")} htmlFor="material-question" hint={tr("chatReports.questionHint")}>
           <Input id="material-question" maxLength={500} value={question} onChange={(e) => setQuestion(e.target.value)} />
         </Field>

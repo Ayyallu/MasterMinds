@@ -34,6 +34,7 @@ EMPTY_MSG = "The file is empty"
 SIZE_MSG = "The file is larger than {mb} MB"
 UNREADABLE_PDF_MSG = "This PDF can't be read (it may be damaged or password-protected)"
 DUPLICATE_MSG = "This file is already uploaded for this course"
+COLLEGE_DUPLICATE_MSG = "This file is already uploaded"
 NOT_FOUND_MSG = "Syllabus not found"
 WRONG_COURSE_MSG = "Choose a syllabus of this course"
 SECTIONS_MSG = "Choose pages or sections of this syllabus"
@@ -274,7 +275,7 @@ async def upload_syllabus(
         ).limit(1)
     )
     if exists is not None:
-        raise AuthError(DUPLICATE_MSG if course_id is not None else "This file is already uploaded", 409)
+        raise AuthError(DUPLICATE_MSG if course_id is not None else COLLEGE_DUPLICATE_MSG, 409)
     ctype, parts, pages = await asyncio.to_thread(extract, content, filename)
     name = _safe_name(filename)
     clean_title = _clean(title or "")[:TITLE_MAX] or None

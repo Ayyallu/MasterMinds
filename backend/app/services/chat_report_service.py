@@ -1,4 +1,5 @@
 """US-64: a student reports a chatbot answer; the course's staff correct it.
+Answers about the college itself (``course_id`` None, US-81) go to its College Admins.
 
 A report is a copy of one question, its answer and sources, and the student's
 reason. Staff never learn who sent it: no endpoint returns ``user_id`` and the
@@ -51,8 +52,6 @@ async def report(session: AsyncSession, current: CurrentUser, turn_id: int, reas
     thread = await session.get(ChatThread, turn.thread_id)
     await chat_service.require_student(session, current, thread.institution_id)
     await chat_lock_service.require_open(session, current, thread.course_id)
-    if thread.course_id is None:
-        raise AuthError("Contact your college about this answer", 409)
     if turn.status != "answered":
         raise AuthError("Only an answer can be reported", 409)
     if await by_turn(session, [turn.id]):
@@ -67,10 +66,15 @@ async def report(session: AsyncSession, current: CurrentUser, turn_id: int, reas
     return row
 
 
+def _is_admin(current: CurrentUser) -> bool:
+    return current.is_super_admin or RoleName.institution_admin.value in current.roles
+
+
 def _mine(current: CurrentUser, institution_id: int):
     """Reports of courses this person manages; the same people as
-    ``outcome_service.can_manage``."""
-    if current.is_super_admin or RoleName.institution_admin.value in current.roles:
+    ``outcome_service.can_manage``. Reports about the college have no course,
+    so only College Admins get them."""
+    if _is_admin(current):
         return ChatReport.institution_id == institution_id
     teaches = select(CourseOffering.course_id).join(
         OfferingFaculty, OfferingFaculty.offering_id == CourseOffering.id
@@ -83,7 +87,7 @@ def _mine(current: CurrentUser, institution_id: int):
     )
 
 
-def staff_view(row: ChatReport, code: str, name: str) -> dict:
+def staff_view(row: ChatReport, code: str | None, name: str | None) -> dict:
     return {
         "id": row.id, "course_id": row.course_id, "course_code": code, "course_name": name,
         "question": row.question, "answer": row.answer, "sources": row.sources, "reason": row.reason,
@@ -97,7 +101,7 @@ async def list_reports(session: AsyncSession, current: CurrentUser, institution_
     mine = _mine(current, institution_id)
     waiting = ChatReport.correction.is_(None)
     rows = await session.execute(
-        select(ChatReport, Course.code, Course.name).join(Course, Course.id == ChatReport.course_id)
+        select(ChatReport, Course.code, Course.name).outerjoin(Course, Course.id == ChatReport.course_id)
         .where(mine, ~waiting if corrected else waiting)
         .order_by(ChatReport.created_at.desc(), ChatReport.id.desc()).limit(MAX_LISTED)
     )
@@ -107,13 +111,18 @@ async def list_reports(session: AsyncSession, current: CurrentUser, institution_
     }
 
 
-async def _managed(session: AsyncSession, current: CurrentUser, institution_id: int, report_id: int) -> tuple[ChatReport, Course]:
+async def _managed(session: AsyncSession, current: CurrentUser, institution_id: int, report_id: int) -> tuple[ChatReport, Course | None]:
     await chat_switch.require(session, institution_id)
     row = await session.get(ChatReport, report_id, with_for_update=True, populate_existing=True)
-    course = await session.get(Course, row.course_id) if row and row.institution_id == institution_id else None
-    if course is None or not await outcome_service.can_manage(session, current, institution_id, course):
+    if row is None or row.institution_id != institution_id:
+        raise AuthError(NOT_FOUND, 404)
+    course = await session.get(Course, row.course_id) if row.course_id is not None else None
+    allowed = _is_admin(current) if course is None else await outcome_service.can_manage(session, current, institution_id, course)
+    if not allowed:
         raise AuthError(NOT_FOUND, 404)
     if row.document_id is not None:
+        if course is None:
+            raise AuthError("This correction is in the college information. Delete it there to change it.", 409)
         raise AuthError("This correction is in the course material. Delete it from the syllabus to change it.", 409)
     return row, course
 
@@ -127,16 +136,17 @@ async def correct(session: AsyncSession, current: CurrentUser, institution_id: i
     if text != row.correction:
         row.correction, row.corrected_at, row.corrected_by_user_id = text, datetime.now(timezone.utc), current.id
         await record_audit(session, "chat.report_corrected", actor_user_id=current.id, institution_id=institution_id,
-                           target=str(row.id), detail={"course_id": course.id})
+                           target=str(row.id), detail={"course_id": row.course_id})
         await session.flush()
-    return staff_view(row, course.code, course.name)
+    return staff_view(row, course and course.code, course and course.name)
 
 
 async def add_to_material(
     session: AsyncSession, current: CurrentUser, institution_id: int, report_id: int,
     *, question: str, no_exam_questions: bool,
 ) -> dict:
-    """Save the correction as a shared document of the course, so the chatbot
+    """Save the correction as a shared document of the course (or a published
+    one of the college), so the chatbot
     can answer every student from it. It is then managed like any other
     document. ``question`` is the staff member's wording, not the student's."""
     row, course = await _managed(session, current, institution_id, report_id)
@@ -147,16 +157,18 @@ async def add_to_material(
         raise AuthError(f"Write the question in {REASON_MIN} to {QUESTION_MAX} characters", 422)
     try:
         doc, _ = await syllabus_service.upload_syllabus(
-            session, current, institution_id, course.id, filename=f"correction-{row.id}.txt",
+            session, current, institution_id, row.course_id, filename=f"correction-{row.id}.txt",
             content=f"Question: {question}\n\nAnswer: {row.correction}\n".encode(), title=f"{TITLE}: {question}",
         )
     except AuthError as exc:
         if exc.message == syllabus_service.DUPLICATE_MSG:
             raise AuthError("This correction is already in the course material", 409) from exc
+        if exc.message == syllabus_service.COLLEGE_DUPLICATE_MSG:
+            raise AuthError("This correction is already in the college information", 409) from exc
         raise
     await syllabus_service.set_shared(
         session, current, institution_id, doc.id, shared=True, no_exam_questions=no_exam_questions
     )
     row.document_id = doc.id
     await session.flush()
-    return staff_view(row, course.code, course.name)
+    return staff_view(row, course and course.code, course and course.name)

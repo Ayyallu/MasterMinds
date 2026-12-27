@@ -364,6 +364,7 @@ function Chat({ me, institutionId }: { me: Me; institutionId: number }) {
       {reporting && (
         <ReportDialog
           turn={reporting}
+          college={about === "college"}
           onClose={() => setReporting(null)}
           onDone={(saved) => {
             setTurns((all) => all.map((x) => (x.client_id === saved.client_id ? saved : x)));
@@ -403,8 +404,8 @@ function Contact({ contact }: { contact: Info["contact"] }) {
   );
 }
 
-/** US-64: shows exactly what the faculty will get, and asks why. */
-function ReportDialog({ turn, onClose, onDone }: { turn: Turn; onClose: () => void; onDone: (saved: Turn) => void }) {
+/** US-64: shows exactly what the faculty (or the college, US-81) will get, and asks why. */
+function ReportDialog({ turn, college, onClose, onDone }: { turn: Turn; college: boolean; onClose: () => void; onDone: (saved: Turn) => void }) {
   const { t } = useT();
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -434,7 +435,7 @@ function ReportDialog({ turn, onClose, onDone }: { turn: Turn; onClose: () => vo
       }
     >
       <div className="stack gap-3">
-        <p style={{ margin: 0 }}>{t("chat.reportHelp")}</p>
+        <p style={{ margin: 0 }}>{t(college ? "chat.reportHelpCollege" : "chat.reportHelp")}</p>
         <div className="chat-copy stack gap-2" tabIndex={0} role="group" aria-label={t("chat.reportCopy")}>
           <p className="strong chat-answer">{turn.question}</p>
           <p className="chat-answer"><MathText text={turn.answer} /></p>
@@ -477,12 +478,12 @@ function TurnView({ turn, contact, college, busy, onRetry, onReport }: {
           </ul>
           {turn.report?.correction && (
             <Alert tone="success">
-              <strong>{t("chat.correction")}</strong>
+              <strong>{t(college ? "chat.correctionCollege" : "chat.correction")}</strong>
               <p className="chat-answer"><MathText text={turn.report.correction} /></p>
             </Alert>
           )}
           {turn.report && !turn.report.correction && <span className="muted text-sm">{t("chat.reported")}</span>}
-          {!college && !turn.report && turn.id !== undefined && (
+          {!turn.report && turn.id !== undefined && (
             <div>
               <Button size="sm" variant="ghost" disabled={busy} onClick={onReport}>{t("chat.report")}</Button>
             </div>

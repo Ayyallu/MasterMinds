@@ -62,11 +62,41 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           );
   });
 
-  Future<void> _showThreads(List<ChatThread> threads) async {
+  Future<void> _delete(ChatThread thread) async {
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(context.tr('chat.deleteTitle')),
+        content: Text(context.tr('chat.deleteBody')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(context.tr('app.cancel'))),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Theme.of(context).colorScheme.onError,
+            ),
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(context.tr('chat.delete')),
+          ),
+        ],
+      ),
+    );
+    if (sure == true && mounted) await _chat.delete(thread);
+  }
+
+  Future<void> _showThreads() async {
     final chosen = await showModalBottomSheet<ChatThread>(
       context: context,
       showDragHandle: true,
-      builder: (context) => SafeArea(child: _Threads(threads)),
+      builder: (context) => SafeArea(
+        child: _Threads(
+          student: _student,
+          onDelete: (thread) {
+            Navigator.pop(context);
+            unawaited(_delete(thread));
+          },
+        ),
+      ),
     );
     if (chosen != null && mounted) await _chat.open(chosen);
   }
@@ -96,7 +126,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             IconButton(
               tooltip: context.tr('chat.previous'),
               icon: const Icon(Icons.history),
-              onPressed: state.busy ? null : () => _showThreads(state.threads),
+              onPressed: state.busy ? null : _showThreads,
             ),
           if (usable && agreed && !state.locked)
             IconButton(
@@ -178,6 +208,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             college: college,
             contact: info.contact,
             onRetry: state.busy ? null : () => _chat.retry(turn),
+            onReport: state.busy
+                ? null
+                : () => showDialog<void>(
+                    context: context,
+                    builder: (_) => _Report(student: _student, turn: turn, college: college),
+                  ),
           ),
       if (state.error case final error?) Notice(error),
       Text(
@@ -299,31 +335,152 @@ class _Consent extends StatelessWidget {
   );
 }
 
-class _Threads extends StatelessWidget {
-  const _Threads(this.threads);
-  final List<ChatThread> threads;
+class _Threads extends ConsumerWidget {
+  const _Threads({required this.student, required this.onDelete});
+  final Student student;
+  final ValueChanged<ChatThread> onDelete;
 
   @override
-  Widget build(BuildContext context) => ListView(
-    shrinkWrap: true,
-    children: [
-      ListTile(
-        title: Semantics(
-          header: true,
-          child: Text(context.tr('chat.previous'), style: Theme.of(context).textTheme.titleLarge),
-        ),
-      ),
-      if (threads.isEmpty) ListTile(title: Text(context.tr('chat.nonePrevious'))),
-      for (final thread in threads)
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Watched, so that chats an exam has closed leave the list.
+    final threads = ref.watch(chatProvider(student).select((s) => s.threads));
+    return ListView(
+      shrinkWrap: true,
+      children: [
         ListTile(
-          title: Text(thread.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-          subtitle: Text(
-            '${thread.course ?? context.tr('chat.college')} · ${showTime(context, thread.lastUsed)}',
+          title: Semantics(
+            header: true,
+            child: Text(context.tr('chat.previous'), style: Theme.of(context).textTheme.titleLarge),
           ),
-          onTap: () => Navigator.pop(context, thread),
         ),
-    ],
-  );
+        if (threads.isEmpty) ListTile(title: Text(context.tr('chat.nonePrevious'))),
+        for (final thread in threads)
+          ListTile(
+            title: Text(thread.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+            subtitle: Text(
+              [
+                thread.course ?? context.tr('chat.college'),
+                showTime(context, thread.lastUsed),
+                if (thread.corrected) context.tr('chat.hasCorrection'),
+              ].join(' · '),
+            ),
+            trailing: IconButton(
+              tooltip: context.tr('chat.deleteNamed', {'title': thread.title}),
+              icon: const Icon(Icons.delete_outline),
+              onPressed: () => onDelete(thread),
+            ),
+            onTap: () => Navigator.pop(context, thread),
+          ),
+      ],
+    );
+  }
+}
+
+/// Shows exactly what is sent, and asks why (US-81).
+class _Report extends ConsumerStatefulWidget {
+  const _Report({required this.student, required this.turn, required this.college});
+  final Student student;
+  final ChatTurn turn;
+  final bool college;
+
+  @override
+  ConsumerState<_Report> createState() => _ReportState();
+}
+
+class _ReportState extends ConsumerState<_Report> {
+  final _reason = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final error = await ref
+        .read(chatProvider(widget.student).notifier)
+        .report(widget.turn, _reason.text.trim());
+    if (mounted) {
+      setState(() {
+        _busy = false;
+        _error = error;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Closes when the report has arrived, and when an exam takes the answer
+    // off the screen.
+    ref.listen(
+      chatProvider(widget.student)
+          .select((s) => s.turns.any((t) => t.clientId == widget.turn.clientId && !t.reported)),
+      (_, open) {
+        if (!open) Navigator.pop(context);
+      },
+    );
+    final scheme = Theme.of(context).colorScheme;
+    return AlertDialog(
+      scrollable: true,
+      title: Text(context.tr('chat.report')),
+      content: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        spacing: 12,
+        children: [
+          Text(context.tr(widget.college ? 'chat.reportHelpCollege' : 'chat.reportHelp')),
+          Semantics(
+            container: true,
+            label: context.tr('chat.reportCopy'),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border.all(color: scheme.outlineVariant),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 8,
+                  children: [
+                    Text(widget.turn.question, style: Theme.of(context).textTheme.titleSmall),
+                    MathText(widget.turn.answer),
+                    for (final s in widget.turn.sources)
+                      IconLine(Icons.description_outlined, '${s.title}, ${s.label}'),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          TextField(
+            controller: _reason,
+            minLines: 2,
+            maxLines: 5,
+            maxLength: 500,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: InputDecoration(labelText: context.tr('chat.reportReason')),
+          ),
+          if (_error case final error?) Notice(error),
+        ],
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(context.tr('app.cancel'))),
+        ValueListenableBuilder(
+          valueListenable: _reason,
+          builder: (context, value, _) => FilledButton(
+            onPressed: _busy || value.text.trim().length < 3 ? null : _send,
+            child: Text(context.tr('chat.reportSend')),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 class _Turn extends StatelessWidget {
@@ -333,11 +490,13 @@ class _Turn extends StatelessWidget {
     required this.college,
     required this.contact,
     required this.onRetry,
+    required this.onReport,
   });
   final ChatTurn turn;
   final bool college;
   final Contact? contact;
   final VoidCallback? onRetry;
+  final VoidCallback? onReport;
 
   @override
   Widget build(BuildContext context) {
@@ -389,6 +548,21 @@ class _Turn extends StatelessWidget {
     TurnStatus.answered => [
       MathText(turn.answer, style: Theme.of(context).textTheme.bodyLarge),
       for (final source in turn.sources) IconLine(Icons.description_outlined, _source(context, source)),
+      if (turn.correction case final correction?) ...[
+        const Divider(height: 8),
+        Text(
+          context.tr(college ? 'chat.correctionCollege' : 'chat.correction'),
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        MathText(correction, style: Theme.of(context).textTheme.bodyLarge),
+      ] else if (turn.reported)
+        IconLine(Icons.flag_outlined, context.tr('chat.reported'))
+      else if (turn.id != null)
+        TextButton.icon(
+          icon: const Icon(Icons.flag_outlined),
+          label: Text(context.tr('chat.report')),
+          onPressed: onReport,
+        ),
     ],
     TurnStatus.notFound => [
       Text(context.tr(college ? 'chat.notFoundCollege' : 'chat.notFound')),
