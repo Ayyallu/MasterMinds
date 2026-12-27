@@ -47,10 +47,12 @@ class _QuestionFormState extends ConsumerState<QuestionForm> {
   late bool? _true = _q?.type != 'true_false'
       ? null
       : _q!.options.where((o) => o.correct).firstOrNull?.text.toLowerCase() == 'true';
-  late final List<_Option> _options =
-      const {'single_mcq', 'multi_mcq'}.contains(_q?.type) && _q.options.isNotEmpty
-      ? [for (final o in _q!.options) _Option(o.text, o.correct)]
-      : [_Option(), _Option()];
+  late final List<_Option> _options = switch (_q) {
+    Question(type: 'single_mcq' || 'multi_mcq', :final options) when options.isNotEmpty => [
+      for (final o in options) _Option(o.text, o.correct),
+    ],
+    _ => [_Option(), _Option()],
+  };
   bool _changed = false;
 
   bool get _isChoice => _type == 'single_mcq' || _type == 'multi_mcq';
