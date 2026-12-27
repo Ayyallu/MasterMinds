@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart' show DateFormat;
@@ -14,23 +16,28 @@ import '../exam/start_exam.dart';
 import 'college_title.dart';
 import 'exam.dart';
 import 'exams.dart';
+import 'reminder_choice.dart';
+import 'reminders.dart';
 
 /// In the phone's time zone, with its name.
-String showTime(BuildContext context, DateTime time) {
+String showTime(BuildContext context, DateTime time) =>
+    showTimeIn(Localizations.localeOf(context).languageCode, time);
+
+String showTimeIn(String language, DateTime time) {
   final local = time.toLocal();
-  final language = Localizations.localeOf(context).languageCode;
   final date = DateFormat.yMMMEd(language).format(local);
   // Clock and zone read left to right in every language.
   final clock = DateFormat.jm(language == 'ur' ? 'en' : language).format(local);
-  return _parts(context, [date, '$clock ${local.timeZoneName}'], ' ');
+  return _join(language == 'ur', [date, '$clock ${local.timeZoneName}'], ' ');
 }
 
 /// Joins texts that may be in different scripts. In a right-to-left language
 /// each keeps its own direction, else numbers and names change places.
 String _parts(BuildContext context, List<String> parts, [String separator = ' · ']) =>
-    Directionality.of(context) == TextDirection.rtl
-    ? parts.map((p) => '\u2068$p\u2069').join(separator)
-    : parts.join(separator);
+    _join(Directionality.of(context) == TextDirection.rtl, parts, separator);
+
+String _join(bool rightToLeft, List<String> parts, String separator) =>
+    rightToLeft ? parts.map((p) => '\u2068$p\u2069').join(separator) : parts.join(separator);
 
 /// Exams by course and released results (US-73).
 class StudentHome extends ConsumerStatefulWidget {
@@ -52,6 +59,7 @@ class _StudentHomeState extends ConsumerState<StudentHome> {
     // An exam may have opened, or a result come out, in the meantime.
     _lifecycle = AppLifecycleListener(
       onResume: () {
+        unawaited(ref.read(remindersProvider.notifier).check());
         ref.invalidate(examsProvider(_student));
         if (ref.read(appUpdateProvider).hasError) ref.invalidate(appUpdateProvider);
       },
@@ -167,6 +175,8 @@ class _StudentHomeState extends ConsumerState<StudentHome> {
           _Empty(context.tr('student.noUpcoming'), context.tr('student.noUpcomingBody'))
         else
           IconLine(Icons.info_outline, context.tr('app.recorded')),
+        if (upcoming.any((e) => e.status == 'scheduled') && !ref.watch(remindersProvider).isChosen)
+          const RemindMeButton(),
         for (final course in courses) ...[
           Text(course.isEmpty ? other : course, style: Theme.of(context).textTheme.titleSmall),
           for (final exam in byCourse[course]!) _ExamCard(exam, student: _student, offline: list.offline),

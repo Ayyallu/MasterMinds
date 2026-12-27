@@ -7,6 +7,7 @@ import '../auth/session.dart';
 import '../auth/session_api.dart';
 import '../exam/leave_log.dart';
 import 'exam.dart';
+import 'reminders.dart';
 
 class ExamList {
   const ExamList(this.exams, this.loadedAt, {this.offline = false});
@@ -25,6 +26,7 @@ final examsProvider = FutureProvider.autoDispose.family<ExamList, Student>((ref,
     final now = DateTime.now();
     store.settle(student.userId, all);
     unawaited(ref.read(leaveLogProvider).sendAll(student.userId));
+    unawaited(ref.read(remindersProvider.notifier).plan(student.userId, all));
     await store.saveExams(student, exams, now);
     return ExamList(exams, now);
   } on SessionEnded {

@@ -65,6 +65,10 @@ abstract interface class LocalSettings {
   String? get theme;
   Future<void> setTheme(String? theme);
 
+  /// Who chose exam reminders on this phone (US-79).
+  int? get remindersFor;
+  Future<void> setRemindersFor(int? userId);
+
   /// True once per installation. iOS keeps Keychain items when an app is
   /// deleted, so a new installation must remove an old session.
   Future<bool> takeFirstRun();
@@ -77,12 +81,13 @@ class PrefsLocalSettings implements LocalSettings {
   static const _installed = 'mm_installed';
   static const _language = 'mm_lang';
   static const _theme = 'mm_theme';
+  static const _reminders = 'mm_reminders';
   final SharedPreferencesWithCache _prefs;
 
   static Future<PrefsLocalSettings> open() async => PrefsLocalSettings(
     await SharedPreferencesWithCache.create(
       cacheOptions: const SharedPreferencesWithCacheOptions(
-        allowList: {_college, _installed, _language, _theme},
+        allowList: {_college, _installed, _language, _theme, _reminders},
       ),
     ),
   );
@@ -114,6 +119,13 @@ class PrefsLocalSettings implements LocalSettings {
   @override
   Future<void> setTheme(String? theme) =>
       theme == null ? _prefs.remove(_theme) : _prefs.setString(_theme, theme);
+
+  @override
+  int? get remindersFor => _prefs.getInt(_reminders);
+
+  @override
+  Future<void> setRemindersFor(int? userId) =>
+      userId == null ? _prefs.remove(_reminders) : _prefs.setInt(_reminders, userId);
 
   @override
   Future<bool> takeFirstRun() async {

@@ -8,6 +8,7 @@ import '../../core/strings.dart';
 import '../../core/widgets.dart';
 import '../auth/session.dart';
 import 'exam.dart';
+import 'reminder_choice.dart';
 
 typedef StudentProfile = Map<String, Object?>;
 
@@ -72,6 +73,8 @@ class ProfileScreen extends ConsumerWidget {
             },
             onChanged: (name) => ref.read(themeProvider.notifier).choose(ThemeMode.values.byName(name)),
           ),
+          const SizedBox(height: 24),
+          const ReminderChoice(),
           const SizedBox(height: 24),
           OutlinedButton.icon(
             icon: const Icon(Icons.lock_outline),

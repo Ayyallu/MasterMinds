@@ -1,5 +1,6 @@
 import Flutter
 import UIKit
+import UserNotifications
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -12,6 +13,8 @@ import UIKit
       self, selector: #selector(coverWindows(_:)), name: UIScene.willDeactivateNotification, object: nil)
     center.addObserver(
       self, selector: #selector(uncoverWindows(_:)), name: UIScene.didActivateNotification, object: nil)
+    // Exam reminders: shown while the app is open, and opened by a tap (US-79).
+    UNUserNotificationCenter.current().delegate = self as UNUserNotificationCenterDelegate
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 

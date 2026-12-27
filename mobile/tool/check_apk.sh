@@ -4,9 +4,11 @@ set -euo pipefail
 apk=$1
 aapt=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
 
+# VIBRATE comes with flutter_local_notifications; the others are for exam
+# reminders too (US-79).
 # DYNAMIC_RECEIVER is the app's own, added by AndroidX; it asks for nothing.
 extra=$("$aapt" dump permissions "$apk" | grep -oP "uses-permission: name='\K[^']+" |
-  grep -vxE 'android\.permission\.INTERNET|com\.masterminds\.app\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION' || true)
+  grep -vxE 'android\.permission\.(INTERNET|POST_NOTIFICATIONS|VIBRATE|RECEIVE_BOOT_COMPLETED|SCHEDULE_EXACT_ALARM)|com\.masterminds\.app\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION' || true)
 if [ -n "$extra" ]; then echo "Unexpected permissions: $extra"; exit 1; fi
 
 manifest=$("$aapt" dump xmltree --file AndroidManifest.xml "$apk")

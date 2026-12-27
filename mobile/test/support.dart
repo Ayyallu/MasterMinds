@@ -11,6 +11,8 @@ import 'package:masterminds_app/core/storage.dart';
 import 'package:masterminds_app/core/widgets.dart';
 import 'package:masterminds_app/features/auth/models.dart';
 import 'package:masterminds_app/features/auth/session.dart';
+import 'package:masterminds_app/features/student/phone_reminders.dart';
+import 'package:masterminds_app/features/student/reminders.dart';
 import 'package:masterminds_app/features/student/user_store.dart';
 
 class MemoryTokens implements TokenStore {
@@ -28,6 +30,10 @@ class MemorySettings implements LocalSettings {
   @override
   College? lastCollege;
   bool firstRun;
+  @override
+  int? remindersFor;
+  @override
+  Future<void> setRemindersFor(int? userId) async => remindersFor = userId;
   @override
   String? language;
   @override
@@ -67,6 +73,55 @@ class MemoryUser extends UserStore {
   Future<void> deleteText(String part) async {
     if (saved.remove(part) != null) deleted = true;
   }
+}
+
+typedef Planned = ({DateTime at, String title, String body, String payload, bool onTime});
+
+class FakePhone implements PhoneReminders {
+  final Map<int, Planned> plans = {};
+  bool isAllowed = false;
+  bool answer = true;
+  bool isOnTime = true;
+  int asked = 0;
+  int settingsOpened = 0;
+  String? launchedBy;
+  late void Function(String) tap;
+
+  @override
+  Future<void> start(void Function(String) onOpened) async {
+    tap = onOpened;
+    if (launchedBy case final payload?) onOpened(payload);
+  }
+
+  @override
+  Future<bool> allowed() async => isAllowed;
+  @override
+  Future<bool> askPermission() async {
+    asked++;
+    return isAllowed = answer;
+  }
+
+  @override
+  Future<void> openSettings() async => settingsOpened++;
+  @override
+  Future<bool> onTime() async => isOnTime;
+  @override
+  Future<void> askOnTime() async => isOnTime = true;
+  @override
+  Future<List<int>> planned() async => plans.keys.toList();
+  @override
+  Future<void> plan({
+    required int id,
+    required DateTime at,
+    required String title,
+    required String body,
+    required String payload,
+    required bool onTime,
+  }) async => plans[id] = (at: at, title: title, body: body, payload: payload, onTime: onTime);
+  @override
+  Future<void> cancel(int id) async => plans.remove(id);
+  @override
+  Future<void> cancelAll() async => plans.clear();
 }
 
 typedef Reply = (int status, Object? body);
@@ -145,7 +200,11 @@ class TestApp {
   final List<Uri> opened = [];
   bool canOpen = true;
   final MemoryUser data = MemoryUser();
+  final FakePhone phone = FakePhone();
   final List<Override> overrides = [];
+
+  ProviderContainer container(WidgetTester tester) =>
+      ProviderScope.containerOf(tester.element(find.byType(MasterMindsApp)));
 
   Future<void> start(WidgetTester tester) async {
     await tester.pumpWidget(
@@ -157,6 +216,7 @@ class TestApp {
           tokenStoreProvider.overrideWithValue(tokens),
           httpClientProvider.overrideWithValue(MockClient(api.call)),
           userStoreProvider.overrideWithValue(data),
+          phoneRemindersProvider.overrideWithValue(phone),
           ...overrides,
           openUrlProvider.overrideWithValue((url) async {
             opened.add(url);

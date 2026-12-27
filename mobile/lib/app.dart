@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'core/api_client.dart';
 import 'core/preferences.dart';
 import 'core/strings.dart';
 import 'core/theme.dart';
@@ -12,6 +15,7 @@ import 'features/auth/status_screens.dart';
 import 'features/exam/exam_screen.dart';
 import 'features/exam/result_screen.dart';
 import 'features/student/profile_screen.dart';
+import 'features/student/reminders.dart';
 import 'features/student/student_home.dart';
 
 bool _isStudentPage(Uri uri) =>
@@ -145,6 +149,7 @@ class _MasterMindsAppState extends ConsumerState<MasterMindsApp> {
   @override
   void initState() {
     super.initState();
+    ref.read(remindersProvider.notifier).onOpened = _openReminder;
     _lifecycle = AppLifecycleListener(onResume: () => ref.read(sessionProvider.notifier).appResumed());
   }
 
@@ -154,8 +159,33 @@ class _MasterMindsAppState extends ConsumerState<MasterMindsApp> {
     super.dispose();
   }
 
+  /// A reminder leads to the home screen of its exam's college, once its
+  /// student is signed in (US-79). It never closes an open exam.
+  Future<void> _openReminder() async {
+    final reminders = ref.read(remindersProvider.notifier);
+    final session = ref.read(sessionProvider);
+    final opened = reminders.opened;
+    if (opened == null || session is! SignedInStudent) return;
+    reminders.opened = null;
+    final router = ref.read(routerProvider);
+    final here = router.routerDelegate.currentConfiguration.uri.path;
+    if (opened.userId != session.me.id || here.startsWith('/student/attempts/')) return;
+    final college = session.me.studentColleges.where((c) => c.id == opened.collegeId).firstOrNull;
+    try {
+      if (college != null) await ref.read(sessionProvider.notifier).switchCollege(college);
+    } on ApiException {
+      /* the switcher on the home screen is there to try again */
+    }
+    if (mounted && ref.read(sessionProvider) is SignedInStudent) router.go('/student');
+  }
+
   @override
-  Widget build(BuildContext context) => MaterialApp.router(
+  Widget build(BuildContext context) {
+    ref.listen(sessionProvider, (_, _) => unawaited(_openReminder()));
+    return _app(context);
+  }
+
+  Widget _app(BuildContext context) => MaterialApp.router(
     title: 'MasterMinds',
     debugShowCheckedModeBanner: false,
     theme: appTheme(Brightness.light),

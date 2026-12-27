@@ -8,6 +8,7 @@ import '../../core/config.dart';
 import '../../core/preferences.dart';
 import '../../core/storage.dart';
 import '../../core/strings.dart';
+import '../student/reminders.dart';
 import '../student/user_store.dart';
 import 'auth_repository.dart';
 import 'models.dart';
@@ -82,6 +83,7 @@ class SessionController extends Notifier<Session> {
   SessionApi get _api => ref.read(sessionApiProvider);
   UserStore get _user => ref.read(userStoreProvider);
   LocalSettings get _settings => ref.read(settingsProvider);
+  Reminders get _reminders => ref.read(remindersProvider.notifier);
 
   /// Who goes back to their page after signing in or choosing a password.
   int? _returningUserId;
@@ -132,6 +134,7 @@ class SessionController extends Notifier<Session> {
       return;
     }
     await _user.openFor(last.me, college.code);
+    unawaited(_reminders.signedIn(last.me.id));
     state = SignedInStudent(me: last.me, college: college);
   }
 
@@ -179,6 +182,7 @@ class SessionController extends Notifier<Session> {
     // In this order: were the app killed in between, one person's tokens must
     // never be next to another's saved list.
     await _user.openFor(me, college.code);
+    unawaited(_reminders.signedIn(me.id));
     await _api.keep();
     unawaited(ref.read(languageProvider.notifier).signedIn(me, college.code));
     if (me.mustChangePassword) {
@@ -221,6 +225,7 @@ class SessionController extends Notifier<Session> {
   }
 
   Future<void> signOut() async {
+    unawaited(_reminders.signedOut());
     await _user.delete();
     await _api.close();
     _returningUserId = null;

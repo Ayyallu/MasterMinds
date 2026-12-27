@@ -58,6 +58,7 @@ Use a synthetic college, one Android phone (if possible with 3 GB of memory) and
 6. Let the time run out once with and once without a connection.
 7. The app switcher shows no picture of the exam.
 8. Turn on TalkBack or VoiceOver and answer one question of each type.
+9. Turn on reminders with an exam that starts in 20 minutes, and restart the phone: the reminder comes 5 minutes later, shows the title and start time on the locked phone, and opens the app when tapped. On Android 14 or newer, try it with and without "Alarms & reminders" allowed.
 
 ## 5. What the stores ask
 
@@ -70,7 +71,7 @@ Answers for Google's "Data safety" and Apple's "App Privacy", as the app is toda
 | Used for | Running the app only. No advertising, no analytics, no tracking |
 | Shared with others | No. The app has no third-party services; the AI chatbot is not in it |
 | Encrypted on the way | Yes, HTTPS only |
-| Permissions | Internet only |
+| Permissions | Internet. For exam reminders only: notifications (asked when the student turns reminders on), vibration, start after a restart, and exact alarms (Google Play may ask why: an exam reminder is useless after the start) |
 | Account deletion | Accounts are made by the college; the app does not create any. In-app deletion requests come with US-70 and US-105, before the app may create accounts |
 | Access for reviewers | A synthetic test college with a student account and an open exam. Enter the sign-in details in the store's form, never here |
 

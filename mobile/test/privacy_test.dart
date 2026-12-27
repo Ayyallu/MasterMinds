@@ -22,11 +22,14 @@ void main() {
     expect(report, isNot(contains('token')));
   });
 
-  test('Android asks only for the network and keeps nothing in backups', () {
+  test('Android asks only for the network and reminders, and keeps nothing in backups', () {
     final manifest = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
     expect(
       [for (final m in RegExp('uses-permission[^>]*name="([^"]+)"').allMatches(manifest)) m[1]],
-      ['android.permission.INTERNET'],
+      [
+        for (final p in ['INTERNET', 'RECEIVE_BOOT_COMPLETED', 'SCHEDULE_EXACT_ALARM'])
+          'android.permission.$p',
+      ],
     );
     expect(manifest, contains('android:allowBackup="false"'));
     expect(manifest, contains('android:usesCleartextTraffic="false"'));

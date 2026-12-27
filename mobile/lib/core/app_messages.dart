@@ -54,6 +54,14 @@ const appMessages = <String, Map<String, String>>{
     'app.notReleased': 'Submitted. The result is not released yet.',
     'app.noAttempts': 'No attempts left',
     'app.marks': '{marks} out of {total}',
+    'app.reminders': 'Exam reminders',
+    'app.remindersBody': '24 hours and 15 minutes before an exam starts',
+    'app.remindMe': 'Remind me before exams',
+    'app.remindersBlocked':
+        "Notifications are off for this app. Turn them on in the phone's settings to get reminders.",
+    'app.remindersLate': 'This phone may show reminders late, even after the start. Allow alarms and reminders in its settings to get them on time.',
+    'app.openSettings': 'Open settings',
+    'app.reminderBody': 'Starts {when}',
     'app.cancel': 'Cancel',
   },
   'hi': {
@@ -106,6 +114,14 @@ const appMessages = <String, Map<String, String>>{
     'app.notReleased': 'जमा हो गया। परिणाम अभी जारी नहीं हुआ है।',
     'app.noAttempts': 'कोई प्रयास बाकी नहीं',
     'app.marks': '{total} में से {marks}',
+    'app.reminders': 'परीक्षा रिमाइंडर',
+    'app.remindersBody': 'परीक्षा शुरू होने से 24 घंटे और 15 मिनट पहले',
+    'app.remindMe': 'परीक्षा से पहले याद दिलाएँ',
+    'app.remindersBlocked':
+        'इस ऐप के लिए सूचनाएँ बंद हैं। रिमाइंडर पाने के लिए इन्हें फ़ोन की सेटिंग में चालू करें।',
+    'app.remindersLate': 'यह फ़ोन रिमाइंडर देर से, परीक्षा शुरू होने के बाद भी, दिखा सकता है। समय पर पाने के लिए इसकी सेटिंग में अलार्म और रिमाइंडर की अनुमति दें।',
+    'app.openSettings': 'सेटिंग खोलें',
+    'app.reminderBody': 'शुरू: {when}',
     'app.cancel': 'रद्द करें',
   },
   'ur': {
@@ -159,6 +175,14 @@ const appMessages = <String, Map<String, String>>{
     'app.notReleased': 'جمع ہو گیا۔ نتیجہ ابھی جاری نہیں ہوا۔',
     'app.noAttempts': 'کوئی کوشش باقی نہیں',
     'app.marks': '{total} میں سے {marks}',
+    'app.reminders': 'امتحان کی یاد دہانی',
+    'app.remindersBody': 'امتحان شروع ہونے سے 24 گھنٹے اور 15 منٹ پہلے',
+    'app.remindMe': 'امتحان سے پہلے یاد دلائیں',
+    'app.remindersBlocked':
+        'اس ایپ کے لیے اطلاعات بند ہیں۔ یاد دہانی کے لیے انہیں فون کی ترتیبات میں آن کریں۔',
+    'app.remindersLate': 'یہ فون یاد دہانی دیر سے، امتحان شروع ہونے کے بعد بھی، دکھا سکتا ہے۔ وقت پر پانے کے لیے اس کی ترتیبات میں الارم اور یاد دہانی کی اجازت دیں۔',
+    'app.openSettings': 'ترتیبات کھولیں',
+    'app.reminderBody': 'آغاز: {when}',
     'app.cancel': 'منسوخ کریں',
   },
   'es': {
@@ -213,6 +237,13 @@ const appMessages = <String, Map<String, String>>{
     'app.notReleased': 'Entregado. El resultado aún no se ha publicado.',
     'app.noAttempts': 'No quedan intentos',
     'app.marks': '{marks} de {total}',
+    'app.reminders': 'Recordatorios de exámenes',
+    'app.remindersBody': '24 horas y 15 minutos antes de que empiece un examen',
+    'app.remindMe': 'Recordarme antes de los exámenes',
+    'app.remindersBlocked': 'Las notificaciones están desactivadas para esta aplicación. Actívalas en los ajustes del teléfono para recibir recordatorios.',
+    'app.remindersLate': 'Este teléfono puede mostrar los recordatorios tarde, incluso después del inicio. Permite alarmas y recordatorios en sus ajustes para recibirlos a tiempo.',
+    'app.openSettings': 'Abrir ajustes',
+    'app.reminderBody': 'Empieza: {when}',
     'app.cancel': 'Cancelar',
   },
 };
