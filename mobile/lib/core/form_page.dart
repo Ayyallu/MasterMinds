@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'api_client.dart';
+import 'dialogs.dart';
 import 'strings.dart';
 import 'widgets.dart';
 
@@ -15,10 +16,14 @@ class FormPage extends StatefulWidget {
     required this.confirm,
     required this.check,
     required this.send,
+    this.unsaved = false,
   });
   final String title;
   final List<Widget> children;
   final String confirm;
+
+  /// Whether going back would lose something, so that it is asked first.
+  final bool unsaved;
 
   /// What is wrong with the entries, before anything is sent.
   final String? Function() check;
@@ -52,7 +57,19 @@ class _FormPageState extends State<FormPage> {
 
   @override
   Widget build(BuildContext context) => PopScope(
-    canPop: !_busy,
+    canPop: !_busy && !widget.unsaved,
+    onPopInvokedWithResult: (popped, _) async {
+      if (popped || _busy) return;
+      final navigator = Navigator.of(context);
+      if (await askFirst(
+        context,
+        title: tr('app.leaveTitle'),
+        body: tr('app.leaveBody'),
+        confirm: tr('app.leave'),
+      )) {
+        navigator.pop();
+      }
+    },
     child: Scaffold(
       appBar: AppBar(title: Text(widget.title)),
       bottomNavigationBar: Padding(
