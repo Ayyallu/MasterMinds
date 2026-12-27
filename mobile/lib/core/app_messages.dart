@@ -146,6 +146,14 @@ const appMessages = <String, Map<String, String>>{
     'app.answerNeeded': 'Choose the correct answer',
     'app.numberNeeded': '{field}: enter a number, such as 42 or 0.5',
     'app.restoreFirst': 'This question is retired. Restore it before changing it.',
+    'app.aiWorking': 'The AI is writing your questions',
+    'app.aiWorkingBody':
+        'This can take a minute or more. You can leave this page or the app; the questions are made anyway.',
+    'app.aiLost': 'It is not known yet whether your questions were made. Checking again never makes or charges them twice.',
+    'app.checkAgain': 'Check again',
+    'app.makeMore': 'Make more questions',
+    'app.sectionsChosen': '{n} chosen',
+    'app.percentOf': '{level} (%)',
     'app.cancel': 'Cancel',
   },
   'hi': {
@@ -293,6 +301,14 @@ const appMessages = <String, Map<String, String>>{
     'app.answerNeeded': 'सही उत्तर चुनें',
     'app.numberNeeded': '{field}: कोई संख्या डालें, जैसे 42 या 0.5',
     'app.restoreFirst': 'यह प्रश्न हटाया गया है। बदलने से पहले इसे बहाल करें।',
+    'app.aiWorking': 'AI आपके प्रश्न लिख रहा है',
+    'app.aiWorkingBody':
+        'इसमें एक मिनट या अधिक लग सकता है। आप यह पृष्ठ या ऐप छोड़ सकते हैं; प्रश्न फिर भी बनेंगे।',
+    'app.aiLost': 'अभी पता नहीं है कि आपके प्रश्न बने या नहीं। दोबारा जाँचने से वे दो बार नहीं बनते और दो बार शुल्क नहीं लगता।',
+    'app.checkAgain': 'फिर से जाँचें',
+    'app.makeMore': 'और प्रश्न बनाएँ',
+    'app.sectionsChosen': '{n} चुने गए',
+    'app.percentOf': '{level} (%)',
     'app.cancel': 'रद्द करें',
   },
   'ur': {
@@ -441,6 +457,14 @@ const appMessages = <String, Map<String, String>>{
     'app.answerNeeded': 'درست جواب منتخب کریں',
     'app.numberNeeded': '{field}: کوئی عدد درج کریں، جیسے 42 یا 0.5',
     'app.restoreFirst': 'یہ سوال ہٹا دیا گیا ہے۔ تبدیل کرنے سے پہلے اسے بحال کریں۔',
+    'app.aiWorking': 'AI آپ کے سوالات لکھ رہا ہے',
+    'app.aiWorkingBody':
+        'اس میں ایک منٹ یا زیادہ لگ سکتا ہے۔ آپ یہ صفحہ یا ایپ چھوڑ سکتے ہیں؛ سوالات پھر بھی بنیں گے۔',
+    'app.aiLost': 'ابھی معلوم نہیں کہ آپ کے سوالات بنے یا نہیں۔ دوبارہ جانچنے سے وہ دو بار نہیں بنتے اور دو بار رقم نہیں لگتی۔',
+    'app.checkAgain': 'دوبارہ جانچیں',
+    'app.makeMore': 'مزید سوالات بنائیں',
+    'app.sectionsChosen': '{n} منتخب',
+    'app.percentOf': '{level} (%)',
     'app.cancel': 'منسوخ کریں',
   },
   'es': {
@@ -588,6 +612,13 @@ const appMessages = <String, Map<String, String>>{
     'app.answerNeeded': 'Elige la respuesta correcta',
     'app.numberNeeded': '{field}: escribe un número, como 42 o 0.5',
     'app.restoreFirst': 'Esta pregunta está retirada. Restáurala antes de cambiarla.',
+    'app.aiWorking': 'La IA está escribiendo tus preguntas',
+    'app.aiWorkingBody': 'Puede tardar un minuto o más. Puedes salir de esta página o de la aplicación; las preguntas se crearán igualmente.',
+    'app.aiLost': 'Aún no se sabe si tus preguntas se crearon. Comprobarlo de nuevo nunca las crea ni las cobra dos veces.',
+    'app.checkAgain': 'Comprobar de nuevo',
+    'app.makeMore': 'Crear más preguntas',
+    'app.sectionsChosen': '{n} elegidas',
+    'app.percentOf': '{level} (%)',
     'app.cancel': 'Cancelar',
   },
 };

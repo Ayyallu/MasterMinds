@@ -18,6 +18,7 @@ import 'features/auth/status_screens.dart';
 import 'features/chat/chat_screen.dart';
 import 'features/exam/exam_screen.dart';
 import 'features/exam/result_screen.dart';
+import 'features/staff/ai_generate.dart';
 import 'features/staff/exam_detail.dart';
 import 'features/staff/exam_form.dart';
 import 'features/staff/exam_results.dart';
@@ -154,6 +155,10 @@ final routerProvider = Provider<GoRouter>((ref) {
                 ],
               ),
             ],
+          ),
+          GoRoute(
+            path: 'ai',
+            builder: (_, _) => _ForStaff((s) => AiGenerate(session: s)),
           ),
           GoRoute(
             path: 'questions',

@@ -103,7 +103,7 @@ void main() {
     await app.start(tester);
     await _menu(tester);
     expect(find.widgetWithText(ListTile, 'Students waiting for approval'), findsOneWidget);
-    await tester.tap(find.widgetWithText(ListTile, 'Open the website'));
+    await tapOn(tester, find.widgetWithText(ListTile, 'Open the website'));
     await tester.pumpAndSettle();
     expect('${app.opened.single}', 'https://mm.example/admin');
   });

@@ -304,6 +304,7 @@ class StaffMenu extends StatelessWidget {
               const Divider(),
               page(Icons.assignment_outlined, 'adminLayout.exams', '/staff/exams'),
               page(Icons.rate_review_outlined, 'adminQuestions.questionBank', '/staff/questions'),
+              page(Icons.auto_awesome_outlined, 'adminAi.aiGeneration', '/staff/ai'),
               if (session.isAdmin) ...[
                 page(Icons.school_outlined, 'adminPeople.students', '/staff/people'),
                 page(Icons.how_to_reg_outlined, 'app.studentsWaiting', '/staff/students'),
