@@ -52,17 +52,24 @@ export async function flushIntegrity(attemptId: string | number): Promise<void> 
   write(attemptId, read(attemptId).filter((e) => !sent.has(e.client_event_id)));
 }
 
-/** Starts watching the tab; returns a function that stops watching. */
-export function watchTabLeaving(attemptId: string | number): () => void {
+/**
+ * Starts watching the tab; returns a function that stops watching.
+ * `serverOffset` gives the milliseconds to add to this device's clock to get
+ * the server's time: the server skips events outside the attempt, so a wrong
+ * device clock would lose them.
+ */
+export function watchTabLeaving(attemptId: string | number, serverOffset: () => number): () => void {
   let hiddenAt: number | null = document.visibilityState === "hidden" ? Date.now() : null;
+  let offset = serverOffset();
   const onChange = () => {
     if (document.visibilityState === "hidden") {
       hiddenAt = Date.now();
+      offset = serverOffset();
       return;
     }
     if (hiddenAt === null) return;
     const seconds = Math.round((Date.now() - hiddenAt) / 1000);
-    const startedAt = new Date(hiddenAt).toISOString();
+    const startedAt = new Date(hiddenAt + offset).toISOString();
     hiddenAt = null;
     if (seconds < MIN_SECONDS) return;
     write(attemptId, [...read(attemptId), { client_event_id: newId(), started_at: startedAt, duration_seconds: seconds }]);
