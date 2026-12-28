@@ -1,7 +1,7 @@
 name: Android test build
 
 # An installable APK for testers, kept for 14 days with the run (docs/MOBILE_RELEASE.md).
-# The server comes from the repository variable STAGING_API_BASE_URL.
+# It uses the staging website.
 # Runs when this file changes on the work branch, or by hand.
 on:
   push:
@@ -16,7 +16,7 @@ env:
   # Keep in step with mobile.yml.
   FLUTTER_VERSION: "3.50.4"
   FLUTTER_COMMIT: fd84ba6db81a704a5cc59ea539c3ecc244c930b3
-  API_BASE_URL: ${{ vars.STAGING_API_BASE_URL || 'https://example.invalid/api' }}
+  API_BASE_URL: https://masterminds-web.aa-ak5691.workers.dev/api
 
 jobs:
   apk:
@@ -32,7 +32,7 @@ jobs:
           java-version: '21'
       - name: Check the server's address
         run: |
-          [[ "$API_BASE_URL" =~ ^https://([A-Za-z0-9.-]+)/api$ ]] || { echo "Set the repository variable STAGING_API_BASE_URL to https://<website>/api"; exit 1; }
+          [[ "$API_BASE_URL" =~ ^https://([A-Za-z0-9.-]+)/api$ ]] || { echo "API_BASE_URL must be https://<website>/api"; exit 1; }
           echo "LINK_HOST=${BASH_REMATCH[1]}" >> "$GITHUB_ENV"
       - name: Install Flutter
         run: |
