@@ -25,7 +25,7 @@ from app.models import (
     ScoreHistory,
     User,
 )
-from app.services import notification_service
+from app.services import notification_service, question_image_service
 from app.services.auth_service import AuthError, record_audit
 
 
@@ -470,27 +470,29 @@ async def student_result(
         version = await session.get(QuestionVersion, vid)
         given = answers.get(vid, {})
         selected = set(given.get("selected_option_ids") or [])
-        texts = {
-            o.id: o.text
+        rows = {
+            o.id: o
             for o in (await session.scalars(
                 select(QuestionOption).where(QuestionOption.question_version_id == vid)
             )).all()
         }
-        order = sq.get("option_order") or sorted(texts)
-        questions.append({
+        order = sq.get("option_order") or sorted(rows)
+        questions.append(question_image_service.with_image({
             "version_id": vid,
             "type": version.type if version else sq.get("type"),
             "text": version.text if version else "",
             "options": [
-                {"id": oid, "text": texts[oid], "selected": oid in selected}
-                for oid in order if oid in texts
+                question_image_service.with_image(
+                    {"id": oid, "text": rows[oid].text, "selected": oid in selected}, rows[oid]
+                )
+                for oid in order if oid in rows
             ],
             "your_answer": given.get("numerical_value") or None,
             "answered": bool(selected) or bool(given.get("numerical_value")),
             "marks": b["marks"],
             "awarded": b["awarded"],
             "correct": b["correct"],
-        })
+        }, version))
     return {
         "attempt_id": attempt_id,
         "exam_id": attempt.exam_id,

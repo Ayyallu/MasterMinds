@@ -4,6 +4,7 @@ import '../../core/format.dart';
 import '../../core/strings.dart';
 import '../../core/widgets.dart';
 import '../exam/math_text.dart';
+import '../exam/question_image.dart';
 import 'labels.dart';
 import 'questions.dart';
 
@@ -47,6 +48,7 @@ class QuestionCard extends StatelessWidget {
                 isError: false,
               ),
             MathText(q.text, style: Theme.of(context).textTheme.bodyLarge),
+            if (q.image case final image?) QuestionImageView(image),
             for (final option in q.options)
               DecoratedBox(
                 decoration: BoxDecoration(
@@ -69,7 +71,16 @@ class QuestionCard extends StatelessWidget {
                         )
                       else
                         const SizedBox(width: 20),
-                      Expanded(child: MathText(option.text)),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: 8,
+                          children: [
+                            MathText(option.text),
+                            if (option.image case final image?) QuestionImageView(image, maxHeight: 200),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                 ),

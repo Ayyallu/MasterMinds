@@ -95,10 +95,11 @@ void main() {
       'course_id': 1,
       'co_id': 12,
       'bloom_level': 'remember',
+      'image': null,
       'topics': ['processes', 'scheduling'],
       'options': [
-        {'text': 'A program', 'is_correct': true},
-        {'text': 'A disk', 'is_correct': false},
+        {'text': 'A program', 'is_correct': true, 'image': null},
+        {'text': 'A disk', 'is_correct': false, 'image': null},
       ],
     });
     // The drafts are shown, where the new one is.
@@ -176,14 +177,84 @@ void main() {
       'course_id': 1,
       'co_id': 11,
       'bloom_level': 'apply',
+      'image': null,
       'topics': ['scheduling', 'memory'],
       'options': [
-        {'text': 'A', 'is_correct': true},
-        {'text': 'B', 'is_correct': true},
-        {'text': 'C', 'is_correct': false},
+        {'text': 'A', 'is_correct': true, 'image': null},
+        {'text': 'B', 'is_correct': true, 'image': null},
+        {'text': 'C', 'is_correct': false, 'image': null},
       ],
     });
     expect(find.textContaining('Saved as a new draft version.'), findsOneWidget);
+  });
+
+  testWidgets('US-12: an image with alt text for the question and an option; kept, replaced, removed', (
+    tester,
+  ) async {
+    await open(tester);
+    app.api.on['POST $base/question-images'] = (_) => (201, {'id': 5, 'url': '/question-images/5'});
+    app.api.on['GET /question-images/5'] = (_) => (200, onePixelPng);
+    await write(tester);
+    await type(tester, 'Question text', 'Which bulb lights?');
+    await type(tester, 'Option 1', 'A');
+    await type(tester, 'Option 2', 'B');
+    await tapOn(tester, mark(1));
+    // Too large: refused on the phone, nothing is sent.
+    app.files.chosen = (name: 'big.png', bytes: null);
+    await tapOn(tester, find.text('Add image: Question image'));
+    expect(find.text('Use a PNG, JPEG or WebP image up to 2 MB'), findsOneWidget);
+    expect(app.api.to('POST $base/question-images'), isEmpty);
+    app.files.chosen = (name: 'circuit.png', bytes: onePixelPng);
+    await tapOn(tester, find.text('Add image: Question image'));
+    expect(app.api.to('POST $base/question-images'), hasLength(1));
+    await save(tester);
+    expect(find.text('Describe the image for screen-reader users'), findsWidgets);
+    expect(app.api.to(_create), isEmpty);
+    await type(tester, 'Question image: alt text', ' Two bulbs in series ');
+    await tapOn(tester, find.text('Add image: Image for option 2'));
+    await type(tester, 'Image for option 2: alt text', 'Bulb B');
+    await save(tester);
+    final body = app.api.bodyOf(_create);
+    expect(body['image'], {'id': 5, 'alt': 'Two bulbs in series'});
+    expect(
+      [for (final o in body['options']! as List<Object?>) (o! as Map)['image']],
+      [
+        null,
+        {'id': 5, 'alt': 'Bulb B'},
+      ],
+    );
+  });
+
+  testWidgets('US-12: editing keeps the images unless one is removed', (tester) async {
+    final image = {'id': 6, 'url': '/question-images/6', 'alt': 'Graph'};
+    await open(
+      tester,
+      rows: [
+        question(
+          more: {
+            'image': image,
+            'options': [
+              {'id': 1, 'text': 'A', 'is_correct': true, 'image': image},
+              {'id': 2, 'text': 'B', 'is_correct': true},
+              {'id': 3, 'text': 'C', 'is_correct': false},
+            ],
+          },
+        ),
+      ],
+    );
+    app.api.on['GET /question-images/6'] = (_) => (200, onePixelPng);
+    expect(find.bySemanticsLabel(RegExp('Graph')), findsWidgets); // on the card
+    await tapOn(tester, find.byTooltip('More actions'));
+    await tapOn(tester, find.text('Edit'));
+    await tapOn(tester, find.text('Remove image').first);
+    await tapOn(tester, find.text('Save version'));
+    final body = app.api.bodyOf('$_create/4/versions');
+    expect(body['image'], isNull);
+    expect((body['options']! as List<Object?>).first, {
+      'text': 'A',
+      'is_correct': true,
+      'image': {'id': 6, 'alt': 'Graph'},
+    });
   });
 
   testWidgets('going back asks when something was entered', (tester) async {

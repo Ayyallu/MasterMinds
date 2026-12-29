@@ -22,9 +22,21 @@ class ObjectiveCreate(BaseModel):
 
 
 # --- Questions ---
+class ImageRef(BaseModel):
+    """US-12: an uploaded image (POST /institutions/{id}/question-images) and
+    its alt text. The alt text is checked by the service so the refusal reads
+    "Describe the image for screen-reader users"."""
+
+    id: int
+    alt: str = Field(default="", max_length=2000)
+
+
 class OptionIn(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
     is_correct: bool = False
+    # US-12: left out on an edit, the image of the previous version's option
+    # with the same text is kept; null removes it.
+    image: ImageRef | None = None
 
 
 class QuestionCreate(BaseModel):
@@ -46,6 +58,10 @@ class QuestionCreate(BaseModel):
     subject: str | None = Field(default=None, max_length=128)
     grade: str | None = Field(default=None, max_length=64)
     topics: list[str] = Field(default_factory=list, max_length=20)
+
+    # US-12: left out on an edit, the previous version's image is kept;
+    # null removes it.
+    image: ImageRef | None = None
 
     options: list[OptionIn] = Field(default_factory=list)
     numerical_answer: str | None = None

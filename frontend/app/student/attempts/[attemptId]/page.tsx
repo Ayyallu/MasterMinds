@@ -20,6 +20,7 @@ import { Icon } from "@/components/icons";
 import { Alert, Badge, Button, Card, ConfirmDialog, Dialog, LoadingState, Spinner } from "@/components/ui";
 import "../../exam.css";
 import { MathText } from "@/components/MathText";
+import { QuestionImage, type QuestionImageRef } from "@/components/QuestionImage";
 import { tr, useT } from "@/lib/i18n";
 
 type Question = {
@@ -27,7 +28,9 @@ type Question = {
   type: string;
   text: string;
   marks: number;
-  options: { id: number; text: string }[];
+  options: { id: number; text: string; image?: QuestionImageRef }[];
+  /** US-12: an image shown with the question (and alt text). */
+  image?: QuestionImageRef;
   answer: { selected_option_ids?: number[]; numerical_value?: string } | null;
 };
 type Attempt = {
@@ -635,6 +638,7 @@ export default function StudentAttemptPage() {
               </div>
             </div>
             <p style={{ whiteSpace: "pre-wrap", lineHeight: 1.65, fontSize: "var(--text-md)", margin: 0 }}><MathText text={q.text} /></p>
+            <QuestionImage image={q.image} />
 
             {q.type === "numerical" ? (
               <div className="field" style={{ maxWidth: 320 }}>
@@ -670,7 +674,10 @@ export default function StudentAttemptPage() {
                           }
                         }}
                       />
-                      <span><MathText text={option.text} /></span>
+                      <span className="stack gap-2">
+                        <MathText text={option.text} />
+                        <QuestionImage image={option.image} maxHeight={240} />
+                      </span>
                     </label>
                   );
                 })}

@@ -4,10 +4,18 @@ import { useState } from "react";
 import { Alert, Badge, Button, Dialog, Field, StatusBadge, Textarea } from "./ui";
 import { Icon } from "./icons";
 import { MathText } from "./MathText";
+import { QuestionImage, type QuestionImageRef } from "./QuestionImage";
 import { bloomLabel } from "@/lib/outcomes";
 import { tr } from "@/lib/i18n";
 
-export type QuestionOption = { id: number; text: string; order_index?: number; is_correct: boolean | null };
+export type QuestionOption = {
+  id: number;
+  text: string;
+  order_index?: number;
+  is_correct: boolean | null;
+  /** US-12: an optional image with its alt text. */
+  image?: QuestionImageRef | null;
+};
 export type QuestionVersion = {
   /** From question search: whether this user may approve/reject it (admin, or HoD of its course's department). */
   can_review?: boolean;
@@ -37,6 +45,8 @@ export type QuestionVersion = {
   course_id?: number | null;
   /** Gap #3: the reviewer's reason when this version was sent back (staff only). */
   review_note?: string | null;
+  /** US-12: an image shown with the question. */
+  image?: QuestionImageRef | null;
 };
 
 const TYPE_LABEL: Record<string, string> = {
@@ -115,6 +125,7 @@ export function QuestionCard({
       )}
 
       <p style={{ whiteSpace: "pre-wrap", lineHeight: 1.6, margin: 0 }}><MathText text={q.text} /></p>
+      <QuestionImage image={q.image} />
 
       {q.type === "numerical" ? (
         <div className="muted text-sm">
@@ -148,7 +159,10 @@ export function QuestionCard({
                   ) : (
                     <span style={{ width: 16, flex: "none" }} />
                   ))}
-                <span><MathText text={o.text} /></span>
+                <span className="stack gap-2">
+                  <MathText text={o.text} />
+                  <QuestionImage image={o.image} maxHeight={200} />
+                </span>
               </li>
             );
           })}

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../../core/api_client.dart';
 import '../../core/strings.dart';
+import 'question_image.dart';
 
 /// `GET /attempts/{id}`: the questions in this student's order, never keys.
 class Attempt {
@@ -65,6 +66,7 @@ class Question {
     required this.marks,
     required this.options,
     this.answer,
+    this.image,
   });
 
   /// The id of the question's version.
@@ -72,8 +74,11 @@ class Question {
   final String type;
   final String text;
   final num marks;
-  final List<({int id, String text})> options;
+  final List<({int id, String text, QuestionImageRef? image})> options;
   final Answer? answer;
+
+  /// US-12: an image shown with the question.
+  final QuestionImageRef? image;
 
   bool get isNumber => type == 'numerical';
   bool get allowsSeveral => type == 'multi_mcq';
@@ -85,9 +90,10 @@ class Question {
     marks: j['marks']! as num,
     options: [
       for (final o in (j['options']! as List<Object?>).cast<Map<String, Object?>>())
-        (id: o['id']! as int, text: o['text']! as String),
+        (id: o['id']! as int, text: o['text']! as String, image: QuestionImageRef.fromJson(o['image'])),
     ],
     answer: j['answer'] == null ? null : Answer.fromJson(j['answer']! as Map<String, Object?>),
+    image: QuestionImageRef.fromJson(j['image']),
   );
 
   Map<String, Object?> toJson() => {
@@ -96,9 +102,10 @@ class Question {
     'text': text,
     'marks': marks,
     'options': [
-      for (final o in options) {'id': o.id, 'text': o.text},
+      for (final o in options) {'id': o.id, 'text': o.text, 'image': ?o.image?.toJson()},
     ],
     'answer': answer?.toJson(),
+    'image': ?image?.toJson(),
   };
 }
 
