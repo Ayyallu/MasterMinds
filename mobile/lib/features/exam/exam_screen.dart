@@ -304,7 +304,15 @@ class _QuestionView extends StatelessWidget {
           style: theme.textTheme.bodyLarge?.copyWith(fontSize: 17, height: 1.5, fontWeight: FontWeight.w500),
         ),
         if (question.image case final image?) QuestionImageView(image),
-        if (question.isNumber)
+        if (question.textLimit case final limit?)
+          _WrittenField(
+            value: answer?.text ?? '',
+            limit: limit,
+            lines: question.type == 'essay' ? 12 : 4,
+            enabled: state.canEdit,
+            onChanged: (text) => onAnswer(Answer.text(text)),
+          )
+        else if (question.isNumber)
           _NumberField(
             value: answer?.number ?? '',
             enabled: state.canEdit,
@@ -455,6 +463,78 @@ class _NumberFieldState extends State<_NumberField> {
     inputFormatters: [_PlainDigits(), LengthLimitingTextInputFormatter(40)],
     onChanged: widget.onChanged,
   );
+}
+
+/// US-11: a short answer or an essay, with the characters used and allowed.
+class _WrittenField extends StatefulWidget {
+  const _WrittenField({
+    required this.value,
+    required this.limit,
+    required this.lines,
+    required this.enabled,
+    required this.onChanged,
+  });
+  final String value;
+  final int limit;
+  final int lines;
+  final bool enabled;
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<_WrittenField> createState() => _WrittenFieldState();
+}
+
+class _WrittenFieldState extends State<_WrittenField> {
+  late final _text = TextEditingController(text: widget.value);
+
+  @override
+  void didUpdateWidget(_WrittenField old) {
+    super.didUpdateWidget(old);
+    // Loaded again from the server.
+    if (widget.value != old.value && widget.value != _text.text) _text.text = widget.value;
+  }
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => TextField(
+    key: const Key('written'),
+    controller: _text,
+    enabled: widget.enabled,
+    minLines: widget.lines,
+    maxLines: null,
+    keyboardType: TextInputType.multiline,
+    textCapitalization: TextCapitalization.sentences,
+    decoration: InputDecoration(labelText: context.tr('exam.writtenLabel'), alignLabelWithHint: true),
+    inputFormatters: [_CodePointLimit(widget.limit)],
+    buildCounter: (context, {required currentLength, required isFocused, required maxLength}) => Text(
+      context.tr('exam.charCount', {'n': '${_text.text.runes.length}', 'max': '${widget.limit}'}),
+      style: Theme.of(context).textTheme.bodySmall,
+    ),
+    onChanged: widget.onChanged,
+  );
+}
+
+/// The server counts code points, which Hindi and Urdu letters with marks
+/// have more of than visible letters, so the limit counts them too.
+class _CodePointLimit extends TextInputFormatter {
+  _CodePointLimit(this.limit);
+  final int limit;
+
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    final runes = newValue.text.runes;
+    if (runes.length <= limit) return newValue;
+    final text = String.fromCharCodes(runes.take(limit));
+    return TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+  }
 }
 
 /// Keypads type a comma, or Arabic, Urdu or Hindi digits, in some languages.

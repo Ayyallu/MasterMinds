@@ -31,7 +31,7 @@ type Question = {
   options: { id: number; text: string; image?: QuestionImageRef }[];
   /** US-12: an image shown with the question (and alt text). */
   image?: QuestionImageRef;
-  answer: { selected_option_ids?: number[]; numerical_value?: string } | null;
+  answer: { selected_option_ids?: number[]; numerical_value?: string; text?: string } | null;
 };
 type Attempt = {
   id: number;
@@ -44,7 +44,10 @@ type Attempt = {
   seconds_remaining: number;
   questions: Question[];
 };
-type Answer = { selected_option_ids?: number[]; numerical_value?: string };
+type Answer = { selected_option_ids?: number[]; numerical_value?: string; text?: string };
+
+/** US-11: longest answer to a short-answer or essay question (as the server checks). */
+const TEXT_LIMITS: Record<string, number> = { short_answer: 1000, essay: 10000 };
 
 const RESYNC_RETRY_MS = 5000;
 /** Date and performance.now() moving this far apart means sleep or a changed clock. */
@@ -105,6 +108,7 @@ function isAnswered(a: Answer | undefined): boolean {
   if (!a) return false;
   if (a.selected_option_ids && a.selected_option_ids.length > 0) return true;
   if (a.numerical_value != null && a.numerical_value.trim() !== "") return true;
+  if (a.text != null && a.text.trim() !== "") return true;
   return false;
 }
 
@@ -640,7 +644,28 @@ export default function StudentAttemptPage() {
             <p style={{ whiteSpace: "pre-wrap", lineHeight: 1.65, fontSize: "var(--text-md)", margin: 0 }}><MathText text={q.text} /></p>
             <QuestionImage image={q.image} />
 
-            {q.type === "numerical" ? (
+            {TEXT_LIMITS[q.type] ? (
+              <div className="field">
+                <label className="label" htmlFor={`answer-${q.question_version_id}`}>
+                  {t("exam.writtenLabel")}
+                </label>
+                <textarea
+                  id={`answer-${q.question_version_id}`}
+                  className="textarea"
+                  rows={q.type === "essay" ? 14 : 5}
+                  maxLength={TEXT_LIMITS[q.type]}
+                  value={answers[q.question_version_id]?.text ?? ""}
+                  onChange={(e) => setQuestionAnswer(q.question_version_id, { text: e.target.value })}
+                  aria-describedby={`answer-count-${q.question_version_id}`}
+                />
+                <span id={`answer-count-${q.question_version_id}`} className="hint" aria-live="polite">
+                  {t("exam.charCount", {
+                    n: (answers[q.question_version_id]?.text ?? "").length.toLocaleString(),
+                    max: TEXT_LIMITS[q.type].toLocaleString(),
+                  })}
+                </span>
+              </div>
+            ) : q.type === "numerical" ? (
               <div className="field" style={{ maxWidth: 320 }}>
                 <label className="label">{t("exam.numericalLabel")}</label>
                 <input

@@ -457,7 +457,7 @@ class _FormState extends ConsumerState<_Form> {
         label: context.tr('questionForm.type'),
         value: rule.type,
         none: context.tr('examForm.anyType'),
-        options: choices(context, typeTexts),
+        options: choices(context, allTypeTexts),
         onChanged: (value) => _change(() => rule.type = value),
       ),
       const SizedBox(height: 4),

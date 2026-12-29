@@ -5,7 +5,7 @@
 // backoff without the student touching anything.
 import { ApiError } from "./api";
 
-export type Answer = { selected_option_ids?: number[]; numerical_value?: string };
+export type Answer = { selected_option_ids?: number[]; numerical_value?: string; text?: string };
 export type AnswerMap = Record<number, Answer>;
 
 const KEY_PREFIX = "mm_pending_answers_";
@@ -31,6 +31,7 @@ export function loadPending(attemptId: number | string): AnswerMap {
         answer.selected_option_ids = a.selected_option_ids;
       }
       if (typeof a.numerical_value === "string") answer.numerical_value = a.numerical_value;
+      if (typeof a.text === "string") answer.text = a.text; // US-11: short answer or essay
       out[id] = answer;
     }
     return out;

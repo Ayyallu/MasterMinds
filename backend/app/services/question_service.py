@@ -91,6 +91,7 @@ def _apply_version_fields(v: QuestionVersion, data) -> None:
     v.source = data.source
     v.numerical_answer = data.numerical_answer
     v.numerical_tolerance = data.numerical_tolerance
+    v.model_answer = getattr(data, "model_answer", None)
     v.subject = normalize_label(data.subject)
     v.grade_label = normalize_label(data.grade, 64)
     v.topics_key = topics_key(data.topics)
@@ -512,6 +513,8 @@ def serialize(
         ),
         "numerical_answer": version.numerical_answer if include_keys else None,
         "numerical_tolerance": version.numerical_tolerance if include_keys else None,
+        # US-11: staff only, like the answer key.
+        "model_answer": getattr(version, "model_answer", None) if include_keys else None,
         "subject": getattr(version, "subject", None),
         "grade": getattr(version, "grade_label", None),
         "topics": topics_from_key(getattr(version, "topics_key", None)),

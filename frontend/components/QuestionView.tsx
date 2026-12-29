@@ -33,6 +33,8 @@ export type QuestionVersion = {
   options: QuestionOption[];
   numerical_answer: string | null;
   numerical_tolerance: string | null;
+  /** US-11: model answer of a short-answer or essay question (staff only). */
+  model_answer?: string | null;
   /** Institution-independent classification used to match across institutions. */
   subject?: string | null;
   grade?: string | null;
@@ -61,6 +63,12 @@ const TYPE_LABEL: Record<string, string> = {
   },
   get numerical() {
     return tr("questionView.numerical");
+  },
+  get short_answer() {
+    return tr("descriptive.shortAnswer");
+  },
+  get essay() {
+    return tr("descriptive.essay");
   },
 };
 
@@ -127,7 +135,13 @@ export function QuestionCard({
       <p style={{ whiteSpace: "pre-wrap", lineHeight: 1.6, margin: 0 }}><MathText text={q.text} /></p>
       <QuestionImage image={q.image} />
 
-      {q.type === "numerical" ? (
+      {q.type === "short_answer" || q.type === "essay" ? (
+        q.model_answer ? (
+          <p className="muted text-sm" style={{ margin: 0, whiteSpace: "pre-wrap" }}>
+            <strong className="strong">{tr("descriptive.modelAnswer")}</strong> {q.model_answer}
+          </p>
+        ) : null
+      ) : q.type === "numerical" ? (
         <div className="muted text-sm">
           {showsKeys && q.numerical_answer != null ? (
             <span>
