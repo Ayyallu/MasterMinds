@@ -175,6 +175,8 @@ _TYPE_LABELS = {
     "multi_mcq": "multi-select",
     "true_false": "true/false",
     "numerical": "numerical",
+    "short_answer": "short-answer",
+    "essay": "essay",
 }
 
 

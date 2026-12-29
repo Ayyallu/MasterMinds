@@ -9,7 +9,7 @@ import { BLOOM_LEVELS, useCourseOptions, useOutcomes } from "@/lib/outcomes";
 import { tr } from "@/lib/i18n";
 
 type Opt = { text: string; is_correct: boolean };
-type QType = "single_mcq" | "multi_mcq" | "true_false" | "numerical";
+type QType = "single_mcq" | "multi_mcq" | "true_false" | "numerical" | "short_answer" | "essay";
 
 /** Authoring dialog for a new question (or a new version of an existing one). */
 export function QuestionForm({
@@ -45,6 +45,8 @@ export function QuestionForm({
   );
   const [numAnswer, setNumAnswer] = useState(initial?.numerical_answer ?? "");
   const [numTolerance, setNumTolerance] = useState(initial?.numerical_tolerance ?? "");
+  // US-11: staff-only model answer of a short-answer or essay question.
+  const [modelAnswer, setModelAnswer] = useState(initial?.model_answer ?? "");
   // US-42: course, topic, Course Outcome and Bloom's level.
   const courses = useCourseOptions(institutionId);
   const [courseId, setCourseId] = useState<string>(initial?.course_id ? String(initial.course_id) : "");
@@ -74,6 +76,8 @@ export function QuestionForm({
     }
   }
 
+  const isWritten = type === "short_answer" || type === "essay";
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -97,7 +101,9 @@ export function QuestionForm({
         .filter(Boolean),
     };
 
-    if (type === "numerical") {
+    if (isWritten) {
+      body = { ...body, options: [], model_answer: modelAnswer.trim() || null };
+    } else if (type === "numerical") {
       body = { ...body, options: [], numerical_answer: numAnswer.trim(), numerical_tolerance: numTolerance.trim() || null };
     } else if (type === "true_false") {
       body = {
@@ -152,6 +158,8 @@ export function QuestionForm({
               <option value="multi_mcq">{tr("questionForm.multiSelect")}</option>
               <option value="true_false">{tr("questionForm.trueFalse")}</option>
               <option value="numerical">{tr("questionForm.numerical")}</option>
+              <option value="short_answer">{tr("descriptive.shortAnswer")}</option>
+              <option value="essay">{tr("descriptive.essay")}</option>
             </Select>
           </Field>
           <Field label={tr("questionForm.difficulty")}>
@@ -282,6 +290,16 @@ export function QuestionForm({
               <Input value={numTolerance} onChange={(e) => setNumTolerance(e.target.value)} placeholder="e.g. 0.5" inputMode="decimal" aria-label={tr("questionForm.tolerance2")} />
             </Field>
           </div>
+        )}
+
+        {isWritten && (
+          <Field
+            label={tr("descriptive.modelAnswerOptional")}
+            hint={type === "essay" ? tr("descriptive.modelAnswerHintEssay") : tr("descriptive.modelAnswerHintShort")}
+            htmlFor="model-answer"
+          >
+            <Textarea id="model-answer" rows={4} maxLength={10000} value={modelAnswer} onChange={(e) => setModelAnswer(e.target.value)} />
+          </Field>
         )}
 
         <Field label={tr("questionForm.explanationOptional")} hint={tr("questionForm.shownToStaffOnlyNever")}>

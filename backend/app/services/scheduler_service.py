@@ -67,17 +67,20 @@ async def _candidate_exam_ids(maker, now: datetime) -> list[int]:
             )
             .order_by(Exam.id)
         )
-        due = []
+        moves, releases = [], []
         for exam in res.scalars():
-            if time_transition_due(exam, now) or (
+            if time_transition_due(exam, now):
+                moves.append(exam.id)
+            elif (
                 exam.status == ExamStatus.closed.value
                 and exam.result_release_rule == ResultReleaseRule.after_close.value
                 and not exam.results_published
             ):
-                due.append(exam.id)
-            if len(due) >= MAX_EXAMS_PER_TICK:
+                # US-11: these may wait days for marking, so clock moves go first.
+                releases.append(exam.id)
+            if len(moves) >= MAX_EXAMS_PER_TICK:
                 break
-        return due
+        return (moves + releases)[:MAX_EXAMS_PER_TICK]
 
 
 async def _process_exam(maker, exam_id: int, now: datetime) -> bool:

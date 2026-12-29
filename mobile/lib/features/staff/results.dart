@@ -16,6 +16,7 @@ typedef ReportRow = ({
   int? total,
   bool corrected,
   int leftApp,
+  int needsMarking,
 });
 typedef Absentee = ({String name, String? rollNumber});
 
@@ -28,6 +29,8 @@ class ExamReport {
       completed = j['completed']! as int,
       expected = j['expected']! as int,
       showsIntegrity = j['integrity_visible'] as bool? ?? false,
+      hasWritten = j['has_descriptive'] as bool? ?? false,
+      needsMarking = j['needs_marking'] as int? ?? 0,
       rows = [
         for (final r in (j['rows']! as List<Object?>).cast<Map<String, Object?>>())
           (
@@ -40,6 +43,7 @@ class ExamReport {
             total: r['total_marks'] as int?,
             corrected: r['corrected'] as bool? ?? false,
             leftApp: r['integrity_events'] as int? ?? 0,
+            needsMarking: r['needs_marking'] as int? ?? 0,
           ),
       ],
       absentees = [
@@ -60,6 +64,11 @@ class ExamReport {
   final int completed;
   final int expected;
   final bool showsIntegrity;
+
+  /// US-11: the paper has short-answer or essay questions, and how many of
+  /// their answers still need a mark (marked on the website).
+  final bool hasWritten;
+  final int needsMarking;
   final List<ReportRow> rows;
   final List<Absentee> absentees;
   final MarkSheet? sheet;
