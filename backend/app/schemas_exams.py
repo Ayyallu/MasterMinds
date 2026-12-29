@@ -21,9 +21,12 @@ def _check_zone(value: str | None) -> str | None:
     return value.strip()
 
 
-EXAM_TYPES = ("CIA-1", "CIA-2", "Mid-semester", "End-semester", "Quiz", "Practical")
-ExamType = Literal["CIA-1", "CIA-2", "Mid-semester", "End-semester", "Quiz", "Practical"]
+EXAM_TYPES = ("CIA-1", "CIA-2", "Mid-semester", "End-semester", "Quiz", "Practical", "Practice")
+ExamType = Literal["CIA-1", "CIA-2", "Mid-semester", "End-semester", "Quiz", "Practical", "Practice"]
 WEIGHTAGE_MSG = "Enter a weightage between 0 and 100"
+# US-106: practice tests never count, so their weightage is always 0.
+PRACTICE = "Practice"
+PRACTICE_WEIGHTAGE_MSG = "A practice test never counts in internal marks, so its weightage is 0"
 
 
 class DistributionRule(BaseModel):
@@ -80,6 +83,10 @@ class ExamCreate(BaseModel):
     def _check_schedule(self) -> "ExamCreate":
         if self.course_offering_id is not None and self.exam_type is None:
             raise ValueError("Choose an exam type")
+        if self.exam_type == PRACTICE:
+            if self.weightage not in (None, Decimal(0)):
+                raise ValueError(PRACTICE_WEIGHTAGE_MSG)
+            self.weightage = Decimal("0.00")
         if self.exam_type is not None and self.weightage is None:
             raise ValueError(WEIGHTAGE_MSG)
         if self.start_at and self.end_at and self.end_at <= self.start_at:

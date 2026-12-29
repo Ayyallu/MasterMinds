@@ -26,7 +26,9 @@ type Offering = {
   sections: { label: string }[];
 };
 
-export const EXAM_TYPES = ["CIA-1", "CIA-2", "Mid-semester", "End-semester", "Quiz", "Practical"];
+export const EXAM_TYPES = ["CIA-1", "CIA-2", "Mid-semester", "End-semester", "Quiz", "Practical", "Practice"];
+/** US-106: practice tests never count, so their weightage is always 0. */
+export const PRACTICE = "Practice";
 
 /** The draft fields the form can edit (a subset of the exam API's response). */
 export type EditableExam = {
@@ -128,8 +130,8 @@ export function ExamForm({
       setError(tr("examForm.chooseAnExamType"));
       return;
     }
-    const w = Number(weightage);
-    if (weightage.trim() === "" || !Number.isFinite(w) || w < 0 || w > 100) {
+    const w = examType === PRACTICE ? 0 : Number(weightage);
+    if ((examType !== PRACTICE && weightage.trim() === "") || !Number.isFinite(w) || w < 0 || w > 100) {
       setError(tr("examForm.enterAWeightageBetween0"));
       return;
     }
@@ -171,6 +173,7 @@ export function ExamForm({
   }
 
   const totalQuestions = rules.reduce((n, r) => n + (r.count || 0), 0);
+  const practice = examType === PRACTICE;
 
   return (
     <Dialog
@@ -216,20 +219,30 @@ export function ExamForm({
 
         <div className="row gap-3 wrap">
           <Field label={tr("examForm.examType")}>
-            <Select required value={examType} onChange={(e) => setExamType(e.target.value)} aria-label={tr("examForm.examType")} style={{ width: 180 }}>
+            <Select
+              required
+              value={examType}
+              onChange={(e) => {
+                setExamType(e.target.value);
+                if (e.target.value === PRACTICE) setWeightage("0");
+              }}
+              aria-label={tr("examForm.examType")}
+              style={{ width: 180 }}
+            >
               <option value="">{tr("examForm.selectAType")}</option>
               {EXAM_TYPES.map((t) => (
                 <option key={t} value={t}>{t}</option>
               ))}
             </Select>
           </Field>
-          <Field label={tr("examForm.weightage")} hint={tr("examForm.shareOfTheCoursesFinal")}>
+          <Field label={tr("examForm.weightage")} hint={practice ? tr("examForm.practiceNeverCounts") : tr("examForm.shareOfTheCoursesFinal")}>
             <Input
               type="number"
               min={0}
               max={100}
               step={0.01}
-              value={weightage}
+              value={practice ? "0" : weightage}
+              disabled={practice}
               onChange={(e) => setWeightage(e.target.value)}
               aria-label={tr("examForm.weightage2")}
               style={{ width: 120 }}
@@ -241,9 +254,11 @@ export function ExamForm({
           <Field label={tr("examForm.durationMin")}>
             <Input type="number" min={1} value={duration} onChange={(e) => setDuration(Math.max(1, Number(e.target.value) || 1))} aria-label={tr("examForm.durationMinutes")} style={{ width: 120 }} />
           </Field>
-          <Field label={tr("examForm.attemptLimit")}>
-            <Input type="number" min={1} value={attemptLimit} onChange={(e) => setAttemptLimit(Math.max(1, Number(e.target.value) || 1))} aria-label={tr("examForm.attemptLimit")} style={{ width: 120 }} />
-          </Field>
+          {!practice && (
+            <Field label={tr("examForm.attemptLimit")}>
+              <Input type="number" min={1} value={attemptLimit} onChange={(e) => setAttemptLimit(Math.max(1, Number(e.target.value) || 1))} aria-label={tr("examForm.attemptLimit")} style={{ width: 120 }} />
+            </Field>
+          )}
           <Field label={tr("examForm.lateEntryMin")} hint={lateEntry > 0 ? tr("examForm.studentsCannotStartMoreThan", { lateEntry }) : tr("examForm.n0StudentsCanStartAny")}>
             <Input type="number" min={0} max={1440} value={lateEntry} onChange={(e) => setLateEntry(Math.min(1440, Math.max(0, Number(e.target.value) || 0)))} aria-label={tr("examForm.lateEntryMinutes")} style={{ width: 120 }} />
           </Field>
@@ -344,6 +359,8 @@ export function ExamForm({
             <input type="checkbox" checked={negative} onChange={(e) => setNegative(e.target.checked)} />{" "}{tr("examForm.negativeMarking")}
           </label>
         </div>
+
+        {practice && <Alert tone="info">{tr("examForm.practiceNote")}</Alert>}
 
         {error && <Alert tone="error">{error}</Alert>}
       </form>

@@ -26,6 +26,7 @@ from app.models import (
     Term,
 )
 from app.schemas import CurrentUser
+from app.schemas_exams import PRACTICE
 from app.services.auth_service import AuthError, record_audit
 from app.services import notification_service, tenant_refs
 from app.services.exam_audience import faculty_exam_filter, faculty_teaches
@@ -517,8 +518,13 @@ async def submit_for_approval(
     return exam
 
 
+def is_practice(exam: Exam) -> bool:
+    """US-106: a practice test (unmarked, unlimited tries, answers shown after submit)."""
+    return exam.exam_type == PRACTICE
+
+
 async def _eligible_versions(
-    session: AsyncSession, institution_id: int, rule: dict
+    session: AsyncSession, institution_id: int, rule: dict, *, practice: bool = False
 ) -> list[QuestionVersion]:
     stmt = (
         select(QuestionVersion)
@@ -539,6 +545,10 @@ async def _eligible_versions(
             | (Question.is_global.is_(True) & GlobalAdoption.id.is_not(None)),
         )
     )
+    if practice:
+        # US-106: students see a practice test's answers after submitting, so
+        # only questions staff allowed in practice are used.
+        stmt = stmt.where(Question.allowed_in_practice.is_(True))
     if rule.get("type"):
         stmt = stmt.where(QuestionVersion.type == rule["type"])
     if rule.get("difficulty"):
@@ -570,8 +580,9 @@ async def approve(
     used: set[int] = set()
     total_marks = 0
     shortfalls: list[dict] = []
+    practice = is_practice(exam)
     for rule in exam.distribution or []:
-        eligible = await _eligible_versions(session, institution_id, rule)
+        eligible = await _eligible_versions(session, institution_id, rule, practice=practice)
         available = [v for v in eligible if v.id not in used]
         need = rule["count"]
         if len(available) < need:
@@ -584,6 +595,18 @@ async def approve(
             selected.append(v.id)
             total_marks += v.marks
 
+    if shortfalls and practice:
+        lines = "; ".join(
+            f"{_describe_rule(s['rule'])}: needs {s['needed']}, "
+            f"only {s['available']} approved and allowed in practice"
+            for s in shortfalls
+        )
+        raise AuthError(
+            "Not enough approved questions allowed in practice for this practice test. "
+            f"{lines}. Mark more approved questions \"Allowed in practice\" in the "
+            "question bank, or reduce the counts in the blueprint.",
+            400,
+        )
     if shortfalls:
         lines = "; ".join(
             f"{_describe_rule(s['rule'])}: needs {s['needed']}, only {s['available']} approved"

@@ -83,6 +83,20 @@ class _QuestionBankState extends ConsumerState<QuestionBank> {
     if (sent != null) _ended(sent.error, 'adminQuestions.versionRejected');
   }
 
+  /// US-106: on the question itself, so no new version is made.
+  Future<void> _practice(Question q, bool allowed) async {
+    setState(() => _busy = q.versionId);
+    ApiException? error;
+    try {
+      await ref
+          .read(sessionApiProvider)
+          .send('PUT', '$_path/questions/${q.id}/practice', body: {'allowed': allowed});
+    } on ApiException catch (e) {
+      error = e;
+    }
+    _ended(error, allowed ? 'practice.allowedSaved' : 'practice.notAllowedSaved');
+  }
+
   Future<void> _retire(Question q) async {
     if (await askFirst(
       context,
@@ -137,6 +151,10 @@ class _QuestionBankState extends ConsumerState<QuestionBank> {
         }
       : {
           'adminQuestions.edit': () => _write(q),
+          if (q.practice)
+            'app.stopPractice': () => _practice(q, false)
+          else
+            'app.allowPractice': () => _practice(q, true),
           if (_isAdmin || q.status == 'draft' || q.status == 'rejected')
             'adminQuestions.tags': () => _tags(q),
           if (_isAdmin && q.status == 'approved' && q.byAi)

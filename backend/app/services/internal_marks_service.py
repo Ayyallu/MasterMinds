@@ -32,6 +32,7 @@ from app.models import (
     User,
 )
 from app.schemas import CurrentUser
+from app.schemas_exams import PRACTICE
 from app.services.audit_service import _cell
 from app.services.auth_service import AuthError
 from app.services.exam_audience import faculty_teaches
@@ -77,7 +78,9 @@ async def internal_marks(
     for e in exams:
         out_of = int((e.frozen_snapshot or {}).get("total_marks") or 0)
         weight = Decimal(str(e.weightage)) if e.weightage is not None else Decimal(0)
-        if not e.exam_type or weight <= 0:
+        if e.exam_type == PRACTICE:
+            reason = "Practice tests never count"
+        elif not e.exam_type or weight <= 0:
             reason = "No exam type or weightage"
         elif e.status not in HELD:
             reason = "Not held yet"

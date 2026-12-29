@@ -33,6 +33,8 @@ type Question = {
 type Attempt = {
   id: number;
   exam_id: number;
+  /** US-106: a practice attempt's result opens straight after submitting. */
+  practice?: boolean;
   status: string;
   attempt_no: number;
   started_at: string;
@@ -500,9 +502,14 @@ export default function StudentAttemptPage() {
           </span>
           <h1>{t("exam.submittedTitle")}</h1>
           <p className="muted">
-            {t("exam.submittedBody")}
+            {attempt.practice ? t("exam.practiceSubmittedBody") : t("exam.submittedBody")}
           </p>
-          <Link href="/student" className="btn btn-primary" style={{ margin: "0 auto" }}>
+          {attempt.practice && (
+            <Link href={`/student/results/${attempt.id}`} className="btn btn-primary" style={{ margin: "0 auto" }}>
+              {t("exam.seeAnswers")}
+            </Link>
+          )}
+          <Link href="/student" className={`btn ${attempt.practice ? "btn-secondary" : "btn-primary"}`} style={{ margin: "0 auto" }}>
             {t("common.backToDashboard")}
           </Link>
         </Card>

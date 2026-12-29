@@ -61,7 +61,9 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
     final state = ref.watch(examProvider(widget.examKey));
     final attempt = state.attempt;
     if (attempt == null) return _Loading(error: state.loadError, onRetry: () => _exam.load());
-    if (!attempt.isOpen) return _Ended(late: state.late);
+    if (!attempt.isOpen) {
+      return _Ended(late: state.late, practiceResult: attempt.practice ? attempt.id : null);
+    }
     if (attempt.questions.isEmpty) {
       return _Message(
         title: context.tr('exam.noQuestions'),
@@ -623,13 +625,24 @@ class _Loading extends StatelessWidget {
 }
 
 class _Ended extends StatelessWidget {
-  const _Ended({required this.late});
+  const _Ended({required this.late, this.practiceResult});
   final int late;
+
+  /// US-106: the attempt id of a practice test, whose result is ready now.
+  final int? practiceResult;
 
   @override
   Widget build(BuildContext context) => _Message(
     title: context.tr('exam.submittedTitle'),
-    body: [Text(context.tr('app.submittedBody')), if (late > 0) Notice(lateNote(late))],
+    body: [
+      Text(context.tr(practiceResult == null ? 'app.submittedBody' : 'exam.practiceSubmittedBody')),
+      if (late > 0) Notice(lateNote(late)),
+      if (practiceResult case final id?)
+        OutlinedButton(
+          onPressed: () => context.go('/student/results/$id'),
+          child: Text(context.tr('exam.seeAnswers')),
+        ),
+    ],
   );
 }
 

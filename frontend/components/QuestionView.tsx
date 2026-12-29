@@ -37,6 +37,8 @@ export type QuestionVersion = {
   course_id?: number | null;
   /** Gap #3: the reviewer's reason when this version was sent back (staff only). */
   review_note?: string | null;
+  /** US-106: the question may be used in practice tests (from question search). */
+  allowed_in_practice?: boolean;
 };
 
 const TYPE_LABEL: Record<string, string> = {

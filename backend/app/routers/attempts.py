@@ -18,6 +18,7 @@ from app.schemas_attempts import AnswerIn, AnswerSaved, IntegrityEventsIn
 from app.services import attempt_service, integrity_service, scoring_service
 from app.services.auth_service import AuthError
 from app.services.exam_audience import student_can_take
+from app.services.exam_service import is_practice
 
 router = APIRouter(tags=["attempts"])
 
@@ -190,8 +191,12 @@ async def list_student_exams(
             .order_by(ExamAttempt.attempt_no)
         )
         attempts = list(attempts_result.scalars().all())
+        practice = is_practice(exam)
+        if practice:
+            await scoring_service.score_practice_attempts(session, exam, attempts)
         scores: dict[int, AttemptScore] = {}
-        if exam.results_published and attempts:
+        # A practice attempt's own score is the student's as soon as it is done (US-106).
+        if (exam.results_published or practice) and attempts:
             # Released results only (US-52 dashboard); per-question detail stays on the result page.
             score_rows = await session.execute(
                 select(AttemptScore).where(AttemptScore.attempt_id.in_([a.id for a in attempts]))
@@ -217,11 +222,12 @@ async def list_student_exams(
             "duration_minutes": exam.duration_minutes,
             "attempt_limit": exam.attempt_limit,
             "results_published": exam.results_published,
+            "practice": practice,
             "can_start": (
                 exam.status in (ExamStatus.scheduled.value, ExamStatus.live.value)
                 and (exam.start_at is None or ((exam.start_at if exam.start_at.tzinfo else exam.start_at.replace(tzinfo=timezone.utc)) <= now))
                 and (exam.end_at is None or ((exam.end_at if exam.end_at.tzinfo else exam.end_at.replace(tzinfo=timezone.utc)) >= now))
-                and len(attempts) < exam.attempt_limit
+                and (practice or len(attempts) < exam.attempt_limit)
             ),
             "attempts": [{
                 "id": attempt.id,

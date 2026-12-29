@@ -32,6 +32,7 @@ class Question {
       byAi = j['ai_generated'] as bool? ?? false,
       canReview = j['can_review'] as bool? ?? false,
       retired = j['retired'] as bool? ?? false,
+      practice = j['allowed_in_practice'] as bool? ?? false,
       options = [
         for (final o in (j['options'] as List<Object?>? ?? const []).cast<Map<String, Object?>>())
           (id: o['id']! as int, text: o['text']! as String, correct: o['is_correct'] as bool? ?? false),
@@ -60,6 +61,9 @@ class Question {
   final bool byAi;
   final bool canReview;
   final bool retired;
+
+  /// US-106: the question may be used in practice tests.
+  final bool practice;
   final List<QuestionOption> options;
 }
 

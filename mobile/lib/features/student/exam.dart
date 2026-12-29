@@ -20,6 +20,7 @@ class StudentExam {
     this.type,
     this.startAt,
     this.endAt,
+    this.practice = false,
   });
 
   final int id;
@@ -37,6 +38,9 @@ class StudentExam {
   final bool published;
   final bool canStart;
   final List<ExamAttempt> attempts;
+
+  /// US-106: a practice test (unmarked, take it again, answers shown after submit).
+  final bool practice;
 
   ExamAttempt? get inProgress => attempts.where((a) => a.isOpen).firstOrNull;
   Iterable<ExamAttempt> get finished => attempts.where((a) => !a.isOpen);
@@ -58,6 +62,7 @@ class StudentExam {
     attemptLimit: j['attempt_limit']! as int,
     published: j['results_published']! as bool,
     canStart: j['can_start']! as bool,
+    practice: j['practice'] as bool? ?? false,
     attempts: [
       for (final a in (j['attempts']! as List<Object?>).cast<Map<String, Object?>>()) ExamAttempt.fromJson(a),
     ],
@@ -76,6 +81,7 @@ class StudentExam {
     attemptLimit: attemptLimit,
     published: published,
     canStart: false,
+    practice: practice,
     attempts: [...attempts, attempt],
   );
 
@@ -93,6 +99,7 @@ class StudentExam {
     'attempt_limit': attemptLimit,
     'results_published': published,
     'can_start': canStart,
+    'practice': practice,
     'attempts': [for (final a in attempts) a.toJson()],
   };
 

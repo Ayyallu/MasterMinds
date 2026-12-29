@@ -42,12 +42,14 @@ class _StartButtonState extends ConsumerState<StartButton> {
           spacing: 12,
           children: [
             Text(context.tr('app.startTime', {'n': '${exam.durationMinutes}'})),
-            Text(
-              context.tr('app.startAttempt', {
-                'n': '${exam.attempts.length + 1}',
-                'total': '${exam.attemptLimit}',
-              }),
-            ),
+            // US-106: a practice test has no attempt limit.
+            if (!exam.practice)
+              Text(
+                context.tr('app.startAttempt', {
+                  'n': '${exam.attempts.length + 1}',
+                  'total': '${exam.attemptLimit}',
+                }),
+              ),
             Text(context.tr('app.recorded')),
           ],
         ),
@@ -86,7 +88,13 @@ class _StartButtonState extends ConsumerState<StartButton> {
   Widget build(BuildContext context) => FilledButton(
     onPressed: widget.enabled && !_busy ? _start : null,
     child: Text(
-      context.tr('student.start'),
+      context.tr(
+        !widget.exam.practice
+            ? 'student.start'
+            : widget.exam.finished.isEmpty
+            ? 'student.startPractice'
+            : 'student.practiceAgain',
+      ),
       semanticsLabel: context.tr('student.startExam', {'title': widget.exam.title}),
     ),
   );

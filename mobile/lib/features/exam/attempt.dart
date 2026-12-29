@@ -13,10 +13,14 @@ class Attempt {
     required this.deadline,
     required this.secondsLeft,
     required this.questions,
+    this.practice = false,
   });
 
   final int id;
   final int examId;
+
+  /// US-106: a practice attempt, whose result opens straight after submitting.
+  final bool practice;
   final int number;
   final String status;
   final DateTime? deadline;
@@ -28,6 +32,7 @@ class Attempt {
   factory Attempt.fromJson(Map<String, Object?> j) => Attempt(
     id: j['id']! as int,
     examId: j['exam_id']! as int,
+    practice: j['practice'] as bool? ?? false,
     number: j['attempt_no']! as int,
     status: j['status']! as String,
     deadline: DateTime.tryParse(j['deadline_at'] as String? ?? ''),
@@ -49,6 +54,7 @@ class Attempt {
   Map<String, Object?> toJson() => {
     'id': id,
     'exam_id': examId,
+    'practice': practice,
     'attempt_no': number,
     'status': status,
     'deadline_at': deadline?.toIso8601String(),

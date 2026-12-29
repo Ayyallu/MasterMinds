@@ -16,7 +16,10 @@ import 'labels.dart';
 import 'questions.dart';
 import 'staff.dart';
 
-const examTypes = ['CIA-1', 'CIA-2', 'Mid-semester', 'End-semester', 'Quiz', 'Practical'];
+const examTypes = ['CIA-1', 'CIA-2', 'Mid-semester', 'End-semester', 'Quiz', 'Practical', practiceType];
+
+/// US-106: practice tests never count, so their weightage is always 0.
+const practiceType = 'Practice';
 
 /// A new exam, or a draft to change (US-84).
 class ExamForm extends ConsumerWidget {
@@ -230,7 +233,7 @@ class _FormState extends ConsumerState<_Form> {
     if (_title.text.trim().isEmpty) return tr('app.titleRequired');
     if (_offering == null) return tr('examForm.selectACourseOfferingBefore');
     if (_type == null) return tr('examForm.chooseAnExamType');
-    final weight = _weight;
+    final weight = _type == practiceType ? 0 : _weight;
     if (weight == null || weight > 100) return tr('examForm.enterAWeightageBetween0');
     return wholeNumberProblem(tr('examForm.durationMin'), _minutes.text) ??
         wholeNumberProblem(tr('examForm.attemptLimit'), _attempts.text) ??
@@ -246,7 +249,7 @@ class _FormState extends ConsumerState<_Form> {
       'title': _title.text.trim(),
       'course_offering_id': _offering,
       'exam_type': _type,
-      'weightage': _weight,
+      'weightage': _type == practiceType ? 0 : _weight,
       'duration_minutes': int.parse(_minutes.text),
       'attempt_limit': int.parse(_attempts.text),
       'late_entry_minutes': int.parse(_lateEntry.text),
@@ -347,15 +350,22 @@ class _FormState extends ConsumerState<_Form> {
           label: context.tr('examForm.examType'),
           value: _type,
           options: [for (final type in examTypes) (type, type)],
-          onChanged: (type) => _change(() => _type = type),
+          onChanged: (type) => _change(() {
+            _type = type;
+            if (type == practiceType) _weightage.text = '0';
+          }),
         ),
-        NumberField(
-          label: context.tr('examForm.weightage'),
-          helper: context.tr('examForm.shareOfTheCoursesFinal'),
-          controller: _weightage,
-          decimal: true,
-          onChanged: (_) => _change(),
-        ),
+        if (_type == practiceType) ...[
+          Text(context.tr('examForm.practiceNeverCounts'), style: mutedText(context)),
+          Notice(context.tr('examForm.practiceNote'), isError: false),
+        ] else
+          NumberField(
+            label: context.tr('examForm.weightage'),
+            helper: context.tr('examForm.shareOfTheCoursesFinal'),
+            controller: _weightage,
+            decimal: true,
+            onChanged: (_) => _change(),
+          ),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: 12,
@@ -367,13 +377,15 @@ class _FormState extends ConsumerState<_Form> {
                 onChanged: (_) => _change(),
               ),
             ),
-            Expanded(
-              child: NumberField(
-                label: context.tr('examForm.attemptLimit'),
-                controller: _attempts,
-                onChanged: (_) => _change(),
+            // A practice test can be taken again as often as the window allows.
+            if (_type != practiceType)
+              Expanded(
+                child: NumberField(
+                  label: context.tr('examForm.attemptLimit'),
+                  controller: _attempts,
+                  onChanged: (_) => _change(),
+                ),
               ),
-            ),
           ],
         ),
         NumberField(

@@ -46,6 +46,7 @@ from app.models import (
     UserRole,
     UserStatus,
 )
+from app.schemas_exams import PRACTICE
 from app.security import generate_opaque_token, hash_token
 from app.services import push_service
 
@@ -186,6 +187,8 @@ async def exam_scheduled(session: AsyncSession, exam: Exam) -> int:
 
 async def results_published(session: AsyncSession, exam: Exam) -> int:
     """Tell every student who sat the exam that the result is out (once per exam)."""
+    if exam.exam_type == PRACTICE:
+        return 0  # US-106: students see each practice result as they submit
     res = await session.execute(
         select(ExamAttempt.student_user_id).where(ExamAttempt.exam_id == exam.id).distinct()
     )

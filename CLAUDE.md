@@ -32,7 +32,7 @@ Multi-tenant online examination platform for schools and colleges.
 
 - **Phase 11 (cross-institution question reuse):** implemented — reduces AI usage by reusing approved questions across institutions. Question versions carry an institution-independent classification (`subject`, `grade_label`, `topics_key`, normalized lower-case). Institution Admin may **opt in per question** to share an **approved, AI-generated** private question: an **anonymous, detached copy** goes to the global library as `in_review` and needs **Central Academic Reviewer** approval (blocked while the question is in an approved/scheduled/live exam; identical text not duplicated). Before generating, staff get a **library-first** check (`/library/matches`) and can **adopt** matching approved global questions so only the shortfall is generated. **Only adopted global questions are eligible for an institution's exam pools** (previously any approved global question could fill a pool regardless of subject); adoptions may map onto the adopter's own topic. Migration `0010_library_reuse`.
 
-- **Latest migration:** `0045_password_resets` (reset a whole college's passwords).
+- **Latest migration:** `0046_practice_tests` (practice tests, US-106).
 
 **All phases (1 → 11) are implemented and verified.**
 
@@ -185,6 +185,14 @@ Multi-tenant online examination platform for schools and colleges.
 - Counted exams: the offering's exams with an exam type, weightage > 0, held (closed / results_pending / published / archived) and a frozen total. Others are listed in `not_counted` with a reason. Per exam: best scored attempt / exam total x weightage (half-up, 2 decimals); internal total out of the sum of counted weightages (CIA-1 20 + CIA-2 20 → out of 40). No submitted attempt = "Absent", submitted but unscored = "Not scored"; both count 0 and mark the row incomplete. Rows are active registrations of the offering, by roll number.
 - CSV: roll_number, full_name, per exam marks + weighted, internal total, complete (cells guarded with `audit_service._cell`).
 - UI: Courses → open an offering → "Internal marks" card with Export CSV (`components/InternalMarks.tsx`). Tests: `tests/test_internal_marks.py`, `frontend/e2e/test_internal_marks.py`.
+
+## Practice tests (US-106)
+- Owner decision 2026-12-29: a practice test shows the student the correct answer and explanation after they submit. This is the only exception to "never the key": only exams of type `Practice`, only to the student who owns the attempt, only once that attempt is submitted or expired. Every other exam type keeps the 2026-12-22 rule.
+- Exam type `Practice` (`schemas_exams.PRACTICE`, `exam_service.is_practice`): weightage empty or 0 is stored as 0, anything else 422 "A practice test never counts in internal marks, so its weightage is 0". The normal submit/approve/schedule steps apply. Students may start any number of attempts while the window is open (attempt limit and `can_start` ignore it); each attempt gets its own snapshot and shuffle.
+- `questions.allowed_in_practice` (logical question, migration `0046_practice_tests`, default false). `PUT /institutions/{id}/questions/{qid}/practice` `{allowed}` (any staff of the college, no new version; retired questions 409; audit `question.practice_changed`). Search returns `allowed_in_practice` and filters by `practice: true|false`. Approving a practice test picks only approved questions with the flag (adopted global questions never have it); a shortfall says "...allowed in practice...". Pools already pinned are not changed by the flag.
+- Submit scores a practice attempt at once (`scoring_service.score_attempt`); one that expired is scored when its result or the student exam list is opened (`score_practice_attempts`). `GET /attempts/{id}/result` for a practice attempt needs no publishing: 403 "Submit this practice test to see your result" while in progress, then `practice: true`, options with `is_correct`, and per question `correct_answer`, `tolerance`, `explanation`. Marked exams return none of these keys. `/student/exams` adds `practice` and shows practice scores; the attempt view adds `practice`.
+- Not counted: internal marks list it as "Practice tests never count"; no "result is ready" email or push (`notification_service.results_published`). Kept as is: the exam-scheduled email, staff exam report and absentee list, item analysis, chatbot lock.
+- UI: ExamForm offers Practice (weightage locked at 0, no attempt limit); question bank "Allowed in practice" checkbox and filter; student dashboard "Practice" section with "Practice again" and the latest result; the result page shows correct answers and explanations; the submitted screen links to it. App: same student section, result screen and "See answers"; staff exam form type Practice, question bank menu "Allow in practice tests" and a pill. Tests: `tests/test_practice_tests.py`, `frontend/e2e/test_practice_tests.py`, `mobile/test/practice_test.dart`.
 
 ## Head of Department (US-33)
 - `departments.hod_user_id` (migration `0020_department_hod`, FK users SET NULL). `PUT /institutions/{id}/departments/{did}/hod` `{user_id | null}` (College Admin; must be an active faculty member of this college → else 422 "Choose an active faculty member of this college"); audit `department.hod_assigned` / `department.hod_removed` (previous + new user id). The generic department list returns `hod_user_id`.
@@ -489,7 +497,7 @@ Multi-tenant online examination platform for schools and colleges.
 No in-app billing, payments, subscriptions, or payment enforcement.
 
 ## Product decisions (owner, 2026-12-22)
-See `docs/PRODUCT_DECISIONS.md`. In short: no plan limits or usage display; students may see the question and their own answer after release (never the key); keep the class-group model; HoDs review questions and see department reports; re-evaluation stays offline; admin-configured languages (e.g. Spanish, Urdu RTL, Hindi); audit log kept 6 months; no ERP/LMS integration; enforce late entry.
+See `docs/PRODUCT_DECISIONS.md`. In short: no plan limits or usage display; students may see the question and their own answer after release (never the key; practice tests show it after submit, owner decision 2026-12-29, US-106); keep the class-group model; HoDs review questions and see department reports; re-evaluation stays offline; admin-configured languages (e.g. Spanish, Urdu RTL, Hindi); audit log kept 6 months; no ERP/LMS integration; enforce late entry.
 
 ## Layout
 ```

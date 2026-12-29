@@ -11,19 +11,24 @@ import 'math_text.dart';
 
 typedef ResultQuestion = ({
   String text,
-  List<({String text, bool chosen})> options,
+  List<({String text, bool chosen, bool isCorrect})> options,
   bool isNumber,
   String? number,
   bool answered,
   num marks,
   num awarded,
   bool? correct,
+  String? correctNumber,
+  String? tolerance,
+  String? explanation,
 });
 
-/// `GET /attempts/{id}/result`: this student's own answers, never the key.
+/// `GET /attempts/{id}/result`: this student's own answers, never the key,
+/// except for a submitted practice test (US-106, owner decision 2026-12-29).
 class Result {
   Result.fromJson(Map<String, Object?> j)
     : title = j['exam_title'] as String? ?? '',
+      practice = j['practice'] as bool? ?? false,
       number = j['attempt_no'] as int?,
       total = j['total_marks']! as num,
       awarded = j['awarded_marks']! as num,
@@ -33,7 +38,11 @@ class Result {
             text: q['text'] as String? ?? '',
             options: [
               for (final o in (q['options'] as List<Object?>? ?? const []).cast<Map<String, Object?>>())
-                (text: o['text']! as String, chosen: o['selected']! as bool),
+                (
+                  text: o['text']! as String,
+                  chosen: o['selected']! as bool,
+                  isCorrect: o['is_correct'] as bool? ?? false,
+                ),
             ],
             isNumber: q['type'] == 'numerical',
             number: q['your_answer'] as String?,
@@ -41,10 +50,14 @@ class Result {
             marks: q['marks']! as num,
             awarded: q['awarded']! as num,
             correct: q['correct'] as bool?,
+            correctNumber: q['correct_answer'] as String?,
+            tolerance: q['tolerance'] as String?,
+            explanation: q['explanation'] as String?,
           ),
       ];
 
   final String title;
+  final bool practice;
   final int? number;
   final num total;
   final num awarded;
@@ -77,7 +90,10 @@ class ResultScreen extends ConsumerWidget {
           _Total(result),
           for (final (i, question) in result.questions.indexed) _QuestionCard(i + 1, question),
           const SizedBox(height: 16),
-          Text(context.tr('result.noKeyNote'), style: Theme.of(context).textTheme.bodySmall),
+          Text(
+            context.tr(result.practice ? 'result.practiceNote' : 'result.noKeyNote'),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
         ],
       ),
       // The server says why: not released, or not scored.
@@ -245,6 +261,14 @@ class _QuestionCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       MathText(option.text, style: theme.textTheme.bodyLarge),
+                      if (option.isCorrect)
+                        Text(
+                          context.tr('result.correctAnswer'),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.tertiary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
                       if (option.chosen)
                         Text(
                           context.tr('result.yourAnswer'),
@@ -261,6 +285,27 @@ class _QuestionCard extends StatelessWidget {
               Text(context.tr('result.notAnswered'), style: TextStyle(color: scheme.onSurfaceVariant))
             else if (question.isNumber)
               Text('${context.tr('result.yourAnswerIs')}\u2068${question.number}\u2069'),
+            if (question.isNumber && question.correctNumber != null)
+              Text(
+                '${context.tr('result.correctAnswerIs')}\u2068${question.correctNumber}'
+                '${question.tolerance != null && num.tryParse(question.tolerance!) != 0 ? ' \u00b1 ${question.tolerance}' : ''}\u2069',
+              ),
+            if (question.explanation case final explanation? when explanation.isNotEmpty)
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 4,
+                  children: [
+                    Text(context.tr('result.explanation'), style: TextStyle(color: scheme.onSurfaceVariant)),
+                    MathText(explanation, style: theme.textTheme.bodyMedium),
+                  ],
+                ),
+              ),
           ],
         ),
       ),
