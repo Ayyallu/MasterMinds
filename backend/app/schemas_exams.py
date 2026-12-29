@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from app.models import BloomLevel, Difficulty, QuestionType, ResultReleaseRule
+from app.models import DESCRIPTIVE_TYPES, BloomLevel, Difficulty, QuestionType, ResultReleaseRule
 
 
 def _check_zone(value: str | None) -> str | None:
@@ -27,6 +27,11 @@ WEIGHTAGE_MSG = "Enter a weightage between 0 and 100"
 # US-106: practice tests never count, so their weightage is always 0.
 PRACTICE = "Practice"
 PRACTICE_WEIGHTAGE_MSG = "A practice test never counts in internal marks, so its weightage is 0"
+# US-106 with US-11: a practice result is instant, so no answer may need marking.
+PRACTICE_OBJECTIVE_MSG = (
+    "Practice tests use only single-answer, multi-select, true/false and numerical "
+    "questions, because short-answer and essay answers need marking"
+)
 
 
 class DistributionRule(BaseModel):
@@ -87,6 +92,8 @@ class ExamCreate(BaseModel):
             if self.weightage not in (None, Decimal(0)):
                 raise ValueError(PRACTICE_WEIGHTAGE_MSG)
             self.weightage = Decimal("0.00")
+            if any(r.type is not None and r.type.value in DESCRIPTIVE_TYPES for r in self.distribution):
+                raise ValueError(PRACTICE_OBJECTIVE_MSG)
         if self.exam_type is not None and self.weightage is None:
             raise ValueError(WEIGHTAGE_MSG)
         if self.start_at and self.end_at and self.end_at <= self.start_at:

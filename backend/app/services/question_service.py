@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
+    DESCRIPTIVE_TYPES,
     Question,
     QuestionOption,
     QuestionStatus,
@@ -14,6 +15,7 @@ from app.models import (
     QuestionVersion,
 )
 from app.services import notification_service, outcome_service, tenant_refs
+from app.schemas_exams import PRACTICE_OBJECTIVE_MSG
 from app.services.auth_service import AuthError, record_audit
 
 # Upper bound on rows returned by a single search call (hardening).
@@ -177,6 +179,17 @@ async def set_practice(
         raise AuthError(RETIRED_LOCKED, 409)
     if q.allowed_in_practice == allowed:
         return q, False
+    if allowed:
+        # US-11: a short-answer or essay question needs marking, and a practice
+        # result is instant, so it is never allowed (judged by its latest version).
+        latest = await session.scalar(
+            select(QuestionVersion.type)
+            .where(QuestionVersion.question_id == q.id)
+            .order_by(QuestionVersion.version_no.desc())
+            .limit(1)
+        )
+        if latest in DESCRIPTIVE_TYPES:
+            raise AuthError(PRACTICE_OBJECTIVE_MSG, 409)
     q.allowed_in_practice = allowed
     await record_audit(
         session,

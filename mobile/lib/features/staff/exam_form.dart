@@ -352,7 +352,13 @@ class _FormState extends ConsumerState<_Form> {
           options: [for (final type in examTypes) (type, type)],
           onChanged: (type) => _change(() {
             _type = type;
-            if (type == practiceType) _weightage.text = '0';
+            if (type == practiceType) {
+              _weightage.text = '0';
+              // US-11: practice tests use only the four objective types.
+              for (final rule in _rules) {
+                if (writtenTypeTexts.containsKey(rule.type)) rule.type = null;
+              }
+            }
           }),
         ),
         if (_type == practiceType) ...[
@@ -469,7 +475,7 @@ class _FormState extends ConsumerState<_Form> {
         label: context.tr('questionForm.type'),
         value: rule.type,
         none: context.tr('examForm.anyType'),
-        options: choices(context, allTypeTexts),
+        options: choices(context, _type == practiceType ? typeTexts : allTypeTexts),
         onChanged: (value) => _change(() => rule.type = value),
       ),
       const SizedBox(height: 4),

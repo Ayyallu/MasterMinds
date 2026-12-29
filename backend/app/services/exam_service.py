@@ -7,6 +7,7 @@ from sqlalchemy import and_, delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
+    DESCRIPTIVE_TYPES,
     AttemptStatus,
     ClassGroup,
     Course,
@@ -549,8 +550,12 @@ async def _eligible_versions(
     )
     if practice:
         # US-106: students see a practice test's answers after submitting, so
-        # only questions staff allowed in practice are used.
-        stmt = stmt.where(Question.allowed_in_practice.is_(True))
+        # only questions staff allowed in practice are used, and never a
+        # short-answer or essay one (US-11), which would need marking.
+        stmt = stmt.where(
+            Question.allowed_in_practice.is_(True),
+            QuestionVersion.type.not_in(DESCRIPTIVE_TYPES),
+        )
     if rule.get("type"):
         stmt = stmt.where(QuestionVersion.type == rule["type"])
     if rule.get("difficulty"):

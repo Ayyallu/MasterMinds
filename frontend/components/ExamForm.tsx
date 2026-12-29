@@ -224,7 +224,11 @@ export function ExamForm({
               value={examType}
               onChange={(e) => {
                 setExamType(e.target.value);
-                if (e.target.value === PRACTICE) setWeightage("0");
+                if (e.target.value === PRACTICE) {
+                  setWeightage("0");
+                  // US-11: practice tests use only the four objective types.
+                  setRules((p) => p.map((r) => (r.type === "short_answer" || r.type === "essay" ? { ...r, type: "" } : r)));
+                }
               }}
               aria-label={tr("examForm.examType")}
               style={{ width: 180 }}
@@ -296,8 +300,8 @@ export function ExamForm({
                   <option value="multi_mcq">{tr("examForm.multiSelect")}</option>
                   <option value="true_false">{tr("examForm.trueFalse")}</option>
                   <option value="numerical">{tr("examForm.numerical")}</option>
-                  <option value="short_answer">{tr("descriptive.shortAnswer")}</option>
-                  <option value="essay">{tr("descriptive.essay")}</option>
+                  {!practice && <option value="short_answer">{tr("descriptive.shortAnswer")}</option>}
+                  {!practice && <option value="essay">{tr("descriptive.essay")}</option>}
                 </Select>
                 <Select
                   value={r.difficulty}

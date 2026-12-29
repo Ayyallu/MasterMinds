@@ -313,6 +313,8 @@ export default function QuestionBankPage() {
                     )}
                   </>
                 ) : (<>
+                {/* US-11: short-answer and essay questions need marking, so they are never practice questions; an old flag can still be cleared. */}
+                {(q.allowed_in_practice || (q.type !== "short_answer" && q.type !== "essay")) && (
                 <label className="row gap-2 text-sm">
                   <input
                     type="checkbox"
@@ -321,6 +323,7 @@ export default function QuestionBankPage() {
                     onChange={(e) => void setPractice(q, e.target.checked)}
                   />{" "}{tr("practice.allowedInPractice")}
                 </label>
+                )}
                 <Button size="sm" variant="ghost" icon={<Icon.Pencil size={16} />} disabled={actionId != null} onClick={() => setEditingQ(q)}>
                   {tr("adminQuestions.edit")}
                 </Button>

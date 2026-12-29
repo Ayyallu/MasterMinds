@@ -153,7 +153,8 @@ class _QuestionBankState extends ConsumerState<QuestionBank> {
           'adminQuestions.edit': () => _write(q),
           if (q.practice)
             'app.stopPractice': () => _practice(q, false)
-          else
+          // US-11: short-answer and essay questions need marking, so never in practice.
+          else if (!writtenTypeTexts.containsKey(q.type))
             'app.allowPractice': () => _practice(q, true),
           if (_isAdmin || q.status == 'draft' || q.status == 'rejected')
             'adminQuestions.tags': () => _tags(q),

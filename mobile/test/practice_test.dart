@@ -207,4 +207,56 @@ void main() {
     expect(find.text('Question allowed in practice tests'), findsOneWidget);
     expect(find.text('Allowed in practice'), findsOneWidget);
   });
+
+  testWidgets('staff: a practice exam offers only the objective types', (tester) async {
+    final app = staffApp('teacher');
+    app.api.on['GET $base/offerings'] = (_) => (200, [offeringRow(1, 'CS301')]);
+    app.api.on['GET $base/courses/1/outcomes'] = (_) => (200, outcomeList({11: 'CO1'}));
+    await app.start(tester);
+    await app.go(tester, '/staff/exams/new');
+    await type(tester, 'Exam title', 'Unit 1 practice');
+    await tapOn(tester, find.widgetWithText(PickField, 'Course offering'));
+    await tapOn(tester, find.textContaining('CS301 A'));
+    await choose(tester, 'Exam type', 'Quiz');
+    await choose(tester, 'Type', 'Essay');
+    expect(find.widgetWithText(PickField, 'Essay'), findsOneWidget);
+    // Switching to Practice clears the essay rule and hides the written types.
+    await choose(tester, 'Exam type', 'Practice');
+    expect(find.widgetWithText(PickField, 'Essay'), findsNothing);
+    await tapOn(tester, find.widgetWithText(PickField, 'Type'));
+    final dialog = find.byType(Dialog);
+    expect(find.descendant(of: dialog, matching: find.text('Essay')), findsNothing);
+    expect(find.descendant(of: dialog, matching: find.text('Short answer')), findsNothing);
+    await tapOn(tester, find.descendant(of: dialog, matching: find.text('Numerical')));
+    app.api.on['POST $base/exams'] = (_) => (201, {'id': 9, 'title': 'Unit 1 practice', 'status': 'draft'});
+    await tapOn(tester, find.widgetWithText(FilledButton, 'Create draft'));
+    final rules = app.api.bodyOf('POST $base/exams')['distribution']! as List<Object?>;
+    expect((rules.single! as Map<String, Object?>)['type'], 'numerical');
+  });
+
+  testWidgets('staff: an essay question cannot be allowed in practice tests', (tester) async {
+    final app = staffApp('teacher');
+    final row = {
+      'question_id': 1,
+      'version_id': 10,
+      'version_no': 1,
+      'type': 'essay',
+      'text': 'Discuss scheduling',
+      'explanation': null,
+      'difficulty': 'easy',
+      'marks': 10,
+      'status': 'approved',
+      'can_review': false,
+      'retired': false,
+      'allowed_in_practice': false,
+      'options': <Object>[],
+    };
+    app.api.on['POST $base/questions/search'] = (_) => (200, [row]);
+    app.api.on['GET $base/offerings'] = (_) => (200, <Object>[]);
+    await app.start(tester);
+    await app.go(tester, '/staff/questions');
+    await tapOn(tester, find.byTooltip('More actions').first);
+    expect(find.text('Allow in practice tests'), findsNothing);
+    expect(find.text('Edit'), findsOneWidget);
+  });
 }

@@ -278,3 +278,82 @@ async def test_staff_role_checks_unchanged(client, factory, sessionmaker):
     assert (await client.post(f"{c['base']}/exams", json=_body(oid), headers=iyer)).status_code == 403
     rao = await _headers(client, "rao@COL1.edu")
     assert (await client.post(f"{c['base']}/exams", json=_body(oid), headers=rao)).status_code == 201
+
+
+async def _written(sessionmaker, inst_id, qtype, *, practice=False):
+    """An approved short-answer or essay question (US-11) with a model answer."""
+    async with sessionmaker() as s:
+        q = Question(institution_id=inst_id, is_global=False, allowed_in_practice=practice)
+        s.add(q)
+        await s.flush()
+        s.add(QuestionVersion(question_id=q.id, version_no=1, type=qtype, text=f"Explain {qtype}",
+                              difficulty="easy", marks=5, model_answer="Secret model answer",
+                              status=QuestionStatus.approved.value))
+        await s.commit()
+        return q.id
+
+
+async def test_written_questions_cannot_be_allowed_in_practice(client, factory, sessionmaker):
+    """US-11 interaction: a practice result is instant, so no answer may need marking."""
+    c, _, _ = await _setup(client, factory, sessionmaker)
+    for qtype in ("short_answer", "essay"):
+        qid = await _written(sessionmaker, c["inst"].id, qtype)
+        url = f"{c['base']}/questions/{qid}/practice"
+        r = await client.put(url, json={"allowed": True}, headers=c["h"])
+        assert r.status_code == 409 and "short-answer and essay answers need marking" in r.text
+        async with sessionmaker() as s:
+            assert (await s.get(Question, qid)).allowed_in_practice is False
+    # A flag set earlier can still be cleared.
+    flagged = await _written(sessionmaker, c["inst"].id, "essay", practice=True)
+    r = await client.put(f"{c['base']}/questions/{flagged}/practice", json={"allowed": False}, headers=c["h"])
+    assert r.status_code == 200 and r.json()["changed"] is True
+
+
+async def test_practice_blueprint_refuses_written_types(client, factory, sessionmaker):
+    c, oid, _ = await _setup(client, factory, sessionmaker)
+    url = f"{c['base']}/exams"
+    for qtype in ("short_answer", "essay"):
+        r = await client.post(url, json=_body(oid, distribution=[{"type": qtype, "count": 1}]), headers=c["h"])
+        assert r.status_code == 422 and "short-answer and essay answers need marking" in r.text
+    draft = (await client.post(url, json=_body(oid), headers=c["h"])).json()
+    r = await client.put(f"{url}/{draft['id']}", json=_body(oid, distribution=[{"type": "essay", "count": 1}]),
+                         headers=c["h"])
+    assert r.status_code == 422
+    # Marked exams may still ask for them.
+    r = await client.post(url, json={**_body(oid), "exam_type": "CIA-1", "weightage": 20,
+                                     "distribution": [{"type": "essay", "count": 1}]}, headers=c["h"])
+    assert r.status_code == 201, r.text
+
+
+async def test_practice_pool_never_picks_written_questions(client, factory, sessionmaker):
+    c, oid, rolls = await _setup(client, factory, sessionmaker)
+    qids = await _questions(sessionmaker, c["inst"].id, 2, practice=2)
+    # Flagged directly, as if allowed before the type rule: still never picked.
+    await _written(sessionmaker, c["inst"].id, "essay", practice=True)
+    await _written(sessionmaker, c["inst"].id, "short_answer", practice=True)
+    any_type = [{"count": 3}]
+    eid = (await client.post(f"{c['base']}/exams", json=_body(oid, distribution=any_type), headers=c["h"])).json()["id"]
+    await client.post(f"{c['base']}/exams/{eid}/submit", headers=c["h"])
+    r = await client.post(f"{c['base']}/exams/{eid}/approve", headers=c["h"])
+    assert r.status_code == 400 and "needs 3, only 2" in r.json()["detail"]
+    eid = await _live(client, c, _body(oid, title="Any type", distribution=[{"count": 2}]))
+    async with sessionmaker() as s:
+        pinned = (await s.scalars(
+            select(QuestionVersion.question_id).join(ExamQuestion, ExamQuestion.question_version_id == QuestionVersion.id)
+            .where(ExamQuestion.exam_id == eid))).all()
+    assert set(pinned) == set(qids)
+
+
+async def test_practice_result_never_includes_a_model_answer(client, factory, sessionmaker):
+    c, oid, rolls = await _setup(client, factory, sessionmaker)
+    qids = await _questions(sessionmaker, c["inst"].id, 2, practice=2)
+    async with sessionmaker() as s:
+        for v in (await s.scalars(select(QuestionVersion).where(QuestionVersion.question_id.in_(qids)))).all():
+            v.model_answer = "Secret model answer"
+        await s.commit()
+    eid = await _live(client, c, _body(oid))
+    sh = await _student_headers(client, "COL1", rolls[0])
+    att = await _take(client, eid, sh)
+    r = await client.get(f"/attempts/{att['id']}/result", headers=sh)
+    assert r.status_code == 200 and r.json()["practice"] is True
+    assert "model_answer" not in r.text and "Secret model answer" not in r.text
