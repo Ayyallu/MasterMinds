@@ -15,7 +15,9 @@ counts, compared as fractions of each exam's total; the contribution is that
 fraction x the original's weightage. A worse supplementary result never lowers
 marks (ties keep the original), and a student absent from the original who
 sat the supplementary gets the supplementary result. Such cells name the
-supplementary exam.
+supplementary exam. An attempt whose written answers still need marking
+(US-11) takes part with its score so far, as it does in any exam's slot, on
+either side of the comparison.
 """
 from __future__ import annotations
 

@@ -49,7 +49,7 @@ from app.models import (
 )
 from app.security import generate_opaque_token, hash_token
 from app.services import push_service
-from app.services.exam_audience import DONE
+from app.services.exam_audience import DONE, needs_marking
 
 log = logging.getLogger("masterminds.notifications")
 PUSH_KINDS = {kind for kinds in push_service.KINDS.values() for kind in kinds}
@@ -178,21 +178,23 @@ async def exam_student_ids(session: AsyncSession, exam: Exam) -> set[int]:
 
 async def _second_chance_ids(session: AsyncSession, exam: Exam) -> set[int]:
     """US-108: the original exam's students who were absent from it or whose
-    best scored attempt is below the pass mark."""
+    best scored attempt is below the pass mark (an attempt still being marked
+    is not scored yet)."""
     original = await session.get(Exam, exam.original_exam_id)
     if original is None or original.original_exam_id is not None:
         return set()
     aimed = await exam_student_ids(session, original)
     res = await session.execute(
-        select(ExamAttempt.student_user_id, AttemptScore.awarded_marks)
+        select(ExamAttempt.student_user_id, AttemptScore.awarded_marks,
+               needs_marking(ExamAttempt.id).label("provisional"))
         .outerjoin(AttemptScore, AttemptScore.attempt_id == ExamAttempt.id)
         .where(ExamAttempt.exam_id == original.id, ExamAttempt.status.in_(DONE))
     )
     finished: set[int] = set()
     best: dict[int, int] = {}
-    for uid, marks in res.all():
+    for uid, marks, provisional in res.all():
         finished.add(uid)
-        if marks is not None:
+        if marks is not None and not provisional:  # US-11: marking first
             best[uid] = max(marks, best.get(uid, marks))
     below = {uid for uid, marks in best.items() if exam.pass_mark is not None and marks < exam.pass_mark}
     return (aimed - finished) | (aimed & below)

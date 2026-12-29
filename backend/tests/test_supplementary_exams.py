@@ -10,7 +10,19 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from app.models import AttemptScore, AuditEvent, Exam, Institution, InstitutionStatus, User
+from app.models import (
+    AttemptAnswer,
+    AttemptScore,
+    AuditEvent,
+    Exam,
+    ExamAttempt,
+    Institution,
+    InstitutionStatus,
+    Question,
+    QuestionStatus,
+    QuestionVersion,
+    User,
+)
 from app.services import notification_service
 from app.services.exam_audience import student_can_take, student_exam_filter
 from tests.test_attempts import _approved_questions
@@ -19,6 +31,28 @@ from tests.test_internal_marks import _attempt, _exam
 from tests.test_offerings import _college, _headers, _students
 
 PASS = 10  # out of the original's 20
+
+
+async def _question(s, inst_id, qtype="essay"):
+    q = Question(institution_id=inst_id, is_global=False)
+    s.add(q)
+    await s.flush()
+    v = QuestionVersion(question_id=q.id, version_no=1, type=qtype, text=f"Explain ({qtype})",
+                        difficulty="easy", marks=5, status=QuestionStatus.approved.value)
+    s.add(v)
+    await s.flush()
+    return v.id
+
+
+async def _written(s, exam_id, student_id, version_id, text, marks=None, no=1):
+    """US-11: a written answer on the student's attempt; marks None = still to mark."""
+    attempt = await s.scalar(select(ExamAttempt).where(
+        ExamAttempt.exam_id == exam_id, ExamAttempt.student_user_id == student_id, ExamAttempt.attempt_no == no))
+    row = AttemptAnswer(attempt_id=attempt.id, question_version_id=version_id, answer={"text": text},
+                        marks_awarded=marks)
+    s.add(row)
+    await s.flush()
+    return row
 
 
 def _supp(offering_id, original_id, **extra):
@@ -151,6 +185,36 @@ async def test_audience_python_sql_and_emails_agree(client, factory, sessionmake
             assert (hit is not None) == (u in now)
 
 
+async def test_answers_still_to_mark_wait_for_marking(client, factory, sessionmaker):
+    """US-11: a provisional score (written answers not marked yet) is not below
+    the pass mark until marking is complete; a blank answer needs no marking."""
+    c, off, _, uid, cia1 = await _setup(client, factory, sessionmaker)
+    async with sessionmaker() as s:
+        essay = await _question(s, c["inst"].id)
+        mcq = await _question(s, c["inst"].id, "single_mcq")
+        supp = await _exam(s, c["inst"].id, off["id"], "Supp", "Supplementary", None, 20, status="scheduled", day=5)
+        supp.original_exam_id, supp.pass_mark = cia1, PASS
+        await s.flush()
+
+        async def audience():
+            py = {u for u in uid if await student_can_take(s, supp, u)}
+            assert await notification_service.exam_student_ids(s, supp) == py
+            for u in uid:
+                hit = await s.scalar(select(Exam.id).where(Exam.id == supp.id, student_exam_filter(u)))
+                assert (hit is not None) == (u in py), u
+            return py
+
+        assert await audience() == {uid[0], uid[2], uid[4], uid[7]}
+        pending = await _written(s, cia1, uid[0], essay, "Because of the load.")  # 8 so far
+        await _written(s, cia1, uid[1], essay, "An essay.")                       # 15 so far
+        await _written(s, cia1, uid[7], essay, " \n\t\u3000")              # blank: scores 0
+        await _written(s, cia1, uid[7], mcq, "not a written type")          # never marked by hand
+        assert await audience() == {uid[2], uid[4], uid[7]}
+        pending.marks_awarded = 1  # marking done; the score stays below the pass mark
+        await s.flush()
+        assert await audience() == {uid[0], uid[2], uid[4], uid[7]}
+
+
 async def test_only_invited_students_see_and_start(client, factory, sessionmaker):
     c, off, rolls, uid, cia1 = await _setup(client, factory, sessionmaker)
     ex = (await client.post(f"{c['base']}/exams", json=_supp(off["id"], cia1), headers=c["h"])).json()
@@ -240,6 +304,44 @@ async def test_internal_marks_count_the_better_result(client, factory, sessionma
     assert by_roll[rolls[5]][2] == "Not scored" and by_roll[rolls[7]][2] == "Absent"
 
 
+async def test_internal_marks_with_answers_still_to_mark(client, factory, sessionmaker):
+    """US-11 counts a provisional score in an exam's slot; the comparison with
+    the supplementary result does the same on either side."""
+    c = await _college(client, factory)
+    off = (await client.post(f"{c['base']}/offerings", json={
+        "course_id": c["cs301"], "term_id": c["term"], "section_ids": [c["sec"]["A"]]}, headers=c["h"])).json()
+    studs = await _students(client, c, "A")
+    rolls = sorted(studs)
+    u = [studs[r] for r in rolls]
+    async with sessionmaker() as s:
+        essay = await _question(s, c["inst"].id)
+        cia1 = await _exam(s, c["inst"].id, off["id"], "Unit 1", "CIA-1", 20, 20, day=0)
+        supp = await _exam(s, c["inst"].id, off["id"], "Unit 1 supp", "Supplementary", None, 25, day=10)
+        supp.original_exam_id, supp.pass_mark = cia1.id, PASS
+        await s.flush()
+        await _attempt(s, cia1, u[0], 12)     # 12/20 so far, still to mark
+        await _written(s, cia1.id, u[0], essay, "Original answer")
+        await _attempt(s, supp, u[0], 14)     # 14/25 = 0.56 < 0.60: the original's score so far counts
+        await _attempt(s, cia1, u[1], 8)
+        await _attempt(s, supp, u[1], 20)     # 20/25 so far, still to mark: counts as it stands
+        await _written(s, supp.id, u[1], essay, "Supplementary answer")
+        await _attempt(s, cia1, u[2], 8)
+        await _attempt(s, supp, u[2], None)   # still to mark, not scored at all: the original counts
+        await _written(s, supp.id, u[2], essay, "Not scored yet")
+        await _attempt(s, cia1, u[3], 5)      # no supplementary: the plain US-11 slot
+        await _written(s, cia1.id, u[3], essay, "Only the original")
+        await s.commit()
+        ids = (cia1.id, supp.id)
+
+    sheet = (await client.get(f"{c['base']}/offerings/{off['id']}/internal-marks", headers=c["h"])).json()
+    cell = {r["roll_number"]: r["exams"][0] for r in sheet["rows"]}
+    assert cell[rolls[0]] == {"exam_id": ids[0], "state": "scored", "marks": 12, "weighted": "12.00"}
+    assert cell[rolls[1]] == {"exam_id": ids[0], "state": "scored", "marks": 20, "weighted": "16.00",
+                              "supplementary": {"exam_id": ids[1], "title": "Unit 1 supp", "out_of": 25}}
+    assert cell[rolls[2]] == {"exam_id": ids[0], "state": "scored", "marks": 8, "weighted": "8.00"}
+    assert cell[rolls[3]] == {"exam_id": ids[0], "state": "scored", "marks": 5, "weighted": "5.00"}
+
+
 async def test_faculty_scope_for_supplementary(client, factory, sessionmaker):
     c, off, _, _, cia1 = await _setup(client, factory, sessionmaker)
     rao = await _headers(client, "rao@COL1.edu")  # teaches the offering
@@ -264,7 +366,7 @@ async def test_audience_equivalence_on_postgres():
             s.add(inst)
             await s.flush()
             users = [User(full_name=f"Synthetic {i}", email=f"supp-{tag}-{i}@example.com",
-                          hashed_password="x", status="active") for i in range(5)]
+                          hashed_password="x", status="active") for i in range(6)]
             s.add_all(users)
             await s.flush()
             uid = [u.id for u in users]
@@ -276,6 +378,10 @@ async def test_audience_equivalence_on_postgres():
             await _attempt(s, original, uid[1], 10)      # at the pass mark
             await _attempt(s, original, uid[2], None)    # not scored
             await _attempt(s, original, uid[3], None, status="in_progress")  # absent
+            await _attempt(s, original, uid[5], 8)       # below so far, still to mark (US-11)
+            essay = await _question(s, inst.id)
+            await _written(s, original.id, uid[5], essay, "Still to mark")
+            await _written(s, original.id, uid[0], essay, "\u3000\n\x1f ")  # blank: nothing to mark
             await s.flush()
             for u in uid:
                 sql = set(await s.scalars(select(Exam.id).where(
@@ -283,6 +389,8 @@ async def test_audience_equivalence_on_postgres():
                 py = {e.id for e in (original, supp) if await student_can_take(s, e, u)}
                 assert sql == py, u
                 assert (supp.id in py) is (u in (uid[0], uid[3], uid[4]))
+            # No memberships here, so nobody is emailed; the query still runs on PostgreSQL.
+            assert await notification_service.exam_student_ids(s, supp) == set()
             await s.rollback()
     finally:
         await engine.dispose()
