@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { useMe } from "@/components/SessionProvider";
 import { MathText } from "@/components/MathText";
+import { QuestionImage, type QuestionImageRef } from "@/components/QuestionImage";
 import { Alert, Badge, Button, Card, Field, Input, PageHeader, Spinner, Textarea, useToast } from "@/components/ui";
 import { tr } from "@/lib/i18n";
 
@@ -29,6 +30,8 @@ type Question = {
   text: string;
   marks: number;
   model_answer: string | null;
+  /** US-12: the question's image, as the students saw it. */
+  image?: QuestionImageRef | null;
   needs_marking: number;
   answers: Answer[];
 };
@@ -185,6 +188,7 @@ export default function MarkingPage() {
             <Badge tone="neutral">{tr("marking.outOf", { marks: question.marks })}</Badge>
           </div>
           <p style={{ whiteSpace: "pre-wrap", lineHeight: 1.6, margin: 0 }}><MathText text={question.text} /></p>
+          <QuestionImage image={question.image} />
           {question.model_answer && (
             <details>
               <summary className="strong">{tr("marking.modelAnswer")}</summary>

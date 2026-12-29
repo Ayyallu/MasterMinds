@@ -300,3 +300,86 @@ async def test_question_with_image_is_not_shared_to_global_library(client, facto
     # Without images sharing still works.
     ok = await client.post(f"/institutions/{a.id}/versions/{ids[1]}/share-global", headers=admin)
     assert ok.status_code == 201, ok.text
+
+
+
+async def test_essay_question_image_with_model_answer_kept_from_students(client, env, sessionmaker):
+    """US-11 + US-12: a written question carries its own image; staff see the
+    image and the model answer, students only the image (never the model
+    answer) and only through their own attempt."""
+    a, _, cg_id, h = env
+    img = (await _upload(client, a.id, h["fac"])).json()["id"]
+    url = f"/question-images/{img}"
+    model = "Mention the load line and both bulbs."
+    created = await client.post(
+        f"/institutions/{a.id}/questions",
+        json={"type": "essay", "text": "Explain the circuit", "marks": 5,
+              "model_answer": model, "image": {"id": img, "alt": "Circuit diagram"}},
+        headers=h["fac"],
+    )
+    assert created.status_code == 201, created.text
+    qid, vid = created.json()["question_id"], created.json()["version_id"]
+    base = f"/institutions/{a.id}/questions/{qid}/versions"
+    # A new version without the image key keeps the image (older app builds).
+    again = await client.post(base, json={"type": "essay", "text": "Explain the circuit",
+                                          "marks": 5, "model_answer": model}, headers=h["fac"])
+    assert again.status_code == 201, again.text
+    for v in (await client.get(base, headers=h["fac"])).json():
+        assert v["image"] == {"id": img, "url": url, "alt": "Circuit diagram"}
+        assert v["model_answer"] == model and v["options"] == []
+
+    await _approve(sessionmaker, vid)
+    r = await client.post(
+        f"/institutions/{a.id}/exams",
+        json={"title": "Written", "class_group_id": cg_id, "duration_minutes": 60,
+              "attempt_limit": 1, "distribution": [{"type": "essay", "count": 1}]},
+        headers=h["admin"],
+    )
+    assert r.status_code == 201, r.text
+    eid = r.json()["id"]
+    for step in ("submit", "approve"):
+        assert (await client.post(f"/institutions/{a.id}/exams/{eid}/{step}",
+                                  headers=h["admin"])).status_code == 200
+    r = await client.post(f"/institutions/{a.id}/exams/{eid}/schedule",
+                          json={"start_at": "2020-01-01T00:00:00Z", "end_at": "2035-01-01T00:00:00Z"},
+                          headers=h["admin"])
+    assert r.status_code == 200, r.text
+
+    assert (await client.get(url, headers=h["stu"])).status_code == 404
+    start = await client.post(f"/exams/{eid}/attempts/start", headers=h["stu"])
+    assert start.status_code == 200, start.text
+    [q] = start.json()["questions"]
+    assert q["type"] == "essay" and q["options"] == []
+    assert q["image"] == {"id": img, "url": url, "alt": "Circuit diagram"}
+    assert "model_answer" not in q and model not in start.text
+    assert (await client.get(url, headers=h["stu"])).status_code == 200
+    assert (await client.get(url, headers=h["stu2"])).status_code == 404
+    aid = start.json()["id"]
+    r = await client.put(f"/attempts/{aid}/answers/{vid}", json={"text": "Bulb A lights"},
+                         headers=h["stu"])
+    assert r.status_code == 200, r.text
+    await client.post(f"/attempts/{aid}/submit", headers=h["stu"])
+    assert (await client.get(url, headers=h["stu"])).status_code == 404
+    await client.post(f"/institutions/{a.id}/exams/{eid}/score", headers=h["admin"])
+
+    # The marking screen shows staff the image with the model answer.
+    marking = await client.get(f"/institutions/{a.id}/exams/{eid}/marking", headers=h["admin"])
+    assert marking.status_code == 200, marking.text
+    [mq] = marking.json()["questions"]
+    assert mq["image"] == {"id": img, "url": url, "alt": "Circuit diagram"}
+    assert mq["model_answer"] == model
+    r = await client.put(f"/institutions/{a.id}/attempts/{aid}/marks/{vid}",
+                         json={"marks": 4, "comment": "Good"}, headers=h["admin"])
+    assert r.status_code == 200, r.text
+    await client.post(f"/institutions/{a.id}/exams/{eid}/close", headers=h["admin"])
+    pub = await client.post(f"/institutions/{a.id}/exams/{eid}/publish-results", headers=h["admin"])
+    assert pub.status_code == 200, pub.text
+
+    result = await client.get(f"/attempts/{aid}/result", headers=h["stu"])
+    assert result.status_code == 200, result.text
+    [rq] = result.json()["questions"]
+    assert rq["image"] == {"id": img, "url": url, "alt": "Circuit diagram"}
+    assert rq["your_answer"] == "Bulb A lights" and rq["comment"] == "Good"
+    assert "model_answer" not in rq and model not in result.text
+    assert (await client.get(url, headers=h["stu"])).status_code == 200
+    assert (await client.get(url, headers=h["stu2"])).status_code == 404
