@@ -279,6 +279,7 @@ export default function StudentHome() {
                     const active = exam.attempts.find((a) => a.status === "in_progress");
                     const done = exam.attempts.filter((a) => a.status !== "in_progress");
                     const last = done[done.length - 1];
+                    const practiceLabel = done.length > 0 ? t("student.practiceAgain") : t("student.startPractice");
                     return (
                       <li key={exam.id} className="dash-row">
                         <div className="stack" style={{ minWidth: 0 }}>
@@ -302,8 +303,8 @@ export default function StudentHome() {
                               {t("student.resume")} <Icon.ArrowRight size={14} />
                             </Link>
                           ) : exam.can_start ? (
-                            <Button size="sm" loading={starting === exam.id} onClick={() => startExam(exam)} aria-label={t("student.startExam", { title: exam.title })}>
-                              {done.length > 0 ? t("student.practiceAgain") : t("student.startPractice")}
+                            <Button size="sm" loading={starting === exam.id} onClick={() => startExam(exam)} aria-label={`${practiceLabel}, ${exam.title}`}>
+                              {practiceLabel}
                             </Button>
                           ) : (
                             !last && <span className="muted text-sm">{t("student.notOpen")}</span>

@@ -74,11 +74,11 @@ def test_dashboard_lists_practice_separately(page: Page) -> None:
     expect(section).to_contain_text("3/4")
     expect(section.get_by_role("link", name="View result of OS Unit 1 practice")).to_have_attribute(
         "href", "/student/results/91")
-    expect(section.get_by_role("button", name="Start OS Unit 1 practice")).to_have_text("Practice again")
+    expect(section.get_by_role("button", name="Practice again, OS Unit 1 practice")).to_have_text("Practice again")
     # Not among the marked exams.
     expect(page.locator(".dash-course").filter(has_text="OS Unit 1 practice")).to_have_count(0)
     assert_accessible(page, "student dashboard with practice tests")
-    section.get_by_role("button", name="Start OS Unit 1 practice").click()
+    section.get_by_role("button", name="Practice again, OS Unit 1 practice").click()
     page.wait_for_url("**/student/attempts/92")
     assert started == ["/exams/9/attempts/start"]
 
