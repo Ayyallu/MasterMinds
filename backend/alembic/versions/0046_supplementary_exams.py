@@ -5,7 +5,7 @@ offering) and a pass mark in marks of the original. Removing the original
 removes its supplementary exams, so none is left without an audience rule.
 
 Revision ID: 0046_supplementary_exams
-Revises: 0045_password_resets
+Revises: 0046_descriptive_questions
 """
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "0046_supplementary_exams"
-down_revision = "0045_password_resets"
+down_revision = "0046_descriptive_questions"
 branch_labels = None
 depends_on = None
 

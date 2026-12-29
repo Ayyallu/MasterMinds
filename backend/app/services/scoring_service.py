@@ -10,12 +10,14 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
+    DESCRIPTIVE_TYPES,
     AttemptAnswer,
     AttemptScore,
     AttemptStatus,
     Enrollment,
     Exam,
     ExamAttempt,
+    ExamQuestion,
     Institution,
     ExamStatus,
     InstitutionMembership,
@@ -50,6 +52,28 @@ def _numeric_match(student: str, answer: str, tol: str | None) -> bool:
         # DecimalException includes Overflow: an extreme stored value must
         # score as wrong, never crash scoring for the whole exam.
         return str(student).strip() == str(answer).strip()
+
+
+def answer_text(answer: dict | None) -> str:
+    """US-11: what a student wrote for a short-answer or essay question."""
+    text = (answer or {}).get("text")
+    return text if isinstance(text, str) else ""
+
+
+def _score_descriptive(snap_q: dict, row: AttemptAnswer | None) -> dict:
+    """US-11: the staff mark, never negative. A blank answer scores 0 and
+    needs no marking; a written one needs a mark before results go out."""
+    answered = bool(answer_text(row.answer if row else None).strip())
+    mark = row.marks_awarded if (row is not None and answered) else None
+    awarded = mark or 0
+    return {
+        "version_id": snap_q["version_id"],
+        "marks": snap_q["marks"],
+        "awarded": awarded,
+        "correct": mark is not None and awarded == snap_q["marks"],
+        "answered": answered,
+        "needs_marking": answered and mark is None,
+    }
 
 
 async def _score_question(
@@ -99,19 +123,25 @@ async def score_attempt(
     *,
     actor_id: int | None,
     reason: str | None = None,
+    kind: str | None = None,
 ) -> AttemptScore:
     negative = bool(attempt.snapshot.get("marking", {}).get("negative_marking"))
     answers_res = await session.execute(
         select(AttemptAnswer).where(AttemptAnswer.attempt_id == attempt.id)
     )
-    answers = {a.question_version_id: a.answer for a in answers_res.scalars().all()}
+    answers = {a.question_version_id: a for a in answers_res.scalars().all()}
 
     breakdown = []
     total = awarded = 0
     for snap_q in attempt.snapshot["questions"]:
-        line = await _score_question(
-            session, snap_q, answers.get(snap_q["version_id"]), negative
-        )
+        row = answers.get(snap_q["version_id"])
+        if snap_q["type"] in DESCRIPTIVE_TYPES:
+            # US-11: staff marks live on the answer, so re-scoring keeps them.
+            line = _score_descriptive(snap_q, row)
+        else:
+            line = await _score_question(
+                session, snap_q, row.answer if row else None, negative
+            )
         breakdown.append(line)
         total += line["marks"]
         awarded += line["awarded"]
@@ -151,11 +181,50 @@ async def score_attempt(
             awarded_marks=awarded,
             breakdown=breakdown,
             reason=reason,
+            kind=kind,
             scored_by_user_id=actor_id,
         )
     )
     await session.flush()
     return score
+
+
+async def unmarked_by_attempt(session: AsyncSession, exam_id: int) -> dict[int, int]:
+    """US-11: written short-answer and essay answers without a staff mark, per
+    finished attempt of the exam."""
+    res = await session.execute(
+        select(AttemptAnswer.attempt_id, AttemptAnswer.answer)
+        .join(ExamAttempt, ExamAttempt.id == AttemptAnswer.attempt_id)
+        .join(QuestionVersion, QuestionVersion.id == AttemptAnswer.question_version_id)
+        .where(
+            ExamAttempt.exam_id == exam_id,
+            ExamAttempt.status.in_([AttemptStatus.submitted.value, AttemptStatus.expired.value]),
+            QuestionVersion.type.in_(DESCRIPTIVE_TYPES),
+            AttemptAnswer.marks_awarded.is_(None),
+        )
+    )
+    out: dict[int, int] = {}
+    for attempt_id, answer in res.all():
+        if answer_text(answer).strip():
+            out[attempt_id] = out.get(attempt_id, 0) + 1
+    return out
+
+
+async def has_descriptive(session: AsyncSession, exam_id: int) -> bool:
+    """US-11: the exam's paper has a short-answer or essay question."""
+    found = await session.scalar(
+        select(ExamQuestion.id)
+        .join(QuestionVersion, QuestionVersion.id == ExamQuestion.question_version_id)
+        .where(ExamQuestion.exam_id == exam_id, QuestionVersion.type.in_(DESCRIPTIVE_TYPES))
+        .limit(1)
+    )
+    return found is not None
+
+
+def needs_marking_message(count: int) -> str:
+    if count == 1:
+        return "1 answer still needs marking. Mark it before publishing the results."
+    return f"{count} answers still need marking. Mark them before publishing the results."
 
 
 async def release_if_due(
@@ -220,17 +289,18 @@ async def release_if_due(
         _finalize_if_expired(attempt, now)
     if any(a.status == AttemptStatus.in_progress.value and _aware(a.deadline_at) > now for a in attempts):
         return False  # US-17: wait for students still writing with extra time
-    corrected = await corrected_attempt_ids(session, [a.id for a in attempts])
-    scored = 0
     for attempt in attempts:
         if attempt.status == AttemptStatus.in_progress.value:
             # Every open attempt's deadline is capped at the exam's end time,
             # which has passed; one closed early is submitted as of now.
-            _finalize_if_expired(attempt, now)
-            if attempt.status == AttemptStatus.in_progress.value:
-                attempt.status = AttemptStatus.submitted.value
-                attempt.auto_submitted = True
-                attempt.submitted_at = now
+            attempt.status = AttemptStatus.submitted.value
+            attempt.auto_submitted = True
+            attempt.submitted_at = now
+    if await unmarked_by_attempt(session, exam.id):
+        return False  # US-11: wait until staff have marked every written answer
+    corrected = await corrected_attempt_ids(session, [a.id for a in attempts])
+    scored = 0
+    for attempt in attempts:
         if (
             attempt.status in (AttemptStatus.submitted.value, AttemptStatus.expired.value)
             and attempt.id not in corrected  # never undo a manual correction
@@ -326,6 +396,9 @@ async def publish_results(
         )
     if await extended_attempts_open(session, exam):
         raise AuthError(STILL_WRITING, 409)
+    unmarked = sum((await unmarked_by_attempt(session, exam.id)).values())
+    if unmarked:
+        raise AuthError(needs_marking_message(unmarked), 409)
     exam.status = ExamStatus.published.value
     exam.results_published = True
     exam.results_published_by_user_id = actor_id
@@ -355,6 +428,9 @@ async def correct_score(
     score = res.scalar_one_or_none()
     if score is None:
         raise AuthError("Attempt has not been scored yet", 409)
+    if (await unmarked_by_attempt(session, attempt.exam_id)).get(attempt_id):
+        # US-11: a correction fixes the final score, so marking comes first.
+        raise AuthError("Mark every answer of this attempt before correcting its score", 409)
     if not 0 <= awarded_marks <= score.total_marks:
         raise AuthError(
             f"Corrected marks must be between 0 and {score.total_marks}", 400
@@ -413,7 +489,7 @@ async def score_history(session: AsyncSession, institution_id: int, attempt_id: 
         created = h.created_at if h.created_at.tzinfo else h.created_at.replace(tzinfo=timezone.utc)
         entries.append({
             "score_version": h.score_version,
-            "kind": "correction" if h.reason else "automatic",
+            "kind": "correction" if h.reason else (h.kind or "automatic"),
             "previous_marks": previous,
             "awarded_marks": h.awarded_marks,
             "total_marks": h.total_marks,
@@ -453,7 +529,7 @@ async def student_result(
     # explanation, which options are correct or the numerical key.
     outcome = {b["version_id"]: b for b in (score.breakdown or [])}
     answers = {
-        a.question_version_id: (a.answer or {})
+        a.question_version_id: a
         for a in (await session.scalars(
             select(AttemptAnswer).where(AttemptAnswer.attempt_id == attempt_id)
         )).all()
@@ -468,7 +544,8 @@ async def student_result(
         if b is None:
             continue
         version = await session.get(QuestionVersion, vid)
-        given = answers.get(vid, {})
+        row = answers.get(vid)
+        given = (row.answer if row else None) or {}
         selected = set(given.get("selected_option_ids") or [])
         texts = {
             o.id: o.text
@@ -477,6 +554,24 @@ async def student_result(
             )).all()
         }
         order = sq.get("option_order") or sorted(texts)
+        qtype = version.type if version else sq.get("type")
+        if qtype in DESCRIPTIVE_TYPES:
+            # US-11: their own words, the marks and the comment; never the
+            # model answer.
+            written = answer_text(given)
+            questions.append({
+                "version_id": vid,
+                "type": qtype,
+                "text": version.text if version else "",
+                "options": [],
+                "your_answer": written or None,
+                "answered": bool(written.strip()),
+                "marks": b["marks"],
+                "awarded": b["awarded"],
+                "correct": b["correct"],
+                "comment": row.mark_comment if row else None,
+            })
+            continue
         questions.append({
             "version_id": vid,
             "type": version.type if version else sq.get("type"),
@@ -525,6 +620,7 @@ async def exam_report(
     )
     scores = {s.attempt_id: s for s in score_res.scalars().all()}
     corrected = await corrected_attempt_ids(session, list(scores))
+    unmarked = await unmarked_by_attempt(session, exam_id)
 
     rows = []
     for a in attempts:
@@ -540,6 +636,8 @@ async def exam_report(
                 "awarded_marks": s.awarded_marks if s else None,
                 "total_marks": s.total_marks if s else None,
                 "corrected": a.id in corrected,
+                # US-11: written answers still to mark; the score is provisional.
+                "needs_marking": unmarked.get(a.id, 0),
             }
         )
     completed = sum(
@@ -556,6 +654,8 @@ async def exam_report(
         "results_published": exam.results_published,
         "participants": len(attempts),
         "completed": completed,
+        "needs_marking": sum(unmarked.values()),
+        "has_descriptive": await has_descriptive(session, exam_id),
         "score_distribution": distribution,
         "rows": rows,
         # Gap #8: students the exam is aimed at who never started it. Before the

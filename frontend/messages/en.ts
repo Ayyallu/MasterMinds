@@ -138,6 +138,8 @@ const en = {
   "exam.numericalLabel": "Your numerical answer",
   "exam.numericalAria": "Numerical answer",
   "exam.numberHint": "Enter a number, e.g. 3.14 — it saves once valid.",
+  "exam.writtenLabel": "Your answer",
+  "exam.charCount": "{n} of {max} characters",
   "exam.previous": "Previous",
   "exam.next": "Next",
   "exam.reviewSubmit": "Review & submit",
@@ -176,6 +178,8 @@ const en = {
   "result.yourAnswerIs": "Your answer: ",
   "result.notAnswered": "Not answered",
   "result.noKeyNote": "Correct answers and explanations are not shown. For questions or grading concerns, contact your institution.",
+  "result.marked": "Marked",
+  "result.teacherComment": "Comment:",
 
   // College language settings (admin)
   "langSettings.title": "Languages",

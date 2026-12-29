@@ -34,8 +34,11 @@ class AppConfig {
   Uri api(String path, [Map<String, String>? query]) =>
       Uri.parse('$apiBase$path').replace(queryParameters: query);
 
-  /// A page of the website that serves this API.
-  Uri website(String path) => apiBase.replace(path: path);
+  /// A page of the website that serves this API; a `?query` stays a query.
+  Uri website(String path) {
+    final page = Uri.parse(path);
+    return apiBase.replace(path: page.path, query: page.hasQuery ? page.query : null);
+  }
 }
 
 class ConfigError implements Exception {
