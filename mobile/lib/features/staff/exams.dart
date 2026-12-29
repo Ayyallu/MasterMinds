@@ -27,13 +27,20 @@ class ExamDetail extends StaffExam {
         type: json['exam_type'] as String?,
         startAt: readTime(json['start_at']),
         endAt: readTime(json['end_at']),
+        offeringId: json['course_offering_id'] as int?,
+        originalId: json['original_exam_id'] as int?,
+        totalMarks: json['total_marks'] as int?,
       );
 
   final Map<String, Object?> json;
 
   late final int? departmentId = json['department_id'] as int?;
-  late final int? offeringId = json['course_offering_id'] as int?;
   late final num? weightage = json['weightage'] as num?;
+
+  /// US-108: a supplementary exam's original, pass mark and students it reaches.
+  late final String? originalTitle = json['original_exam_title'] as String?;
+  late final num? passMark = json['pass_mark'] as num?;
+  late final int? reaches = json['audience_count'] as int?;
   late final int questions = json['num_questions']! as int;
   late final int minutes = json['duration_minutes']! as int;
   late final int attempts = json['attempt_limit']! as int;
@@ -62,8 +69,10 @@ class ExamDetail extends StaffExam {
     // Reads every value now, so that a wrong shape is an error here.
     [
       exam.departmentId,
-      exam.offeringId,
       exam.weightage,
+      exam.originalTitle,
+      exam.passMark,
+      exam.reaches,
       exam.questions,
       exam.minutes,
       exam.attempts,

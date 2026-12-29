@@ -420,6 +420,8 @@ class _Marks extends ConsumerWidget {
             context.tr('internalMarks.notCountedYet', {'v': sheet.notCounted.join('; ')}),
             isError: false,
           ),
+        if (sheet.rows.any((r) => r.exams.any((c) => c.supplementary != null)))
+          Text(context.tr('internalMarks.supplementaryCounts'), style: mutedText(context)),
         if (sheet.rows.isEmpty)
           Text(context.tr('internalMarks.noStudentsAreRegisteredIn'), style: mutedText(context))
         else
@@ -442,8 +444,13 @@ class _Marks extends ConsumerWidget {
               FactsCard.plain({
                 for (final (i, cell) in r.exams.indexed)
                   '${sheet.exams[i].type}: ${sheet.exams[i].title}': switch (cell.state) {
-                    'scored' =>
-                      '${cell.marks} / ${sheet.exams[i].outOf}\n${cell.weighted} / ${sheet.exams[i].weightage}',
+                    'scored' => switch (cell.supplementary) {
+                      final s? =>
+                        '${cell.marks} / ${s.outOf} (${context.tr('internalMarks.supplementary')})\n'
+                            '${cell.weighted} / ${sheet.exams[i].weightage}',
+                      null =>
+                        '${cell.marks} / ${sheet.exams[i].outOf}\n${cell.weighted} / ${sheet.exams[i].weightage}',
+                    },
                     'absent' => context.tr('internalMarks.absent'),
                     _ => context.tr('internalMarks.notScored'),
                   },
