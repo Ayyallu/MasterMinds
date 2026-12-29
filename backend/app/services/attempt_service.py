@@ -8,6 +8,8 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
+    ANSWER_TEXT_LIMITS,
+    DESCRIPTIVE_TYPES,
     AttemptAnswer,
     AttemptStatus,
     Exam,
@@ -258,6 +260,14 @@ async def save_answer(
 
 
 def _validate_answer(snap_q: dict, answer_in) -> dict:
+    if snap_q["type"] in DESCRIPTIVE_TYPES:
+        # US-11: kept as typed; an empty text clears the answer.
+        if answer_in.text is None:
+            raise AuthError("text required", 400)
+        limit = ANSWER_TEXT_LIMITS[snap_q["type"]]
+        if len(answer_in.text) > limit:
+            raise AuthError(f"Answers to this question can be up to {limit:,} characters", 400)
+        return {"text": answer_in.text}
     if snap_q["type"] == "numerical":
         if answer_in.numerical_value is None:
             raise AuthError("numerical_value required", 400)

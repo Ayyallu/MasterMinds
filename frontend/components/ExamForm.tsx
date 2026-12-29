@@ -296,6 +296,8 @@ export function ExamForm({
                   <option value="multi_mcq">{tr("examForm.multiSelect")}</option>
                   <option value="true_false">{tr("examForm.trueFalse")}</option>
                   <option value="numerical">{tr("examForm.numerical")}</option>
+                  <option value="short_answer">{tr("descriptive.shortAnswer")}</option>
+                  <option value="essay">{tr("descriptive.essay")}</option>
                 </Select>
                 <Select
                   value={r.difficulty}

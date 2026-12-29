@@ -197,7 +197,15 @@ class _ExamResultsState extends ConsumerState<ExamResults> {
         ),
       ),
       ReportFacts(report),
+      if (!report.published && report.needsMarking > 0)
+        Notice(context.tr('descriptive.publishWaits', {'n': '${report.needsMarking}'})),
       ButtonRow([
+        // US-11: marking stays on the website, where the answer has room.
+        if (report.hasWritten)
+          OutlinedButton(
+            onPressed: () => openWebsite(context, ref, '/admin/results/marking?exam=${widget.examId}'),
+            child: Text(context.tr('descriptive.markAnswers')),
+          ),
         OutlinedButton(
           onPressed: () => context.push('/staff/exams/${widget.examId}/analysis'),
           child: Text(context.tr('app.questionAnalysis')),
@@ -258,6 +266,7 @@ class ReportFacts extends StatelessWidget {
       missing:
           '${report.absentees.length} ${context.tr('reportView.ofExpected', {'n': '${report.expected}'})}',
       context.tr('reportView.averageScore'): report.average == null ? '-' : '${report.average}%',
+      if (report.hasWritten) context.tr('descriptive.needsMarking'): '${report.needsMarking}',
     });
   }
 }
@@ -282,6 +291,8 @@ class ReportCard extends StatelessWidget {
             attemptStatusText(context, row.status),
             if (row.attemptNo > 1) '${context.tr('reportView.attempt')} ${row.attemptNo}',
             if (row.corrected) context.tr('reportView.corrected'),
+            if (row.needsMarking > 0)
+              context.tr('descriptive.needsMarkingCount', {'n': '${row.needsMarking}'}),
           ]),
           style: mutedText(context),
         ),

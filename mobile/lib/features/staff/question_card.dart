@@ -80,6 +80,11 @@ class QuestionCard extends StatelessWidget {
                 '${context.tr('questionView.answer')} $answer${q.tolerance == null ? '' : ' (±${q.tolerance})'}',
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
+            if (q.modelAnswer case final text? when text.isNotEmpty)
+              Text(
+                '${context.tr('descriptive.modelAnswer')} $text',
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
             if (q.explanation case final text? when text.isNotEmpty)
               MathText('${context.tr('questionView.explanation')} $text', style: mutedText(context)),
             Text(

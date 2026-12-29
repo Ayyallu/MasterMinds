@@ -6,6 +6,7 @@ import '../../core/strings.dart';
 import '../../core/widgets.dart';
 import '../auth/session.dart';
 import '../student/exam.dart' show showMarks;
+import 'attempt.dart' show textLimits;
 import 'exam_controller.dart' show ExamKey;
 import 'math_text.dart';
 
@@ -13,7 +14,9 @@ typedef ResultQuestion = ({
   String text,
   List<({String text, bool chosen, bool isCorrect})> options,
   bool isNumber,
+  bool isWritten,
   String? number,
+  String? comment,
   bool answered,
   num marks,
   num awarded,
@@ -45,7 +48,9 @@ class Result {
                 ),
             ],
             isNumber: q['type'] == 'numerical',
+            isWritten: textLimits.containsKey(q['type']),
             number: q['your_answer'] as String?,
+            comment: q['comment'] as String?,
             answered: q['answered']! as bool,
             marks: q['marks']! as num,
             awarded: q['awarded']! as num,
@@ -209,6 +214,7 @@ class _QuestionCard extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final (icon, label) = switch (question.correct) {
+      _ when question.isWritten => (Icons.rate_review, 'result.marked'),
       true => (Icons.check_circle, 'result.correct'),
       false => (Icons.cancel, 'result.incorrect'),
       null => (Icons.info, 'result.reviewed'),
@@ -234,7 +240,11 @@ class _QuestionCard extends StatelessWidget {
                   spacing: 6,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Icon(icon, size: 18, color: question.correct == false ? scheme.error : scheme.primary),
+                    Icon(
+                      icon,
+                      size: 18,
+                      color: question.correct == false && !question.isWritten ? scheme.error : scheme.primary,
+                    ),
                     Text(context.tr(label)),
                     Text(
                       '${showMarks(question.awarded)} / ${showMarks(question.marks)}',
@@ -284,7 +294,23 @@ class _QuestionCard extends StatelessWidget {
             if (!question.answered)
               Text(context.tr('result.notAnswered'), style: TextStyle(color: scheme.onSurfaceVariant))
             else if (question.isNumber)
-              Text('${context.tr('result.yourAnswerIs')}\u2068${question.number}\u2069'),
+              Text('${context.tr('result.yourAnswerIs')}\u2068${question.number}\u2069')
+            else if (question.isWritten)
+              Container(
+                key: const Key('written'),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: scheme.outlineVariant),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(context.tr('result.yourAnswer'), style: theme.textTheme.bodySmall),
+                    Text(question.number ?? '', style: theme.textTheme.bodyLarge),
+                  ],
+                ),
+              ),
             if (question.isNumber && question.correctNumber != null)
               Text(
                 '${context.tr('result.correctAnswerIs')}\u2068${question.correctNumber}'
@@ -306,6 +332,8 @@ class _QuestionCard extends StatelessWidget {
                   ],
                 ),
               ),
+            if (question.comment case final comment?)
+              Text('${context.tr('result.teacherComment')} $comment', key: const Key('comment')),
           ],
         ),
       ),

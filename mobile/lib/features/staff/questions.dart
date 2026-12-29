@@ -26,6 +26,7 @@ class Question {
       reviewNote = j['review_note'] as String?,
       answer = j['numerical_answer'] as String?,
       tolerance = j['numerical_tolerance'] as String?,
+      modelAnswer = j['model_answer'] as String?,
       subject = j['subject'] as String?,
       grade = j['grade'] as String?,
       topics = [...(j['topics'] as List<Object?>? ?? const []).cast<String>()],
@@ -55,6 +56,9 @@ class Question {
   final String? reviewNote;
   final String? answer;
   final String? tolerance;
+
+  /// US-11: of a short-answer or essay question; staff only.
+  final String? modelAnswer;
   final String? subject;
   final String? grade;
   final List<String> topics;

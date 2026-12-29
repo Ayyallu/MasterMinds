@@ -338,7 +338,7 @@ class _FilterDialogState extends ConsumerState<_FilterDialog> {
             ChoiceField(
               label: context.tr('adminQuestions.type'),
               value: _type,
-              options: choices(context, typeTexts),
+              options: choices(context, allTypeTexts),
               none: context.tr('adminQuestions.allTypes'),
               onChanged: (type) => setState(() => _type = type),
             ),

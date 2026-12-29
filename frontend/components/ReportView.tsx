@@ -21,6 +21,9 @@ export type ExamReport = {
   /** Students the exam is aimed at, including those who never started. */
   expected?: number;
   absentees?: Absentee[];
+  /** US-11: short-answer and essay answers still to mark, and whether the paper has any. */
+  needs_marking?: number;
+  has_descriptive?: boolean;
 };
 
 export type Absentee = { student_user_id: number; student_name?: string | null; register_number?: string | null };
@@ -38,6 +41,8 @@ export type ReportRow = {
     total_marks: number | null;
     /** US-18: tab-leaving events on this attempt (College Admins only). */
     integrity_events?: number;
+    /** US-11: written answers of this attempt still to mark (its score is provisional). */
+    needs_marking?: number;
 };
 
 const BANDS = ["0–19%", "20–39%", "40–59%", "60–79%", "80–100%"];
@@ -85,6 +90,14 @@ export function ReportView({
             value={report.absentees.length}
             icon={<Icon.Users size={18} />}
             foot={tr("reportView.ofExpected", { n: report.expected ?? report.participants })}
+          />
+        )}
+        {report.has_descriptive && (
+          <Stat
+            label={tr("descriptive.needsMarking")}
+            value={report.needs_marking ?? 0}
+            icon={<Icon.ClipboardCheck size={18} />}
+            foot={tr("descriptive.answersToMark")}
           />
         )}
         <Stat label={tr("reportView.averageScore")} value={average != null ? `${average}%` : "—"} icon={<Icon.Chart size={18} />} foot={tr("reportView.scored", { length: scored.length })} />
@@ -163,6 +176,11 @@ export function ReportView({
                     {r.corrected && (
                       <span style={{ marginLeft: "var(--s-2)" }}>
                         <Badge tone="warning">{tr("reportView.corrected")}</Badge>
+                      </span>
+                    )}
+                    {(r.needs_marking ?? 0) > 0 && (
+                      <span style={{ marginLeft: "var(--s-2)" }}>
+                        <Badge tone="warning">{tr("descriptive.needsMarkingCount", { n: r.needs_marking ?? 0 })}</Badge>
                       </span>
                     )}
                   </td>

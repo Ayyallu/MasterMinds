@@ -36,7 +36,11 @@ type ResultQuestion = {
   marks: number;
   awarded: number;
   correct: boolean | null;
+  /** US-11: the staff comment on a short-answer or essay answer. */
+  comment?: string | null;
 };
+
+const WRITTEN = ["short_answer", "essay"];
 
 export default function StudentResultPage() {
   const { t } = useT();
@@ -116,9 +120,13 @@ export default function StudentResultPage() {
                     <span className="tabular" style={{ fontWeight: 700 }}>
                       {question.awarded} / {question.marks}
                     </span>
-                    <Badge tone={question.correct === null ? "neutral" : question.correct ? "success" : "danger"} dot>
-                      {question.correct === null ? t("result.reviewed") : question.correct ? t("result.correct") : t("result.incorrect")}
-                    </Badge>
+                    {WRITTEN.includes(question.type ?? "") ? (
+                      <Badge tone="neutral" dot>{t("result.marked")}</Badge>
+                    ) : (
+                      <Badge tone={question.correct === null ? "neutral" : question.correct ? "success" : "danger"} dot>
+                        {question.correct === null ? t("result.reviewed") : question.correct ? t("result.correct") : t("result.incorrect")}
+                      </Badge>
+                    )}
                   </div>
                 </div>
                 {question.text && (
@@ -153,6 +161,27 @@ export default function StudentResultPage() {
                   <p style={{ margin: 0 }}>
                     <span className="muted">{t("result.yourAnswerIs")}</span>
                     <span className="tabular">{question.your_answer ?? t("result.notAnswered")}</span>
+                  </p>
+                )}
+                {WRITTEN.includes(question.type ?? "") && question.answered !== false && (
+                  <div
+                    style={{
+                      whiteSpace: "pre-wrap",
+                      lineHeight: 1.6,
+                      overflowWrap: "anywhere",
+                      padding: "var(--s-3)",
+                      borderRadius: "var(--r-md)",
+                      border: "1px solid var(--border)",
+                      background: "var(--bg-subtle)",
+                    }}
+                  >
+                    <span className="muted text-sm" style={{ display: "block" }}>{t("result.yourAnswer")}</span>
+                    {question.your_answer}
+                  </div>
+                )}
+                {question.comment && (
+                  <p style={{ margin: 0, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+                    <span className="muted">{t("result.teacherComment")}</span> {question.comment}
                   </p>
                 )}
                 {question.answered === false && question.type !== "numerical" && (
