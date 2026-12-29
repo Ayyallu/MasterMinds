@@ -44,6 +44,7 @@ class _QuestionFormState extends ConsumerState<QuestionForm> {
   late final _topics = TextEditingController(text: _q?.topics.join(', '));
   late final _answer = TextEditingController(text: _q?.answer);
   late final _tolerance = TextEditingController(text: _q?.tolerance);
+  late final _model = TextEditingController(text: _q?.modelAnswer);
   late bool? _true = _q?.type != 'true_false'
       ? null
       : _q!.options.where((o) => o.correct).firstOrNull?.text.toLowerCase() == 'true';
@@ -56,11 +57,12 @@ class _QuestionFormState extends ConsumerState<QuestionForm> {
   bool _changed = false;
 
   bool get _isChoice => _type == 'single_mcq' || _type == 'multi_mcq';
+  bool get _isWritten => writtenTypeTexts.containsKey(_type);
 
   @override
   void dispose() {
     for (final c in [
-      _text, _explanation, _marks, _topics, _answer, _tolerance, ..._options.map((o) => o.text), //
+      _text, _explanation, _marks, _topics, _answer, _tolerance, _model, ..._options.map((o) => o.text), //
     ]) {
       c.dispose();
     }
@@ -87,6 +89,7 @@ class _QuestionFormState extends ConsumerState<QuestionForm> {
     if (_text.text.trim().isEmpty) return tr('app.questionNeeded');
     final marks = wholeNumberProblem(tr('questionForm.marks'), _marks.text);
     if (marks != null) return marks;
+    if (_isWritten) return null; // US-11: no options; the model answer is optional
     if (_type == 'true_false') return _true == null ? tr('app.answerNeeded') : null;
     if (_type == 'numerical') {
       if (!isExamNumber(_answer.text)) {
@@ -141,6 +144,7 @@ class _QuestionFormState extends ConsumerState<QuestionForm> {
               'numerical_answer': _answer.text.trim(),
               'numerical_tolerance': orNull(_tolerance),
             },
+            if (_isWritten) 'model_answer': orNull(_model),
           },
         );
     if (mounted) Navigator.pop(context, true);
@@ -160,7 +164,7 @@ class _QuestionFormState extends ConsumerState<QuestionForm> {
         ChoiceField<String>(
           label: context.tr('questionForm.type'),
           value: _type,
-          options: choices(context, typeTexts),
+          options: choices(context, allTypeTexts),
           onChanged: (type) => _change(() => _type = type!),
         ),
         _MathEntry(
@@ -182,6 +186,17 @@ class _QuestionFormState extends ConsumerState<QuestionForm> {
           _number(context, _answer, 'questionForm.correctValue'),
           _number(context, _tolerance, 'questionForm.tolerance', 'questionForm.optionalAbsoluteTolerance'),
         ],
+        if (_isWritten)
+          _MathEntry(
+            controller: _model,
+            label: context.tr('descriptive.modelAnswerOptional'),
+            helper: context.tr(
+              _type == 'essay' ? 'descriptive.modelAnswerHintEssay' : 'descriptive.modelAnswerHintShort',
+            ),
+            maxLength: 10000,
+            minLines: 3,
+            onChanged: _change,
+          ),
         _MathEntry(
           controller: _explanation,
           label: context.tr('questionForm.explanationOptional'),

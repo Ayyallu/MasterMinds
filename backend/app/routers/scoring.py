@@ -15,11 +15,11 @@ from app.dependencies import (
     require_institution_staff,
     require_super_admin,
 )
-from app.models import Department, Exam, RoleName
+from app.models import Department, Exam, ExamAttempt, RoleName
 from app.services.exam_audience import faculty_teaches
 from app.schemas import CurrentUser
-from app.schemas_scoring import CorrectionIn
-from app.services import exam_service, integrity_service, item_analysis_service, scoring_service
+from app.schemas_scoring import CorrectionIn, MarkIn
+from app.services import exam_service, integrity_service, item_analysis_service, marking_service, scoring_service
 from app.services.auth_service import AuthError, record_audit
 
 router = APIRouter(prefix="/institutions/{institution_id}", tags=["scoring"])
@@ -140,6 +140,48 @@ async def exam_report(
         report["integrity_visible"] = True
     await session.commit()  # persist clock-driven status and any auto-release
     return report
+
+
+@router.get("/exams/{exam_id}/marking")
+async def marking_queue(
+    institution_id: int,
+    exam_id: int,
+    current: CurrentUser = Depends(require_institution_staff()),
+    session: AsyncSession = Depends(get_session),
+):
+    """US-11: short-answer and essay answers to mark (staff with report access)."""
+    try:
+        await _teacher_report_scope(session, current, institution_id, exam_id)
+        queue = await marking_service.marking_queue(session, institution_id, exam_id)
+    except AuthError as exc:
+        raise _err(exc)
+    await session.commit()  # persist clock-driven status
+    return queue
+
+
+@router.put("/attempts/{attempt_id}/marks/{version_id}")
+async def mark_answer(
+    institution_id: int,
+    attempt_id: int,
+    version_id: int,
+    payload: MarkIn,
+    current: CurrentUser = Depends(require_institution_staff()),
+    session: AsyncSession = Depends(get_session),
+):
+    """US-11: give marks and an optional comment for one written answer."""
+    try:
+        attempt = await session.get(ExamAttempt, attempt_id)
+        if attempt is None or attempt.institution_id != institution_id:
+            raise AuthError("Attempt not found", 404)
+        await _teacher_report_scope(session, current, institution_id, attempt.exam_id)
+        result = await marking_service.mark_answer(
+            session, institution_id, attempt_id, version_id, current.id,
+            payload.marks, payload.comment,
+        )
+    except AuthError as exc:
+        raise _err(exc)
+    await session.commit()
+    return result
 
 
 @router.get("/attempts/{attempt_id}/integrity")

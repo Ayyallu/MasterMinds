@@ -160,6 +160,13 @@ export default function ResultsPage() {
               </Button>
             </div>
           )}
+          {report?.has_descriptive && (
+            <div style={{ alignSelf: "flex-end" }}>
+              <a className="btn btn-secondary" href={`/admin/results/marking?exam=${Number(examId)}`}>
+                {tr("descriptive.markAnswers")}
+              </a>
+            </div>
+          )}
           {report && (
             <div style={{ alignSelf: "flex-end" }}>
               <a className="btn btn-secondary" href={`/admin/results/marksheet?exam=${Number(examId)}`}>
@@ -203,6 +210,9 @@ export default function ResultsPage() {
                 {published ? tr("adminResults.resultsPublished") : tr("adminResults.publishResults")}
               </Button>
             </div>
+            {!published && (report?.needs_marking ?? 0) > 0 && (
+              <Alert tone="warning">{tr("descriptive.publishWaits", { n: report?.needs_marking ?? 0 })}</Alert>
+            )}
             {!published && CLOSABLE.includes(status) && (
               <p className="muted text-sm" style={{ margin: 0 }}>
                 {tr("adminResults.resultsCanBePublishedAfter")}

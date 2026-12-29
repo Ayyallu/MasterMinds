@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from app.models import Difficulty, QuestionType
+from app.models import DESCRIPTIVE_TYPES, Difficulty, QuestionType
 
 
 INSTRUCTIONS_MAX = 500
@@ -17,6 +17,15 @@ MIX_TOTAL_MSG = "A request can have up to 200 questions"
 MIX_DUPLICATE_MSG = "Each question type can appear once in the mix"
 TYPE_COUNT_MSG = "Choose a question type and how many questions"
 SPLIT_MSG = "The difficulty split must add up to 100%"
+# US-11: AI makes only the objective types; short-answer and essay are written by staff.
+OBJECTIVE_ONLY_MSG = "AI makes only single-answer, multi-select, true/false and numerical questions"
+AI_TYPE_COUNT = len(QuestionType) - len(DESCRIPTIVE_TYPES)
+
+
+def _objective(t: QuestionType | None) -> QuestionType | None:
+    if t is not None and t.value in DESCRIPTIVE_TYPES:
+        raise ValueError(OBJECTIVE_ONLY_MSG)
+    return t
 
 
 class MixPart(BaseModel):
@@ -24,6 +33,11 @@ class MixPart(BaseModel):
 
     question_type: QuestionType
     count: int = Field(ge=1, le=MAX_REQUEST_QUESTIONS)
+
+    @field_validator("question_type")
+    @classmethod
+    def _objective_type(cls, v: QuestionType) -> QuestionType:
+        return _objective(v)
 
 
 class DifficultySplit(BaseModel):
@@ -44,7 +58,7 @@ class GenerationRequest(BaseModel):
     # A single type and count, or (US-41) a `mix` of types.
     question_type: QuestionType | None = None
     count: int | None = Field(default=None, ge=1, le=MAX_REQUEST_QUESTIONS)
-    mix: list[MixPart] | None = Field(default=None, min_length=1, max_length=len(QuestionType))
+    mix: list[MixPart] | None = Field(default=None, min_length=1, max_length=AI_TYPE_COUNT)
     difficulty_split: DifficultySplit | None = None
     difficulty: Difficulty = Difficulty.medium
     subject: str | None = None
@@ -61,6 +75,11 @@ class GenerationRequest(BaseModel):
     # sections (pages/units) when its text is over the size limit.
     document_id: int | None = None
     section_ids: list[int] | None = Field(default=None, max_length=1000)
+
+    @field_validator("question_type")
+    @classmethod
+    def _objective_type(cls, v: QuestionType | None) -> QuestionType | None:
+        return _objective(v)
 
     @field_validator("instructions", mode="before")
     @classmethod

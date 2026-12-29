@@ -877,6 +877,15 @@ class QuestionType(str, enum.Enum):
     multi_mcq = "multi_mcq"
     true_false = "true_false"
     numerical = "numerical"
+    # US-11: answered in words and marked by staff (no options, no key).
+    short_answer = "short_answer"
+    essay = "essay"
+
+
+# US-11: types a student answers in words, marked by hand.
+DESCRIPTIVE_TYPES = (QuestionType.short_answer.value, QuestionType.essay.value)
+# Longest answer a student may write, in characters.
+ANSWER_TEXT_LIMITS = {QuestionType.short_answer.value: 1000, QuestionType.essay.value: 10000}
 
 
 class QuestionStatus(str, enum.Enum):
@@ -1232,6 +1241,8 @@ class QuestionVersion(Base):
     # Numerical answer key (type == numerical). Stored as text to avoid float drift.
     numerical_answer: Mapped[str | None] = mapped_column(String(64), nullable=True)
     numerical_tolerance: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # US-11: a model answer for short-answer and essay questions (staff only).
+    model_answer: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     source: Mapped[str | None] = mapped_column(String(255), nullable=True)
     # US-43: the syllabus and section an AI question was generated from.
@@ -1528,6 +1539,13 @@ class AttemptAnswer(Base):
     answer: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     # Monotonic server-side counter for idempotent/concurrent autosave.
     answer_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    # US-11: staff marks for a short-answer or essay answer (null = not marked).
+    marks_awarded: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    mark_comment: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    marked_by_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    marked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False
     )
@@ -1580,6 +1598,9 @@ class ScoreHistory(Base):
     awarded_marks: Mapped[int] = mapped_column(Integer, nullable=False)
     breakdown: Mapped[list | None] = mapped_column(JSON, nullable=True)
     reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # US-11: "marking" when a staff mark changed the score; null for automatic
+    # scoring and for corrections (which carry a reason).
+    kind: Mapped[str | None] = mapped_column(String(16), nullable=True)
     scored_by_user_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
