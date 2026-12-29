@@ -9,15 +9,41 @@ import 'package:timezone/timezone.dart' as tz;
 
 import '../../core/format.dart';
 import '../../core/strings.dart';
+import 'courses.dart';
 import 'results.dart';
 
 /// The mark sheet as pages for the printer (US-90).
 ///
 /// The pages are drawn by Flutter and put into the PDF as pictures, because
 /// the PDF package cannot write Hindi, Urdu or Tamil names correctly.
-Future<Uint8List> markSheetPdf(BuildContext context, ExamReport report, MarkSheet sheet) async {
-  final painter = _SheetPainter(report, sheet, Localizations.localeOf(context), Directionality.of(context));
-  final document = pw.Document(title: report.title);
+Future<Uint8List> markSheetPdf(BuildContext context, ExamReport report, MarkSheet sheet) => _pdf(
+  report.title,
+  _ExamSheet(report, sheet, Localizations.localeOf(context), Directionality.of(context)),
+);
+
+/// The internal marks of a course offering as pages for the printer (US-107),
+/// with the same numbers as the CSV. [logo] is the college's, if it has one.
+Future<Uint8List> internalMarkSheetPdf(BuildContext context, InternalMarkSheet sheet, Uint8List? logo) async {
+  final (locale, direction) = (Localizations.localeOf(context), Directionality.of(context));
+  ui.Image? picture;
+  if (logo != null) {
+    try {
+      final frame = await (await ui.instantiateImageCodec(logo)).getNextFrame();
+      picture = frame.image;
+    } on Exception {
+      picture = null;
+    }
+  }
+  final painter = _InternalSheet(sheet, picture, locale, direction);
+  try {
+    return await _pdf(sheet.offering, painter);
+  } finally {
+    picture?.dispose();
+  }
+}
+
+Future<Uint8List> _pdf(String title, _Sheet painter) async {
+  final document = pw.Document(title: title);
   for (final page in await painter.pages()) {
     document.addPage(
       pw.Page(
@@ -30,22 +56,25 @@ Future<Uint8List> markSheetPdf(BuildContext context, ExamReport report, MarkShee
   return document.save();
 }
 
-class _SheetPainter {
-  _SheetPainter(this.report, this.sheet, this.locale, this.direction);
-  final ExamReport report;
-  final MarkSheet sheet;
+// A4 in points, drawn at 200 dots per inch.
+const _size = Size(595, 842);
+const _scale = 200 / 72;
+const _margin = 40.0;
+const _bottom = 842 - _margin;
+const _padding = 5.0;
+
+/// Draws A4 pages: lines of text, table rows that move to a new page when
+/// full, and signature lines.
+abstract class _Sheet {
+  _Sheet(this.locale, this.direction);
   final Locale locale;
   final TextDirection direction;
 
-  // A4 in points, drawn at 200 dots per inch.
-  static const _size = Size(595, 842);
-  static const _scale = 200 / 72;
-  static const _margin = 40.0;
-  static const _bottom = 842 - _margin;
-  static const _padding = 5.0;
+  /// The width of each table column.
+  List<double> get _widths;
 
-  // Number, roll number, name, marks, remarks.
-  static const _widths = [40.0, 100.0, 195.0, 60.0, 120.0];
+  /// Draws everything, calling [_newPage] when a page is full.
+  void _draw();
 
   final List<ui.Picture> _done = [];
   late ui.PictureRecorder _recorder;
@@ -54,9 +83,7 @@ class _SheetPainter {
 
   Future<List<Uint8List>> pages() async {
     _newPage();
-    _heading();
-    _table();
-    _ending();
+    _draw();
     _done.add(_recorder.endRecording());
     final images = <Uint8List>[];
     for (final picture in _done) {
@@ -98,6 +125,61 @@ class _SheetPainter {
     final painter = _text(text, _size.width - 2 * _margin, size: size, bold: bold, align: align);
     painter.paint(_canvas, Offset(_margin, _y));
     _y += painter.height + space;
+  }
+
+  List<TextPainter> _cells(List<String> texts, bool bold) => [
+    for (final (i, text) in texts.indexed) _text(text, _widths[i] - 2 * _padding, bold: bold),
+  ];
+
+  double _heightOf(List<TextPainter> cells) =>
+      cells.map((c) => c.height).reduce((a, b) => a > b ? a : b) + 2 * _padding;
+
+  double _height(List<String> texts) => _heightOf(_cells(texts, false));
+
+  void _row(List<String> texts, {bool bold = false}) {
+    final cells = _cells(texts, bold);
+    final height = _heightOf(cells);
+    final border = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = .6;
+    var x = _margin;
+    for (final (i, cell) in cells.indexed) {
+      final width = _widths[i];
+      // The first column is on the right in Urdu.
+      final left = direction == TextDirection.rtl ? _size.width - x - width : x;
+      _canvas.drawRect(Rect.fromLTWH(left, _y, width, height), border);
+      cell.paint(_canvas, Offset(left + _padding, _y + _padding));
+      x += width;
+    }
+    _y += height;
+  }
+
+  /// Signature lines side by side, the first on the right in Urdu.
+  void _signatures(String first, String second) {
+    const width = 220.0;
+    final right = _size.width - _margin - width;
+    final (a, b) = direction == TextDirection.rtl ? (right, _margin) : (_margin, right);
+    for (final (x, text) in [(a, first), (b, second)]) {
+      _canvas.drawLine(Offset(x, _y), Offset(x + width, _y), Paint()..strokeWidth = .6);
+      _text(text, width).paint(_canvas, Offset(x, _y + 4));
+    }
+  }
+}
+
+class _ExamSheet extends _Sheet {
+  _ExamSheet(this.report, this.sheet, super.locale, super.direction);
+  final ExamReport report;
+  final MarkSheet sheet;
+
+  // Number, roll number, name, marks, remarks.
+  @override
+  final List<double> _widths = const [40, 100, 195, 60, 120];
+
+  @override
+  void _draw() {
+    _heading();
+    _table();
+    _ending();
   }
 
   void _heading() {
@@ -166,33 +248,6 @@ class _SheetPainter {
     'remarks': 'marksheet.remarks',
   };
 
-  List<TextPainter> _cells(List<String> texts, bool bold) => [
-    for (final (i, text) in texts.indexed) _text(text, _widths[i] - 2 * _padding, bold: bold),
-  ];
-
-  double _heightOf(List<TextPainter> cells) =>
-      cells.map((c) => c.height).reduce((a, b) => a > b ? a : b) + 2 * _padding;
-
-  double _height(List<String> texts) => _heightOf(_cells(texts, false));
-
-  void _row(List<String> texts, {bool bold = false}) {
-    final cells = _cells(texts, bold);
-    final height = _heightOf(cells);
-    final border = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = .6;
-    var x = _margin;
-    for (final (i, cell) in cells.indexed) {
-      final width = _widths[i];
-      // The first column is on the right in Urdu.
-      final left = direction == TextDirection.rtl ? _size.width - x - width : x;
-      _canvas.drawRect(Rect.fromLTWH(left, _y, width, height), border);
-      cell.paint(_canvas, Offset(left + _padding, _y + _padding));
-      x += width;
-    }
-    _y += height;
-  }
-
   void _ending() {
     const needed = 90.0;
     if (_y + needed > _bottom) _newPage();
@@ -206,12 +261,120 @@ class _SheetPainter {
       }),
     );
     _y += 44;
-    const width = 220.0;
-    final right = _size.width - _margin - width;
-    final (first, second) = direction == TextDirection.rtl ? (right, _margin) : (_margin, right);
-    for (final (x, text) in [(first, tr('marksheet.examiner')), (second, tr('marksheet.hod'))]) {
-      _canvas.drawLine(Offset(x, _y), Offset(x + width, _y), Paint()..strokeWidth = .6);
-      _text(text, width).paint(_canvas, Offset(x, _y + 4));
+    _signatures(tr('marksheet.examiner'), tr('marksheet.hod'));
+  }
+}
+
+class _InternalSheet extends _Sheet {
+  _InternalSheet(this.sheet, this.logo, super.locale, super.direction)
+    : _widths = _columns(sheet.marks.exams.length);
+  final InternalMarkSheet sheet;
+  final ui.Image? logo;
+
+  @override
+  final List<double> _widths;
+
+  /// Number, roll number, name, one column per counted exam, total.
+  static List<double> _columns(int exams) {
+    const free = 515.0 - 30 - 80 - 55;
+    final exam = exams == 0 ? 0.0 : (free - 100) / exams;
+    final width = exam.clamp(36.0, 70.0);
+    return [30, 80, free - exams * width, for (var i = 0; i < exams; i++) width, 55];
+  }
+
+  @override
+  void _draw() {
+    _heading();
+    _table();
+    _ending();
+  }
+
+  void _heading() {
+    if (logo case final image?) {
+      const height = 48.0;
+      final width = image.width * height / image.height;
+      final box = Rect.fromLTWH((_size.width - width) / 2, _y, width, height);
+      paintImage(canvas: _canvas, rect: box, image: image, fit: BoxFit.contain);
+      _y += height + 6;
     }
+    if (sheet.college.isNotEmpty) _line(sheet.college, size: 16, bold: true, align: TextAlign.center);
+    _line(tr('internalSheet.title'), size: 13, bold: true, align: TextAlign.center, space: 6);
+    // Marks that can still change are said to be so on the paper itself.
+    if (sheet.provisional) {
+      _line(tr('internalSheet.provisional'), size: 12, bold: true, align: TextAlign.center, space: 2);
+      _line(tr('internalSheet.provisionalWhy'), size: 9, align: TextAlign.center);
+    }
+    _y += 6;
+    final facts = {
+      if (sheet.course.isNotEmpty) 'marksheet.course': sheet.course,
+      'marksheet.section': sheet.offering,
+      'internalSheet.term': ?sheet.term,
+      if (sheet.sections.isNotEmpty) 'internalSheet.sections': sheet.sections.join(', '),
+      'internalSheet.department': ?sheet.department,
+      if (sheet.faculty.isNotEmpty) 'internalSheet.faculty': sheet.faculty.join(', '),
+      'internalSheet.maxMarks': sheet.marks.max,
+      'internalSheet.printedOn': ?_date(),
+    };
+    for (final MapEntry(:key, :value) in facts.entries) {
+      _line('${tr(key)}: $value', size: 10.5, space: 2);
+    }
+    _y += 10;
+  }
+
+  /// The day it was printed, where the college is.
+  String? _date() {
+    final at = sheet.printedAt;
+    if (at == null) return null;
+    final zone = knownZones[sheet.zone];
+    return DateFormat.yMMMd(locale.languageCode)
+        .format(zone == null ? at.toLocal() : tz.TZDateTime.from(at, zone));
+  }
+
+  void _table() {
+    final marks = sheet.marks;
+    if (marks.rows.isEmpty) {
+      _line(tr('internalMarks.noStudentsAreRegisteredIn'));
+      return;
+    }
+    final head = [
+      tr('marksheet.sno'),
+      tr('marksheet.rollNo'),
+      tr('marksheet.name'),
+      for (final e in marks.exams)
+        tr('internalSheet.examColumn', {'exam': '${e.type} ${e.title}', 'weightage': e.weightage}),
+      tr('internalSheet.total', {'internal_max': marks.max}),
+    ];
+    _row(head, bold: true);
+    for (final (i, row) in marks.rows.indexed) {
+      final cells = [
+        '${i + 1}',
+        row.rollNumber ?? '-',
+        row.name,
+        for (final c in row.exams)
+          switch (c.state) {
+            'scored' => c.weighted,
+            'absent' => tr('marksheet.absentShort'),
+            _ => tr('marksheet.notScored'),
+          },
+        row.total,
+      ];
+      if (_y + _height(cells) > _bottom) {
+        _newPage();
+        _row(head, bold: true);
+      }
+      _row(cells);
+    }
+  }
+
+  void _ending() {
+    const needed = 110.0;
+    if (_y + needed > _bottom) _newPage();
+    _y += 10;
+    _line(tr('internalSheet.legend'), size: 9);
+    if (sheet.marks.notCounted.isNotEmpty) {
+      _line(tr('internalMarks.notCountedYet', {'v': sheet.marks.notCounted.join('; ')}), size: 9);
+    }
+    _y += 44;
+    _signatures(tr('internalSheet.facultySign'), tr('marksheet.hod'));
   }
 }

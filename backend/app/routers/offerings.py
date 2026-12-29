@@ -1,17 +1,18 @@
 """Course offerings and registrations (US-31). Admins manage; faculty see their own."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import PlainTextResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_session
 from app.dependencies import require_institution_admin, require_institution_staff
 from app.models import RoleName
+from app.net import client_ip
 from app.schemas import CurrentUser
 from app.schemas_academic import OfferingIn, OfferingUpdate, RegistrationAdd
 from app.services import internal_marks_service, offering_service
-from app.services.auth_service import AuthError
+from app.services.auth_service import AuthError, record_audit
 
 router = APIRouter(prefix="/institutions/{institution_id}/offerings", tags=["offerings"])
 
@@ -192,3 +193,26 @@ async def internal_marks_csv(
         internal_marks_service.to_csv(sheet), media_type="text/csv",
         headers={"Content-Disposition": f'attachment; filename="internal-marks-{code}-{offering_id}.csv"'},
     )
+
+
+# --- US-107: printable internal marks sheet ---
+@router.get("/{offering_id}/internal-marks/sheet")
+async def internal_marks_sheet(
+    institution_id: int,
+    offering_id: int,
+    request: Request,
+    current: CurrentUser = Depends(require_institution_staff()),
+    session: AsyncSession = Depends(get_session),
+):
+    try:
+        sheet = await internal_marks_service.mark_sheet(session, institution_id, offering_id, current)
+    except AuthError as exc:
+        raise _err(exc)
+    await record_audit(
+        session, "internal_marks.sheet_viewed", actor_user_id=current.id, institution_id=institution_id,
+        target=f"offering:{offering_id}",
+        detail={"offering_id": offering_id, "exam_ids": [e["exam_id"] for e in sheet["exams"]]},
+        ip=client_ip(request),
+    )
+    await session.commit()
+    return sheet

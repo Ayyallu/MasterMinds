@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_client.dart';
 import '../../core/dialogs.dart';
+import '../../core/files.dart';
 import '../../core/strings.dart';
 import '../../core/tick_page.dart';
 import '../../core/widgets.dart';
@@ -12,6 +13,7 @@ import 'course_syllabus.dart';
 import 'courses.dart';
 import 'exam_detail.dart' show FactsCard;
 import 'exports.dart';
+import 'mark_sheet.dart';
 import 'offering_form.dart';
 import 'questions.dart';
 import 'staff.dart';
@@ -423,16 +425,32 @@ class _Marks extends ConsumerWidget {
         if (sheet.rows.isEmpty)
           Text(context.tr('internalMarks.noStudentsAreRegisteredIn'), style: mutedText(context))
         else
-          OutlinedButton.icon(
-            icon: const Icon(Icons.share_outlined),
-            onPressed: () => shareFile(
-              context,
-              ref,
-              path: '${offeringPath(offering)}/internal-marks.csv',
-              name: fileName(title, '-internal-marks.csv'),
+          ButtonRow([
+            OutlinedButton.icon(
+              icon: const Icon(Icons.share_outlined),
+              onPressed: () => shareFile(
+                context,
+                ref,
+                path: '${offeringPath(offering)}/internal-marks.csv',
+                name: fileName(title, '-internal-marks.csv'),
+              ),
+              label: Text(context.tr('internalMarks.exportCsv')),
             ),
-            label: Text(context.tr('internalMarks.exportCsv')),
-          ),
+            // US-107: the same numbers as a sheet to print, sign and hand out.
+            OutlinedButton.icon(
+              icon: const Icon(Icons.print_outlined),
+              onPressed: () => openFileScreen(context, () async {
+                final api = ref.read(sessionApiProvider);
+                final files = ref.read(phoneFilesProvider);
+                final sheet = await internalMarkSheet(api, offering);
+                final logo = sheet.hasLogo ? await collegeLogo(api, offering.staff) : null;
+                if (!context.mounted) return;
+                final pdf = await internalMarkSheetPdf(context, sheet, logo);
+                await files.printPdf(fileName(title, '-internal-mark-sheet'), pdf);
+              }),
+              label: Text(context.tr('marksheet.open')),
+            ),
+          ]),
         for (final r in sheet.rows)
           InfoCard(
             title: r.name,
