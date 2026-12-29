@@ -29,10 +29,10 @@ def test_supplementary_result_is_marked(page: Page) -> None:
     page.goto(f"{im.BASE_URL}/admin/courses")
     page.get_by_role("button", name="Open CS301").click()
     expect(page.get_by_text("Internal marks", exact=True)).to_be_visible()
-    bala = page.get_by_role("row").filter(has_text="23CS002")
+    # The course page also lists registrations, so pick the internal marks rows by a mark.
+    bala = page.get_by_role("row").filter(has_text="23CS002").filter(has_text="16.00")
     expect(bala).to_contain_text("Supplementary")
-    expect(bala).to_contain_text("16.00")
-    asha = page.get_by_role("row").filter(has_text="23CS001")
+    asha = page.get_by_role("row").filter(has_text="23CS001").filter(has_text="28.00")
     expect(asha).not_to_contain_text("Supplementary")
     expect(page.get_by_text("Where marked Supplementary", exact=False)).to_be_visible()
     assert_accessible(page, "internal marks sheet with a supplementary result")
