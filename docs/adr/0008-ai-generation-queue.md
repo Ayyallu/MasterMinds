@@ -12,7 +12,7 @@ Proposed (2026-12-30), for US-119 and US-120. The owner decides. Extends ADR-000
 - Nothing limits how many requests run at once. Many faculty before an exam can reach the AI company's limit
   together, and all of them get errors.
 - For the global library and the demo AI, a database connection is held during the whole AI call. Each server process
-  has 5 plus a small overflow, and exams use the same ones.
+  has at most 15 by default, and exams use the same ones.
 - Import of papers (US-111) and mark suggestions (US-113) already run after the answer, in `ai_job_service`, but
   inside the process that got the request. They have no queue and do not survive a restart.
 - The server is one Render service with 2 processes. There is no Redis. `generation_jobs` has a status `pending`
