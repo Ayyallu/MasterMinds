@@ -10,6 +10,8 @@ from pydantic import BaseModel, Field
 class AnswerIn(BaseModel):
     selected_option_ids: list[int] | None = None
     numerical_value: str | None = None
+    # US-11: the answer to a short-answer or essay question.
+    text: str | None = None
 
 
 class AnswerSaved(BaseModel):

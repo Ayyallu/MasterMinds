@@ -12,6 +12,7 @@ import '../student/exam.dart' show showMarks;
 import 'attempt.dart';
 import 'exam_controller.dart';
 import 'math_text.dart';
+import 'question_image.dart';
 
 String showTimeLeft(int seconds) {
   String two(int n) => '$n'.padLeft(2, '0');
@@ -61,7 +62,9 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
     final state = ref.watch(examProvider(widget.examKey));
     final attempt = state.attempt;
     if (attempt == null) return _Loading(error: state.loadError, onRetry: () => _exam.load());
-    if (!attempt.isOpen) return _Ended(late: state.late);
+    if (!attempt.isOpen) {
+      return _Ended(late: state.late, practiceResult: attempt.practice ? attempt.id : null);
+    }
     if (attempt.questions.isEmpty) {
       return _Message(
         title: context.tr('exam.noQuestions'),
@@ -302,7 +305,16 @@ class _QuestionView extends StatelessWidget {
           question.text,
           style: theme.textTheme.bodyLarge?.copyWith(fontSize: 17, height: 1.5, fontWeight: FontWeight.w500),
         ),
-        if (question.isNumber)
+        if (question.image case final image?) QuestionImageView(image),
+        if (question.textLimit case final limit?)
+          _WrittenField(
+            value: answer?.text ?? '',
+            limit: limit,
+            lines: question.type == 'essay' ? 12 : 4,
+            enabled: state.canEdit,
+            onChanged: (text) => onAnswer(Answer.text(text)),
+          )
+        else if (question.isNumber)
           _NumberField(
             value: answer?.number ?? '',
             enabled: state.canEdit,
@@ -312,6 +324,7 @@ class _QuestionView extends StatelessWidget {
           for (final option in question.options)
             _OptionTile(
               text: option.text,
+              image: option.image,
               chosen: chosen.contains(option.id),
               several: question.allowsSeveral,
               onTap: !state.canEdit
@@ -343,8 +356,15 @@ class _QuestionView extends StatelessWidget {
 }
 
 class _OptionTile extends StatelessWidget {
-  const _OptionTile({required this.text, required this.chosen, required this.several, required this.onTap});
+  const _OptionTile({
+    required this.text,
+    required this.image,
+    required this.chosen,
+    required this.several,
+    required this.onTap,
+  });
   final String text;
+  final QuestionImageRef? image;
   final bool chosen;
   final bool several;
   final VoidCallback? onTap;
@@ -352,7 +372,7 @@ class _OptionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return MergeSemantics(
+    final tile = MergeSemantics(
       child: Semantics(
         checked: chosen,
         inMutuallyExclusiveGroup: !several,
@@ -379,7 +399,16 @@ class _OptionTile extends StatelessWidget {
                           : (chosen ? Icons.radio_button_checked : Icons.radio_button_unchecked),
                       color: chosen ? scheme.primary : scheme.onSurfaceVariant,
                     ),
-                    Expanded(child: MathText(text, style: Theme.of(context).textTheme.bodyLarge)),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 8,
+                        children: [
+                          MathText(text, style: Theme.of(context).textTheme.bodyLarge),
+                          if (image case final image?) QuestionImageView(image, maxHeight: 200, zoom: false),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -388,6 +417,8 @@ class _OptionTile extends StatelessWidget {
         ),
       ),
     );
+    // The tile is one button; its image is zoomed with a button beside it.
+    return withZoomButton(image, tile);
   }
 }
 
@@ -434,6 +465,78 @@ class _NumberFieldState extends State<_NumberField> {
     inputFormatters: [_PlainDigits(), LengthLimitingTextInputFormatter(40)],
     onChanged: widget.onChanged,
   );
+}
+
+/// US-11: a short answer or an essay, with the characters used and allowed.
+class _WrittenField extends StatefulWidget {
+  const _WrittenField({
+    required this.value,
+    required this.limit,
+    required this.lines,
+    required this.enabled,
+    required this.onChanged,
+  });
+  final String value;
+  final int limit;
+  final int lines;
+  final bool enabled;
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<_WrittenField> createState() => _WrittenFieldState();
+}
+
+class _WrittenFieldState extends State<_WrittenField> {
+  late final _text = TextEditingController(text: widget.value);
+
+  @override
+  void didUpdateWidget(_WrittenField old) {
+    super.didUpdateWidget(old);
+    // Loaded again from the server.
+    if (widget.value != old.value && widget.value != _text.text) _text.text = widget.value;
+  }
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => TextField(
+    key: const Key('written'),
+    controller: _text,
+    enabled: widget.enabled,
+    minLines: widget.lines,
+    maxLines: null,
+    keyboardType: TextInputType.multiline,
+    textCapitalization: TextCapitalization.sentences,
+    decoration: InputDecoration(labelText: context.tr('exam.writtenLabel'), alignLabelWithHint: true),
+    inputFormatters: [_CodePointLimit(widget.limit)],
+    buildCounter: (context, {required currentLength, required isFocused, required maxLength}) => Text(
+      context.tr('exam.charCount', {'n': '${_text.text.runes.length}', 'max': '${widget.limit}'}),
+      style: Theme.of(context).textTheme.bodySmall,
+    ),
+    onChanged: widget.onChanged,
+  );
+}
+
+/// The server counts code points, which Hindi and Urdu letters with marks
+/// have more of than visible letters, so the limit counts them too.
+class _CodePointLimit extends TextInputFormatter {
+  _CodePointLimit(this.limit);
+  final int limit;
+
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    final runes = newValue.text.runes;
+    if (runes.length <= limit) return newValue;
+    final text = String.fromCharCodes(runes.take(limit));
+    return TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+  }
 }
 
 /// Keypads type a comma, or Arabic, Urdu or Hindi digits, in some languages.
@@ -623,13 +726,24 @@ class _Loading extends StatelessWidget {
 }
 
 class _Ended extends StatelessWidget {
-  const _Ended({required this.late});
+  const _Ended({required this.late, this.practiceResult});
   final int late;
+
+  /// US-106: the attempt id of a practice test, whose result is ready now.
+  final int? practiceResult;
 
   @override
   Widget build(BuildContext context) => _Message(
     title: context.tr('exam.submittedTitle'),
-    body: [Text(context.tr('app.submittedBody')), if (late > 0) Notice(lateNote(late))],
+    body: [
+      Text(context.tr(practiceResult == null ? 'app.submittedBody' : 'exam.practiceSubmittedBody')),
+      if (late > 0) Notice(lateNote(late)),
+      if (practiceResult case final id?)
+        OutlinedButton(
+          onPressed: () => context.go('/student/results/$id'),
+          child: Text(context.tr('exam.seeAnswers')),
+        ),
+    ],
   );
 }
 

@@ -318,9 +318,19 @@ class _ExamDetailScreenState extends ConsumerState<ExamDetailScreen> {
       FactsCard({
         context.tr('adminExamsExamId.courseOffering'): exam.offering ?? context.tr('adminExamsExamId.none'),
         context.tr('adminExamsExamId.examType'): exam.type ?? notSet,
-        context.tr('adminExamsExamId.weightage'): exam.weightage == null
-            ? notSet
-            : '${showNumber(exam.weightage!)}%',
+        if (exam.originalId != null) ...{
+          context.tr('adminExamsExamId.supplements'):
+              exam.originalTitle ?? context.tr('adminExamsExamId.none'),
+          context.tr('adminExamsExamId.passMark'): exam.passMark == null
+              ? notSet
+              : showNumber(exam.passMark!),
+          context.tr('adminExamsExamId.reaches'): context.tr('adminExamsExamId.studentCount', {
+            'n': '${exam.reaches ?? 0}',
+          }),
+        } else
+          context.tr('adminExamsExamId.weightage'): exam.weightage == null
+              ? notSet
+              : '${showNumber(exam.weightage!)}%',
         context.tr('adminExamsExamId.questions'): '${exam.questions}',
         context.tr('adminExamsExamId.duration'): context.tr('common.minutes', {'n': '${exam.minutes}'}),
         context.tr('adminExamsExamId.attempts'): '${exam.attempts}',

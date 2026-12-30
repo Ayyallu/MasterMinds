@@ -26,7 +26,21 @@ type Offering = {
   sections: { label: string }[];
 };
 
-export const EXAM_TYPES = ["CIA-1", "CIA-2", "Mid-semester", "End-semester", "Quiz", "Practical"];
+export const EXAM_TYPES = ["CIA-1", "CIA-2", "Mid-semester", "End-semester", "Quiz", "Practical", "Practice", "Supplementary"];
+/** US-106: practice tests never count, so their weightage is always 0. */
+export const PRACTICE = "Practice";
+/** US-108: for students absent from, or below the pass mark in, a held exam. */
+export const SUPPLEMENTARY = "Supplementary";
+const HELD = ["closed", "results_pending", "published", "archived"];
+type ExamRow = {
+  id: number;
+  title: string;
+  status: string;
+  exam_type: string | null;
+  course_offering_id: number | null;
+  original_exam_id: number | null;
+  total_marks: number | null;
+};
 
 /** The draft fields the form can edit (a subset of the exam API's response). */
 export type EditableExam = {
@@ -36,6 +50,8 @@ export type EditableExam = {
   course_offering_id: number | null;
   exam_type: string | null;
   weightage: number | null;
+  original_exam_id?: number | null;
+  pass_mark?: number | null;
   duration_minutes: number;
   attempt_limit: number;
   late_entry_minutes?: number;
@@ -72,6 +88,10 @@ export function ExamForm({
   const [offeringsLoading, setOfferingsLoading] = useState(true);
   const [examType, setExamType] = useState(initial?.exam_type ?? "");
   const [weightage, setWeightage] = useState(initial?.weightage != null ? String(initial.weightage) : "");
+  const [originalId, setOriginalId] = useState(initial?.original_exam_id ? String(initial.original_exam_id) : "");
+  const [passMark, setPassMark] = useState(initial?.pass_mark != null ? String(initial.pass_mark) : "");
+  const [exams, setExams] = useState<ExamRow[] | null>(null);
+  const supplementary = examType === SUPPLEMENTARY;
   const [duration, setDuration] = useState(initial?.duration_minutes ?? 60);
   const [attemptLimit, setAttemptLimit] = useState(initial?.attempt_limit ?? 1);
   const [lateEntry, setLateEntry] = useState(initial?.late_entry_minutes ?? 0);
@@ -118,6 +138,26 @@ export function ExamForm({
     return () => { active = false; };
   }, [institutionId]);
 
+  // US-108: the held, regular exams of the chosen offering can be supplemented
+  // (never a practice test, US-106).
+  useEffect(() => {
+    if (!supplementary || exams) return;
+    let active = true;
+    api<ExamRow[]>(`/institutions/${institutionId}/exams`)
+      .then((rows) => { if (active) setExams(rows); })
+      .catch((err) => { if (active) setError(err instanceof Error ? err.message : tr("examForm.couldNotSaveTheExam")); });
+    return () => { active = false; };
+  }, [supplementary, exams, institutionId]);
+  const originals = (exams ?? []).filter(
+    (x) =>
+      String(x.course_offering_id) === offeringId &&
+      HELD.includes(x.status) &&
+      x.exam_type !== SUPPLEMENTARY &&
+      x.exam_type !== PRACTICE &&
+      x.original_exam_id == null,
+  );
+  const original = originals.find((x) => String(x.id) === originalId);
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!offeringId) {
@@ -128,8 +168,19 @@ export function ExamForm({
       setError(tr("examForm.chooseAnExamType"));
       return;
     }
-    const w = Number(weightage);
-    if (weightage.trim() === "" || !Number.isFinite(w) || w < 0 || w > 100) {
+    const w = examType === PRACTICE ? 0 : Number(weightage);
+    const pm = Number(passMark);
+    if (supplementary) {
+      if (!original) {
+        setError(tr("examForm.chooseTheOriginalExam"));
+        return;
+      }
+      const total = original.total_marks ?? 0;
+      if (passMark.trim() === "" || !Number.isFinite(pm) || pm < 0 || pm > total) {
+        setError(tr("examForm.enterAPassMarkBetween", { total }));
+        return;
+      }
+    } else if ((examType !== PRACTICE && weightage.trim() === "") || !Number.isFinite(w) || w < 0 || w > 100) {
       setError(tr("examForm.enterAWeightageBetween0"));
       return;
     }
@@ -150,7 +201,8 @@ export function ExamForm({
           title: title.trim(),
           course_offering_id: Number(offeringId),
           exam_type: examType,
-          weightage: w,
+          weightage: supplementary ? null : w,
+          ...(supplementary ? { original_exam_id: Number(originalId), pass_mark: pm } : {}),
           duration_minutes: duration,
           attempt_limit: attemptLimit,
           late_entry_minutes: lateEntry,
@@ -171,6 +223,7 @@ export function ExamForm({
   }
 
   const totalQuestions = rules.reduce((n, r) => n + (r.count || 0), 0);
+  const practice = examType === PRACTICE;
 
   return (
     <Dialog
@@ -216,34 +269,87 @@ export function ExamForm({
 
         <div className="row gap-3 wrap">
           <Field label={tr("examForm.examType")}>
-            <Select required value={examType} onChange={(e) => setExamType(e.target.value)} aria-label={tr("examForm.examType")} style={{ width: 180 }}>
+            <Select
+              required
+              value={examType}
+              onChange={(e) => {
+                setExamType(e.target.value);
+                if (e.target.value === PRACTICE) {
+                  setWeightage("0");
+                  // US-11: practice tests use only the four objective types.
+                  setRules((p) => p.map((r) => (r.type === "short_answer" || r.type === "essay" ? { ...r, type: "" } : r)));
+                }
+              }}
+              aria-label={tr("examForm.examType")}
+              style={{ width: 180 }}
+            >
               <option value="">{tr("examForm.selectAType")}</option>
               {EXAM_TYPES.map((t) => (
                 <option key={t} value={t}>{t}</option>
               ))}
             </Select>
           </Field>
-          <Field label={tr("examForm.weightage")} hint={tr("examForm.shareOfTheCoursesFinal")}>
-            <Input
-              type="number"
-              min={0}
-              max={100}
-              step={0.01}
-              value={weightage}
-              onChange={(e) => setWeightage(e.target.value)}
-              aria-label={tr("examForm.weightage2")}
-              style={{ width: 120 }}
-            />
-          </Field>
+          {!supplementary && (
+            <Field label={tr("examForm.weightage")} hint={practice ? tr("examForm.practiceNeverCounts") : tr("examForm.shareOfTheCoursesFinal")}>
+              <Input
+                type="number"
+                min={0}
+                max={100}
+                step={0.01}
+                value={practice ? "0" : weightage}
+                disabled={practice}
+                onChange={(e) => setWeightage(e.target.value)}
+                aria-label={tr("examForm.weightage2")}
+                style={{ width: 120 }}
+              />
+            </Field>
+          )}
         </div>
+
+        {supplementary && (
+          <div className="row gap-3 wrap">
+            <Field label={tr("examForm.originalExam")} hint={tr("examForm.onlyStudentsAbsentOrBelow")}>
+              <Select
+                required
+                value={originalId}
+                onChange={(e) => setOriginalId(e.target.value)}
+                aria-label={tr("examForm.originalExam")}
+                disabled={!exams || originals.length === 0}
+              >
+                <option value="">{exams ? tr("examForm.selectAHeldExam") : tr("common.loading")}</option>
+                {originals.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.exam_type ? `${x.exam_type} ` : ""}
+                    {x.title}
+                  </option>
+                ))}
+              </Select>
+              {exams && originals.length === 0 && <p className="muted text-sm">{tr("examForm.noHeldExamToSupplement")}</p>}
+            </Field>
+            <Field label={tr("examForm.passMark")} hint={original ? tr("examForm.inMarksOfTheOriginal", { total: original.total_marks ?? 0 }) : undefined}>
+              <Input
+                type="number"
+                min={0}
+                max={original?.total_marks ?? undefined}
+                step={0.01}
+                value={passMark}
+                onChange={(e) => setPassMark(e.target.value)}
+                aria-label={tr("examForm.passMark")}
+                style={{ width: 120 }}
+              />
+            </Field>
+          </div>
+        )}
 
         <div className="row gap-3 wrap">
           <Field label={tr("examForm.durationMin")}>
             <Input type="number" min={1} value={duration} onChange={(e) => setDuration(Math.max(1, Number(e.target.value) || 1))} aria-label={tr("examForm.durationMinutes")} style={{ width: 120 }} />
           </Field>
-          <Field label={tr("examForm.attemptLimit")}>
-            <Input type="number" min={1} value={attemptLimit} onChange={(e) => setAttemptLimit(Math.max(1, Number(e.target.value) || 1))} aria-label={tr("examForm.attemptLimit")} style={{ width: 120 }} />
-          </Field>
+          {!practice && (
+            <Field label={tr("examForm.attemptLimit")}>
+              <Input type="number" min={1} value={attemptLimit} onChange={(e) => setAttemptLimit(Math.max(1, Number(e.target.value) || 1))} aria-label={tr("examForm.attemptLimit")} style={{ width: 120 }} />
+            </Field>
+          )}
           <Field label={tr("examForm.lateEntryMin")} hint={lateEntry > 0 ? tr("examForm.studentsCannotStartMoreThan", { lateEntry }) : tr("examForm.n0StudentsCanStartAny")}>
             <Input type="number" min={0} max={1440} value={lateEntry} onChange={(e) => setLateEntry(Math.min(1440, Math.max(0, Number(e.target.value) || 0)))} aria-label={tr("examForm.lateEntryMinutes")} style={{ width: 120 }} />
           </Field>
@@ -281,6 +387,8 @@ export function ExamForm({
                   <option value="multi_mcq">{tr("examForm.multiSelect")}</option>
                   <option value="true_false">{tr("examForm.trueFalse")}</option>
                   <option value="numerical">{tr("examForm.numerical")}</option>
+                  {!practice && <option value="short_answer">{tr("descriptive.shortAnswer")}</option>}
+                  {!practice && <option value="essay">{tr("descriptive.essay")}</option>}
                 </Select>
                 <Select
                   value={r.difficulty}
@@ -344,6 +452,8 @@ export function ExamForm({
             <input type="checkbox" checked={negative} onChange={(e) => setNegative(e.target.checked)} />{" "}{tr("examForm.negativeMarking")}
           </label>
         </div>
+
+        {practice && <Alert tone="info">{tr("examForm.practiceNote")}</Alert>}
 
         {error && <Alert tone="error">{error}</Alert>}
       </form>

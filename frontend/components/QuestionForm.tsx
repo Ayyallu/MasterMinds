@@ -5,11 +5,12 @@ import { api } from "@/lib/api";
 import { Icon } from "./icons";
 import { Alert, Button, Dialog, Field, Input, Select, Textarea } from "./ui";
 import type { QuestionVersion } from "./QuestionView";
+import { ALT_MAX, QuestionImagePicker, type QuestionImageRef } from "./QuestionImage";
 import { BLOOM_LEVELS, useCourseOptions, useOutcomes } from "@/lib/outcomes";
 import { tr } from "@/lib/i18n";
 
-type Opt = { text: string; is_correct: boolean };
-type QType = "single_mcq" | "multi_mcq" | "true_false" | "numerical";
+type Opt = { text: string; is_correct: boolean; image: QuestionImageRef | null };
+type QType = "single_mcq" | "multi_mcq" | "true_false" | "numerical" | "short_answer" | "essay";
 
 /** Authoring dialog for a new question (or a new version of an existing one). */
 export function QuestionForm({
@@ -34,17 +35,21 @@ export function QuestionForm({
   const [marks, setMarks] = useState(initial?.marks ?? 1);
   const [options, setOptions] = useState<Opt[]>(
     initial && (initial.type === "single_mcq" || initial.type === "multi_mcq") && initial.options.length
-      ? initial.options.map((o) => ({ text: o.text, is_correct: Boolean(o.is_correct) }))
+      ? initial.options.map((o) => ({ text: o.text, is_correct: Boolean(o.is_correct), image: o.image ?? null }))
       : [
-          { text: "", is_correct: true },
-          { text: "", is_correct: false },
+          { text: "", is_correct: true, image: null },
+          { text: "", is_correct: false, image: null },
         ],
   );
+  // US-12: the question's image; saving a new version keeps, replaces or removes it.
+  const [image, setImage] = useState<QuestionImageRef | null>(initial?.image ?? null);
   const [tfCorrect, setTfCorrect] = useState<"True" | "False">(
     initial?.type === "true_false" && initial.options.find((o) => o.is_correct)?.text === "False" ? "False" : "True",
   );
   const [numAnswer, setNumAnswer] = useState(initial?.numerical_answer ?? "");
   const [numTolerance, setNumTolerance] = useState(initial?.numerical_tolerance ?? "");
+  // US-11: staff-only model answer of a short-answer or essay question.
+  const [modelAnswer, setModelAnswer] = useState(initial?.model_answer ?? "");
   // US-42: course, topic, Course Outcome and Bloom's level.
   const courses = useCourseOptions(institutionId);
   const [courseId, setCourseId] = useState<string>(initial?.course_id ? String(initial.course_id) : "");
@@ -60,8 +65,8 @@ export function QuestionForm({
     setError(null);
     if (t === "single_mcq" || t === "multi_mcq") {
       setOptions([
-        { text: "", is_correct: t === "single_mcq" },
-        { text: "", is_correct: false },
+        { text: "", is_correct: t === "single_mcq", image: null },
+        { text: "", is_correct: false, image: null },
       ]);
     }
   }
@@ -74,15 +79,25 @@ export function QuestionForm({
     }
   }
 
+  const isWritten = type === "short_answer" || type === "essay";
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    setBusy(true);
     setError(null);
+    const isChoiceType = type === "single_mcq" || type === "multi_mcq";
+    const images = [image, ...(isChoiceType ? options.map((o) => o.image) : [])];
+    if (images.some((img) => img && (!img.alt.trim() || img.alt.trim().length > ALT_MAX))) {
+      setError(tr("questionImage.altRequired"));
+      return;
+    }
+    setBusy(true);
+    const ref = (img: QuestionImageRef | null) => (img ? { id: img.id, alt: img.alt.trim() } : null);
 
     let body: Record<string, unknown> = {
       type,
       text: text.trim(),
       explanation: explanation.trim() || null,
+      image: ref(image),
       difficulty,
       marks,
       // Keep the library classification of the version being edited.
@@ -97,7 +112,9 @@ export function QuestionForm({
         .filter(Boolean),
     };
 
-    if (type === "numerical") {
+    if (isWritten) {
+      body = { ...body, options: [], model_answer: modelAnswer.trim() || null };
+    } else if (type === "numerical") {
       body = { ...body, options: [], numerical_answer: numAnswer.trim(), numerical_tolerance: numTolerance.trim() || null };
     } else if (type === "true_false") {
       body = {
@@ -109,7 +126,10 @@ export function QuestionForm({
         ],
       };
     } else {
-      body = { ...body, options: options.map((o) => ({ text: o.text.trim(), is_correct: o.is_correct })) };
+      body = {
+        ...body,
+        options: options.map((o) => ({ text: o.text.trim(), is_correct: o.is_correct, image: ref(o.image) })),
+      };
     }
 
     const path = editId
@@ -152,6 +172,8 @@ export function QuestionForm({
               <option value="multi_mcq">{tr("questionForm.multiSelect")}</option>
               <option value="true_false">{tr("questionForm.trueFalse")}</option>
               <option value="numerical">{tr("questionForm.numerical")}</option>
+              <option value="short_answer">{tr("descriptive.shortAnswer")}</option>
+              <option value="essay">{tr("descriptive.essay")}</option>
             </Select>
           </Field>
           <Field label={tr("questionForm.difficulty")}>
@@ -222,41 +244,54 @@ export function QuestionForm({
         <Field label={tr("questionForm.questionText")}>
           <Textarea required value={text} onChange={(e) => setText(e.target.value)} placeholder={tr("questionForm.enterTheQuestionPrompt")} aria-label={tr("questionForm.questionText")} />
         </Field>
+        <Field label={tr("questionImage.questionImage")} hint={tr("questionImage.hint")}>
+          <QuestionImagePicker institutionId={institutionId} value={image} onChange={setImage} label={tr("questionImage.questionImage")} />
+        </Field>
 
         {isChoice && (
           <Field label={tr("questionForm.options")} hint={type === "single_mcq" ? tr("questionForm.markExactlyOneCorrectAnswer") : tr("questionForm.markOneOrMoreCorrect")}>
             <div className="stack gap-2">
               {options.map((o, i) => (
-                <div key={i} className="row gap-2">
-                  <input
-                    type={type === "single_mcq" ? "radio" : "checkbox"}
-                    name="correct-option"
-                    checked={o.is_correct}
-                    onChange={() => setCorrect(i)}
-                    aria-label={tr("questionForm.markOptionCorrect", { v: i + 1 })}
-                  />
-                  <Input
-                    value={o.text}
-                    onChange={(e) => setOptions((prev) => prev.map((p, idx) => (idx === i ? { ...p, text: e.target.value } : p)))}
-                    placeholder={tr("questionForm.option", { v: i + 1 })}
-                    aria-label={tr("questionForm.optionText", { v: i + 1 })}
-                  />
-                  {options.length > 2 && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="btn-icon"
-                      aria-label={tr("questionForm.removeOption")}
-                      onClick={() => setOptions((prev) => prev.filter((_, idx) => idx !== i))}
-                    >
-                      <Icon.Close size={16} />
-                    </Button>
-                  )}
+                <div key={i} className="stack gap-2">
+                  <div className="row gap-2">
+                    <input
+                      type={type === "single_mcq" ? "radio" : "checkbox"}
+                      name="correct-option"
+                      checked={o.is_correct}
+                      onChange={() => setCorrect(i)}
+                      aria-label={tr("questionForm.markOptionCorrect", { v: i + 1 })}
+                    />
+                    <Input
+                      value={o.text}
+                      onChange={(e) => setOptions((prev) => prev.map((p, idx) => (idx === i ? { ...p, text: e.target.value } : p)))}
+                      placeholder={tr("questionForm.option", { v: i + 1 })}
+                      aria-label={tr("questionForm.optionText", { v: i + 1 })}
+                    />
+                    {options.length > 2 && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="btn-icon"
+                        aria-label={tr("questionForm.removeOption")}
+                        onClick={() => setOptions((prev) => prev.filter((_, idx) => idx !== i))}
+                      >
+                        <Icon.Close size={16} />
+                      </Button>
+                    )}
+                  </div>
+                  <div style={{ paddingLeft: "var(--s-6)" }}>
+                    <QuestionImagePicker
+                      institutionId={institutionId}
+                      value={o.image}
+                      onChange={(next) => setOptions((prev) => prev.map((p, idx) => (idx === i ? { ...p, image: next } : p)))}
+                      label={tr("questionImage.optionImage", { v: i + 1 })}
+                    />
+                  </div>
                 </div>
               ))}
               <div>
-                <Button type="button" variant="ghost" size="sm" icon={<Icon.Plus size={16} />} onClick={() => setOptions((o) => [...o, { text: "", is_correct: false }])}>
+                <Button type="button" variant="ghost" size="sm" icon={<Icon.Plus size={16} />} onClick={() => setOptions((o) => [...o, { text: "", is_correct: false, image: null }])}>
                   {tr("questionForm.addOption")}
                 </Button>
               </div>
@@ -282,6 +317,16 @@ export function QuestionForm({
               <Input value={numTolerance} onChange={(e) => setNumTolerance(e.target.value)} placeholder="e.g. 0.5" inputMode="decimal" aria-label={tr("questionForm.tolerance2")} />
             </Field>
           </div>
+        )}
+
+        {isWritten && (
+          <Field
+            label={tr("descriptive.modelAnswerOptional")}
+            hint={type === "essay" ? tr("descriptive.modelAnswerHintEssay") : tr("descriptive.modelAnswerHintShort")}
+            htmlFor="model-answer"
+          >
+            <Textarea id="model-answer" rows={4} maxLength={10000} value={modelAnswer} onChange={(e) => setModelAnswer(e.target.value)} />
+          </Field>
         )}
 
         <Field label={tr("questionForm.explanationOptional")} hint={tr("questionForm.shownToStaffOnlyNever")}>

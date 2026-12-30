@@ -8,6 +8,8 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
+    ANSWER_TEXT_LIMITS,
+    DESCRIPTIVE_TYPES,
     AttemptAnswer,
     AttemptStatus,
     Exam,
@@ -21,7 +23,9 @@ from app.models import (
 )
 from app.numbers import parse_bounded
 from app.schemas import CurrentUser
+from app.services import question_image_service
 from app.services.exam_audience import student_can_take
+from app.services.exam_service import is_practice
 from app.services.auth_service import AuthError, record_audit
 
 
@@ -149,7 +153,8 @@ async def start_or_resume(
 
     # New attempt — enforce availability and attempt limit.
     _available(exam, now)
-    if len(attempts) >= exam.attempt_limit:
+    # US-106: practice tests may be taken again as often as the window allows.
+    if not is_practice(exam) and len(attempts) >= exam.attempt_limit:
         raise AuthError("Attempt limit reached", 403)
 
     snapshot = await _build_snapshot(session, exam)
@@ -256,6 +261,14 @@ async def save_answer(
 
 
 def _validate_answer(snap_q: dict, answer_in) -> dict:
+    if snap_q["type"] in DESCRIPTIVE_TYPES:
+        # US-11: kept as typed; an empty text clears the answer.
+        if answer_in.text is None:
+            raise AuthError("text required", 400)
+        limit = ANSWER_TEXT_LIMITS[snap_q["type"]]
+        if len(answer_in.text) > limit:
+            raise AuthError(f"Answers to this question can be up to {limit:,} characters", 400)
+        return {"text": answer_in.text}
     if snap_q["type"] == "numerical":
         if answer_in.numerical_value is None:
             raise AuthError("numerical_value required", 400)
@@ -288,6 +301,12 @@ async def submit(session: AsyncSession, current: CurrentUser, attempt_id: int):
         session, "attempt.submitted", actor_user_id=current.id,
         institution_id=attempt.institution_id, target=str(attempt.exam_id),
     )
+    exam = await session.get(Exam, attempt.exam_id)
+    if exam is not None and is_practice(exam):
+        # US-106: a practice attempt is scored at once; its result needs no publishing.
+        from app.services.scoring_service import score_attempt
+
+        await score_attempt(session, attempt, actor_id=None)
     return attempt
 
 
@@ -308,26 +327,32 @@ async def build_output(session: AsyncSession, attempt) -> dict:
         )
         by_id = {o.id: o for o in opt_rows.scalars().all()}
         options = [
-            {"id": oid, "text": by_id[oid].text}
+            question_image_service.with_image({"id": oid, "text": by_id[oid].text}, by_id[oid])
             for oid in q["option_order"]
             if oid in by_id
         ]
         questions.append(
-            {
-                "question_version_id": q["version_id"],
-                "type": q["type"],
-                "text": v.text,
-                "marks": q["marks"],
-                "options": options,
-                "answer": saved.get(q["version_id"]),
-            }
+            question_image_service.with_image(
+                {
+                    "question_version_id": q["version_id"],
+                    "type": q["type"],
+                    "text": v.text,
+                    "marks": q["marks"],
+                    "options": options,
+                    "answer": saved.get(q["version_id"]),
+                },
+                v,
+            )
         )
 
     now = _utcnow()
     remaining = max(0, int((_aware(attempt.deadline_at) - now).total_seconds()))
+    exam = await session.get(Exam, attempt.exam_id)
     return {
         "id": attempt.id,
         "exam_id": attempt.exam_id,
+        # US-106: a practice attempt's result opens straight after submitting.
+        "practice": exam is not None and is_practice(exam),
         "status": attempt.status,
         "attempt_no": attempt.attempt_no,
         "started_at": attempt.started_at,

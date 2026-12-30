@@ -1562,6 +1562,10 @@ a.dash-tile:hover { border-color: var(--border-strong); box-shadow: var(--shadow
 .marksheet-summary { margin: var(--s-4) 0 0; }
 .marksheet-signs { display: flex; justify-content: space-between; gap: var(--s-6); margin-top: 64px; flex-wrap: wrap; }
 .marksheet-signs span { border-top: 1px solid var(--text); padding-top: 4px; min-width: 200px; }
+/* US-107: internal marks sheet. */
+.marksheet-logo { display: block; margin: 0 auto var(--s-2); max-height: 72px; max-width: 180px; object-fit: contain; }
+.marksheet-provisional { text-align: center; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; margin: 0; }
+.marksheet-note { font-size: 0.85rem; margin: var(--s-2) 0; text-align: center; }
 @media print {
   .sidebar, .sidebar-backdrop, .topbar, .no-print { display: none !important; }
   .shell { display: block; }

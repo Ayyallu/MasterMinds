@@ -1,8 +1,10 @@
+import 'package:flutter/foundation.dart' show Uint8List;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_client.dart';
 import '../../core/tick_page.dart';
 import '../auth/session.dart';
+import '../auth/session_api.dart';
 import 'questions.dart';
 import 'staff.dart';
 
@@ -111,7 +113,8 @@ final offeringChoicesProvider = FutureProvider.autoDispose.family<OfferingChoice
   );
 });
 
-typedef MarkCell = ({String state, int? marks, String weighted});
+/// [supplementary] is set when the better supplementary result counts (US-108).
+typedef MarkCell = ({String state, int? marks, String weighted, ({String title, int outOf})? supplementary});
 typedef MarkRow = ({String name, String? rollNumber, List<MarkCell> exams, String total, bool complete});
 typedef InternalMarks = ({
   String max,
@@ -122,39 +125,93 @@ typedef InternalMarks = ({
 
 final internalMarksProvider = FutureProvider.autoDispose.family<InternalMarks, OfferingKey>(
   (ref, key) async =>
-      readJson(await ref.read(sessionApiProvider).get('${offeringPath(key)}/internal-marks'), (j) {
-        Iterable<Map<String, Object?>> rows(Object? list) => (list! as List<Object?>).cast();
-        return (
-          max: j['internal_max']! as String,
-          exams: [
-            for (final e in rows(j['exams']))
-              (
-                type: e['exam_type']! as String,
-                title: e['title']! as String,
-                outOf: e['out_of']! as int,
-                weightage: '${e['weightage']}',
-              ),
-          ],
-          notCounted: [
-            for (final n in rows(j['not_counted']))
-              '${[?n['exam_type'] as String?, n['title']! as String].join(' ')} (${n['reason']})',
-          ],
-          rows: [
-            for (final r in rows(j['rows']))
-              (
-                name: r['full_name']! as String,
-                rollNumber: r['roll_number'] as String?,
-                exams: [
-                  for (final c in rows(r['exams']))
-                    (state: c['state']! as String, marks: c['marks'] as int?, weighted: '${c['weighted']}'),
-                ],
-                total: '${r['internal_total']}',
-                complete: r['complete']! as bool,
-              ),
-          ],
-        );
-      }),
+      readJson(await ref.read(sessionApiProvider).get('${offeringPath(key)}/internal-marks'), _internalMarks),
 );
+
+Iterable<Map<String, Object?>> _maps(Object? list) => (list! as List<Object?>).cast();
+
+InternalMarks _internalMarks(Map<String, Object?> j) => (
+  max: j['internal_max']! as String,
+  exams: [
+    for (final e in _maps(j['exams']))
+      (
+        type: e['exam_type']! as String,
+        title: e['title']! as String,
+        outOf: e['out_of']! as int,
+        weightage: '${e['weightage']}',
+      ),
+  ],
+  notCounted: [
+    for (final n in _maps(j['not_counted']))
+      '${[?n['exam_type'] as String?, n['title']! as String].join(' ')} (${n['reason']})',
+  ],
+  rows: [
+    for (final r in _maps(j['rows']))
+      (
+        name: r['full_name']! as String,
+        rollNumber: r['roll_number'] as String?,
+        exams: [
+          for (final c in _maps(r['exams']))
+            (
+              state: c['state']! as String,
+              marks: c['marks'] as int?,
+              weighted: '${c['weighted']}',
+              supplementary: switch (c['supplementary']) {
+                final Map<String, Object?> s => (title: s['title']! as String, outOf: s['out_of']! as int),
+                _ => null,
+              },
+            ),
+        ],
+        total: '${r['internal_total']}',
+        complete: r['complete']! as bool,
+      ),
+  ],
+);
+
+/// The internal marks with what a printed sheet shows above and below them
+/// (US-107). Loaded only when printing; the server records that it was.
+typedef InternalMarkSheet = ({
+  InternalMarks marks,
+  String college,
+  bool hasLogo,
+  String course,
+  String offering,
+  String? term,
+  List<String> sections,
+  String? department,
+  List<String> faculty,
+  DateTime? printedAt,
+  String zone,
+  bool provisional,
+});
+
+Future<InternalMarkSheet> internalMarkSheet(SessionApi api, OfferingKey key) async =>
+    readJson(await api.get('${offeringPath(key)}/internal-marks/sheet'), (j) {
+      List<String> texts(Object? list) => (list as List<Object?>? ?? const []).cast<String>();
+      return (
+        marks: _internalMarks(j),
+        college: j['college_name'] as String? ?? '',
+        hasLogo: j['has_logo'] == true,
+        course: [?j['course_code'] as String?, ?j['course_name'] as String?].join(' '),
+        offering: j['offering_name'] as String? ?? '',
+        term: j['term_name'] as String?,
+        sections: texts(j['sections']),
+        department: j['department_name'] as String?,
+        faculty: texts(j['faculty']),
+        printedAt: readTime(j['printed_at']),
+        zone: j['time_zone'] as String? ?? 'UTC',
+        provisional: j['provisional'] == true,
+      );
+    });
+
+/// The college's logo for a printed sheet, or null when it cannot be loaded.
+Future<Uint8List?> collegeLogo(SessionApi api, Staff staff) async {
+  try {
+    return await api.download('/institutions/${staff.collegeId}/logo');
+  } on Exception {
+    return null;
+  }
+}
 
 /// Reloads what a change of an offering touches.
 void reloadOfferings(WidgetRef ref, Staff staff) => ref

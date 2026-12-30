@@ -16,7 +16,23 @@ import 'labels.dart';
 import 'questions.dart';
 import 'staff.dart';
 
-const examTypes = ['CIA-1', 'CIA-2', 'Mid-semester', 'End-semester', 'Quiz', 'Practical'];
+const examTypes = [
+  'CIA-1',
+  'CIA-2',
+  'Mid-semester',
+  'End-semester',
+  'Quiz',
+  'Practical',
+  practiceType,
+  supplementary,
+];
+
+/// US-106: practice tests never count, so their weightage is always 0.
+const practiceType = 'Practice';
+
+/// US-108: for students absent from, or below the pass mark in, a held exam.
+const supplementary = 'Supplementary';
+const _held = {'closed', 'results_pending', 'published', 'archived'};
 
 /// A new exam, or a draft to change (US-84).
 class ExamForm extends ConsumerWidget {
@@ -93,7 +109,9 @@ class _FormState extends ConsumerState<_Form> {
   final _minutes = TextEditingController();
   final _attempts = TextEditingController();
   final _lateEntry = TextEditingController();
+  final _passMark = TextEditingController();
   int? _offering;
+  int? _original;
   String? _type;
   bool _afterClose = false;
   bool _randomize = true;
@@ -123,7 +141,15 @@ class _FormState extends ConsumerState<_Form> {
 
   @override
   void dispose() {
-    for (final c in [_title, _weightage, _minutes, _attempts, _lateEntry, ..._rules.map((r) => r.count)]) {
+    for (final c in [
+      _title,
+      _weightage,
+      _minutes,
+      _attempts,
+      _lateEntry,
+      _passMark,
+      ..._rules.map((r) => r.count),
+    ]) {
       c.dispose();
     }
     super.dispose();
@@ -134,6 +160,8 @@ class _FormState extends ConsumerState<_Form> {
     'offering': e?.offeringId,
     'type': e?.type,
     'weightage': e?.weightage == null ? '' : showNumber(e!.weightage!),
+    'original': e?.originalId,
+    'pass_mark': e?.passMark == null ? '' : showNumber(e!.passMark!),
     'minutes': '${e?.minutes ?? 60}',
     'attempts': '${e?.attempts ?? 1}',
     'late': '${e?.lateEntry ?? 0}',
@@ -161,6 +189,8 @@ class _FormState extends ConsumerState<_Form> {
     _offering = j['offering'] as int?;
     _type = j['type'] as String?;
     _weightage.text = j['weightage']! as String;
+    _original = j['original'] as int?;
+    _passMark.text = j['pass_mark']! as String;
     _minutes.text = j['minutes']! as String;
     _attempts.text = j['attempts']! as String;
     _lateEntry.text = j['late']! as String;
@@ -175,6 +205,8 @@ class _FormState extends ConsumerState<_Form> {
     'offering': _offering,
     'type': _type,
     'weightage': _weightage.text,
+    'original': _original,
+    'pass_mark': _passMark.text,
     'minutes': _minutes.text,
     'attempts': _attempts.text,
     'late': _lateEntry.text,
@@ -226,12 +258,37 @@ class _FormState extends ConsumerState<_Form> {
     return RegExp(r'^\d{1,3}(\.\d{1,2})?$').hasMatch(text) ? num.parse(text) : null;
   }
 
+  num? get _pass {
+    final text = _passMark.text.trim().replaceAll(',', '.');
+    return RegExp(r'^\d{1,5}(\.\d{1,2})?$').hasMatch(text) ? num.parse(text) : null;
+  }
+
+  /// The held, regular exams of the chosen offering, which can be supplemented.
+  List<StaffExam> _originals(List<StaffExam> exams) => [
+    for (final e in exams)
+      if (e.offeringId == _offering &&
+          _held.contains(e.status) &&
+          e.type != supplementary &&
+          e.type != practiceType &&
+          e.originalId == null)
+        e,
+  ];
+
   String? _check() {
     if (_title.text.trim().isEmpty) return tr('app.titleRequired');
     if (_offering == null) return tr('examForm.selectACourseOfferingBefore');
     if (_type == null) return tr('examForm.chooseAnExamType');
-    final weight = _weight;
-    if (weight == null || weight > 100) return tr('examForm.enterAWeightageBetween0');
+    if (_type == supplementary) {
+      final exams = ref.read(staffExamsProvider(widget.staff)).value ?? const <StaffExam>[];
+      final original = _originals(exams).where((e) => e.id == _original).firstOrNull;
+      if (original == null) return tr('examForm.chooseTheOriginalExam');
+      final pass = _pass;
+      final total = original.totalMarks ?? 0;
+      if (pass == null || pass > total) return tr('examForm.enterAPassMarkBetween', {'total': '$total'});
+    } else {
+      final weight = _type == practiceType ? 0 : _weight;
+      if (weight == null || weight > 100) return tr('examForm.enterAWeightageBetween0');
+    }
     return wholeNumberProblem(tr('examForm.durationMin'), _minutes.text) ??
         wholeNumberProblem(tr('examForm.attemptLimit'), _attempts.text) ??
         wholeNumberProblem(tr('examForm.lateEntryMin'), _lateEntry.text, min: 0, max: 1440) ??
@@ -246,7 +303,8 @@ class _FormState extends ConsumerState<_Form> {
       'title': _title.text.trim(),
       'course_offering_id': _offering,
       'exam_type': _type,
-      'weightage': _weight,
+      'weightage': _type == supplementary ? null : (_type == practiceType ? 0 : _weight),
+      if (_type == supplementary) ...{'original_exam_id': _original, 'pass_mark': _pass},
       'duration_minutes': int.parse(_minutes.text),
       'attempt_limit': int.parse(_attempts.text),
       'late_entry_minutes': int.parse(_lateEntry.text),
@@ -295,6 +353,10 @@ class _FormState extends ConsumerState<_Form> {
         ? const <Outcome>[]
         : ref.watch(outcomesProvider((staff: widget.staff, courseId: courseId))).value ?? const <Outcome>[];
     final total = _rules.fold(0, (n, r) => n + (int.tryParse(r.count.text) ?? 0));
+    final isSupplementary = _type == supplementary;
+    final exams = isSupplementary ? ref.watch(staffExamsProvider(widget.staff)) : null;
+    final originals = _originals(exams?.value ?? const []);
+    final original = originals.where((e) => e.id == _original).firstOrNull;
     final late = int.tryParse(_lateEntry.text) ?? 0;
     return FormPage(
       title: context.tr(widget.exam == null ? 'examForm.createExam' : 'examForm.editDraftExam'),
@@ -347,15 +409,57 @@ class _FormState extends ConsumerState<_Form> {
           label: context.tr('examForm.examType'),
           value: _type,
           options: [for (final type in examTypes) (type, type)],
-          onChanged: (type) => _change(() => _type = type),
+          onChanged: (type) => _change(() {
+            _type = type;
+            if (type == practiceType) {
+              _weightage.text = '0';
+              // US-11: practice tests use only the four objective types.
+              for (final rule in _rules) {
+                if (writtenTypeTexts.containsKey(rule.type)) rule.type = null;
+              }
+            }
+          }),
         ),
-        NumberField(
-          label: context.tr('examForm.weightage'),
-          helper: context.tr('examForm.shareOfTheCoursesFinal'),
-          controller: _weightage,
-          decimal: true,
-          onChanged: (_) => _change(),
-        ),
+        if (_type == practiceType) ...[
+          Text(context.tr('examForm.practiceNeverCounts'), style: mutedText(context)),
+          Notice(context.tr('examForm.practiceNote'), isError: false),
+        ] else if (!isSupplementary)
+          NumberField(
+            label: context.tr('examForm.weightage'),
+            helper: context.tr('examForm.shareOfTheCoursesFinal'),
+            controller: _weightage,
+            decimal: true,
+            onChanged: (_) => _change(),
+          )
+        else ...[
+          Text(context.tr('examForm.onlyStudentsAbsentOrBelow'), style: mutedText(context)),
+          if (exams?.error case final error? when !exams!.isLoading) ...[
+            Notice(error is ApiException ? error.message : context.tr('app.serverError')),
+            OutlinedButton(
+              onPressed: () => ref.invalidate(staffExamsProvider(widget.staff)),
+              child: Text(context.tr('app.retry')),
+            ),
+          ] else if (exams?.hasValue == true && originals.isEmpty)
+            Notice(context.tr('examForm.noHeldExamToSupplement'), isError: false)
+          else
+            ChoiceField<int>(
+              label: context.tr('examForm.originalExam'),
+              value: originals.any((e) => e.id == _original) ? _original : null,
+              options: [
+                for (final e in originals) (e.id, joinParts(context, [?e.type, e.title])),
+              ],
+              onChanged: exams?.hasValue == true ? (id) => _change(() => _original = id) : null,
+            ),
+          NumberField(
+            label: context.tr('examForm.passMark'),
+            helper: original == null
+                ? null
+                : context.tr('examForm.inMarksOfTheOriginal', {'total': '${original.totalMarks ?? 0}'}),
+            controller: _passMark,
+            decimal: true,
+            onChanged: (_) => _change(),
+          ),
+        ],
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: 12,
@@ -367,13 +471,15 @@ class _FormState extends ConsumerState<_Form> {
                 onChanged: (_) => _change(),
               ),
             ),
-            Expanded(
-              child: NumberField(
-                label: context.tr('examForm.attemptLimit'),
-                controller: _attempts,
-                onChanged: (_) => _change(),
+            // A practice test can be taken again as often as the window allows.
+            if (_type != practiceType)
+              Expanded(
+                child: NumberField(
+                  label: context.tr('examForm.attemptLimit'),
+                  controller: _attempts,
+                  onChanged: (_) => _change(),
+                ),
               ),
-            ),
           ],
         ),
         NumberField(
@@ -457,7 +563,7 @@ class _FormState extends ConsumerState<_Form> {
         label: context.tr('questionForm.type'),
         value: rule.type,
         none: context.tr('examForm.anyType'),
-        options: choices(context, typeTexts),
+        options: choices(context, _type == practiceType ? typeTexts : allTypeTexts),
         onChanged: (value) => _change(() => rule.type = value),
       ),
       const SizedBox(height: 4),

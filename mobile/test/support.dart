@@ -140,6 +140,11 @@ class FakePhone implements PhoneReminders {
 
 typedef Reply = (int status, Object? body);
 
+/// A 1x1 PNG, for question images (US-12).
+final onePixelPng = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+);
+
 /// A stand-in for the API with synthetic data. Replies follow the real
 /// server's shapes and messages.
 class FakeFiles implements PhoneFiles {

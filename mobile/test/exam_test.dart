@@ -11,6 +11,7 @@ import 'package:masterminds_app/features/auth/models.dart';
 import 'package:masterminds_app/features/exam/attempt.dart';
 import 'package:masterminds_app/features/exam/exam_clock.dart';
 import 'package:masterminds_app/features/exam/math_text.dart';
+import 'package:masterminds_app/features/exam/question_image.dart';
 import 'package:masterminds_app/features/student/user_store.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -47,6 +48,10 @@ class ExamServer {
   int seconds = 3600;
   final Map<int, Map<String, Object?>> answers = {};
   final List<(int, Map<String, Object?>)> saves = [];
+
+  /// US-12: images of question 101 and of its first option.
+  Map<String, Object?>? image;
+  Map<String, Object?>? optionImage;
 
   Map<String, Object?> _row() => {
     'id': 1,
@@ -90,9 +95,11 @@ class ExamServer {
     'text': text,
     'marks': 1,
     'options': [
-      for (final (i, o) in options.indexed) {'id': id * 10 + i, 'text': o},
+      for (final (i, o) in options.indexed)
+        {'id': id * 10 + i, 'text': o, if (id == 101 && i == 0 && optionImage != null) 'image': optionImage},
     ],
     'answer': answers[id],
+    if (id == 101 && image != null) 'image': image,
   };
 }
 
@@ -426,6 +433,37 @@ void main() {
       semantics.dispose();
     });
 
+    testWidgets('US-12: images load with the session, have their alt text and zoom', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final (app, server) = _make(tester, started: true);
+      server
+        ..image = {'id': 7, 'url': '/question-images/7', 'alt': 'Circuit with two bulbs'}
+        ..optionImage = {'id': 8, 'url': '/question-images/8', 'alt': 'Red wire'};
+      app.api.on['GET /question-images/7'] = (_) => (200, onePixelPng);
+      app.api.on['GET /question-images/8'] = (_) => (200, onePixelPng);
+      await _resume(tester, app);
+      expect(find.bySemanticsLabel('Circuit with two bulbs'), findsWidgets);
+      final download = app.api.to('GET /question-images/7').single;
+      expect(download.headers['Authorization'], startsWith('Bearer '));
+      // The option is still one button; its image has its alt text.
+      expect(
+        tester.getSemantics(find.text('Red', findRichText: true)),
+        isSemantics(isChecked: false, hasTapAction: true, isInMutuallyExclusiveGroup: true),
+      );
+      expect(find.bySemanticsLabel(RegExp('Red wire')), findsWidgets);
+      expect(find.byTooltip('Zoom the image'), findsOneWidget); // beside the option
+      await _tap(tester, find.text('Zoom the image'));
+      expect(find.byType(InteractiveViewer), findsOneWidget);
+      await _tap(tester, find.byTooltip('Close'));
+      expect(find.byType(InteractiveViewer), findsNothing);
+      // Kept on the phone for offline use: the link and alt text, not the picture.
+      final kept = app.data.saved.values.join();
+      expect(kept, contains('/question-images/7'));
+      expect(kept, isNot(contains(base64Encode(onePixelPng))));
+      expect(QuestionImageRef.fromJson({'id': 1}), isNull);
+      semantics.dispose();
+    });
+
     test('numbers that the server accepts', () {
       for (final ok in ['3', '-0.5', '1e3', '.5', '3.', '+7', '0e99', '1e30']) {
         expect(isExamNumber(ok), isTrue, reason: ok);
@@ -734,6 +772,35 @@ void main() {
       expect(find.text('Incorrect'), findsNWidgets(2));
       expect(app.data.saved.values.join(), isNot(contains('Pick one'))); // not kept
       await expectLater(tester, meetsGuideline(textContrastGuideline));
+      semantics.dispose();
+    });
+
+    testWidgets('US-12: the question and option images with their alt text', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final (app, _) = _make(tester);
+      final questions = [...(released['questions']! as List<Object?>).cast<Map<String, Object?>>()];
+      questions[0] = {
+        ...questions[0],
+        'image': {'id': 7, 'url': '/question-images/7', 'alt': 'Velocity-time graph'},
+        'options': [
+          {
+            'id': 1010,
+            'text': 'Red',
+            'selected': true,
+            'image': {'id': 8, 'url': '/question-images/8', 'alt': 'Flat line'},
+          },
+          {'id': 1011, 'text': 'Blue', 'selected': false},
+        ],
+      };
+      app.api.on['GET /attempts/21/result'] = (_) => (200, {...released, 'questions': questions});
+      app.api.on['GET /question-images/7'] = (_) => (200, onePixelPng);
+      app.api.on['GET /question-images/8'] = (_) => (200, onePixelPng);
+      await open(tester, app);
+      expect(find.bySemanticsLabel('Velocity-time graph'), findsWidgets);
+      expect(find.bySemanticsLabel(RegExp('Flat line')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('Red\nYour answer')), findsOneWidget);
+      expect(find.byTooltip('Zoom the image'), findsOneWidget);
+      expect(app.api.to('GET /question-images/8'), hasLength(1));
       semantics.dispose();
     });
 

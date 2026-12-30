@@ -1,7 +1,10 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/api_client.dart';
 import '../../core/dialogs.dart';
+import '../../core/files.dart';
 import '../../core/form_page.dart';
 import '../../core/format.dart';
 import '../../core/strings.dart';
@@ -9,15 +12,40 @@ import '../../core/widgets.dart';
 import '../auth/session.dart';
 import '../exam/attempt.dart' show isExamNumber;
 import '../exam/math_text.dart';
+import '../exam/question_image.dart';
 import 'labels.dart';
 import 'question_bank.dart' show OutcomeField;
 import 'questions.dart';
 import 'staff.dart';
 
 class _Option {
-  _Option([String text = '', this.correct = false]) : text = TextEditingController(text: text);
+  _Option([String text = '', this.correct = false, QuestionImageRef? image])
+    : text = TextEditingController(text: text),
+      image = _ImageDraft.of(image);
   final TextEditingController text;
   bool correct;
+  _ImageDraft? image;
+}
+
+/// US-12: an uploaded image and its alt text, as the server checks them.
+class _ImageDraft {
+  _ImageDraft(this.id, this.url, String alt) : alt = TextEditingController(text: alt);
+  final int id;
+  final String url;
+  final TextEditingController alt;
+
+  static const maxBytes = 2 * 1024 * 1024;
+  static const altMax = 300;
+
+  static _ImageDraft? of(QuestionImageRef? image) =>
+      image == null ? null : _ImageDraft(image.id, image.url, image.alt);
+
+  bool get altOk {
+    final text = alt.text.trim();
+    return text.isNotEmpty && text.length <= altMax;
+  }
+
+  Map<String, Object?> toJson() => {'id': id, 'alt': alt.text.trim()};
 }
 
 /// A new question, or a new version of [question] (US-87). Closes with true
@@ -44,23 +72,27 @@ class _QuestionFormState extends ConsumerState<QuestionForm> {
   late final _topics = TextEditingController(text: _q?.topics.join(', '));
   late final _answer = TextEditingController(text: _q?.answer);
   late final _tolerance = TextEditingController(text: _q?.tolerance);
+  late final _model = TextEditingController(text: _q?.modelAnswer);
   late bool? _true = _q?.type != 'true_false'
       ? null
       : _q!.options.where((o) => o.correct).firstOrNull?.text.toLowerCase() == 'true';
   late final List<_Option> _options = switch (_q) {
     Question(type: 'single_mcq' || 'multi_mcq', :final options) when options.isNotEmpty => [
-      for (final o in options) _Option(o.text, o.correct),
+      for (final o in options) _Option(o.text, o.correct, o.image),
     ],
     _ => [_Option(), _Option()],
   };
+  late _ImageDraft? _image = _ImageDraft.of(_q?.image);
   bool _changed = false;
 
   bool get _isChoice => _type == 'single_mcq' || _type == 'multi_mcq';
+  bool get _isWritten => writtenTypeTexts.containsKey(_type);
 
   @override
   void dispose() {
     for (final c in [
-      _text, _explanation, _marks, _topics, _answer, _tolerance, ..._options.map((o) => o.text), //
+      _text, _explanation, _marks, _topics, _answer, _tolerance, _model, ..._options.map((o) => o.text), //
+      ?_image?.alt, for (final o in _options) ?o.image?.alt,
     ]) {
       c.dispose();
     }
@@ -85,8 +117,15 @@ class _QuestionFormState extends ConsumerState<QuestionForm> {
   /// The rules of `QuestionCreate` on the server.
   String? _check() {
     if (_text.text.trim().isEmpty) return tr('app.questionNeeded');
+    final images = [
+      _image,
+      if (_isChoice)
+        for (final o in _options) o.image,
+    ];
+    if (images.any((image) => image != null && !image.altOk)) return tr('questionImage.altRequired');
     final marks = wholeNumberProblem(tr('questionForm.marks'), _marks.text);
     if (marks != null) return marks;
+    if (_isWritten) return null; // US-11: no options; the model answer is optional
     if (_type == 'true_false') return _true == null ? tr('app.answerNeeded') : null;
     if (_type == 'numerical') {
       if (!isExamNumber(_answer.text)) {
@@ -125,6 +164,8 @@ class _QuestionFormState extends ConsumerState<QuestionForm> {
             'course_id': _course,
             'co_id': _outcome,
             'bloom_level': _bloom,
+            // US-12: null removes the image of the version that is changed.
+            'image': _image?.toJson(),
             'topics': [
               for (final topic in _topics.text.split(','))
                 if (topic.trim().isNotEmpty) topic.trim(),
@@ -135,12 +176,14 @@ class _QuestionFormState extends ConsumerState<QuestionForm> {
                 {'text': 'True', 'is_correct': _true},
                 {'text': 'False', 'is_correct': !_true!},
               ] else if (_isChoice)
-                for (final o in _options) {'text': o.text.text.trim(), 'is_correct': o.correct},
+                for (final o in _options)
+                  {'text': o.text.text.trim(), 'is_correct': o.correct, 'image': o.image?.toJson()},
             ],
             if (_type == 'numerical') ...{
               'numerical_answer': _answer.text.trim(),
               'numerical_tolerance': orNull(_tolerance),
             },
+            if (_isWritten) 'model_answer': orNull(_model),
           },
         );
     if (mounted) Navigator.pop(context, true);
@@ -160,7 +203,7 @@ class _QuestionFormState extends ConsumerState<QuestionForm> {
         ChoiceField<String>(
           label: context.tr('questionForm.type'),
           value: _type,
-          options: choices(context, typeTexts),
+          options: choices(context, allTypeTexts),
           onChanged: (type) => _change(() => _type = type!),
         ),
         _MathEntry(
@@ -168,6 +211,13 @@ class _QuestionFormState extends ConsumerState<QuestionForm> {
           label: context.tr('questionForm.questionText'),
           maxLength: 4000,
           minLines: 3,
+          onChanged: _change,
+        ),
+        _ImageField(
+          label: context.tr('questionImage.questionImage'),
+          image: _image,
+          pick: () => _pickImage((image) => _image = image),
+          remove: () => _change(() => _image = null),
           onChanged: _change,
         ),
         if (_isChoice) ..._optionFields(context),
@@ -182,6 +232,17 @@ class _QuestionFormState extends ConsumerState<QuestionForm> {
           _number(context, _answer, 'questionForm.correctValue'),
           _number(context, _tolerance, 'questionForm.tolerance', 'questionForm.optionalAbsoluteTolerance'),
         ],
+        if (_isWritten)
+          _MathEntry(
+            controller: _model,
+            label: context.tr('descriptive.modelAnswerOptional'),
+            helper: context.tr(
+              _type == 'essay' ? 'descriptive.modelAnswerHintEssay' : 'descriptive.modelAnswerHintShort',
+            ),
+            maxLength: 10000,
+            minLines: 3,
+            onChanged: _change,
+          ),
         _MathEntry(
           controller: _explanation,
           label: context.tr('questionForm.explanationOptional'),
@@ -254,6 +315,30 @@ class _QuestionFormState extends ConsumerState<QuestionForm> {
     );
   }
 
+  /// Picks a PNG, JPEG or WebP picture and uploads it; [use] keeps it.
+  Future<void> _pickImage(void Function(_ImageDraft image) use) async {
+    PickedFile? file;
+    try {
+      file = await ref.read(phoneFilesProvider).pick(FileKind.picture, maxBytes: _ImageDraft.maxBytes);
+    } on PlatformException {
+      if (mounted) showMessage(context, tr('app.fileFailed'), isError: true);
+    }
+    if (file == null || !mounted) return;
+    final bytes = file.bytes;
+    if (bytes == null) return showMessage(context, tr('questionImage.badFile'), isError: true);
+    try {
+      final out = await ref.read(sessionApiProvider).upload(
+        '/institutions/${widget.staff.collegeId}/question-images',
+        (name: file.name, bytes: bytes, fields: const {}),
+      );
+      final json = out! as Map<String, Object?>;
+      if (!mounted) return;
+      _change(() => use(_ImageDraft(json['id']! as int, json['url']! as String, '')));
+    } on ApiException catch (e) {
+      if (mounted) showMessage(context, e.message, isError: true);
+    }
+  }
+
   Widget _number(BuildContext context, TextEditingController controller, String label, [String? helper]) =>
       TextField(
         controller: controller,
@@ -276,40 +361,55 @@ class _QuestionFormState extends ConsumerState<QuestionForm> {
         style: mutedText(context),
       ),
       for (final (i, option) in _options.indexed)
-        Row(
+        Column(
           key: ObjectKey(option),
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Semantics(
-              checked: option.correct,
-              inMutuallyExclusiveGroup: single,
-              child: IconButton(
-                tooltip: context.tr('questionForm.markOptionCorrect', {'v': '${i + 1}'}),
-                color: option.correct ? Theme.of(context).colorScheme.primary : null,
-                icon: Icon(switch ((single, option.correct)) {
-                  (true, true) => Icons.radio_button_checked,
-                  (true, false) => Icons.radio_button_off,
-                  (false, true) => Icons.check_box,
-                  (false, false) => Icons.check_box_outline_blank,
-                }),
-                onPressed: () => _mark(option),
-              ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Semantics(
+                  checked: option.correct,
+                  inMutuallyExclusiveGroup: single,
+                  child: IconButton(
+                    tooltip: context.tr('questionForm.markOptionCorrect', {'v': '${i + 1}'}),
+                    color: option.correct ? Theme.of(context).colorScheme.primary : null,
+                    icon: Icon(switch ((single, option.correct)) {
+                      (true, true) => Icons.radio_button_checked,
+                      (true, false) => Icons.radio_button_off,
+                      (false, true) => Icons.check_box,
+                      (false, false) => Icons.check_box_outline_blank,
+                    }),
+                    onPressed: () => _mark(option),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: _MathEntry(
+                    controller: option.text,
+                    label: context.tr('questionForm.option', {'v': '${i + 1}'}),
+                    maxLength: 2000,
+                    onChanged: _change,
+                  ),
+                ),
+                if (_options.length > 2)
+                  IconButton(
+                    tooltip: context.tr('questionForm.removeOption'),
+                    icon: const Icon(Icons.close),
+                    onPressed: () => _change(() => _options.removeAt(i)),
+                  ),
+              ],
             ),
-            const SizedBox(width: 4),
-            Expanded(
-              child: _MathEntry(
-                controller: option.text,
-                label: context.tr('questionForm.option', {'v': '${i + 1}'}),
-                maxLength: 2000,
+            Padding(
+              padding: const EdgeInsetsDirectional.only(start: 52),
+              child: _ImageField(
+                label: context.tr('questionImage.optionImage', {'v': '${i + 1}'}),
+                image: option.image,
+                pick: () => _pickImage((image) => option.image = image),
+                remove: () => _change(() => option.image = null),
                 onChanged: _change,
               ),
             ),
-            if (_options.length > 2)
-              IconButton(
-                tooltip: context.tr('questionForm.removeOption'),
-                icon: const Icon(Icons.close),
-                onPressed: () => _change(() => _options.removeAt(i)),
-              ),
           ],
         ),
       OutlinedButton.icon(
@@ -383,6 +483,76 @@ class _MathEntry extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// The image of the question or of an option: a preview, its alt text and
+/// buttons to add, replace or remove it.
+class _ImageField extends StatelessWidget {
+  const _ImageField({
+    required this.label,
+    required this.image,
+    required this.pick,
+    required this.remove,
+    required this.onChanged,
+  });
+  final String label;
+  final _ImageDraft? image;
+  final VoidCallback pick;
+  final VoidCallback remove;
+  final VoidCallback onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final image = this.image;
+    return Semantics(
+      container: true,
+      label: label,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          if (image != null) ...[
+            QuestionImageView(
+              QuestionImageRef(id: image.id, url: image.url, alt: image.alt.text),
+              maxHeight: 200,
+            ),
+            TextField(
+              controller: image.alt,
+              onChanged: (_) => onChanged(),
+              maxLength: _ImageDraft.altMax,
+              decoration: InputDecoration(
+                labelText: context.tr('questionImage.alt', {'label': label}),
+                helperText: context.tr('questionImage.altPlaceholder'),
+                helperMaxLines: 2,
+                errorText: image.altOk ? null : context.tr('questionImage.altRequired'),
+                counterText: '',
+              ),
+            ),
+          ],
+          Wrap(
+            spacing: 8,
+            children: [
+              TextButton.icon(
+                onPressed: pick,
+                icon: const Icon(Icons.add_photo_alternate_outlined),
+                label: Text(
+                  image == null
+                      ? '${context.tr('questionImage.add')}: $label'
+                      : context.tr('questionImage.replace'),
+                ),
+              ),
+              if (image != null)
+                TextButton.icon(
+                  onPressed: remove,
+                  icon: const Icon(Icons.delete_outline),
+                  label: Text(context.tr('questionImage.remove')),
+                ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

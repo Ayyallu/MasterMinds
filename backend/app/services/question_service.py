@@ -7,13 +7,15 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
+    DESCRIPTIVE_TYPES,
     Question,
     QuestionOption,
     QuestionStatus,
     QuestionType,
     QuestionVersion,
 )
-from app.services import notification_service, outcome_service, tenant_refs
+from app.services import notification_service, outcome_service, question_image_service, tenant_refs
+from app.schemas_exams import PRACTICE_OBJECTIVE_MSG
 from app.services.auth_service import AuthError, record_audit
 
 # Upper bound on rows returned by a single search call (hardening).
@@ -91,21 +93,37 @@ def _apply_version_fields(v: QuestionVersion, data) -> None:
     v.source = data.source
     v.numerical_answer = data.numerical_answer
     v.numerical_tolerance = data.numerical_tolerance
+    v.model_answer = getattr(data, "model_answer", None)
     v.subject = normalize_label(data.subject)
     v.grade_label = normalize_label(data.grade, 64)
     v.topics_key = topics_key(data.topics)
 
 
-def _add_options(session: AsyncSession, v: QuestionVersion, data) -> None:
+def _set_image(target, ref) -> None:
+    """US-12: point a version or option at an uploaded image (checked by
+    question_image_service.check_refs) with its alt text."""
+    target.image_id = ref.id if ref is not None else None
+    target.image_alt = question_image_service.clean_alt(ref.alt) if ref is not None else None
+
+
+def _add_options(
+    session: AsyncSession, v: QuestionVersion, data, previous: list[QuestionOption] | None = None
+) -> None:
+    # An option sent without an "image" field keeps the image of the previous
+    # version's option with the same text (clients that do not know images).
+    kept = {normalize_text(o.text): o for o in previous or [] if o.image_id is not None}
     for idx, opt in enumerate(data.options):
-        session.add(
-            QuestionOption(
-                version=v,
-                text=opt.text,
-                is_correct=opt.is_correct,
-                order_index=idx,
-            )
+        row = QuestionOption(
+            version=v,
+            text=opt.text,
+            is_correct=opt.is_correct,
+            order_index=idx,
         )
+        if "image" in opt.model_fields_set:
+            _set_image(row, opt.image)
+        elif (old := kept.get(normalize_text(opt.text))) is not None:
+            row.image_id, row.image_alt = old.image_id, old.image_alt
+        session.add(row)
 
 
 async def create_question(
@@ -113,6 +131,9 @@ async def create_question(
 ) -> QuestionVersion:
     await tenant_refs.check_same_college(session, institution_id, tenant_refs.question_refs(data))
     await outcome_service.check_tags(session, institution_id, data.course_id, data.co_id)
+    await question_image_service.check_refs(
+        session, institution_id, question_image_service.payload_refs(data)
+    )
     question = Question(
         institution_id=institution_id,
         is_global=False,
@@ -128,6 +149,7 @@ async def create_question(
         created_by_user_id=actor_id,
     )
     _apply_version_fields(version, data)
+    _set_image(version, data.image)
     session.add(version)
     await session.flush()
     _add_options(session, version, data)
@@ -165,6 +187,50 @@ async def set_retired(
     return q, True
 
 
+async def set_practice(
+    session: AsyncSession, institution_id: int, question_id: int, actor_id: int, allowed: bool
+) -> tuple[Question, bool]:
+    """US-106: allow a private question in practice tests (or stop). The flag is
+    on the logical question, so no new version is made; practice tests already
+    approved keep their pinned pool. Idempotent: returns (question, changed)."""
+    q = await _load_question(session, institution_id, question_id)
+    if q.withdrawn:
+        raise AuthError(RETIRED_LOCKED, 409)
+    if q.allowed_in_practice == allowed:
+        return q, False
+    if allowed:
+        # US-11: a short-answer or essay question needs marking, and a practice
+        # result is instant, so it is never allowed (judged by its latest version).
+        latest = await session.scalar(
+            select(QuestionVersion.type)
+            .where(QuestionVersion.question_id == q.id)
+            .order_by(QuestionVersion.version_no.desc())
+            .limit(1)
+        )
+        if latest in DESCRIPTIVE_TYPES:
+            raise AuthError(PRACTICE_OBJECTIVE_MSG, 409)
+    q.allowed_in_practice = allowed
+    await record_audit(
+        session,
+        "question.practice_changed",
+        actor_user_id=actor_id,
+        institution_id=institution_id,
+        target=str(q.id),
+        detail={"allowed_in_practice": allowed},
+    )
+    return q, True
+
+
+async def practice_flags(session: AsyncSession, question_ids: list[int]) -> dict[int, bool]:
+    """US-106: question id -> allowed in practice, for search results."""
+    if not question_ids:
+        return {}
+    rows = await session.execute(
+        select(Question.id, Question.allowed_in_practice).where(Question.id.in_(question_ids))
+    )
+    return {qid: bool(flag) for qid, flag in rows.all()}
+
+
 async def _load_question(
     session: AsyncSession, institution_id: int, question_id: int
 ) -> Question:
@@ -182,6 +248,9 @@ async def add_version(
     if q.withdrawn:
         raise AuthError(RETIRED_LOCKED, 409)
     await tenant_refs.check_same_college(session, institution_id, tenant_refs.question_refs(data))
+    await question_image_service.check_refs(
+        session, institution_id, question_image_service.payload_refs(data)
+    )
     res = await session.execute(
         select(QuestionVersion)
         .where(QuestionVersion.question_id == question_id)
@@ -196,6 +265,11 @@ async def add_version(
         created_by_user_id=actor_id,
     )
     _apply_version_fields(version, data)
+    # US-12: a new image (or null) replaces the old one; left out, it is kept.
+    if "image" in data.model_fields_set:
+        _set_image(version, data.image)
+    elif previous is not None:
+        version.image_id, version.image_alt = previous.image_id, previous.image_alt
     # An edit form that only shows the question content must not silently drop
     # its curriculum links or library classification: inherit what was omitted.
     if previous is not None:
@@ -212,7 +286,8 @@ async def add_version(
         )
     session.add(version)
     await session.flush()
-    _add_options(session, version, data)
+    previous_options = await load_options(session, previous.id) if previous is not None else None
+    _add_options(session, version, data, previous_options)
     await record_audit(
         session,
         "question.version_added",
@@ -426,6 +501,8 @@ async def search(
         stmt = stmt.where(QuestionVersion.co_id == filters.co_id)
     if getattr(filters, "bloom_level", None) is not None:
         stmt = stmt.where(QuestionVersion.bloom_level == filters.bloom_level.value)
+    if getattr(filters, "practice", None) is not None:
+        stmt = stmt.where(Question.allowed_in_practice.is_(bool(filters.practice)))
     stmt = apply_classification_filters(stmt, filters)
     # Bound result sets so a large question bank cannot be dumped in one call.
     res = await session.execute(stmt.order_by(QuestionVersion.id).limit(MAX_SEARCH_ROWS))
@@ -472,11 +549,20 @@ def serialize(
                 "text": o.text,
                 "order_index": o.order_index,
                 "is_correct": o.is_correct if include_keys else None,
+                "image": question_image_service.image_out(
+                    getattr(o, "image_id", None), getattr(o, "image_alt", None)
+                ),
             }
             for o in options
         ],
+        # US-12: the question's image (link and alt text), for staff and students.
+        "image": question_image_service.image_out(
+            getattr(version, "image_id", None), getattr(version, "image_alt", None)
+        ),
         "numerical_answer": version.numerical_answer if include_keys else None,
         "numerical_tolerance": version.numerical_tolerance if include_keys else None,
+        # US-11: staff only, like the answer key.
+        "model_answer": getattr(version, "model_answer", None) if include_keys else None,
         "subject": getattr(version, "subject", None),
         "grade": getattr(version, "grade_label", None),
         "topics": topics_from_key(getattr(version, "topics_key", None)),

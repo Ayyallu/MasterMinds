@@ -52,6 +52,8 @@ type StudentExam = {
   duration_minutes: number;
   attempt_limit: number;
   results_published: boolean;
+  /** US-106: a practice test (unmarked, take it again, answers shown after submit). */
+  practice?: boolean;
   can_start: boolean;
   attempts: Attempt[];
 };
@@ -175,18 +177,21 @@ export default function StudentHome() {
     );
   }
 
-  const upcoming = exams.filter((e) => e.can_start || e.attempts.some((a) => a.status === "in_progress"));
+  // US-106: practice tests have their own section; everything else is a marked exam.
+  const practiceTests = exams.filter((e) => e.practice);
+  const marked = exams.filter((e) => !e.practice);
+  const upcoming = marked.filter((e) => e.can_start || e.attempts.some((a) => a.status === "in_progress"));
   // US-52: live/upcoming grouped by course; released results with the score.
-  const open = exams.filter(
+  const open = marked.filter(
     (e) => e.status === "live" || e.status === "scheduled" || e.attempts.some((a) => a.status === "in_progress"),
   );
   const groups = new Map<string, StudentExam[]>();
   for (const e of open) groups.set(courseLabel(e), [...(groups.get(courseLabel(e)) ?? []), e]);
   const byCourse = Array.from(groups.entries()).sort(([a], [b]) => a.localeCompare(b));
-  const results = exams
+  const results = marked
     .filter((e) => e.results_published)
     .flatMap((exam) => exam.attempts.filter((a) => a.status !== "in_progress").map((attempt) => ({ exam, attempt })));
-  const waiting = exams.filter(
+  const waiting = marked.filter(
     (e) => !e.results_published && !open.includes(e) && e.attempts.some((a) => a.status !== "in_progress"),
   );
 
@@ -263,6 +268,55 @@ export default function StudentHome() {
               ))
             )}
           </section>
+
+          {practiceTests.length > 0 && (
+            <section className="stack gap-3" aria-labelledby="practice-h" data-testid="practice-section">
+              <h2 id="practice-h" className="dash-h">{t("student.practiceTitle")}</h2>
+              <p className="muted text-sm" style={{ margin: 0 }}>{t("student.practiceNote")}</p>
+              <Card pad={false}>
+                <ul className="dash-list">
+                  {practiceTests.map((exam) => {
+                    const active = exam.attempts.find((a) => a.status === "in_progress");
+                    const done = exam.attempts.filter((a) => a.status !== "in_progress");
+                    const last = done[done.length - 1];
+                    const practiceLabel = done.length > 0 ? t("student.practiceAgain") : t("student.startPractice");
+                    return (
+                      <li key={exam.id} className="dash-row">
+                        <div className="stack" style={{ minWidth: 0 }}>
+                          <span className="strong">{exam.title}</span>
+                          <span className="muted text-sm row gap-2 wrap">
+                            <span>{courseLabel(exam) || t("student.otherExams")}</span>
+                            {done.length > 0 && <span>{t("student.practiceTries", { n: done.length })}</span>}
+                          </span>
+                        </div>
+                        <div className="row gap-3">
+                          {last?.awarded_marks != null && (
+                            <Badge tone="accent">
+                              {last.awarded_marks}/{last.total_marks}
+                            </Badge>
+                          )}
+                          {last && (
+                            <Link href={`/student/results/${last.id}`} aria-label={t("student.viewResultOf", { title: exam.title })}>{t("common.view")}</Link>
+                          )}
+                          {active ? (
+                            <Link href={`/student/attempts/${active.id}`} className="btn btn-primary btn-sm">
+                              {t("student.resume")} <Icon.ArrowRight size={14} />
+                            </Link>
+                          ) : exam.can_start ? (
+                            <Button size="sm" loading={starting === exam.id} onClick={() => startExam(exam)} aria-label={`${practiceLabel}, ${exam.title}`}>
+                              {practiceLabel}
+                            </Button>
+                          ) : (
+                            !last && <span className="muted text-sm">{t("student.notOpen")}</span>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </Card>
+            </section>
+          )}
 
           <section className="stack gap-3" aria-labelledby="results-h">
             <h2 id="results-h" className="dash-h">{t("student.resultsTitle")}</h2>

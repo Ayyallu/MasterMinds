@@ -22,6 +22,11 @@ const typeTexts = {
   'true_false': 'questionForm.trueFalse',
   'numerical': 'questionForm.numerical',
 };
+
+/// US-11: answered in words and marked by staff; never made by AI, so not in
+/// [typeTexts], which the AI screens offer.
+const writtenTypeTexts = {'short_answer': 'descriptive.shortAnswer', 'essay': 'descriptive.essay'};
+const allTypeTexts = {...typeTexts, ...writtenTypeTexts};
 const difficultyTexts = {
   'easy': 'questionForm.easy',
   'medium': 'questionForm.medium',
@@ -44,7 +49,7 @@ String? _word(BuildContext context, Map<String, String> texts, String? value) =>
 };
 
 String statusText(BuildContext context, String status) => _word(context, statusTexts, status)!;
-String? typeText(BuildContext context, String? type) => _word(context, typeTexts, type);
+String? typeText(BuildContext context, String? type) => _word(context, allTypeTexts, type);
 String? difficultyText(BuildContext context, String? value) => _word(context, difficultyTexts, value);
 String? bloomText(BuildContext context, String? level) => _word(context, bloomTexts, level);
 

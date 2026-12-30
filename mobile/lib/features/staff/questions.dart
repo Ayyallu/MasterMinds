@@ -2,10 +2,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_client.dart';
 import '../auth/session.dart';
+import '../exam/question_image.dart';
 import 'staff.dart';
 
 /// The question bank with its answers (US-86). Never kept on the phone.
-typedef QuestionOption = ({int id, String text, bool correct});
+typedef QuestionOption = ({int id, String text, bool correct, QuestionImageRef? image});
 
 class Question {
   Question.fromJson(Map<String, Object?> j)
@@ -26,15 +27,23 @@ class Question {
       reviewNote = j['review_note'] as String?,
       answer = j['numerical_answer'] as String?,
       tolerance = j['numerical_tolerance'] as String?,
+      modelAnswer = j['model_answer'] as String?,
       subject = j['subject'] as String?,
       grade = j['grade'] as String?,
       topics = [...(j['topics'] as List<Object?>? ?? const []).cast<String>()],
       byAi = j['ai_generated'] as bool? ?? false,
       canReview = j['can_review'] as bool? ?? false,
       retired = j['retired'] as bool? ?? false,
+      practice = j['allowed_in_practice'] as bool? ?? false,
+      image = QuestionImageRef.fromJson(j['image']),
       options = [
         for (final o in (j['options'] as List<Object?>? ?? const []).cast<Map<String, Object?>>())
-          (id: o['id']! as int, text: o['text']! as String, correct: o['is_correct'] as bool? ?? false),
+          (
+            id: o['id']! as int,
+            text: o['text']! as String,
+            correct: o['is_correct'] as bool? ?? false,
+            image: QuestionImageRef.fromJson(o['image']),
+          ),
       ];
 
   final int id;
@@ -54,12 +63,21 @@ class Question {
   final String? reviewNote;
   final String? answer;
   final String? tolerance;
+
+  /// US-11: of a short-answer or essay question; staff only.
+  final String? modelAnswer;
   final String? subject;
   final String? grade;
   final List<String> topics;
   final bool byAi;
   final bool canReview;
   final bool retired;
+
+  /// US-106: the question may be used in practice tests.
+  final bool practice;
+
+  /// US-12: an image shown with the question.
+  final QuestionImageRef? image;
   final List<QuestionOption> options;
 }
 

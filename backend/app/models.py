@@ -877,6 +877,15 @@ class QuestionType(str, enum.Enum):
     multi_mcq = "multi_mcq"
     true_false = "true_false"
     numerical = "numerical"
+    # US-11: answered in words and marked by staff (no options, no key).
+    short_answer = "short_answer"
+    essay = "essay"
+
+
+# US-11: types a student answers in words, marked by hand.
+DESCRIPTIVE_TYPES = (QuestionType.short_answer.value, QuestionType.essay.value)
+# Longest answer a student may write, in characters.
+ANSWER_TEXT_LIMITS = {QuestionType.short_answer.value: 1000, QuestionType.essay.value: 10000}
 
 
 class QuestionStatus(str, enum.Enum):
@@ -1161,6 +1170,11 @@ class Question(Base):
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
     withdrawn: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    # US-106: staff allow this question in practice tests (whose answers
+    # students see after submitting). Practice pools use only these.
+    allowed_in_practice: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false(), nullable=False
+    )
     # Provenance for a global question contributed by an institution: the
     # private version it was copied from. Never exposed to other institutions.
     shared_from_version_id: Mapped[int | None] = mapped_column(
@@ -1232,6 +1246,8 @@ class QuestionVersion(Base):
     # Numerical answer key (type == numerical). Stored as text to avoid float drift.
     numerical_answer: Mapped[str | None] = mapped_column(String(64), nullable=True)
     numerical_tolerance: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # US-11: a model answer for short-answer and essay questions (staff only).
+    model_answer: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     source: Mapped[str | None] = mapped_column(String(255), nullable=True)
     # US-43: the syllabus and section an AI question was generated from.
@@ -1260,6 +1276,12 @@ class QuestionVersion(Base):
     approved_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+
+    # US-12: an image shown with the question (alt text is required with it).
+    image_id: Mapped[int | None] = mapped_column(
+        ForeignKey("question_images.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    image_alt: Mapped[str | None] = mapped_column(String(300), nullable=True)
 
     question: Mapped["Question"] = relationship(
         back_populates="versions", foreign_keys=[question_id]
@@ -1317,8 +1339,38 @@ class QuestionOption(Base):
     # Answer key — never serialized to students.
     is_correct: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     order_index: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    # US-12: an optional image shown with the option.
+    image_id: Mapped[int | None] = mapped_column(
+        ForeignKey("question_images.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    image_alt: Mapped[str | None] = mapped_column(String(300), nullable=True)
 
     version: Mapped["QuestionVersion"] = relationship(back_populates="options")
+
+
+class QuestionImage(Base):
+    """US-12: an uploaded image for questions and options of one college. The
+    bytes live in private storage (``app.storage``) under an app-made key;
+    versions point at it, so an image never changes under a frozen exam."""
+
+    __tablename__ = "question_images"
+    __table_args__ = (
+        UniqueConstraint("storage_key", name="uq_question_images_storage_key"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    institution_id: Mapped[int] = mapped_column(
+        ForeignKey("institutions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    storage_key: Mapped[str] = mapped_column(String(255), nullable=False)
+    content_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    uploaded_by_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
+    )
 
 
 class ExamStatus(str, enum.Enum):
@@ -1374,6 +1426,13 @@ class Exam(Base):
     )
     exam_type: Mapped[str | None] = mapped_column(String(24), nullable=True)
     weightage: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True)
+    # US-108: a supplementary exam names its (held, regular) original exam and a
+    # pass mark in marks of the original; see services/exam_audience.py.
+    original_exam_id: Mapped[int | None] = mapped_column(
+        ForeignKey("exams.id", ondelete="CASCADE", name="fk_exams_original_exam_id"),
+        nullable=True, index=True,
+    )
+    pass_mark: Mapped[Decimal | None] = mapped_column(Numeric(7, 2), nullable=True)
 
     # Blueprint
     num_questions: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
@@ -1528,6 +1587,13 @@ class AttemptAnswer(Base):
     answer: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     # Monotonic server-side counter for idempotent/concurrent autosave.
     answer_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    # US-11: staff marks for a short-answer or essay answer (null = not marked).
+    marks_awarded: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    mark_comment: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    marked_by_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    marked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False
     )
@@ -1580,6 +1646,9 @@ class ScoreHistory(Base):
     awarded_marks: Mapped[int] = mapped_column(Integer, nullable=False)
     breakdown: Mapped[list | None] = mapped_column(JSON, nullable=True)
     reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # US-11: "marking" when a staff mark changed the score; null for automatic
+    # scoring and for corrections (which carry a reason).
+    kind: Mapped[str | None] = mapped_column(String(16), nullable=True)
     scored_by_user_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )

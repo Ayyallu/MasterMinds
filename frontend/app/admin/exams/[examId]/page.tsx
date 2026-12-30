@@ -43,6 +43,8 @@ type Exam = EditableExam & {
   results_published: boolean;
   rejection_reason: string | null;
   rejected_at: string | null;
+  original_exam_title?: string | null;
+  audience_count?: number | null;
 };
 
 const CANCELLABLE = ["draft", "awaiting_approval", "approved", "scheduled"];
@@ -223,7 +225,15 @@ export default function ExamDetailPage() {
             <Row label={tr("adminExamsExamId.randomizePerStudent")} value={exam.randomize ? tr("adminExamsExamId.yes") : tr("adminExamsExamId.no")} />
             <Row label={tr("adminExamsExamId.courseOffering")} value={exam.offering_name ?? exam.class_group_name ?? tr("adminExamsExamId.none")} />
             <Row label={tr("adminExamsExamId.examType")} value={exam.exam_type ?? tr("adminExamsExamId.notSet")} />
-            <Row label={tr("adminExamsExamId.weightage")} value={exam.weightage != null ? `${exam.weightage}%` : tr("adminExamsExamId.notSet")} />
+            {exam.original_exam_id ? (
+              <>
+                <Row label={tr("adminExamsExamId.supplements")} value={exam.original_exam_title ?? tr("adminExamsExamId.none")} />
+                <Row label={tr("adminExamsExamId.passMark")} value={exam.pass_mark != null ? String(exam.pass_mark) : tr("adminExamsExamId.notSet")} />
+                <Row label={tr("adminExamsExamId.reaches")} value={tr("adminExamsExamId.studentCount", { n: exam.audience_count ?? 0 })} />
+              </>
+            ) : (
+              <Row label={tr("adminExamsExamId.weightage")} value={exam.weightage != null ? `${exam.weightage}%` : tr("adminExamsExamId.notSet")} />
+            )}
             <Row label={tr("adminExamsExamId.timeZone")} value={exam.timezone} />
             <Row label={tr("adminExamsExamId.starts")} value={exam.start_at ? formatInZone(exam.start_at, exam.timezone) : tr("adminExamsExamId.notScheduled")} />
             <Row label={tr("adminExamsExamId.ends")} value={exam.end_at ? formatInZone(exam.end_at, exam.timezone) : tr("adminExamsExamId.notScheduled")} />

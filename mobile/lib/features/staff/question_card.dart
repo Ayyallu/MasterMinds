@@ -4,6 +4,7 @@ import '../../core/format.dart';
 import '../../core/strings.dart';
 import '../../core/widgets.dart';
 import '../exam/math_text.dart';
+import '../exam/question_image.dart';
 import 'labels.dart';
 import 'questions.dart';
 
@@ -34,6 +35,7 @@ class QuestionCard extends StatelessWidget {
                     children: [
                       StatusPill(questionStatusText(context, q.status)),
                       if (q.retired) StatusPill(context.tr('retireQuestion.retiredBadge')),
+                      if (q.practice) StatusPill(context.tr('practice.allowedInPractice')),
                       if (q.byAi) StatusPill(context.tr('questionView.ai')),
                     ],
                   ),
@@ -47,6 +49,7 @@ class QuestionCard extends StatelessWidget {
                 isError: false,
               ),
             MathText(q.text, style: Theme.of(context).textTheme.bodyLarge),
+            if (q.image case final image?) QuestionImageView(image),
             for (final option in q.options)
               DecoratedBox(
                 decoration: BoxDecoration(
@@ -69,7 +72,16 @@ class QuestionCard extends StatelessWidget {
                         )
                       else
                         const SizedBox(width: 20),
-                      Expanded(child: MathText(option.text)),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: 8,
+                          children: [
+                            MathText(option.text),
+                            if (option.image case final image?) QuestionImageView(image, maxHeight: 200),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -77,6 +89,11 @@ class QuestionCard extends StatelessWidget {
             if (q.answer case final answer?)
               Text(
                 '${context.tr('questionView.answer')} $answer${q.tolerance == null ? '' : ' (±${q.tolerance})'}',
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+            if (q.modelAnswer case final text? when text.isNotEmpty)
+              Text(
+                '${context.tr('descriptive.modelAnswer')} $text',
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
             if (q.explanation case final text? when text.isNotEmpty)

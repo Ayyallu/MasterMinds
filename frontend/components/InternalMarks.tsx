@@ -10,7 +10,14 @@ import { Alert, AsyncView, Badge, Button, Card, CardHeader, Table, useAsync, use
 import { tr } from "@/lib/i18n";
 
 type Column = { exam_id: number; title: string; exam_type: string; weightage: string; out_of: number; status: string };
-type Cell = { exam_id: number; state: "scored" | "absent" | "not_scored"; marks: number | null; weighted: string };
+type Cell = {
+  exam_id: number;
+  state: "scored" | "absent" | "not_scored";
+  marks: number | null;
+  weighted: string;
+  // US-108: set when the better supplementary result counts in this exam's place.
+  supplementary?: { exam_id: number; title: string; out_of: number };
+};
 type Row = { student_user_id: number; roll_number: string | null; full_name: string; exams: Cell[]; internal_total: string; complete: boolean };
 type Sheet = {
   offering_id: number;
@@ -50,9 +57,15 @@ export function InternalMarks({ institutionId, offeringId }: { institutionId: nu
       <CardHeader
         title={tr("internalMarks.internalMarks")}
         action={
-          <Button size="sm" variant="secondary" icon={<Icon.Upload size={14} />} onClick={() => void exportCsv()} loading={exporting} disabled={!sheet.data}>
-            {tr("internalMarks.exportCsv")}
-          </Button>
+          <div className="row gap-2">
+            {/* US-107: printable sheet with the same numbers. */}
+            <a className="btn btn-secondary btn-sm" href={`/admin/courses/marksheet?offering=${offeringId}`}>
+              {tr("marksheet.open")}
+            </a>
+            <Button size="sm" variant="secondary" icon={<Icon.Upload size={14} />} onClick={() => void exportCsv()} loading={exporting} disabled={!sheet.data}>
+              {tr("internalMarks.exportCsv")}
+            </Button>
+          </div>
         }
       />
       <div className="card-pad stack gap-3">
@@ -66,6 +79,9 @@ export function InternalMarks({ institutionId, offeringId }: { institutionId: nu
                 <Alert tone="info">
                   {tr("internalMarks.notCountedYet", { v: s.not_counted.map((n) => `${n.exam_type ? `${n.exam_type} ` : ""}${n.title} (${n.reason.toLowerCase()})`).join("; ") })}
                 </Alert>
+              )}
+              {s.rows.some((r) => r.exams.some((c) => c.supplementary)) && (
+                <p className="muted text-sm" style={{ margin: 0 }}>{tr("internalMarks.supplementaryCounts")}</p>
               )}
               {s.rows.length === 0 ? (
                 <p className="muted text-sm">{tr("internalMarks.noStudentsAreRegisteredIn")}</p>
@@ -88,6 +104,14 @@ export function InternalMarks({ institutionId, offeringId }: { institutionId: nu
                             {c.state === "scored" ? (
                               <span>
                                 {c.marks} <span className="muted text-sm">→ {c.weighted}</span>
+                                {c.supplementary && (
+                                  <>
+                                    {" "}
+                                    <span title={tr("internalMarks.supplementaryResult", { title: c.supplementary.title, out_of: c.supplementary.out_of })}>
+                                      <Badge tone="info">{tr("internalMarks.supplementary")}</Badge>
+                                    </span>
+                                  </>
+                                )}
                               </span>
                             ) : (
                               <Badge tone={c.state === "absent" ? "danger" : "warning"}>{c.state === "absent" ? tr("internalMarks.absent") : tr("internalMarks.notScored")}</Badge>

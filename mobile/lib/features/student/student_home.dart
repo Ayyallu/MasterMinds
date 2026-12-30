@@ -105,20 +105,23 @@ class _StudentHomeState extends ConsumerState<StudentHome> {
 
   List<Widget> _content(BuildContext context, ExamList list) {
     final running = list.exams.where((e) => e.inProgress != null).toList();
-    final upcoming = list.exams.where((e) => e.inProgress == null && e.isUpcoming).toList();
+    // US-106: practice tests have their own section; the rest are marked exams.
+    final practice = list.exams.where((e) => e.practice && e.inProgress == null).toList();
+    final marked = list.exams.where((e) => !e.practice);
+    final upcoming = marked.where((e) => e.inProgress == null && e.isUpcoming).toList();
     final byCourse = <String, List<StudentExam>>{};
     for (final exam in upcoming) {
       byCourse.putIfAbsent(exam.course, () => []).add(exam);
     }
     final courses = byCourse.keys.toList()..sort();
     final results = [
-      for (final exam in list.exams)
+      for (final exam in marked)
         if (exam.published)
           for (final attempt in exam.finished) (exam, attempt),
     ];
     // An old version may finish an exam, and do nothing else.
     final tooOld = ref.watch(appUpdateProvider).value != null;
-    final waiting = list.exams.where((e) => e.isWaiting && !e.isUpcoming && e.inProgress == null);
+    final waiting = marked.where((e) => e.isWaiting && !e.isUpcoming && e.inProgress == null);
     final other = context.tr('student.otherExams');
 
     return [
@@ -144,6 +147,11 @@ class _StudentHomeState extends ConsumerState<StudentHome> {
         for (final course in courses) ...[
           Text(course.isEmpty ? other : course, style: Theme.of(context).textTheme.titleSmall),
           for (final exam in byCourse[course]!) _ExamCard(exam, student: _student, offline: list.offline),
+        ],
+        if (practice.isNotEmpty) ...[
+          PageHeading(context.tr('student.practiceTitle')),
+          Text(context.tr('student.practiceNote'), style: mutedText(context)),
+          for (final exam in practice) _PracticeCard(exam, student: _student, offline: list.offline),
         ],
         PageHeading(context.tr('student.resultsTitle')),
         if (results.isEmpty && waiting.isEmpty)
@@ -213,6 +221,52 @@ class _Empty extends StatelessWidget {
     icon: Icons.event_available_outlined,
     lines: [Text(body, style: mutedText(context))],
   );
+}
+
+/// US-106: a practice test with its latest score, "Practice again" and the
+/// latest result (which shows the correct answers).
+class _PracticeCard extends StatelessWidget {
+  const _PracticeCard(this.exam, {required this.student, required this.offline});
+  final StudentExam exam;
+  final Student student;
+  final bool offline;
+
+  @override
+  Widget build(BuildContext context) {
+    final done = exam.finished.toList();
+    final last = done.lastOrNull;
+    return InfoCard(
+      title: exam.title,
+      lines: [
+        Text(
+          joinParts(context, [
+            exam.course.isEmpty ? context.tr('student.otherExams') : exam.course,
+            if (done.isNotEmpty) context.tr('student.practiceTries', {'n': '${done.length}'}),
+          ]),
+          style: mutedText(context),
+        ),
+        if (!exam.canStart && last == null) IconLine(Icons.info_outline, context.tr('student.notOpen')),
+      ],
+      strong: last?.marks != null && last?.total != null
+          ? context.tr('app.marks', {'marks': showMarks(last!.marks!), 'total': showMarks(last.total!)})
+          : null,
+      action: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          if (exam.canStart) StartButton(exam: exam, student: student, enabled: !offline),
+          if (last != null)
+            OutlinedButton(
+              onPressed: () => context.go('/student/results/${last.id}'),
+              child: Text(
+                context.tr('app.viewResult'),
+                semanticsLabel: context.tr('student.viewResultOf', {'title': exam.title}),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 class _ExamCard extends ConsumerWidget {

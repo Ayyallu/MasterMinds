@@ -540,7 +540,7 @@ Everything else works with the API as it is.
   - **When:** I open "Questions"
   - **Then:** I see each question as answered, not answered or flagged, with counts, and can jump to it
 
-**API:** `PUT /attempts/{attempt_id}/answers/{question_version_id}`
+**API:** `PUT /attempts/{attempt_id}/answers/{question_version_id}`, `GET /question-images/{image_id}` (US-12: question and option images, also on the result)
 
 ### User Story US-76 (Pri P1)
 - **Summary:** Trust the clock and submit once.
@@ -1050,7 +1050,7 @@ Rights are always decided by the server for the active college. The app hides wh
   - **When:** I edit it
   - **Then:** I am told to restore it first
 
-**API:** `POST /institutions/{id}/topics`, `POST /institutions/{id}/objectives`, `POST /institutions/{id}/questions`, `POST /institutions/{id}/questions/{question_id}/versions`, `POST /institutions/{id}/versions/{version_id}/submit`
+**API:** `POST /institutions/{id}/topics`, `POST /institutions/{id}/objectives`, `POST /institutions/{id}/questions`, `POST /institutions/{id}/questions/{question_id}/versions`, `POST /institutions/{id}/versions/{version_id}/submit`, `POST /institutions/{id}/question-images` (US-12)
 
 ### User Story US-88 (Pri P3)
 - **Summary:** Make questions with AI.

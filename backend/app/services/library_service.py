@@ -28,7 +28,7 @@ from app.models import (
     QuestionVersion,
     SyllabusTopic,
 )
-from app.services import question_service
+from app.services import question_image_service, question_service
 from app.services.auth_service import AuthError, record_audit
 from app.services.question_service import (
     MAX_SEARCH_ROWS,
@@ -71,6 +71,10 @@ async def share_to_global(
         raise AuthError("Only approved versions can be shared", 400)
     if v.generation_job_id is None:
         raise AuthError("Only AI-generated questions can be shared", 400)
+    # US-12: images belong to the college's private storage and the global
+    # library has no image access rules yet, so such questions stay private.
+    if await question_image_service.has_images(session, v):
+        raise AuthError(question_image_service.SHARE_MSG, 409)
 
     active = await session.execute(
         select(Exam.id)

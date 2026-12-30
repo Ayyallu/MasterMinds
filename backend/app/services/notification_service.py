@@ -26,6 +26,7 @@ from app.email import send_email, templates as email_templates
 from app.email.providers import EmailMessage
 from app.email.service import email_enabled
 from app.models import (
+    AttemptScore,
     Course,
     CourseOffering,
     CourseRegistration,
@@ -46,8 +47,10 @@ from app.models import (
     UserRole,
     UserStatus,
 )
+from app.schemas_exams import PRACTICE
 from app.security import generate_opaque_token, hash_token
 from app.services import push_service
+from app.services.exam_audience import DONE, needs_marking
 
 log = logging.getLogger("masterminds.notifications")
 PUSH_KINDS = {kind for kinds in push_service.KINDS.values() for kind in kinds}
@@ -148,6 +151,8 @@ async def _college_students(session: AsyncSession, institution_id: int) -> set[i
 
 async def exam_student_ids(session: AsyncSession, exam: Exam) -> set[int]:
     """The students an exam is aimed at (same rule as exam_audience.student_can_take)."""
+    if exam.original_exam_id is not None:
+        return await _second_chance_ids(session, exam)
     college = await _college_students(session, exam.institution_id)
     if exam.course_offering_id is None and exam.class_group_id is None:
         return college
@@ -172,6 +177,30 @@ async def exam_student_ids(session: AsyncSession, exam: Exam) -> set[int]:
     return aimed & college
 
 
+async def _second_chance_ids(session: AsyncSession, exam: Exam) -> set[int]:
+    """US-108: the original exam's students who were absent from it or whose
+    best scored attempt is below the pass mark (an attempt still being marked
+    is not scored yet)."""
+    original = await session.get(Exam, exam.original_exam_id)
+    if original is None or original.original_exam_id is not None:
+        return set()
+    aimed = await exam_student_ids(session, original)
+    res = await session.execute(
+        select(ExamAttempt.student_user_id, AttemptScore.awarded_marks,
+               needs_marking(ExamAttempt.id).label("provisional"))
+        .outerjoin(AttemptScore, AttemptScore.attempt_id == ExamAttempt.id)
+        .where(ExamAttempt.exam_id == original.id, ExamAttempt.status.in_(DONE))
+    )
+    finished: set[int] = set()
+    best: dict[int, int] = {}
+    for uid, marks, provisional in res.all():
+        finished.add(uid)
+        if marks is not None and not provisional:  # US-11: marking first
+            best[uid] = max(marks, best.get(uid, marks))
+    below = {uid for uid, marks in best.items() if exam.pass_mark is not None and marks < exam.pass_mark}
+    return (aimed - finished) | (aimed & below)
+
+
 async def exam_scheduled(session: AsyncSession, exam: Exam) -> int:
     """Tell the exam's students when it opens. Rescheduling (after reopen) tells them again."""
     start = _aware(exam.start_at)
@@ -186,6 +215,8 @@ async def exam_scheduled(session: AsyncSession, exam: Exam) -> int:
 
 async def results_published(session: AsyncSession, exam: Exam) -> int:
     """Tell every student who sat the exam that the result is out (once per exam)."""
+    if exam.exam_type == PRACTICE:
+        return 0  # US-106: students see each practice result as they submit
     res = await session.execute(
         select(ExamAttempt.student_user_id).where(ExamAttempt.exam_id == exam.id).distinct()
     )

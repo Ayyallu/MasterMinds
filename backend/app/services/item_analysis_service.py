@@ -24,6 +24,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
+    DESCRIPTIVE_TYPES,
     AttemptAnswer,
     AttemptScore,
     Exam,
@@ -123,6 +124,8 @@ async def exam_analysis(session: AsyncSession, institution_id: int, exam: Exam, 
     items = []
     for no, vid in enumerate(order, start=1):
         v = versions[vid]
+        if v.type in DESCRIPTIVE_TYPES:
+            continue  # US-11: marked by hand; their marks still count for attainment
         seen = [(sid, ln[vid]) for sid, ln in lines.items() if vid in ln]
         k = len(seen)
         correct = sum(1 for _, b in seen if b.get("correct"))
