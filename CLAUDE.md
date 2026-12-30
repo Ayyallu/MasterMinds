@@ -36,6 +36,8 @@ Multi-tenant online examination platform for schools and colleges.
 
 **All phases (1 → 11) are implemented and verified.**
 
+**Written, not built:** US-109 to US-113 (question import, approving many questions, live exam screen, AI mark suggestions) in `specs/masterminds_epic_u_user_stories.md`.
+
 ## Android and iOS app (in progress)
 - Stories US-66 to US-105 in `specs/masterminds_mobile_app_user_stories.md`: one Flutter app on the existing API, students first. It lists every endpoint per story, the backend and website changes needed (B1 to B9), and what stays on the website. New API endpoints should be added to a story there or to its "Left on the website" list.
 - Code in `mobile/` (Flutter 3.50.4, Riverpod, GoRouter; `material_ui` replaces `flutter/material.dart`); how to run and rules in `mobile/README.md`. CI: `.github/workflows/mobile.yml` (format, analyse, tests, Android and unsigned iOS build).
