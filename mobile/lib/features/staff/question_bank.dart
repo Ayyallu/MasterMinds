@@ -15,12 +15,13 @@ import 'staff_lists.dart';
 
 /// Finds questions and decides on them (US-86).
 class QuestionBank extends ConsumerStatefulWidget {
-  const QuestionBank({super.key, required this.session, this.status, this.mine = false});
+  const QuestionBank({super.key, required this.session, this.status, this.mine = false, this.jobId});
   final SignedInStaff session;
 
   /// Null shows the questions in review, which is what a reviewer looks for.
   final String? status;
   final bool mine;
+  final int? jobId;
 
   @override
   ConsumerState<QuestionBank> createState() => _QuestionBankState();
@@ -28,7 +29,11 @@ class QuestionBank extends ConsumerStatefulWidget {
 
 class _QuestionBankState extends ConsumerState<QuestionBank> {
   late QuestionFilter _filter = (
-    status: questionStatusTexts.containsKey(widget.status) ? widget.status : 'in_review',
+    status: questionStatusTexts.containsKey(widget.status)
+        ? widget.status
+        : widget.jobId == null
+        ? 'in_review'
+        : null,
     type: null,
     difficulty: null,
     bloom: null,
@@ -37,6 +42,7 @@ class _QuestionBankState extends ConsumerState<QuestionBank> {
     topic: '',
     retired: false,
     mine: widget.mine,
+    jobId: widget.jobId,
   );
   int? _busy;
 
@@ -219,6 +225,7 @@ class _QuestionBankState extends ConsumerState<QuestionBank> {
     topic: _filter.topic,
     retired: _filter.retired,
     mine: _filter.mine,
+    jobId: _filter.jobId,
   );
 
   @override
@@ -228,7 +235,12 @@ class _QuestionBankState extends ConsumerState<QuestionBank> {
         [
           _filter.type, _filter.difficulty, _filter.bloom, _filter.courseId, _filter.outcomeId, //
         ].nonNulls.length +
-        [_filter.topic.isNotEmpty, _filter.retired, _filter.mine].where((on) => on).length;
+        [
+          _filter.topic.isNotEmpty,
+          _filter.retired,
+          _filter.mine,
+          _filter.jobId != null,
+        ].where((on) => on).length;
     return ListPage<Question>(
       title: context.tr('adminQuestions.questionBank'),
       // What this person can decide comes first.
@@ -244,6 +256,8 @@ class _QuestionBankState extends ConsumerState<QuestionBank> {
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 8,
         children: [
+          if (_filter.jobId case final id?)
+            Notice(context.tr('aiJobs.onlyThese', {'id': '$id'}), isError: false),
           FilterChips(
             values: const [
               null,
@@ -296,6 +310,7 @@ class _FilterDialogState extends ConsumerState<_FilterDialog> {
     topic: clear ? '' : _topic.text.trim(),
     retired: !clear && _retired,
     mine: !clear && _mine,
+    jobId: clear ? null : widget.filter.jobId,
   ));
 
   @override

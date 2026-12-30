@@ -15,11 +15,18 @@ from app.ai.base import ProviderError
 from app.config import get_settings
 from app.db import get_session
 from app.dependencies import get_current_user, require_institution_admin, require_institution_staff, require_super_admin
-from app.routers.ai import _queue_budget_warning
+from app.email import send_email
 from app.models import Course, Institution
 from app.schemas import CurrentUser
-from app.services import chat_answer_service, chat_budget_service, chat_lock_service, chat_report_service, chat_service, chat_switch, chat_thread_service, outcome_service, syllabus_service
+from app.services import ai_job_service, chat_answer_service, chat_budget_service, chat_lock_service, chat_report_service, chat_service, chat_switch, chat_thread_service, outcome_service, syllabus_service
 from app.services.auth_service import AuthError
+
+
+async def _queue_budget_warning(session: AsyncSession, background: BackgroundTasks, institution_id: int) -> None:
+    """US-38: sent after the response."""
+    for message in await ai_job_service.budget_warnings(session, institution_id):
+        background.add_task(send_email, message, kind="ai_budget_warning")
+
 
 router = APIRouter(tags=["chatbot"])
 

@@ -39,6 +39,14 @@ COVERAGE = {"exam_id": 501, "total_marks": 5, "questions": 3,
                          for b, q, m, p in [("remember", 2, 3, 60.0), ("understand", 0, 0, 0.0), ("apply", 1, 2, 40.0),
                                             ("analyze", 0, 0, 0.0), ("evaluate", 0, 0, 0.0), ("create", 0, 0, 0.0)]]}
 
+# The request once the queue has worked on it.
+JOB = {
+    "id": 4, "status": "completed", "provider": "mock", "model": "mock-1", "is_global": False,
+    "requested_count": 6, "stored_count": 6, "rejected_count": 0, "duplicate_count": 0,
+    "done_count": 0, "error": None, "usage": None,
+    "breakdown": {"by_type": {"single_mcq": 6}, "by_difficulty": {"medium": 6},
+                  "by_bloom": {"remember": 3, "apply": 3}, "by_co": {"CO1": 6}}}
+
 
 def _question(vid: int, co_id: int, co_code: str, bloom: str) -> dict:
     return {"question_id": vid, "version_id": vid, "version_no": 1, "type": "single_mcq", "text": f"Question {vid}",
@@ -93,13 +101,10 @@ class FakeApi:
             return route.fulfill(json=_question(70, body["co_id"], "CO1", body["bloom_level"]))
         if path == f"{base}/library/stats":
             return route.fulfill(json={"reused_from_library": 0, "ai_generated": 0, "shared_to_library": 0})
+        if path == f"{base}/ai/jobs":
+            return route.fulfill(json=[JOB])
         if path == f"{base}/ai/generate":
-            return route.fulfill(status=201, json={
-                "id": 4, "status": "completed", "provider": "mock", "model": "mock-1", "is_global": False,
-                "requested_count": 6, "stored_count": 6, "rejected_count": 0, "duplicate_count": 0,
-                "error": None, "usage": None,
-                "breakdown": {"by_type": {"single_mcq": 6}, "by_difficulty": {"medium": 6},
-                              "by_bloom": {"remember": 3, "apply": 3}, "by_co": {"CO1": 6}}})
+            return route.fulfill(status=202, json={**JOB, "status": "pending", "stored_count": 0, "breakdown": None, "ahead": 0, "can_cancel": True})
         if path == f"{base}/exams/501":
             return route.fulfill(json=EXAM)
         if path == f"{base}/exams/501/preview":

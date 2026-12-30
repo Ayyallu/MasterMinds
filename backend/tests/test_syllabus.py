@@ -8,12 +8,12 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import select
 
+from app.services import generation_queue
 from app.ai import nvidia
 from app.ai.base import GenerationResult
 from app.ai.mock import MockProvider
 from app.config import get_settings
 from app.models import AiModelPrice, Document, GenerationJob, QuestionVersion, RoleName
-from app.routers import ai as ai_router
 from app.services import outcome_service, question_service, syllabus_service
 from app.storage import LocalStorage, S3Storage, set_storage
 from tests.test_ai_generic_generation import _login, _setup
@@ -239,12 +239,12 @@ class Recording(MockProvider):
 async def test_generate_from_chosen_sections_tags_each_question(client, factory, sessionmaker, storage_root, monkeypatch):
     inst, course_id, h, doc = await _uploaded(client, factory, sessionmaker, "SYG")
     rec = Recording()
-    monkeypatch.setattr(ai_router, "get_provider", lambda: rec)
+    monkeypatch.setattr(generation_queue, "get_provider", lambda: rec)
     secs = doc["sections"]
     r = await client.post(f"/institutions/{inst.id}/ai/generate", headers=h, json={
         "question_type": "single_mcq", "count": 4, "document_id": doc["id"],
         "section_ids": [secs[1]["id"], secs[2]["id"]]})
-    assert r.status_code == 201, r.text
+    assert r.status_code == 202, r.text
     job = r.json()
     assert job["stored_count"] == 4
     assert job["breakdown"]["by_source"] == {"Page 2": 2, "Page 3": 2}
@@ -268,7 +268,7 @@ async def test_generate_from_chosen_sections_tags_each_question(client, factory,
 async def test_too_long_document_asks_for_sections_and_sends_nothing(client, factory, sessionmaker, storage_root, monkeypatch):
     inst, course_id, h, doc = await _uploaded(client, factory, sessionmaker, "SYL2")
     rec = Recording()
-    monkeypatch.setattr(ai_router, "get_provider", lambda: rec)
+    monkeypatch.setattr(generation_queue, "get_provider", lambda: rec)
     monkeypatch.setattr(get_settings(), "ai_source_max_chars", 120)
     total = doc["total_chars"]
     url = f"/institutions/{inst.id}/ai/generate"
@@ -281,7 +281,7 @@ async def test_too_long_document_asks_for_sections_and_sends_nothing(client, fac
         assert (await s.scalars(select(GenerationJob))).all() == []
     one = await client.post(url, headers=h, json={"question_type": "single_mcq", "count": 2,
                                                   "document_id": doc["id"], "section_ids": [doc["sections"][2]["id"]]})
-    assert one.status_code == 201, one.text
+    assert one.status_code == 202, one.text
     assert len(rec.specs) == 1
 
 
@@ -311,13 +311,13 @@ async def test_sources_must_belong_to_the_course_and_college(client, factory, se
 
 async def test_candidates_without_a_valid_source_are_rejected(client, factory, sessionmaker, storage_root, monkeypatch):
     inst, course_id, h, doc = await _uploaded(client, factory, sessionmaker, "SYR")
-    monkeypatch.setattr(ai_router, "get_provider", lambda: Recording(source="S9"))
+    monkeypatch.setattr(generation_queue, "get_provider", lambda: Recording(source="S9"))
     r = await client.post(f"/institutions/{inst.id}/ai/generate", headers=h, json={
         "question_type": "single_mcq", "count": 3, "document_id": doc["id"]})
-    assert r.status_code == 201
+    assert r.status_code == 202
     assert r.json()["stored_count"] == 0 and r.json()["rejected_count"] == 3
     # With one section the source is implied; labels and bare numbers are understood.
-    monkeypatch.setattr(ai_router, "get_provider", lambda: Recording(source=None))
+    monkeypatch.setattr(generation_queue, "get_provider", lambda: Recording(source=None))
     r = await client.post(f"/institutions/{inst.id}/ai/generate", headers=h, json={
         "question_type": "true_false", "count": 2, "document_id": doc["id"], "section_ids": [doc["sections"][0]["id"]]})
     assert r.json()["stored_count"] == 2
@@ -351,11 +351,11 @@ async def test_prompt_has_only_syllabus_text_and_no_student_data(
                                "options": [{"text": "Semaphores", "is_correct": True},
                                            {"text": "Paging", "is_correct": False}]}]}
     state["handler"] = lambda req, body: _reply(json.dumps(question))
-    monkeypatch.setattr(ai_router, "get_provider", lambda: nvidia.NvidiaNimProvider())
+    monkeypatch.setattr(generation_queue, "get_provider", lambda: nvidia.NvidiaNimProvider())
     r = await client.post(f"/institutions/{inst.id}/ai/generate", headers=h, json={
         "question_type": "single_mcq", "count": 1, "document_id": doc["id"],
         "section_ids": [doc["sections"][2]["id"]]})
-    assert r.status_code == 201, r.text
+    assert r.status_code == 202, r.text
     assert r.json()["stored_count"] == 1
     sent = json.dumps(calls)
     assert f"[S1] Page 3: <<<{UNIT3}>>>" in calls[0]["messages"][1]["content"]
@@ -366,7 +366,7 @@ async def test_prompt_has_only_syllabus_text_and_no_student_data(
 
 async def test_delete_keeps_questions_and_removes_the_file(client, factory, sessionmaker, storage_root, monkeypatch):
     inst, course_id, h, doc = await _uploaded(client, factory, sessionmaker, "SYX")
-    monkeypatch.setattr(ai_router, "get_provider", lambda: Recording())
+    monkeypatch.setattr(generation_queue, "get_provider", lambda: Recording())
     job = (await client.post(f"/institutions/{inst.id}/ai/generate", headers=h, json={
         "question_type": "single_mcq", "count": 2, "document_id": doc["id"]})).json()
     async with sessionmaker() as s:

@@ -208,9 +208,10 @@ async def test_college_key_is_used_for_that_college_only(client, world, sessionm
     assert (await client.get(f"/ai/status?institution_id={a.id}", headers=h["a_fac"])).json()["source"] == "college"
     assert (await client.get("/ai/status", headers=h["a_fac"])).json()["source"] == "platform"
 
-    assert (await _generate(client, a, h["a_fac"])).status_code == 201
-    assert (await _generate(client, b, h["b_admin"])).status_code == 201
-    assert [(p.name, p.key, p.calls) for p in fake.built] == [("claude", COLLEGE_KEY, 1), ("openai", PLATFORM_KEY, 1)]
+    assert (await _generate(client, a, h["a_fac"])).status_code == 202
+    assert (await _generate(client, b, h["b_admin"])).status_code == 202
+    # The key is read twice: when asking, and when the request is worked on.
+    assert [(p.name, p.key) for p in fake.built if p.calls] == [("claude", COLLEGE_KEY), ("openai", PLATFORM_KEY)]
 
     # The Super Admin turns own keys off: the platform key takes over.
     r = await client.put(f"/admin/ai/keys/colleges/{a.id}", json={"allowed": False}, headers=h["root"])
@@ -229,7 +230,7 @@ async def test_global_library_uses_the_platform_key(client, world, factory, fake
     await client.put(f"/institutions/{a.id}/ai/keys/openai", json=_body(key=COLLEGE_KEY), headers=h["a_admin"])
     r = await client.post("/global/ai/generate", json={"question_type": "single_mcq", "count": 1},
                           headers=await _login(client, "rev@example.com"))
-    assert r.status_code == 201 and [p.key for p in fake.built] == [PLATFORM_KEY]
+    assert r.status_code == 202 and {p.key for p in fake.built} == {PLATFORM_KEY}
 
 
 async def test_own_key_is_not_limited_by_or_charged_to_the_platform_budget(client, world, sessionmaker, fake):
@@ -239,7 +240,7 @@ async def test_own_key_is_not_limited_by_or_charged_to_the_platform_budget(clien
         await s.commit()
     await client.put(f"/institutions/{a.id}/ai/keys/openai", json=_body(key=COLLEGE_KEY), headers=h["a_admin"])
     # No budget and no price, but the college pays the provider itself.
-    assert (await _generate(client, a, h["a_fac"])).status_code == 201
+    assert (await _generate(client, a, h["a_fac"])).status_code == 202
     async with sessionmaker() as s:
         job = await s.scalar(select(GenerationJob))
         assert job.own_key and job.cost_inr is None and job.reserved_inr is None
@@ -264,7 +265,7 @@ async def test_failing_college_key_is_reported_not_replaced(client, world, fake)
     fake.fail = ProviderAuthError("OpenAI rejected the API key (HTTP 401).")
     r = await _generate(client, a, h["a_fac"])
     assert r.json()["status"] == "failed" and "rejected the API key" in r.json()["error"]
-    assert [p.key for p in fake.built] == [COLLEGE_KEY]
+    assert {p.key for p in fake.built} == {COLLEGE_KEY}
 
 
 async def test_budget_page_shows_the_portal_model(client, world, fake):

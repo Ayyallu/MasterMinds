@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:http/http.dart' as http;
@@ -128,4 +129,10 @@ class ApiClient {
     }
     return null;
   }
+}
+
+/// A key for a request that may be sent twice but must be done once.
+String newRequestKey() {
+  final random = Random.secure();
+  return List.generate(24, (_) => random.nextInt(16).toRadixString(16)).join();
 }

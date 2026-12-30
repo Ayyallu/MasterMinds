@@ -109,6 +109,7 @@ class _StaffHomeState extends ConsumerState<StaffHome> {
           d.questionsInReview,
           isAdmin ? '/staff/questions' : '/staff/questions?mine=true',
         ),
+        if (d.aiFinished > 0) (context.tr('aiJobs.finishedTile'), d.aiFinished, '/staff/ai/jobs'),
       ]),
       if (isAdmin || d.isHod) ...[
         PageHeading(context.tr('admin.waitingForYourApproval')),
@@ -322,6 +323,7 @@ class StaffMenu extends StatelessWidget {
                   page(Icons.tune, 'app.collegeSettings', '/staff/college'),
                 ],
                 const Divider(),
+                page(Icons.lightbulb_outline, 'ideas.nav', '/staff/suggestions'),
                 page(Icons.settings_outlined, 'app.settings', '/staff/settings'),
                 item(
                   Icons.open_in_new,

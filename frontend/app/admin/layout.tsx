@@ -26,6 +26,7 @@ function buildNav(me: Me): NavGroup[] {
           { href: "/admin/ai-usage", label: tr("adminLayout.aiUsage"), icon: <Icon.Chart size={18} /> },
           { href: "/admin/chatbot", label: tr("adminLayout.chatbot"), icon: <Icon.Sparkles size={18} /> },
           { href: "/admin/reports", label: tr("adminLayout.reports"), icon: <Icon.Chart size={18} /> },
+          { href: "/admin/suggestions", label: tr("ideas.nav"), icon: <Icon.Inbox size={18} /> },
           { href: "/admin/audit", label: tr("adminLayout.auditLog"), icon: <Icon.Shield size={18} /> },
         ],
       },
@@ -90,7 +91,10 @@ function buildNav(me: Me): NavGroup[] {
 
   groups.push({
     label: tr("adminLayout.account"),
-    items: [{ href: "/admin/settings", label: tr("adminLayout.security"), icon: <Icon.Settings size={18} /> }],
+    items: [
+      ...(isStaff ? [{ href: "/admin/suggestions", label: tr("ideas.title"), icon: <Icon.Inbox size={18} /> }] : []),
+      { href: "/admin/settings", label: tr("adminLayout.security"), icon: <Icon.Settings size={18} /> },
+    ],
   });
   return groups;
 }

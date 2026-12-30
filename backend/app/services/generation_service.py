@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import math
 import re
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 
 from pydantic import ValidationError
@@ -11,9 +12,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.base import (
+    GenerationResult,
     GenerationSpec,
     ProviderAuthError,
     ProviderError,
+    ProviderTimeout,
     QuestionProvider,
 )
 from app.config import get_settings
@@ -32,6 +35,7 @@ from app.services.auth_service import AuthError, record_audit
 from app.services.question_service import normalize_label, topics_key
 
 _settings = get_settings()
+TIME_LIMIT_SECONDS = 30 * 60  # for one request
 
 
 def _utcnow() -> datetime:
@@ -161,7 +165,24 @@ def _tag_candidate(raw, outcome_ids: dict[str, int]) -> dict | None:
     return out
 
 
-async def run_generation(
+async def find_prior(
+    session: AsyncSession, key: str, actor_id: int, institution_id: int | None, is_global: bool
+) -> GenerationJob | None:
+    """The job of a repeated request. Scoped to this user and target: a key
+    reused by someone else (or another college) must never return their job."""
+    return await session.scalar(
+        select(GenerationJob).where(
+            GenerationJob.idempotency_key == key,
+            GenerationJob.requested_by_user_id == actor_id,
+            GenerationJob.is_global == is_global,
+            GenerationJob.institution_id == institution_id
+            if institution_id is not None
+            else GenerationJob.institution_id.is_(None),
+        )
+    )
+
+
+async def ask(
     session: AsyncSession,
     *,
     provider: QuestionProvider,
@@ -175,34 +196,17 @@ async def run_generation(
     mix: dict | None = None,
     outcome_ids: dict[str, int] | None = None,
     document_id: int | None = None,
+    request: dict | None = None,
 ) -> GenerationJob:
-    """Generate one request. `spec` describes the whole request (its count is
-    the total); `parts` (US-41) are the (type, difficulty, count) pieces sent
-    to the provider, defaulting to `[spec]`. `mix` holds the request's mix and
-    difficulty split for the job record, plus `label` for messages."""
-    parts = parts or [spec]
+    """Hold the cost and save the job as waiting; nothing is sent to the AI.
+    `spec` describes the whole request (its count is the total); `parts`
+    (US-41) are its (type, difficulty, count) pieces. `mix` holds the request's
+    mix and difficulty split for the job record, plus `label` for messages.
+    `request` is what a worker needs to do it later. The caller commits."""
     if spec.count < 1 or spec.count > _settings.ai_max_pool_size:
         raise AuthError(
             f"Pool size must be between 1 and {_settings.ai_max_pool_size}", 400
         )
-
-    # Idempotency: a repeated submit with the same key returns the first job.
-    if idempotency_key:
-        existing = await session.execute(
-            select(GenerationJob).where(
-                GenerationJob.idempotency_key == idempotency_key,
-                # Scoped to this user and target: a key reused by someone
-                # else (or another college) must never return their job.
-                GenerationJob.requested_by_user_id == actor_id,
-                GenerationJob.is_global == is_global,
-                GenerationJob.institution_id == institution_id
-                if institution_id is not None
-                else GenerationJob.institution_id.is_(None),
-            )
-        )
-        prior = existing.scalar_one_or_none()
-        if prior is not None:
-            return prior
 
     # US-37: hold the estimated cost against the college's month first. This
     # refuses (with no provider call) when the budget cannot cover it.
@@ -211,7 +215,7 @@ async def run_generation(
         try:
             reservation = await ai_budget_service.reserve(
                 session, institution_id=institution_id, provider=provider, count=spec.count,
-                extra_input_tokens=source_tokens(parts),
+                extra_input_tokens=source_tokens(parts or [spec]),
             )
         except AuthError as exc:
             # US-41: the estimate covers the whole mix, and so does the refusal.
@@ -228,7 +232,7 @@ async def run_generation(
         is_global=is_global,
         requested_by_user_id=actor_id,
         provider=provider.name,
-        status=GenerationStatus.running.value,
+        status=GenerationStatus.pending.value,
         params={
             "type": spec.question_type,
             "count": spec.count,
@@ -250,57 +254,127 @@ async def run_generation(
         model=provider.model,
         own_key=provider.own_key,
         course_id=None if is_global else course_id,
+        request=request,
     )
     if reservation is not None:
         job.spend_month, job.reserved_inr = reservation
     session.add(job)
     await session.flush()
-    if reservation is not None or provider.own_key:
-        # Commit now: the reservation becomes visible to other requests and
-        # nothing is locked while the provider works.
-        await session.commit()
+    return job
 
-    # Call the provider for each part, with bounded retries on transient failures.
-    results: list[tuple[GenerationSpec, object]] = []
-    failed_parts: list[GenerationSpec] = []
+
+class Progress:
+    """What one worker has received from the AI for a job so far. `before` is
+    what an earlier worker had used when a restart cut it off."""
+
+    def __init__(self, before: tuple[int, int] = (0, 0)) -> None:
+        self.done = 0
+        self.input_tokens, self.output_tokens = before
+        self.before = before
+
+    def add(self, received: int, usage: dict | None) -> None:
+        self.done += received
+        self.input_tokens += ai_budget_service._tokens(usage, "prompt_tokens", "input_tokens")
+        self.output_tokens += ai_budget_service._tokens(usage, "completion_tokens", "output_tokens")
+
+    @property
+    def usage(self) -> dict:
+        return {"prompt_tokens": self.input_tokens, "completion_tokens": self.output_tokens}
+
+
+@dataclass
+class Reply:
+    results: list[tuple[GenerationSpec, GenerationResult]]
+    failed_parts: list[GenerationSpec]
+    error: str | None
+
+
+async def call(
+    provider: QuestionProvider, parts: list[GenerationSpec], progress: Progress, *, seconds: float = TIME_LIMIT_SECONDS
+) -> Reply:
+    """Ask the AI for each part, with bounded retries on transient failures.
+    No database is used here."""
+    reply = Reply([], [], None)
     last_error: Exception | None = None
-    for part in parts:
+    until = asyncio.get_running_loop().time() + seconds
+    for n, part in enumerate(parts):
         part_result = None
         for attempt in range(_settings.ai_retry_max + 1):
+            before = progress.done
             try:
-                part_result = await provider.generate(part)
+                async with asyncio.timeout_at(until):
+                    part_result = await provider.generate(replace(part, on_batch=progress.add))
+                if progress.done == before:  # a provider without batches
+                    progress.add(len(part_result.candidates), part_result.usage)
                 break
             except ProviderAuthError as exc:
                 # Bad key / unavailable model: retrying cannot succeed.
                 last_error = exc
                 break
+            except TimeoutError:
+                last_error = ProviderTimeout("The AI took too long to answer. Ask for fewer questions, or try again later.")
+                break
             except ProviderError as exc:
                 last_error = exc
                 if attempt < _settings.ai_retry_max:
                     await asyncio.sleep(0.5 * (attempt + 1))  # short backoff
-                continue
         if part_result is None:
-            failed_parts.append(part)
-            if isinstance(last_error, ProviderAuthError):
-                failed_parts.extend(p for p in parts[parts.index(part) + 1:])
+            reply.failed_parts.append(part)
+            if isinstance(last_error, (ProviderAuthError, ProviderTimeout)) and (
+                isinstance(last_error, ProviderAuthError) or asyncio.get_running_loop().time() >= until
+            ):
+                reply.failed_parts.extend(parts[n + 1:])
                 break
         else:
-            results.append((part, part_result))
-
-    if not results:
-        job.status = GenerationStatus.failed.value
+            reply.results.append((part, part_result))
+    if last_error is not None:
         # Provider messages are written to be secret-free and actionable.
-        job.error = (str(last_error) or type(last_error).__name__)[:500]
-        job.finished_at = _utcnow()
+        reply.error = str(last_error) or type(last_error).__name__
+    return reply
+
+
+async def end(
+    session: AsyncSession, job: GenerationJob, *, status: GenerationStatus, error: str | None, usage: dict
+) -> None:
+    """Finish a job that leaves no questions. Tokens already used are charged."""
+    job.status = status.value
+    job.error = (error or "")[:500] or None
+    job.finished_at = _utcnow()
+    if any(usage.values()):
+        job.usage = usage
+        job.budget_warning_due = await ai_budget_service.charge_job(session, job, usage)
+    else:
         await ai_budget_service.release(session, job)
+    await session.flush()
+
+
+async def settle(
+    session: AsyncSession,
+    job: GenerationJob,
+    reply: Reply,
+    progress: Progress,
+    *,
+    spec: GenerationSpec,
+    parts: list[GenerationSpec] | None = None,
+    mix: dict | None = None,
+    outcome_ids: dict[str, int] | None = None,
+    document_id: int | None = None,
+) -> GenerationJob:
+    """Check and store what the AI sent, and charge it. The caller holds the
+    job's row and commits, so a job leaves its questions once or not at all."""
+    parts = parts or [spec]
+    institution_id, is_global, actor_id = job.institution_id, job.is_global, job.requested_by_user_id
+    results, failed_parts = reply.results, reply.failed_parts
+    job.done_count = progress.done
+    if not results:
+        await end(session, job, status=GenerationStatus.failed, error=reply.error, usage=progress.usage)
         await record_audit(
             session,
             "ai.generation_failed",
             actor_user_id=actor_id,
             institution_id=institution_id,
-            detail={"provider": provider.name},
+            detail={"provider": job.provider},
         )
-        await session.flush()
         return job
 
     seen = await existing_texts(session, institution_id, is_global)
@@ -313,7 +387,9 @@ async def run_generation(
     split_given = bool(mix and mix.get("difficulty_split"))
     candidates = [(part, raw) for part, res in results for raw in res.candidates]
     model = results[-1][1].model
-    usage = _sum_usage([res.usage for _, res in results])
+    usage = _sum_usage([res.usage for _, res in results] + [
+        {"prompt_tokens": progress.before[0], "completion_tokens": progress.before[1]} if any(progress.before) else None
+    ])
 
     for part, raw in candidates:
         if len(parts) > 1 or split_given:
@@ -349,7 +425,7 @@ async def run_generation(
             is_global=is_global,
             actor_id=actor_id,
             data=validated,
-            provider_name=provider.name,
+            provider_name=job.provider,
             model=model,
             job_id=job.id,
             spec=spec,
@@ -376,6 +452,8 @@ async def run_generation(
     if failed_parts:
         missing = ", ".join(f"{p.count} {p.question_type} ({p.difficulty})" for p in failed_parts)
         job.error = f"Some parts could not be generated: {missing}"[:500]
+    elif len(candidates) < job.requested_count:
+        job.error = f"The AI made {len(candidates)} of {job.requested_count} questions."
     job.status = GenerationStatus.completed.value
     job.stored_count = stored
     job.rejected_count = rejected
@@ -409,7 +487,7 @@ async def _store_candidate(
     *,
     institution_id: int | None,
     is_global: bool,
-    actor_id: int,
+    actor_id: int | None,
     data: QuestionCreate,
     provider_name: str,
     model: str,

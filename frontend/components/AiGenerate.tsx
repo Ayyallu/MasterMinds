@@ -2,8 +2,8 @@
 
 import type { SyllabusList } from "@/lib/syllabus";
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { api } from "@/lib/api";
+import { useEffect, useRef, useState } from "react";
+import { api, ApiError } from "@/lib/api";
 import { BLOOM_LEVELS, type Outcome, type OutcomeList } from "@/lib/outcomes";
 import { Icon } from "./icons";
 import { MathText } from "./MathText";
@@ -16,7 +16,6 @@ import {
   Input,
   Select,
   Stat,
-  StatusBadge,
   Textarea,
   useToast,
 } from "./ui";
@@ -46,6 +45,17 @@ export type Job = {
     by_co?: Record<string, number>;
     by_source?: Record<string, number>;
   } | null;
+  /** US-119: where the request is. `ahead` only while it waits. */
+  done_count?: number;
+  ahead?: number | null;
+  partial?: boolean;
+  cancelling?: boolean;
+  can_cancel?: boolean;
+  can_retry?: boolean;
+  subject?: string | null;
+  mine?: boolean;
+  requested_by_name?: string | null;
+  created_at?: string | null;
 };
 
 const TYPE_OPTIONS: { value: string; label: string }[] = [
@@ -86,6 +96,7 @@ export function GenerateForm({
   onJob,
   libraryBase,
   onReused,
+  onTried,
   offeringsPath,
   institutionId,
 }: {
@@ -94,6 +105,8 @@ export function GenerateForm({
   onJob: (job: Job) => void;
   libraryBase?: string;
   onReused?: (count: number) => void;
+  /** After every attempt to send a request, also a failed one. */
+  onTried?: () => void;
   /** US-39: offerings endpoint for the optional course picker (college generation only). */
   offeringsPath?: string;
   /** US-59: the college whose AI key applies; omit for the global library. */
@@ -213,6 +226,8 @@ export function GenerateForm({
       .catch(() => setStatus(null));
   }, [institutionId]);
 
+  const unanswered = useRef<{ asked: string; key: string } | null>(null);
+
   function topicList(): string[] {
     return topics.split(",").map((t) => t.trim()).filter(Boolean);
   }
@@ -231,18 +246,22 @@ export function GenerateForm({
       ...(doc
         ? { document_id: doc.id, ...(sectionIds.length < doc.sections.length ? { section_ids: sectionIds } : {}) }
         : {}),
-      idempotency_key: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     };
-    const job = await api<Job>(endpoint, { method: "POST", body });
-    onJob(job);
-    if (job.status === "failed") {
-      setError(job.error ?? tr("aiGenerate.generationFailed"));
-      toast.push(tr("aiGenerate.aiGenerationFailed"), "error");
-    } else if (job.stored_count === 0) {
-      toast.push(tr("aiGenerate.noUsableQuestionsWereProduced"), "info");
-    } else {
-      toast.push(tr("aiGenerate.generatedCandidate", { stored_count: job.stored_count }), "success");
+    // Whether a request arrived is unknown after a lost connection. The same
+    // request then keeps its key, so the server makes and charges it once.
+    const asked = JSON.stringify(body);
+    if (unanswered.current?.asked !== asked)
+      unanswered.current = { asked, key: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}` };
+    let job: Job;
+    try {
+      job = await api<Job>(endpoint, { method: "POST", body: { ...body, idempotency_key: unanswered.current.key } });
+    } catch (err) {
+      if (err instanceof ApiError && err.status >= 400 && err.status < 500) unanswered.current = null; // refused
+      throw err;
     }
+    unanswered.current = null;
+    onJob(job);
+    toast.push(tr("aiJobs.inQueue"), "success");
   }
 
   async function run(task: () => Promise<void>) {
@@ -254,6 +273,7 @@ export function GenerateForm({
       setError(err instanceof Error ? err.message : tr("aiGenerate.generationFailed"));
     } finally {
       setBusy(false);
+      onTried?.(); // also after a lost connection: the request may have arrived
     }
   }
 
@@ -584,11 +604,10 @@ function LibraryOfferPanel({
   );
 }
 
-export function JobResult({ job, reviewHref }: { job: Job; reviewHref: string }) {
+/** What a finished request left, for the list of requests (AiJobs). */
+export function JobDetails({ job }: { job: Job }) {
   return (
-    <Card pad={false}>
-      <CardHeader title={tr("aiGenerate.generationJob", { id: job.id })} action={<StatusBadge status={job.status} />} />
-      <div className="card-pad stack gap-4">
+      <div className="stack gap-4" style={{ paddingTop: "var(--s-3)" }}>
         <div className="grid grid-stats">
           <Stat label={tr("aiGenerate.stored")} value={job.stored_count} icon={<Icon.CheckCircle size={18} />} />
           <Stat label={tr("aiGenerate.duplicates")} value={job.duplicate_count} icon={<Icon.Layers size={18} />} />
@@ -630,15 +649,6 @@ export function JobResult({ job, reviewHref }: { job: Job; reviewHref: string })
           {tr("aiGenerate.provider")}{" "}<strong className="strong">{job.provider}</strong>
           {job.model ? ` · ${job.model}` : ""}
         </p>
-        {job.error && <Alert tone="error">{job.error}</Alert>}
-        {job.stored_count > 0 && reviewHref !== "#" && (
-          <div>
-            <Link href={reviewHref} className="btn btn-secondary btn-sm">
-              {tr("aiGenerate.reviewNewCandidates")}{" "}<Icon.ArrowRight size={16} />
-            </Link>
-          </div>
-        )}
       </div>
-    </Card>
   );
 }

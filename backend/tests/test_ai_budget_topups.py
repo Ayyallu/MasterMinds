@@ -6,10 +6,10 @@ from decimal import Decimal
 
 from sqlalchemy import select
 
+from app.services import generation_queue
 from app.email import set_email_provider
 from app.email.providers import CapturingProvider
 from app.models import AiMonthlySpend, AuditEvent, RoleName
-from app.routers import ai as ai_router
 from app.services import ai_budget_service
 from tests.test_ai_budget_limits import USED_UP, MeteredProvider, _college, _spend
 
@@ -47,13 +47,13 @@ async def test_crossing_80_percent_emails_each_admin_once(client, factory, sessi
     await factory.user(email="oth_admin@example.com", role=RoleName.institution_admin, institution=other)
     box = CapturingProvider()
     set_email_provider(box)
-    monkeypatch.setattr(ai_router, "get_provider", lambda: MeteredProvider())
+    monkeypatch.setattr(generation_queue, "get_provider", lambda: MeteredProvider())
     h = await _login(client, "wrn_fac@example.com")
 
     async def gen(count: int):
         r = await client.post(f"/institutions/{inst.id}/ai/generate",
                               json={"question_type": "single_mcq", "count": count}, headers=h)
-        assert r.status_code == 201, r.text
+        assert r.status_code == 202, r.text
 
     await gen(5)  # Rs 75 of 200
     await gen(5)  # Rs 150 (75%): no warning yet
@@ -90,7 +90,7 @@ async def test_topup_allows_more_spending_this_month_and_is_audited(client, fact
     inst, fac = await _college(factory, sessionmaker, "TOP", "2000")
     root = await factory.user(email="root@example.com", is_super_admin=True)
     await _set_spend(sessionmaker, inst.id, "2000", warned=True)
-    monkeypatch.setattr(ai_router, "get_provider", lambda: MeteredProvider())
+    monkeypatch.setattr(generation_queue, "get_provider", lambda: MeteredProvider())
     hf = await _login(client, "top_fac@example.com")
     gen = lambda count: client.post(f"/institutions/{inst.id}/ai/generate",  # noqa: E731
                                     json={"question_type": "single_mcq", "count": count}, headers=hf)
@@ -108,7 +108,7 @@ async def test_topup_allows_more_spending_this_month_and_is_audited(client, fact
     # Rs 30 per question estimated with no history: 17 (Rs 510) is over the
     # Rs 500 added, 16 (Rs 480) fits.
     assert (await gen(17)).status_code == 403
-    assert (await gen(16)).status_code == 201
+    assert (await gen(16)).status_code == 202
     row = await _spend(sessionmaker, inst.id)
     assert row.spent_inr == Decimal("2240.0000") and row.topup_inr == Decimal("500.00")
 

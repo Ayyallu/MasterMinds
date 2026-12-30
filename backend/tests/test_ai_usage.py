@@ -5,10 +5,11 @@ from decimal import Decimal
 
 from sqlalchemy import select
 
+from tests.generation_helpers import run_generation
+from app.services import generation_queue
 from app.models import (
     AiMonthlySpend, AuditEvent, Course, CourseOffering, GenerationJob, OfferingFaculty, RoleName,
 )
-from app.routers import ai as ai_router
 from app.services import ai_budget_service
 from app.services.ai_usage_service import history_months, months_back
 from tests.test_ai_budget_limits import MeteredProvider, _college
@@ -51,7 +52,7 @@ async def test_college_view_by_faculty_course_and_month(client, factory, session
         await s.flush()
         s.add_all([OfferingFaculty(institution_id=inst.id, offering_id=off.id, user_id=u.id) for u in (fac, fac2)])
         await s.commit()
-    monkeypatch.setattr(ai_router, "get_provider", lambda: MeteredProvider())
+    monkeypatch.setattr(generation_queue, "get_provider", lambda: MeteredProvider())
 
     async def gen(h, count, course_id=None):
         body = {"question_type": "single_mcq", "count": count}
@@ -61,9 +62,9 @@ async def test_college_view_by_faculty_course_and_month(client, factory, session
 
     h1 = await _login(client, "use_fac@example.com")
     h2 = await _login(client, "use_fac2@example.com")
-    assert (await gen(h1, 4, dsp)).status_code == 201       # Rs 60
-    assert (await gen(h1, 1)).status_code == 201            # Rs 15, no course
-    assert (await gen(h2, 2, dsp)).status_code == 201       # Rs 30
+    assert (await gen(h1, 4, dsp)).status_code == 202       # Rs 60
+    assert (await gen(h1, 1)).status_code == 202            # Rs 15, no course
+    assert (await gen(h2, 2, dsp)).status_code == 202       # Rs 30
     r = await gen(h1, 1, foreign)
     assert r.status_code == 422 and r.json()["detail"] == "Choose a course of this college"
 
@@ -190,7 +191,7 @@ async def test_global_job_is_charged_to_the_utc_month(factory, sessionmaker):
 
     _, fac = await _college(factory, sessionmaker, "GLB", "100")
     async with sessionmaker() as s:
-        job = await generation_service.run_generation(
+        job = await run_generation(
             s, provider=MeteredProvider(), institution_id=None, is_global=True, actor_id=fac.id,
             spec=GenerationSpec(question_type="single_mcq", count=2), course_id=None)
         await s.commit()

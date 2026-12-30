@@ -123,7 +123,7 @@ export function Stat({
 }
 
 /* ----------------------------------------------------------------- Badge */
-type BadgeTone = "neutral" | "accent" | "success" | "warning" | "danger" | "info";
+export type BadgeTone = "neutral" | "accent" | "success" | "warning" | "danger" | "info";
 export function Badge({
   tone = "neutral",
   dot,

@@ -91,6 +91,9 @@ typedef QuestionFilter = ({
   String topic,
   bool retired,
   bool mine,
+
+  /// Only the questions of one AI request.
+  int? jobId,
 });
 
 final questionsProvider = FutureProvider.autoDispose
@@ -110,6 +113,7 @@ final questionsProvider = FutureProvider.autoDispose
                 if (key.filter.topic.isNotEmpty) 'topic': key.filter.topic,
                 if (key.filter.retired) 'retired': true,
                 if (key.filter.mine) 'mine': true,
+                'job_id': ?key.filter.jobId,
               },
             ),
         Question.fromJson,

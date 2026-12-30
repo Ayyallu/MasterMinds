@@ -1,15 +1,11 @@
 """Phase 5 endpoints: AI question generation and the global shared library."""
 from __future__ import annotations
 
-from dataclasses import replace
-from datetime import date
-
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import rate_limit
-from app.ai.base import GenerationSpec, ProviderNotConfigured, QuestionProvider
-from app.ai.factory import get_provider
+from app.ai.base import QuestionProvider
 from app.config import get_settings
 from app.db import get_session
 from app.dependencies import (
@@ -19,19 +15,23 @@ from app.dependencies import (
     require_institution_staff,
     require_roles,
 )
-from app.email import send_email, templates as email_templates
-from app.models import Course, Document, GenerationJob, Institution, RoleName
+from app.models import GenerationJob, Institution, RoleName
 from app.schemas import CurrentUser
 from app.schemas_exams import ReviewIn
 from app.schemas_ai import GenerationJobOut, GenerationRequest
 from app.schemas_questions import QuestionSearch
-from app.services import ai_budget_service, ai_key_service, ai_usage_service, generation_mix, generation_service, outcome_service, question_service, syllabus_service
+from app.services import ai_budget_service, ai_key_service, ai_usage_service, generation_queue, question_service
 from app.services.auth_service import AuthError
 
 settings = get_settings()
 
 
-def _job_out(job: GenerationJob) -> GenerationJobOut:
+def _job_out(
+    job: GenerationJob, current: CurrentUser, *, ahead: int | None = None, name: str | None = None
+) -> GenerationJobOut:
+    params = job.params or {}
+    received = job.stored_count + job.rejected_count + job.duplicate_count
+    open_ = job.status in ("pending", "running")
     return GenerationJobOut(
         id=job.id,
         status=job.status,
@@ -49,18 +49,38 @@ def _job_out(job: GenerationJob) -> GenerationJobOut:
         cost_inr=None if job.cost_inr is None else str(job.cost_inr),
         breakdown=(
             {
-                "by_type": job.params["stored_by_type"],
-                "by_difficulty": job.params.get("stored_by_difficulty", {}),
+                "by_type": params["stored_by_type"],
+                "by_difficulty": params.get("stored_by_difficulty", {}),
                 # US-42
-                "by_bloom": job.params.get("stored_by_bloom", {}),
-                "by_co": job.params.get("stored_by_co", {}),
+                "by_bloom": params.get("stored_by_bloom", {}),
+                "by_co": params.get("stored_by_co", {}),
                 # US-43
-                "by_source": job.params.get("stored_by_source", {}),
+                "by_source": params.get("stored_by_source", {}),
             }
-            if job.params and "stored_by_type" in job.params
+            if "stored_by_type" in params
             else None
         ),
+        done_count=min(job.done_count, job.requested_count),
+        ahead=ahead if job.status == "pending" else None,
+        partial=job.status == "completed" and received < job.requested_count,
+        cancelling=job.status == "running" and job.cancel_requested,
+        can_cancel=open_ and job.request is not None and not job.cancel_requested,
+        can_retry=job.status in ("failed", "cancelled") and job.request is not None,
+        subject=params.get("course") or params.get("subject"),
+        mine=job.requested_by_user_id == current.id,
+        requested_by_name=name,
+        created_at=job.created_at,
+        finished_at=job.finished_at,
     )
+
+
+async def _jobs_out(session: AsyncSession, current: CurrentUser, jobs: list[GenerationJob]) -> list[GenerationJobOut]:
+    names = await generation_queue.names(session, jobs)
+    line = await generation_queue.ahead(session) if any(j.status == "pending" for j in jobs) else {}
+    generation_queue.see(current, jobs)
+    out = [_job_out(j, current, ahead=line.get(j.id), name=names.get(j.requested_by_user_id)) for j in jobs]
+    await session.commit()
+    return out
 
 
 async def _rate_check(user_id: int) -> None:
@@ -76,76 +96,21 @@ async def _rate_check(user_id: int) -> None:
         )
 
 
-def _spec(payload: GenerationRequest, course: Course | None = None) -> GenerationSpec:
-    """The whole request: its count is the total over every part (US-41)."""
-    subject = (payload.subject or "").strip() or None
-    parts = payload.parts()
-    return GenerationSpec(
-        question_type=parts[0][0],
-        count=sum(n for _, n in parts),
-        difficulty=payload.difficulty.value,
-        # US-40: a catalogue course without a typed subject uses the course name.
-        subject=subject or (course.name if course else None),
-        topics=payload.topics,
-        grade=payload.grade,
-        course=f"{course.code} {course.name}" if course else None,
-        instructions=payload.instructions,
-    )
+def _err(exc: AuthError) -> HTTPException:
+    return HTTPException(status_code=exc.status_code, detail=exc.message)
 
 
-def _parts(payload: GenerationRequest, whole: GenerationSpec) -> tuple[list[GenerationSpec] | None, dict | None]:
-    """US-41: the (type, difficulty, count) pieces of a mixed or split request,
-    plus what the job records. A plain single-type request returns (None, None)."""
-    split = payload.difficulty_split.model_dump() if payload.difficulty_split else None
-    if not payload.mix and split is None:
-        return None, None
-    requested = payload.parts()
-    offsets: dict[str, int] = {}
-    pieces = []
-    for qtype, difficulty, count in generation_mix.allocate(requested, split, whole.difficulty):
-        pieces.append(replace(whole, question_type=qtype, difficulty=difficulty, count=count,
-                              seed=offsets.get(qtype, 0)))
-        offsets[qtype] = offsets.get(qtype, 0) + count
-    mix = {
-        "mix": [{"question_type": t, "count": n} for t, n in requested],
-        "difficulty_split": split,
-        "label": generation_mix.describe(requested),
-    }
-    return pieces, mix
-
-
-OUTCOMES_MSG = "Choose course outcomes of this course"
-
-
-async def _outcomes(
-    session: AsyncSession, institution_id: int, course: Course | None, co_ids: list[int] | None
-) -> dict[tuple[int, str], str]:
-    """US-42: {(id, code): "CO1: description"} for the request. Only the
-    catalogue's outcome text is sent to the AI, never student records."""
-    if course is None:
-        if co_ids:
-            raise HTTPException(status_code=422, detail=OUTCOMES_MSG)
-        return {}
-    rows = await outcome_service.list_outcomes(session, institution_id, course.id)
-    if co_ids:
-        wanted = set(co_ids)
-        if not wanted <= {o.id for o in rows}:
-            raise HTTPException(status_code=422, detail=OUTCOMES_MSG)
-        rows = [o for o in rows if o.id in wanted]
-    return {(o.id, o.code): f"{o.code}: {o.description[:200]}" for o in rows}
-
-
-async def _generation_course(
-    session: AsyncSession, institution_id: int, course_id: int | None, current: CurrentUser
-) -> Course | None:
-    """The course must belong to this college; faculty who are not College
-    Admins may only pick a course they teach (US-40)."""
-    if course_id is None:
-        return None
+async def _ask(
+    session: AsyncSession, current: CurrentUser, institution_id: int | None, payload: GenerationRequest
+) -> GenerationJobOut:
+    """Put a request in the queue (US-119)."""
     try:
-        return await outcome_service.teachable_course(session, current, institution_id, course_id)
+        job = await generation_queue.ask(
+            session, current, institution_id, payload, count_use=lambda: _rate_check(current.id)
+        )
     except AuthError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.message)
+        raise _err(exc)
+    return (await _jobs_out(session, current, [job]))[0]
 
 
 # --- Provider status (lets the UI show which generator is active) ---
@@ -172,11 +137,10 @@ async def ai_status(
 
 
 async def _choose_provider(session: AsyncSession, institution_id: int | None) -> QuestionProvider:
-    """US-59: the college's own key, else the platform's, else the server's."""
     try:
-        return await ai_key_service.resolve(session, institution_id) or get_provider()
-    except ProviderNotConfigured as exc:
-        raise HTTPException(status_code=503, detail=str(exc))
+        return await generation_queue.choose_provider(session, institution_id)
+    except AuthError as exc:
+        raise _err(exc)
 
 
 # --- Institution-private generation ---
@@ -184,74 +148,15 @@ async def _choose_provider(session: AsyncSession, institution_id: int | None) ->
 inst_router = APIRouter(prefix="/institutions/{institution_id}", tags=["ai"])
 
 
-@inst_router.post("/ai/generate", response_model=GenerationJobOut, status_code=201)
+@inst_router.post("/ai/generate", response_model=GenerationJobOut, status_code=202)
 async def generate_private(
     institution_id: int,
     payload: GenerationRequest,
-    background: BackgroundTasks,
     current: CurrentUser = Depends(require_institution_staff()),
     session: AsyncSession = Depends(get_session),
 ) -> GenerationJobOut:
-    if payload.document_id is not None and payload.course_id is None:
-        # US-43: the syllabus belongs to a course; the same course rules apply.
-        doc = await session.get(Document, payload.document_id)
-        if doc is not None and doc.institution_id == institution_id and doc.course_id is not None:
-            payload.course_id = doc.course_id
-    course = await _generation_course(session, institution_id, payload.course_id, current)
-    whole = _spec(payload, course)
-    if payload.document_id is not None:
-        try:
-            _, sections = await syllabus_service.resolve_sources(
-                session, institution_id, payload.document_id, payload.section_ids, course
-            )
-        except AuthError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.message)
-        whole.sources = [
-            {"code": f"S{i}", "label": s.label,
-             "text": s.text.replace("<<<", "").replace(">>>", "")}
-            for i, s in enumerate(sections, 1)
-        ]
-    outcome_map = await _outcomes(session, institution_id, course, payload.co_ids)
-    whole.outcomes = list(outcome_map.values())
-    parts, mix = _parts(payload, whole)
-    await _rate_check(current.id)
-    provider = await _choose_provider(session, institution_id)
-    try:
-        job = await generation_service.run_generation(
-            session,
-            provider=provider,
-            institution_id=institution_id,
-            is_global=False,
-            actor_id=current.id,
-            spec=whole,
-            idempotency_key=payload.idempotency_key,
-            course_id=payload.course_id,
-            parts=parts,
-            mix=mix,
-            outcome_ids={code: oid for oid, code in outcome_map.keys()},
-            document_id=payload.document_id,
-        )
-    except AuthError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.message)
-    await session.commit()
-    if getattr(job, "budget_warning_due", False):
-        await _queue_budget_warning(session, background, institution_id)
-    return _job_out(job)
-
-
-async def _queue_budget_warning(session: AsyncSession, background: BackgroundTasks, institution_id: int) -> None:
-    """US-38: email the College Admins and Super Admins once (sent after the response)."""
-    inst = await session.get(Institution, institution_id)
-    if inst is None:
-        return
-    status_ = await ai_budget_service.college_status(session, inst)
-    month = date.fromisoformat(status_["month"]).strftime("%B %Y")
-    for to in await ai_budget_service.warning_recipients(session, institution_id):
-        background.add_task(
-            send_email,
-            email_templates.ai_budget_warning(to, inst.name, status_["spent_inr"], status_["effective_budget_inr"], month),
-            kind="ai_budget_warning",
-        )
+    """Refuses at once (rights, budget, limits), or puts the request in the queue."""
+    return await _ask(session, current, institution_id, payload)
 
 
 @inst_router.get("/ai/budget")
@@ -286,24 +191,64 @@ async def college_ai_usage(
         raise HTTPException(status_code=exc.status_code, detail=exc.message)
 
 
+@inst_router.get("/ai/jobs", response_model=list[GenerationJobOut])
+async def college_jobs(
+    institution_id: int,
+    current: CurrentUser = Depends(require_institution_staff()),
+    session: AsyncSession = Depends(get_session),
+) -> list[GenerationJobOut]:
+    """Faculty: their own requests; College Admins: those of the college. The last 30 days."""
+    return await _jobs_out(session, current, await generation_queue.recent(session, current, institution_id))
+
+
 @inst_router.get("/ai/jobs/{job_id}", response_model=GenerationJobOut)
-async def get_job(
+async def college_job(
     institution_id: int,
     job_id: int,
-    _: CurrentUser = Depends(require_institution_staff()),
+    current: CurrentUser = Depends(require_institution_staff()),
     session: AsyncSession = Depends(get_session),
 ) -> GenerationJobOut:
-    job = await session.get(GenerationJob, job_id)
-    if job is None or job.institution_id != institution_id:
-        raise HTTPException(status_code=404, detail="Job not found")
-    return _job_out(job)
+    try:
+        job = await generation_queue.find(session, current, institution_id, job_id)
+    except AuthError as exc:
+        raise _err(exc)
+    return (await _jobs_out(session, current, [job]))[0]
+
+
+@inst_router.post("/ai/jobs/{job_id}/cancel", response_model=GenerationJobOut)
+async def college_job_cancel(
+    institution_id: int,
+    job_id: int,
+    current: CurrentUser = Depends(require_institution_staff()),
+    session: AsyncSession = Depends(get_session),
+) -> GenerationJobOut:
+    """US-120. A running one stops within a few seconds; what was used is charged."""
+    try:
+        job = await generation_queue.cancel(session, current, institution_id, job_id)
+    except AuthError as exc:
+        raise _err(exc)
+    return (await _jobs_out(session, current, [job]))[0]
+
+
+@inst_router.post("/ai/jobs/{job_id}/retry", response_model=GenerationJobOut, status_code=202)
+async def college_job_retry(
+    institution_id: int,
+    job_id: int,
+    current: CurrentUser = Depends(require_institution_staff()),
+    session: AsyncSession = Depends(get_session),
+) -> GenerationJobOut:
+    try:
+        payload = await generation_queue.again(session, current, institution_id, job_id)
+    except AuthError as exc:
+        raise _err(exc)
+    return await _ask(session, current, institution_id, payload)
 
 
 # --- Global shared library ---
 global_router = APIRouter(prefix="/global", tags=["global-library"])
 
 
-@global_router.post("/ai/generate", response_model=GenerationJobOut, status_code=201)
+@global_router.post("/ai/generate", response_model=GenerationJobOut, status_code=202)
 async def generate_global(
     payload: GenerationRequest,
     current: CurrentUser = Depends(require_central_reviewer()),
@@ -312,23 +257,57 @@ async def generate_global(
     if payload.document_id is not None:
         # US-43: a college's syllabus never feeds the shared library.
         raise HTTPException(status_code=422, detail="A syllabus can only be used for your college's own questions")
-    await _rate_check(current.id)
-    provider = await _choose_provider(session, None)
-    whole = _spec(payload)
-    parts, mix = _parts(payload, whole)
-    job = await generation_service.run_generation(
-        session,
-        provider=provider,
-        institution_id=None,
-        is_global=True,
-        actor_id=current.id,
-        spec=whole,
-        idempotency_key=payload.idempotency_key,
-        parts=parts,
-        mix=mix,
-    )
-    await session.commit()
-    return _job_out(job)
+    payload.course_id = payload.co_ids = None  # a college's catalogue, as before
+    return await _ask(session, current, None, payload)
+
+
+@global_router.get("/ai/jobs", response_model=list[GenerationJobOut])
+async def library_jobs(
+    current: CurrentUser = Depends(require_central_reviewer()),
+    session: AsyncSession = Depends(get_session),
+) -> list[GenerationJobOut]:
+    """The requests for the shared library. The last 30 days."""
+    return await _jobs_out(session, current, await generation_queue.recent(session, current, None))
+
+
+@global_router.get("/ai/jobs/{job_id}", response_model=GenerationJobOut)
+async def library_job(
+    job_id: int,
+    current: CurrentUser = Depends(require_central_reviewer()),
+    session: AsyncSession = Depends(get_session),
+) -> GenerationJobOut:
+    try:
+        job = await generation_queue.find(session, current, None, job_id)
+    except AuthError as exc:
+        raise _err(exc)
+    return (await _jobs_out(session, current, [job]))[0]
+
+
+@global_router.post("/ai/jobs/{job_id}/cancel", response_model=GenerationJobOut)
+async def library_job_cancel(
+    job_id: int,
+    current: CurrentUser = Depends(require_central_reviewer()),
+    session: AsyncSession = Depends(get_session),
+) -> GenerationJobOut:
+    """US-120. A running one stops within a few seconds; what was used is charged."""
+    try:
+        job = await generation_queue.cancel(session, current, None, job_id)
+    except AuthError as exc:
+        raise _err(exc)
+    return (await _jobs_out(session, current, [job]))[0]
+
+
+@global_router.post("/ai/jobs/{job_id}/retry", response_model=GenerationJobOut, status_code=202)
+async def library_job_retry(
+    job_id: int,
+    current: CurrentUser = Depends(require_central_reviewer()),
+    session: AsyncSession = Depends(get_session),
+) -> GenerationJobOut:
+    try:
+        payload = await generation_queue.again(session, current, None, job_id)
+    except AuthError as exc:
+        raise _err(exc)
+    return await _ask(session, current, None, payload)
 
 
 @global_router.post("/questions/versions/{version_id}/review")

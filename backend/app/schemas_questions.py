@@ -179,6 +179,8 @@ class QuestionSearch(BaseModel):
     practice: bool | None = None
     # US-114: only questions without a course (no course's exams draw them).
     no_course: bool = False
+    # US-119: only the questions made by this AI request.
+    job_id: int | None = None
 
 
 class PracticeUpdate(BaseModel):

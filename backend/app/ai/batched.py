@@ -202,7 +202,10 @@ class BatchedProvider(QuestionProvider):
 
             async def run(i: int, n: int):
                 async with gate:
-                    return await self._batch(client, spec, n, i + 1, len(sizes))
+                    reply = await self._batch(client, spec, n, i + 1, len(sizes))
+                if spec.on_batch:
+                    spec.on_batch(len(reply[0]), reply[1])
+                return reply
 
             results = await asyncio.gather(
                 *(run(i, n) for i, n in enumerate(sizes)), return_exceptions=True

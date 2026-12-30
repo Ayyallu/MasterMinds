@@ -7,6 +7,7 @@ generation service validates every field and answer key before storing.
 from __future__ import annotations
 
 import abc
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 
@@ -32,6 +33,8 @@ class GenerationSpec:
     sources: list[dict] = field(default_factory=list)
     # A seed makes mock/testable generation deterministic.
     seed: int | None = None
+    # US-119: told after each request to the AI: (questions received, usage).
+    on_batch: Callable[[int, dict], None] | None = field(default=None, compare=False, repr=False)
 
 
 @dataclass

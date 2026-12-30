@@ -6,11 +6,11 @@ from decimal import Decimal
 
 from sqlalchemy import select
 
+from app.services import generation_queue
 from app.ai import nvidia
 from app.models import (
     AiModelPrice, Course, CourseOffering, GenerationJob, OfferingFaculty, QuestionVersion, RoleName,
 )
-from app.routers import ai as ai_router
 from tests.test_ai_nvidia import _reply, nim  # noqa: F401  (fixture)
 
 INSTRUCTION = "application-based, with short scenarios"
@@ -50,7 +50,7 @@ async def test_generate_for_a_catalogue_course_with_instructions(client, factory
     r = await client.post(f"/institutions/{inst.id}/ai/generate", headers=h, json={
         "question_type": "single_mcq", "count": 10, "course_id": course_id, "topics": ["Deadlocks"],
         "instructions": f"  {INSTRUCTION}  "})
-    assert r.status_code == 201, r.text
+    assert r.status_code == 202, r.text
     job = r.json()
     assert job["stored_count"] == 10
     versions = await _versions(sessionmaker, job["id"])
@@ -69,7 +69,7 @@ async def test_generate_for_a_free_text_subject(client, factory, sessionmaker):
     h = await _login(client, "gen_other@example.com")
     r = await client.post(f"/institutions/{inst.id}/ai/generate", headers=h, json={
         "question_type": "true_false", "count": 5, "subject": "Indian Contract Act", "topics": ["Consideration"]})
-    assert r.status_code == 201, r.text
+    assert r.status_code == 202, r.text
     versions = await _versions(sessionmaker, r.json()["id"])
     assert len(versions) == 5
     assert {v.subject for v in versions} == {"indian contract act"}
@@ -86,7 +86,7 @@ async def test_instructions_are_limited_to_500_characters(client, factory, sessi
     async with sessionmaker() as s:
         assert (await s.scalars(select(GenerationJob))).all() == []
     r = await client.post(url, headers=h, json={"question_type": "single_mcq", "count": 1, "instructions": "y" * 500})
-    assert r.status_code == 201
+    assert r.status_code == 202
 
 
 async def test_faculty_may_only_pick_a_course_they_teach(client, factory, sessionmaker):
@@ -97,7 +97,7 @@ async def test_faculty_may_only_pick_a_course_they_teach(client, factory, sessio
     r = await client.post(url, headers=await _login(client, "gen_other@example.com"), json=body)
     assert r.status_code == 422 and r.json()["detail"] == "Choose a course you teach"
     r = await client.post(url, headers=await _login(client, "gen_admin@example.com"), json=body)
-    assert r.status_code == 201  # College Admins may pick any course of the college
+    assert r.status_code == 202  # College Admins may pick any course of the college
     r = await client.post(url, headers=await _login(client, "gen_fac@example.com"),
                           json={**body, "course_id": other_course})
     assert r.status_code == 422 and r.json()["detail"] == "Choose a course of this college"
@@ -117,12 +117,12 @@ async def test_prompt_carries_course_and_instructions_but_no_student_data(
                                "options": [{"text": "Mutual exclusion", "is_correct": True},
                                            {"text": "Paging", "is_correct": False}]}]}
     state["handler"] = lambda req, body: _reply(json.dumps(question))
-    monkeypatch.setattr(ai_router, "get_provider", lambda: nvidia.NvidiaNimProvider())
+    monkeypatch.setattr(generation_queue, "get_provider", lambda: nvidia.NvidiaNimProvider())
     h = await _login(client, "gen_fac@example.com")
     r = await client.post(f"/institutions/{inst.id}/ai/generate", headers=h, json={
         "question_type": "single_mcq", "count": 1, "course_id": course_id, "topics": ["Deadlocks"],
         "instructions": INSTRUCTION})
-    assert r.status_code == 201, r.text
+    assert r.status_code == 202, r.text
     sent = json.dumps(calls)
     assert "Course: CS301 Operating Systems." in sent
     assert f"<<<{INSTRUCTION}>>>" in sent

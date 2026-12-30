@@ -1675,6 +1675,7 @@ class GenerationStatus(str, enum.Enum):
     running = "running"
     completed = "completed"
     failed = "failed"
+    cancelled = "cancelled"  # US-120
 
 
 class GenerationJob(Base):
@@ -1734,6 +1735,20 @@ class GenerationJob(Base):
         ForeignKey("courses.id", ondelete="SET NULL"), nullable=True
     )
     error: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # US-119 (ADR-0008): the queue of question requests. `request` is what was
+    # asked for (ids and choices, never prompts or keys), so any worker can do it.
+    request: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    done_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False, server_default="0")
+    restarts: Mapped[int] = mapped_column(Integer, default=0, nullable=False, server_default="0")
+    # Which worker has the job, so one that was given up cannot finish it later.
+    worker: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    cancel_requested: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False, server_default=text("false")
+    )
+    # When the person who asked saw that it had finished.
+    seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, nullable=False
     )
@@ -2102,4 +2117,59 @@ class MarkSuggestion(Base):
     covered: Mapped[list] = mapped_column(JSON, nullable=False)
     missing: Mapped[list] = mapped_column(JSON, nullable=False)
     check_closely: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class SuggestionStatus(str, enum.Enum):
+    new = "new"
+    under_review = "under_review"
+    planned = "planned"
+    done = "done"
+    not_planned = "not_planned"
+
+
+class Suggestion(Base):
+    """US-116 to US-121: what a college's staff want from MasterMinds. The
+    `shared_*` texts are copies that the Super Admin checked for other colleges."""
+
+    __tablename__ = "suggestions"
+    __table_args__ = (UniqueConstraint("author_id", "client_id", name="uq_suggestions_client"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    institution_id: Mapped[int] = mapped_column(
+        ForeignKey("institutions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    author_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    client_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    area: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    title: Mapped[str] = mapped_column(String(120), nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(16), default=SuggestionStatus.new.value, nullable=False, index=True
+    )
+    answer: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Super Admins only.
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    shared_title: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    shared_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    shared_answer: Mapped[str | None] = mapped_column(Text, nullable=True)
+    shared_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class SuggestionVote(Base):
+    """One vote per person, whatever college they used. The college is only for
+    counting how many colleges want an idea."""
+
+    __tablename__ = "suggestion_votes"
+
+    suggestion_id: Mapped[int] = mapped_column(
+        ForeignKey("suggestions.id", ondelete="CASCADE"), primary_key=True, autoincrement=False
+    )
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, autoincrement=False
+    )
+    institution_id: Mapped[int] = mapped_column(ForeignKey("institutions.id", ondelete="CASCADE"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)

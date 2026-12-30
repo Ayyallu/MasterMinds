@@ -5,7 +5,8 @@ import { api } from "@/lib/api";
 import { useMe } from "@/components/SessionProvider";
 import { Icon } from "@/components/icons";
 import { QuestionCard, SendBackDialog, type QuestionVersion } from "@/components/QuestionView";
-import { GenerateForm, JobResult, type Job } from "@/components/AiGenerate";
+import { GenerateForm, type Job } from "@/components/AiGenerate";
+import { JobList } from "@/components/AiJobs";
 import {
   Alert,
   Button,
@@ -39,6 +40,7 @@ export default function GlobalLibraryPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [job, setJob] = useState<Job | null>(null);
+  const [tries, setTries] = useState(0);
   const [actionId, setActionId] = useState<number | null>(null);
   const [subject, setSubject] = useState("");
   // Institution staff can adopt approved global questions into their own pool.
@@ -254,8 +256,8 @@ export default function GlobalLibraryPage() {
         </>
       ) : (
         <div className="grid grid-cards" style={{ alignItems: "start" }}>
-          <GenerateForm endpoint="/global/ai/generate" global onJob={setJob} />
-          {job && <JobResult job={job} reviewHref="#" />}
+          <GenerateForm endpoint="/global/ai/generate" global onJob={setJob} onTried={() => setTries((n) => n + 1)} />
+          <JobList base="/global/ai" asked={job} tries={tries} />
         </div>
       )}
       <Dialog

@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { useMe } from "@/components/SessionProvider";
-import { GenerateForm, JobResult, type Job } from "@/components/AiGenerate";
+import { GenerateForm, type Job } from "@/components/AiGenerate";
+import { JobList } from "@/components/AiJobs";
 import { Icon } from "@/components/icons";
 import { Alert, Card, CardHeader, PageHeader, Stat } from "@/components/ui";
 import { tr } from "@/lib/i18n";
@@ -34,6 +35,7 @@ export default function AiGenerationPage() {
   const me = useMe();
   const institutionId = me.active_institution_id;
   const [job, setJob] = useState<Job | null>(null);
+  const [tries, setTries] = useState(0);
   const [stats, setStats] = useState<LibraryStats | null>(null);
   const [budget, setBudget] = useState<BudgetStatus | null>(null);
 
@@ -99,12 +101,21 @@ export default function AiGenerationPage() {
           offeringsPath={`/institutions/${institutionId}/offerings`}
           onJob={(j) => {
             setJob(j);
+            loadBudget();
+          }}
+          onTried={() => setTries((n) => n + 1)}
+          onReused={loadStats}
+        />
+        <JobList
+          base={`/institutions/${institutionId}/ai`}
+          asked={job}
+          tries={tries}
+          questionsHref={(j) => `/admin/questions?job=${j.id}`}
+          onFinished={() => {
             loadStats();
             loadBudget();
           }}
-          onReused={loadStats}
         />
-        {job && <JobResult job={job} reviewHref="/admin/questions" />}
       </div>
     </>
   );

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 
+from tests.generation_helpers import run_generation
 from app import rate_limit
 from app.ai.base import (
     GenerationResult,
@@ -44,7 +45,7 @@ async def test_private_generation_creates_in_review(client, inst_staff):
         json={"question_type": "single_mcq", "count": 3, "topics": ["algebra"]},
         headers=teacher,
     )
-    assert gen.status_code == 201, gen.text
+    assert gen.status_code == 202, gen.text
     body = gen.json()
     assert body["status"] == "completed"
     assert body["stored_count"] == 3
@@ -147,7 +148,7 @@ async def test_malformed_candidates_rejected(sessionmaker, factory):
     inst = await factory.institution("SVC")
     await factory.user(email="svc@example.com", role=RoleName.teacher, institution=inst)
     async with sessionmaker() as s:
-        job = await generation_service.run_generation(
+        job = await run_generation(
             s,
             provider=_MalformedProvider(),
             institution_id=inst.id,
@@ -165,7 +166,7 @@ async def test_provider_failure_marks_job_failed(sessionmaker, factory):
     inst = await factory.institution("SVC2")
     user = await factory.user(email="svc2@example.com", role=RoleName.teacher, institution=inst)
     async with sessionmaker() as s:
-        job = await generation_service.run_generation(
+        job = await run_generation(
             s,
             provider=_TimeoutProvider(),
             institution_id=inst.id,
@@ -192,7 +193,7 @@ async def test_duplicate_detection(sessionmaker, factory):
             return GenerationResult(candidates=[dict(one), dict(one)], model="s")
 
     async with sessionmaker() as s:
-        job = await generation_service.run_generation(
+        job = await run_generation(
             s, provider=_DupProvider(), institution_id=inst.id, is_global=False,
             actor_id=user.id, spec=GenerationSpec(question_type="single_mcq", count=2),
         )
@@ -213,7 +214,7 @@ async def test_global_generation_and_central_review(client, factory):
         json={"question_type": "single_mcq", "count": 2, "topics": ["physics"]},
         headers=rev,
     )
-    assert gen.status_code == 201
+    assert gen.status_code == 202
     assert gen.json()["is_global"] is True
 
     # Central reviewers can see generated candidates in the review queue.
@@ -276,7 +277,7 @@ async def test_global_in_review_candidates_hidden_from_institution_staff(client,
         json={"question_type": "single_mcq", "count": 1},
         headers=reviewer,
     )
-    assert generated.status_code == 201
+    assert generated.status_code == 202
     candidate = await client.post(
         "/global/library/search",
         json={"status": "in_review"},

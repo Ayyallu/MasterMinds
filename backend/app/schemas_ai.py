@@ -1,6 +1,7 @@
 """Schemas for Phase 5 AI generation."""
 from __future__ import annotations
 
+from datetime import datetime
 from decimal import Decimal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -128,6 +129,18 @@ class GenerationJobOut(BaseModel):
     cost_inr: str | None = None
     # US-41: stored candidates per question type and per difficulty.
     breakdown: dict | None = None
+    # US-119: where the request is. `ahead` only while it waits.
+    done_count: int = 0
+    ahead: int | None = None
+    partial: bool = False
+    cancelling: bool = False
+    can_cancel: bool = False
+    can_retry: bool = False
+    subject: str | None = None
+    mine: bool = True
+    requested_by_name: str | None = None
+    created_at: datetime | None = None
+    finished_at: datetime | None = None
 
 
 # --- US-36: AI budgets and model prices ---

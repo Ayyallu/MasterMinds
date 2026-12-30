@@ -25,6 +25,7 @@ from app.routers import papers as papers_router
 from app.routers import question_images as question_images_router
 from app.routers import library as library_router
 from app.routers import people as people_router
+from app.routers import suggestions as suggestions_router
 from app.routers import scheduler as scheduler_router
 from app.routers import app_version as app_version_router
 from app.routers import colleges_public as colleges_public_router
@@ -65,6 +66,11 @@ async def lifespan(app: FastAPI):
         tasks.append(asyncio.create_task(run_forever(settings.scheduler_interval_seconds)))
         # Per-minute request counts and the exam error-rate alert (US-56).
         tasks.append(asyncio.create_task(ops_alert_service.run_forever(settings.ops_interval_seconds)))
+    if settings.ai_queue_workers > 0:
+        # Requests for AI questions (US-119); unfinished ones go back on shutdown.
+        from app.services import generation_queue
+
+        tasks.append(asyncio.create_task(generation_queue.run_forever(settings.ai_queue_workers)))
     yield
     for task in tasks:
         task.cancel()
@@ -237,6 +243,7 @@ async def health() -> JSONResponse:
     )
 
 
+app.include_router(suggestions_router.router)
 app.include_router(auth_router.router)
 app.include_router(institutions_router.router)
 app.include_router(academic_router.router)

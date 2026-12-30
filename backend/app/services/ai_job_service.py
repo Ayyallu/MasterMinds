@@ -9,14 +9,15 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
-from fastapi import BackgroundTasks
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.ai.base import ProviderAuthError, ProviderError
 from app.config import get_settings
-from app.models import GenerationJob, GenerationStatus
+from app.email import send_email, templates as email_templates
+from app.email.providers import EmailMessage
+from app.models import GenerationJob, GenerationStatus, Institution
 from app.services import ai_budget_service
 
 TIME_LIMIT_SECONDS = 12 * 60  # below ai_budget_service.STALE_BACKGROUND
@@ -69,11 +70,25 @@ async def finish(
         await ai_budget_service.release(session, job)
     await session.commit()
     if warn and job.institution_id is not None:
-        from app.routers.ai import _queue_budget_warning
+        await send_budget_warning(session, job.institution_id)
 
-        emails = BackgroundTasks()
-        await _queue_budget_warning(session, emails, job.institution_id)
-        await emails()
+
+async def budget_warnings(session: AsyncSession, institution_id: int) -> list[EmailMessage]:
+    """US-38: the emails to College Admins and Super Admins that 80% is used."""
+    inst = await session.get(Institution, institution_id)
+    if inst is None:
+        return []
+    status = await ai_budget_service.college_status(session, inst)
+    month = date.fromisoformat(status["month"]).strftime("%B %Y")
+    return [
+        email_templates.ai_budget_warning(to, inst.name, status["spent_inr"], status["effective_budget_inr"], month)
+        for to in await ai_budget_service.warning_recipients(session, institution_id)
+    ]
+
+
+async def send_budget_warning(session: AsyncSession, institution_id: int) -> None:
+    for message in await budget_warnings(session, institution_id):
+        await send_email(message, kind="ai_budget_warning")
 
 
 async def ask(provider, client, *, usage: dict, **request) -> dict:

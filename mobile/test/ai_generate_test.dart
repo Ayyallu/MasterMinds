@@ -11,8 +11,16 @@ import 'support.dart';
 
 const _generate = 'POST $base/ai/generate';
 
-Map<String, Object?> job({String status = 'completed', int stored = 5, String? error}) => {
-  'id': 31,
+const _jobs = 'GET $base/ai/jobs';
+
+Map<String, Object?> job({
+  int id = 31,
+  String status = 'completed',
+  int stored = 5,
+  String? error,
+  Map<String, Object?> more = const {},
+}) => {
+  'id': id,
   'status': status,
   'provider': 'claude',
   'model': 'test-model',
@@ -28,6 +36,13 @@ Map<String, Object?> job({String status = 'completed', int stored = 5, String? e
     'by_bloom': {'apply': 5},
     'by_source': {'Page 3': 5},
   },
+  'done_count': 0,
+  'can_cancel': status == 'pending' || status == 'running',
+  'can_retry': status == 'failed' || status == 'cancelled',
+  'subject': 'Physics',
+  'mine': true,
+  'created_at': '2026-12-30T04:30:00Z',
+  ...more,
 };
 
 Map<String, Object?> budget({bool warning = false, bool usedUp = false, bool own = false}) => {
@@ -75,8 +90,8 @@ void main() {
         ],
       },
     );
-    api.on[_generate] = (_) => (201, job());
-    api.on['GET $base/ai/jobs/31'] = (_) => (200, job());
+    api.on[_generate] = (_) => (202, job(status: 'pending', stored: 0));
+    api.on[_jobs] = (_) => (200, [job()]);
     await app.start(tester);
     if (page != '/staff') await app.go(tester, page);
   }
@@ -115,11 +130,13 @@ void main() {
       'co_ids': [11],
       'instructions': 'Short scenarios',
     });
-    expect(find.text('Generated 5 candidates.'), findsOneWidget);
+    expect(find.text('Your request is in the queue. You can leave this page.'), findsOneWidget);
+    expect(find.text('Physics · 5 questions'), findsOneWidget);
     expect(find.text('By type: 3 Single choice, 2 Numerical · By difficulty: 5 Easy'), findsOneWidget);
     expect(find.text('By syllabus section: 5 Page 3'), findsOneWidget);
     await tapOn(tester, find.text('Review new candidates'));
-    expect(app.api.bodyOf('POST $base/questions/search'), {'status': 'in_review', 'mine': true});
+    expect(app.api.bodyOf('POST $base/questions/search'), {'job_id': 31});
+    expect(find.text('Only the questions of AI request #31 are shown.'), findsOneWidget);
     // Nothing is left to ask for.
     expect(app.data.saved.values.join(), isNot(contains('idempotency_key')));
   });
@@ -199,7 +216,7 @@ void main() {
       'version_ids': [71, 72],
     });
     expect(app.api.bodyOf(_generate)['count'], 3);
-    expect(find.text('Generated 5 candidates.'), findsOneWidget);
+    expect(find.text('Your requests'), findsOneWidget);
   });
 
   testWidgets('budget: a warning, and a refusal with nothing made', (tester) async {
@@ -240,34 +257,53 @@ void main() {
     final kept = {...app.data.saved};
     await tester.pumpWidget(const SizedBox());
     await open(tester, kept: kept, page: '/staff');
-    var asked = 0;
-    app.api.on[_generate] = (_) => (201, job(status: 'running', stored: 0));
-    app.api.on['GET $base/ai/jobs/31'] = (_) => (200, job(status: ++asked < 2 ? 'running' : 'completed'));
     app.container(tester).read(routerProvider).go('/staff/ai');
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
-    expect(app.api.bodyOf(_generate)['idempotency_key'], key);
-    expect(find.text('The AI is writing your questions'), findsOneWidget);
-    for (var i = 0; i < 3; i++) {
-      await tester.pump(const Duration(seconds: 5));
-    }
     await tester.pumpAndSettle();
-    expect(find.text('Generated 5 candidates.'), findsOneWidget);
-    // From then on only its number is asked for.
+    expect(app.api.bodyOf(_generate)['idempotency_key'], key);
     expect(app.api.to(_generate), hasLength(1));
-    expect(asked, 2);
+    expect(find.text('Physics · 5 questions'), findsOneWidget);
     expect(jsonEncode(app.data.saved), isNot(contains('$key')));
   });
 
-  testWidgets('a failed request says why', (tester) async {
-    await open(tester);
-    app.api.on[_generate] = (_) =>
-        (201, job(status: 'failed', stored: 0, error: 'The provider refused the key'));
-    await generate(tester);
+  testWidgets('the list follows the work and stops asking at the end', (tester) async {
+    await open(tester, page: '/staff');
+    var rows = [
+      job(id: 1, status: 'pending', stored: 0, more: {'ahead': 2}),
+      job(id: 2, status: 'running', stored: 0, more: {'done_count': 3}),
+    ];
+    app.api.on[_jobs] = (_) => (200, rows);
+    await app.go(tester, '/staff/ai/jobs');
+    expect(find.text('Waiting'), findsOneWidget);
+    expect(find.textContaining('2 requests ahead of yours'), findsOneWidget);
+    expect(find.textContaining('3 of 5'), findsOneWidget);
+    rows = [
+      job(id: 1, status: 'failed', stored: 0, error: 'The provider refused the key'),
+      job(id: 2, stored: 3, error: 'Some parts could not be generated', more: {'partial': true}),
+    ];
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find.text('Failed'), findsOneWidget);
     expect(find.text('The provider refused the key'), findsOneWidget);
-    expect(find.text('AI generation failed.'), findsOneWidget);
-    expect(find.text('Review new candidates'), findsNothing);
-    await tapOn(tester, find.text('Make more questions'));
-    expect(find.widgetWithText(FilledButton, 'Generate'), findsOneWidget);
+    expect(find.text('Partly ready'), findsOneWidget);
+    final asked = app.api.to(_jobs).length;
+    await tester.pump(const Duration(seconds: 20));
+    expect(app.api.to(_jobs), hasLength(asked));
+  });
+
+  testWidgets('cancel after a question, and try again', (tester) async {
+    await open(tester, page: '/staff');
+    var row = job(status: 'running', stored: 0);
+    app.api
+      ..on[_jobs] = ((_) => (200, [row]))
+      ..on['POST $base/ai/jobs/31/cancel'] = ((_) => (200, row = job(status: 'cancelled', stored: 0)))
+      ..on['POST $base/ai/jobs/31/retry'] = ((_) => (202, row = job(id: 32, status: 'pending', stored: 0)));
+    await app.go(tester, '/staff/ai/jobs');
+    await tapOn(tester, find.text('Cancel request'));
+    expect(find.textContaining('What the AI has already used is still charged.'), findsOneWidget);
+    await tapOn(tester, find.text('Yes, cancel it'));
+    expect(find.text('Cancelled'), findsOneWidget);
+    await tapOn(tester, find.text('Try again'));
+    expect(find.text('Waiting'), findsOneWidget);
+    expect(find.textContaining('next in line'), findsOneWidget);
   });
 }

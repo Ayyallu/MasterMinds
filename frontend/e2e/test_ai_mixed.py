@@ -14,6 +14,14 @@ from test_platform_users import COLLEGE
 BASE_URL = os.getenv("PLAYWRIGHT_BASE_URL", "http://127.0.0.1:3000")
 API_ORIGIN = os.getenv("PLAYWRIGHT_API_ORIGIN", f"{BASE_URL}/api")
 
+# The request once the queue has worked on it.
+JOB = {
+    "id": 4, "status": "completed", "provider": "mock", "model": "mock-1", "is_global": False,
+    "requested_count": 15, "stored_count": 15, "rejected_count": 0, "duplicate_count": 0,
+    "done_count": 0, "error": None, "usage": None,
+    "breakdown": {"by_type": {"single_mcq": 10, "numerical": 5},
+                  "by_difficulty": {"easy": 6, "medium": 6, "hard": 3}}}
+
 
 def _open(page: Page, posts: list[dict]) -> None:
     def handle(route) -> None:
@@ -33,14 +41,11 @@ def _open(page: Page, posts: list[dict]) -> None:
             return route.fulfill(json={"reused_from_library": 0, "ai_generated": 0, "shared_to_library": 0})
         if path == "/institutions/7/library/matches":
             raise AssertionError("mixed requests skip the library check")
+        if path == "/institutions/7/ai/jobs":
+            return route.fulfill(json=[JOB])
         if path == "/institutions/7/ai/generate":
             posts.append(json.loads(req.post_data))
-            return route.fulfill(status=201, json={
-                "id": 4, "status": "completed", "provider": "mock", "model": "mock-1", "is_global": False,
-                "requested_count": 15, "stored_count": 15, "rejected_count": 0, "duplicate_count": 0,
-                "error": None, "usage": None,
-                "breakdown": {"by_type": {"single_mcq": 10, "numerical": 5},
-                              "by_difficulty": {"easy": 6, "medium": 6, "hard": 3}}})
+            return route.fulfill(status=202, json={**JOB, "status": "pending", "stored_count": 0, "breakdown": None, "ahead": 0, "can_cancel": True})
         route.fulfill(status=404, json={"detail": "Not found"})
 
     page.add_init_script("localStorage.setItem('mm_access_token', 'automation-token');")

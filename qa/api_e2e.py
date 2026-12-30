@@ -50,6 +50,16 @@ def tok(**body):
     return r.json()["access_token"]
 
 
+def wait_for_job(c, path, headers, seconds=60):
+    """An AI request after the queue has worked on it."""
+    end = time.monotonic() + seconds
+    while True:
+        job = c.get(path, headers=headers).json()
+        if job.get("status") not in ("pending", "running") or time.monotonic() > end:
+            return job
+        time.sleep(0.5)
+
+
 def j(r):
     try:
         return r.json()
@@ -417,9 +427,11 @@ try:
     check("E20", "AI status visible to staff (mock on QA)", st.status_code == 200 and st.json()["provider"] == "mock", j(st))
     check("E21", "AI status hidden from students", c.get("/ai/status", headers=H(S["s1"])).status_code == 403)
     g = c.post(f"{base}/ai/generate", json={"question_type": "single_mcq", "count": 3, "subject": "Maths", "idempotency_key": f"k-{RUN}"}, headers=hT)
-    check("E22", "AI generation stores candidates as in_review", g.status_code == 201 and g.json()["stored_count"] == 3, j(g))
+    check("E22a", "An AI request is accepted at once and works in the queue", g.status_code == 202 and g.json()["status"] in ("pending", "running"), j(g))
+    done = wait_for_job(c, f"{base}/ai/jobs/{j(g)['id']}", hT) if g.status_code == 202 else {}
+    check("E22", "AI generation stores candidates as in_review", done.get("status") == "completed" and done["stored_count"] == 3, done)
     g2 = c.post(f"{base}/ai/generate", json={"question_type": "single_mcq", "count": 3, "subject": "Maths", "idempotency_key": f"k-{RUN}"}, headers=hT)
-    check("E23", "Same idempotency key returns the same job (no double generation)", g2.status_code == 201 and g2.json()["id"] == g.json()["id"], (j(g), j(g2)))
+    check("E23", "Same idempotency key returns the same job (no double generation)", g2.status_code == 202 and g2.json()["id"] == g.json()["id"], (j(g), j(g2)))
     x = c.post(f"{base}/ai/generate", json={"question_type": "single_mcq", "count": 51}, headers=hT)
     check("E24", "Pool size above the cap is refused", x.status_code in (400, 422), (x.status_code, j(x)))
     x = c.post(f"{base}/ai/generate", json={"question_type": "single_mcq", "count": 2}, headers=H(S["s1"]))
@@ -428,7 +440,8 @@ try:
     check("E26", "AI candidates are not approved automatically (approved count still 4)", len(j(sr_)) == 4, len(j(sr_)))
 
     gg = c.post("/global/ai/generate", json={"question_type": "true_false", "count": 2, "subject": "Science"}, headers=H(S["root"]))
-    check("E27", "Super Admin generates global library candidates", gg.status_code == 201 and gg.json()["is_global"], j(gg))
+    check("E27", "Super Admin generates global library candidates", gg.status_code == 202 and gg.json()["is_global"]
+          and wait_for_job(c, f"/global/ai/jobs/{gg.json()['id']}", H(S["root"])).get("status") == "completed", j(gg))
     x = c.post("/global/ai/generate", json={"question_type": "true_false", "count": 1}, headers=hT)
     check("E28", "Teacher cannot generate global questions (403)", x.status_code == 403, x.status_code)
     lib = c.post("/global/library/search", json={}, headers=H(S["root"]))

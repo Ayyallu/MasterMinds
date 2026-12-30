@@ -11,6 +11,8 @@ import pytest
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from tests.generation_helpers import run_generation
+from app.services import generation_queue
 from app.ai.base import GenerationResult, GenerationSpec, ProviderError, QuestionProvider
 from app.models import (
     AiModelPrice,
@@ -22,7 +24,6 @@ from app.models import (
     RoleName,
     User,
 )
-from app.routers import ai as ai_router
 from app.services import ai_budget_service, generation_service
 from app.services.auth_service import AuthError
 
@@ -72,7 +73,7 @@ async def _college(factory, sessionmaker, code: str, budget: str, model: str = "
 
 async def _generate(sessionmaker, inst, fac, provider, count=1):
     async with sessionmaker() as s:
-        job = await generation_service.run_generation(
+        job = await run_generation(
             s, provider=provider, institution_id=inst.id, is_global=False, actor_id=fac.id,
             spec=GenerationSpec(question_type="single_mcq", count=count))
         await s.commit()
@@ -115,7 +116,7 @@ async def test_request_over_remaining_budget_is_refused(factory, sessionmaker):
 async def test_generate_endpoint_shows_the_message(client, factory, sessionmaker, monkeypatch):
     inst, fac = await _college(factory, sessionmaker, "API", "10")
     provider = MeteredProvider()
-    monkeypatch.setattr(ai_router, "get_provider", lambda: provider)
+    monkeypatch.setattr(generation_queue, "get_provider", lambda: provider)
     r = await client.post("/auth/login", json={"email": "api_fac@example.com", "password": "Password123!"})
     h = {"Authorization": f"Bearer {r.json()['access_token']}"}
     r = await client.post(f"/institutions/{inst.id}/ai/generate",
@@ -239,7 +240,7 @@ async def test_parallel_requests_cannot_overspend_on_postgres():
     async def one(maker):
         async with maker() as s:
             try:
-                job = await generation_service.run_generation(
+                job = await run_generation(
                     s, provider=MeteredProvider(model=model, delay=0.3), institution_id=inst_id,
                     is_global=False, actor_id=user_id,
                     spec=GenerationSpec(question_type="single_mcq", count=1))

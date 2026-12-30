@@ -6,6 +6,7 @@ import json
 import httpx
 import pytest
 
+from tests.generation_helpers import run_generation
 from app.ai import nvidia
 from app.ai.base import GenerationSpec, ProviderAuthError, ProviderError, ProviderNotConfigured
 from app.config import get_settings
@@ -185,7 +186,7 @@ async def test_auth_failure_not_retried_and_reason_kept(nim, sessionmaker, facto
                            input_inr_per_million=Decimal("10"), output_inr_per_million=Decimal("20")))
         await s.commit()
     async with sessionmaker() as s:
-        job = await generation_service.run_generation(
+        job = await run_generation(
             s, provider=provider, institution_id=inst.id, is_global=False,
             actor_id=user.id, spec=GenerationSpec(question_type="single_mcq", count=2),
         )

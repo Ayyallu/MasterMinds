@@ -48,7 +48,7 @@ async def env(client, factory):
 
 async def _generate_and_approve(client, inst_id, teacher, admin, gen=GEN):
     r = await client.post(f"/institutions/{inst_id}/ai/generate", json=gen, headers=teacher)
-    assert r.status_code == 201 and r.json()["stored_count"] == gen["count"], r.text
+    assert r.status_code == 202 and r.json()["stored_count"] == gen["count"], r.text
     found = await client.post(
         f"/institutions/{inst_id}/questions/search",
         json={"status": "in_review"},
@@ -246,7 +246,7 @@ async def test_share_requires_approval_and_subject(client, env):
     a, _, h = env
     gen = {**GEN, "subject": None, "topics": ["Optics"], "count": 2}
     r = await client.post(f"/institutions/{a.id}/ai/generate", json=gen, headers=h["a_teacher"])
-    assert r.status_code == 201
+    assert r.status_code == 202
     found = await client.post(
         f"/institutions/{a.id}/questions/search", json={"status": "in_review"}, headers=h["a_admin"]
     )

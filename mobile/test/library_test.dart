@@ -73,19 +73,36 @@ void main() {
       ..on['GET /ai/status'] = ((_) =>
           (200, {'provider': 'claude', 'model': 'test-model', 'configured': true, 'source': 'platform'}))
       ..on['POST /global/ai/generate'] = ((_) => (
-        201,
+        202,
         {
           'id': 31,
-          'status': 'completed',
+          'status': 'pending',
           'provider': 'claude',
           'model': 'test-model',
           'requested_count': 5,
-          'stored_count': 5,
+          'stored_count': 0,
           'rejected_count': 0,
           'duplicate_count': 0,
           'error': null,
           'breakdown': <String, Object?>{},
         },
+      ))
+      ..on['GET /global/ai/jobs'] = ((_) => (
+        200,
+        [
+          {
+            'id': 31,
+            'status': 'completed',
+            'provider': 'claude',
+            'model': 'test-model',
+            'requested_count': 5,
+            'stored_count': 5,
+            'rejected_count': 0,
+            'duplicate_count': 0,
+            'error': null,
+            'breakdown': <String, Object?>{},
+          },
+        ],
       ));
     await tapOn(tester, find.text('Generate'));
     expect(app.api.to('GET /ai/status').single.url.queryParameters, isEmpty);
