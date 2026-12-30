@@ -3,7 +3,7 @@
 /* US-31: course offerings per term. Admins create offerings, choose sections
    and faculty, and register students; faculty see only the offerings they teach. */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { hasRole } from "@/lib/session";
 import { useMe } from "@/components/SessionProvider";
@@ -61,6 +61,12 @@ export default function CoursesPage() {
   const isAdmin = hasRole(me, "institution_admin") || me.is_super_admin;
   const [selected, setSelected] = useState<number | null>(null);
   const [version, setVersion] = useState(0);
+
+  // US-107: the mark sheet's Back link reopens its offering.
+  useEffect(() => {
+    const raw = new URLSearchParams(window.location.search).get("offering");
+    if (raw && /^\d+$/.test(raw)) setSelected(Number(raw));
+  }, []);
 
   if (!institutionId) {
     return (

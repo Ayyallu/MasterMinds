@@ -57,9 +57,15 @@ export function InternalMarks({ institutionId, offeringId }: { institutionId: nu
       <CardHeader
         title={tr("internalMarks.internalMarks")}
         action={
-          <Button size="sm" variant="secondary" icon={<Icon.Upload size={14} />} onClick={() => void exportCsv()} loading={exporting} disabled={!sheet.data}>
-            {tr("internalMarks.exportCsv")}
-          </Button>
+          <div className="row gap-2">
+            {/* US-107: printable sheet with the same numbers. */}
+            <a className="btn btn-secondary btn-sm" href={`/admin/courses/marksheet?offering=${offeringId}`}>
+              {tr("marksheet.open")}
+            </a>
+            <Button size="sm" variant="secondary" icon={<Icon.Upload size={14} />} onClick={() => void exportCsv()} loading={exporting} disabled={!sheet.data}>
+              {tr("internalMarks.exportCsv")}
+            </Button>
+          </div>
         }
       />
       <div className="card-pad stack gap-3">
