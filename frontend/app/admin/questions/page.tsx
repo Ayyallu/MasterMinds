@@ -52,6 +52,8 @@ export default function QuestionBankPage() {
   // US-13: "active" (default) or "retired" questions.
   const [show, setShow] = useState<"active" | "retired">("active");
   const [retiring, setRetiring] = useState<QuestionVersion | null>(null);
+  // US-106: "", "yes" or "no" for "Allowed in practice".
+  const [practiceFilter, setPracticeFilter] = useState("");
   const filterOutcomes = useOutcomes(institutionId, courseFilter ? Number(courseFilter) : null);
   const [tagging, setTagging] = useState<QuestionVersion | null>(null);
 
@@ -71,6 +73,7 @@ export default function QuestionBankPage() {
           ...(coFilter ? { co_id: Number(coFilter) } : {}),
           ...(bloomFilter ? { bloom_level: bloomFilter } : {}),
           ...(show === "retired" ? { retired: true } : {}),
+          ...(practiceFilter ? { practice: practiceFilter === "yes" } : {}),
         };
         setResults(await api<QuestionVersion[]>(`/institutions/${institutionId}/questions/search`, { method: "POST", body }));
       } catch (err) {
@@ -79,8 +82,22 @@ export default function QuestionBankPage() {
         setLoading(false);
       }
     },
-    [institutionId, type, difficulty, status, subjectFilter, courseFilter, coFilter, bloomFilter, show],
+    [institutionId, type, difficulty, status, subjectFilter, courseFilter, coFilter, bloomFilter, show, practiceFilter],
   );
+
+  async function setPractice(q: QuestionVersion, allowed: boolean) {
+    setActionId(q.version_id);
+    try {
+      await api(`/institutions/${institutionId}/questions/${q.question_id}/practice`, { method: "PUT", body: { allowed } });
+      // The flag is on the question, so every listed version of it changes.
+      setResults((rows) => rows && rows.map((r) => (r.question_id === q.question_id ? { ...r, allowed_in_practice: allowed } : r)));
+      toast.push(allowed ? tr("practice.allowedSaved") : tr("practice.notAllowedSaved"), "success");
+    } catch (err) {
+      toast.push(err instanceof Error ? err.message : tr("retireQuestion.failed"), "error");
+    } finally {
+      setActionId(null);
+    }
+  }
 
   async function setRetired(q: QuestionVersion, retire: boolean) {
     setActionId(q.version_id);
@@ -250,6 +267,13 @@ export default function QuestionBankPage() {
               <option value="retired">{tr("retireQuestion.retiredQuestions")}</option>
             </Select>
           </Field>
+          <Field label={tr("practice.allowedInPractice")}>
+            <Select value={practiceFilter} onChange={(e) => setPracticeFilter(e.target.value)} aria-label={tr("practice.filter")}>
+              <option value="">{tr("adminQuestions.any")}</option>
+              <option value="yes">{tr("practice.filterYes")}</option>
+              <option value="no">{tr("practice.filterNo")}</option>
+            </Select>
+          </Field>
           <Button type="submit" icon={<Icon.Search size={16} />} loading={loading}>
             {tr("adminQuestions.search")}
           </Button>
@@ -289,6 +313,17 @@ export default function QuestionBankPage() {
                     )}
                   </>
                 ) : (<>
+                {/* US-11: short-answer and essay questions need marking, so they are never practice questions; an old flag can still be cleared. */}
+                {(q.allowed_in_practice || (q.type !== "short_answer" && q.type !== "essay")) && (
+                <label className="row gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={!!q.allowed_in_practice}
+                    disabled={actionId != null}
+                    onChange={(e) => void setPractice(q, e.target.checked)}
+                  />{" "}{tr("practice.allowedInPractice")}
+                </label>
+                )}
                 <Button size="sm" variant="ghost" icon={<Icon.Pencil size={16} />} disabled={actionId != null} onClick={() => setEditingQ(q)}>
                   {tr("adminQuestions.edit")}
                 </Button>

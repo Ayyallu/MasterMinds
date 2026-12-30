@@ -24,6 +24,7 @@ from app.schemas import CurrentUser
 from app.schemas_exams import ReviewIn
 from app.schemas_questions import (
     ObjectiveCreate,
+    PracticeUpdate,
     QuestionCreate,
     QuestionSearch,
     TagsUpdate,
@@ -223,9 +224,11 @@ async def search_questions(
             Course.institution_id == institution_id,
             Course.department_id.in_(current.hod_department_ids),
         ))).all())
+    practice = await question_service.practice_flags(session, list({r["question_id"] for r in out}))
     for row in out:
         row["can_review"] = is_admin or row.get("course_id") in hod_courses
         row["retired"] = filters.retired
+        row["allowed_in_practice"] = practice.get(row["question_id"], False)
     return await outcome_service.attach_codes(session, out)
 
 
@@ -260,6 +263,25 @@ async def restore_question(
 ):
     """US-13: make a retired question searchable and selectable again."""
     return await _set_retired(session, institution_id, question_id, current, False)
+
+
+@router.put("/questions/{question_id}/practice")
+async def set_practice(
+    institution_id: int,
+    question_id: int,
+    payload: PracticeUpdate,
+    current: CurrentUser = Depends(require_institution_staff()),
+    session: AsyncSession = Depends(get_session),
+):
+    """US-106: allow a question in practice tests, without a new version."""
+    try:
+        q, changed = await question_service.set_practice(
+            session, institution_id, question_id, current.id, payload.allowed
+        )
+    except AuthError as exc:
+        raise _err(exc)
+    await session.commit()
+    return {"question_id": q.id, "allowed_in_practice": q.allowed_in_practice, "changed": changed}
 
 
 @router.put("/versions/{version_id}/tags")

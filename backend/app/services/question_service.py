@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
+    DESCRIPTIVE_TYPES,
     Question,
     QuestionOption,
     QuestionStatus,
@@ -14,6 +15,7 @@ from app.models import (
     QuestionVersion,
 )
 from app.services import notification_service, outcome_service, question_image_service, tenant_refs
+from app.schemas_exams import PRACTICE_OBJECTIVE_MSG
 from app.services.auth_service import AuthError, record_audit
 
 # Upper bound on rows returned by a single search call (hardening).
@@ -183,6 +185,50 @@ async def set_retired(
         target=str(q.id),
     )
     return q, True
+
+
+async def set_practice(
+    session: AsyncSession, institution_id: int, question_id: int, actor_id: int, allowed: bool
+) -> tuple[Question, bool]:
+    """US-106: allow a private question in practice tests (or stop). The flag is
+    on the logical question, so no new version is made; practice tests already
+    approved keep their pinned pool. Idempotent: returns (question, changed)."""
+    q = await _load_question(session, institution_id, question_id)
+    if q.withdrawn:
+        raise AuthError(RETIRED_LOCKED, 409)
+    if q.allowed_in_practice == allowed:
+        return q, False
+    if allowed:
+        # US-11: a short-answer or essay question needs marking, and a practice
+        # result is instant, so it is never allowed (judged by its latest version).
+        latest = await session.scalar(
+            select(QuestionVersion.type)
+            .where(QuestionVersion.question_id == q.id)
+            .order_by(QuestionVersion.version_no.desc())
+            .limit(1)
+        )
+        if latest in DESCRIPTIVE_TYPES:
+            raise AuthError(PRACTICE_OBJECTIVE_MSG, 409)
+    q.allowed_in_practice = allowed
+    await record_audit(
+        session,
+        "question.practice_changed",
+        actor_user_id=actor_id,
+        institution_id=institution_id,
+        target=str(q.id),
+        detail={"allowed_in_practice": allowed},
+    )
+    return q, True
+
+
+async def practice_flags(session: AsyncSession, question_ids: list[int]) -> dict[int, bool]:
+    """US-106: question id -> allowed in practice, for search results."""
+    if not question_ids:
+        return {}
+    rows = await session.execute(
+        select(Question.id, Question.allowed_in_practice).where(Question.id.in_(question_ids))
+    )
+    return {qid: bool(flag) for qid, flag in rows.all()}
 
 
 async def _load_question(
@@ -455,6 +501,8 @@ async def search(
         stmt = stmt.where(QuestionVersion.co_id == filters.co_id)
     if getattr(filters, "bloom_level", None) is not None:
         stmt = stmt.where(QuestionVersion.bloom_level == filters.bloom_level.value)
+    if getattr(filters, "practice", None) is not None:
+        stmt = stmt.where(Question.allowed_in_practice.is_(bool(filters.practice)))
     stmt = apply_classification_filters(stmt, filters)
     # Bound result sets so a large question bank cannot be dumped in one call.
     res = await session.execute(stmt.order_by(QuestionVersion.id).limit(MAX_SEARCH_ROWS))

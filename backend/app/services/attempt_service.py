@@ -25,6 +25,7 @@ from app.numbers import parse_bounded
 from app.schemas import CurrentUser
 from app.services import question_image_service
 from app.services.exam_audience import student_can_take
+from app.services.exam_service import is_practice
 from app.services.auth_service import AuthError, record_audit
 
 
@@ -152,7 +153,8 @@ async def start_or_resume(
 
     # New attempt — enforce availability and attempt limit.
     _available(exam, now)
-    if len(attempts) >= exam.attempt_limit:
+    # US-106: practice tests may be taken again as often as the window allows.
+    if not is_practice(exam) and len(attempts) >= exam.attempt_limit:
         raise AuthError("Attempt limit reached", 403)
 
     snapshot = await _build_snapshot(session, exam)
@@ -299,6 +301,12 @@ async def submit(session: AsyncSession, current: CurrentUser, attempt_id: int):
         session, "attempt.submitted", actor_user_id=current.id,
         institution_id=attempt.institution_id, target=str(attempt.exam_id),
     )
+    exam = await session.get(Exam, attempt.exam_id)
+    if exam is not None and is_practice(exam):
+        # US-106: a practice attempt is scored at once; its result needs no publishing.
+        from app.services.scoring_service import score_attempt
+
+        await score_attempt(session, attempt, actor_id=None)
     return attempt
 
 
@@ -339,9 +347,12 @@ async def build_output(session: AsyncSession, attempt) -> dict:
 
     now = _utcnow()
     remaining = max(0, int((_aware(attempt.deadline_at) - now).total_seconds()))
+    exam = await session.get(Exam, attempt.exam_id)
     return {
         "id": attempt.id,
         "exam_id": attempt.exam_id,
+        # US-106: a practice attempt's result opens straight after submitting.
+        "practice": exam is not None and is_practice(exam),
         "status": attempt.status,
         "attempt_no": attempt.attempt_no,
         "started_at": attempt.started_at,

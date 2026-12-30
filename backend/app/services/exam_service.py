@@ -7,6 +7,7 @@ from sqlalchemy import and_, delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
+    DESCRIPTIVE_TYPES,
     AttemptStatus,
     ClassGroup,
     Course,
@@ -26,6 +27,7 @@ from app.models import (
     Term,
 )
 from app.schemas import CurrentUser
+from app.schemas_exams import PRACTICE
 from app.services.auth_service import AuthError, record_audit
 from app.services import notification_service, tenant_refs
 from app.services.exam_audience import faculty_exam_filter, faculty_teaches
@@ -444,8 +446,9 @@ _HELD = (ExamStatus.closed.value, ExamStatus.results_pending.value,
 
 
 async def _check_supplementary(session: AsyncSession, institution_id: int, exam: Exam) -> None:
-    """US-108: a supplementary exam's original is a held, regular exam of the
-    same college and course offering; the pass mark is within its total marks.
+    """US-108: a supplementary exam's original is a held, regular exam (not a
+    practice test, US-106) of the same college and course offering; the pass
+    mark is within its total marks.
     Other exam types carry no original or pass mark."""
     from app.schemas_exams import PASS_MARK_MSG, SUPPLEMENTARY
 
@@ -457,7 +460,9 @@ async def _check_supplementary(session: AsyncSession, institution_id: int, exam:
     original = await session.get(Exam, exam.original_exam_id)
     if original is None or original.institution_id != institution_id:
         raise AuthError("Original exam not found in this college", 404)
-    if original.exam_type == SUPPLEMENTARY or original.original_exam_id is not None:
+    if (original.exam_type in (SUPPLEMENTARY, PRACTICE)
+            or original.original_exam_id is not None):
+        # US-106: a practice test never counts, so it cannot be an original.
         raise AuthError(REGULAR_ORIGINAL_MSG, 422)
     if exam.course_offering_id is None or original.course_offering_id != exam.course_offering_id:
         raise AuthError("Choose an original exam of the same course offering", 422)
@@ -555,8 +560,13 @@ async def submit_for_approval(
     return exam
 
 
+def is_practice(exam: Exam) -> bool:
+    """US-106: a practice test (unmarked, unlimited tries, answers shown after submit)."""
+    return exam.exam_type == PRACTICE
+
+
 async def _eligible_versions(
-    session: AsyncSession, institution_id: int, rule: dict
+    session: AsyncSession, institution_id: int, rule: dict, *, practice: bool = False
 ) -> list[QuestionVersion]:
     stmt = (
         select(QuestionVersion)
@@ -577,6 +587,14 @@ async def _eligible_versions(
             | (Question.is_global.is_(True) & GlobalAdoption.id.is_not(None)),
         )
     )
+    if practice:
+        # US-106: students see a practice test's answers after submitting, so
+        # only questions staff allowed in practice are used, and never a
+        # short-answer or essay one (US-11), which would need marking.
+        stmt = stmt.where(
+            Question.allowed_in_practice.is_(True),
+            QuestionVersion.type.not_in(DESCRIPTIVE_TYPES),
+        )
     if rule.get("type"):
         stmt = stmt.where(QuestionVersion.type == rule["type"])
     if rule.get("difficulty"):
@@ -608,8 +626,9 @@ async def approve(
     used: set[int] = set()
     total_marks = 0
     shortfalls: list[dict] = []
+    practice = is_practice(exam)
     for rule in exam.distribution or []:
-        eligible = await _eligible_versions(session, institution_id, rule)
+        eligible = await _eligible_versions(session, institution_id, rule, practice=practice)
         available = [v for v in eligible if v.id not in used]
         need = rule["count"]
         if len(available) < need:
@@ -622,6 +641,18 @@ async def approve(
             selected.append(v.id)
             total_marks += v.marks
 
+    if shortfalls and practice:
+        lines = "; ".join(
+            f"{_describe_rule(s['rule'])}: needs {s['needed']}, "
+            f"only {s['available']} approved and allowed in practice"
+            for s in shortfalls
+        )
+        raise AuthError(
+            "Not enough approved questions allowed in practice for this practice test. "
+            f"{lines}. Mark more approved questions \"Allowed in practice\" in the "
+            "question bank, or reduce the counts in the blueprint.",
+            400,
+        )
     if shortfalls:
         lines = "; ".join(
             f"{_describe_rule(s['rule'])}: needs {s['needed']}, only {s['available']} approved"

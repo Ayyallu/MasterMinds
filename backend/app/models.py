@@ -1170,6 +1170,11 @@ class Question(Base):
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
     withdrawn: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    # US-106: staff allow this question in practice tests (whose answers
+    # students see after submitting). Practice pools use only these.
+    allowed_in_practice: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false(), nullable=False
+    )
     # Provenance for a global question contributed by an institution: the
     # private version it was copied from. Never exposed to other institutions.
     shared_from_version_id: Mapped[int | None] = mapped_column(

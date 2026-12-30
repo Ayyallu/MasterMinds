@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from app.models import BloomLevel, Difficulty, QuestionType, ResultReleaseRule
+from app.models import DESCRIPTIVE_TYPES, BloomLevel, Difficulty, QuestionType, ResultReleaseRule
 
 
 def _check_zone(value: str | None) -> str | None:
@@ -21,9 +21,19 @@ def _check_zone(value: str | None) -> str | None:
     return value.strip()
 
 
-EXAM_TYPES = ("CIA-1", "CIA-2", "Mid-semester", "End-semester", "Quiz", "Practical", "Supplementary")
-ExamType = Literal["CIA-1", "CIA-2", "Mid-semester", "End-semester", "Quiz", "Practical", "Supplementary"]
+EXAM_TYPES = ("CIA-1", "CIA-2", "Mid-semester", "End-semester", "Quiz", "Practical", "Practice",
+              "Supplementary")
+ExamType = Literal["CIA-1", "CIA-2", "Mid-semester", "End-semester", "Quiz", "Practical", "Practice",
+                   "Supplementary"]
 WEIGHTAGE_MSG = "Enter a weightage between 0 and 100"
+# US-106: practice tests never count, so their weightage is always 0.
+PRACTICE = "Practice"
+PRACTICE_WEIGHTAGE_MSG = "A practice test never counts in internal marks, so its weightage is 0"
+# US-106 with US-11: a practice result is instant, so no answer may need marking.
+PRACTICE_OBJECTIVE_MSG = (
+    "Practice tests use only single-answer, multi-select, true/false and numerical "
+    "questions, because short-answer and essay answers need marking"
+)
 # US-108: counts in its original exam's slot, so it has no weightage of its own.
 SUPPLEMENTARY = "Supplementary"
 PASS_MARK_MSG = "Enter a pass mark between 0 and the original exam's total marks"
@@ -99,6 +109,12 @@ class ExamCreate(BaseModel):
     def _check_schedule(self) -> "ExamCreate":
         if self.course_offering_id is not None and self.exam_type is None:
             raise ValueError("Choose an exam type")
+        if self.exam_type == PRACTICE:
+            if self.weightage not in (None, Decimal(0)):
+                raise ValueError(PRACTICE_WEIGHTAGE_MSG)
+            self.weightage = Decimal("0.00")
+            if any(r.type is not None and r.type.value in DESCRIPTIVE_TYPES for r in self.distribution):
+                raise ValueError(PRACTICE_OBJECTIVE_MSG)
         if self.exam_type == SUPPLEMENTARY:
             if self.original_exam_id is None:
                 raise ValueError("Choose the original exam")

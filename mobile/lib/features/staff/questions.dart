@@ -34,6 +34,7 @@ class Question {
       byAi = j['ai_generated'] as bool? ?? false,
       canReview = j['can_review'] as bool? ?? false,
       retired = j['retired'] as bool? ?? false,
+      practice = j['allowed_in_practice'] as bool? ?? false,
       image = QuestionImageRef.fromJson(j['image']),
       options = [
         for (final o in (j['options'] as List<Object?>? ?? const []).cast<Map<String, Object?>>())
@@ -71,6 +72,9 @@ class Question {
   final bool byAi;
   final bool canReview;
   final bool retired;
+
+  /// US-106: the question may be used in practice tests.
+  final bool practice;
 
   /// US-12: an image shown with the question.
   final QuestionImageRef? image;

@@ -35,6 +35,7 @@ class QuestionCard extends StatelessWidget {
                     children: [
                       StatusPill(questionStatusText(context, q.status)),
                       if (q.retired) StatusPill(context.tr('retireQuestion.retiredBadge')),
+                      if (q.practice) StatusPill(context.tr('practice.allowedInPractice')),
                       if (q.byAi) StatusPill(context.tr('questionView.ai')),
                     ],
                   ),

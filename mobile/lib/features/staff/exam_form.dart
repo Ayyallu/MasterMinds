@@ -16,7 +16,19 @@ import 'labels.dart';
 import 'questions.dart';
 import 'staff.dart';
 
-const examTypes = ['CIA-1', 'CIA-2', 'Mid-semester', 'End-semester', 'Quiz', 'Practical', supplementary];
+const examTypes = [
+  'CIA-1',
+  'CIA-2',
+  'Mid-semester',
+  'End-semester',
+  'Quiz',
+  'Practical',
+  practiceType,
+  supplementary,
+];
+
+/// US-106: practice tests never count, so their weightage is always 0.
+const practiceType = 'Practice';
 
 /// US-108: for students absent from, or below the pass mark in, a held exam.
 const supplementary = 'Supplementary';
@@ -257,6 +269,7 @@ class _FormState extends ConsumerState<_Form> {
       if (e.offeringId == _offering &&
           _held.contains(e.status) &&
           e.type != supplementary &&
+          e.type != practiceType &&
           e.originalId == null)
         e,
   ];
@@ -273,7 +286,7 @@ class _FormState extends ConsumerState<_Form> {
       final total = original.totalMarks ?? 0;
       if (pass == null || pass > total) return tr('examForm.enterAPassMarkBetween', {'total': '$total'});
     } else {
-      final weight = _weight;
+      final weight = _type == practiceType ? 0 : _weight;
       if (weight == null || weight > 100) return tr('examForm.enterAWeightageBetween0');
     }
     return wholeNumberProblem(tr('examForm.durationMin'), _minutes.text) ??
@@ -290,7 +303,7 @@ class _FormState extends ConsumerState<_Form> {
       'title': _title.text.trim(),
       'course_offering_id': _offering,
       'exam_type': _type,
-      'weightage': _type == supplementary ? null : _weight,
+      'weightage': _type == supplementary ? null : (_type == practiceType ? 0 : _weight),
       if (_type == supplementary) ...{'original_exam_id': _original, 'pass_mark': _pass},
       'duration_minutes': int.parse(_minutes.text),
       'attempt_limit': int.parse(_attempts.text),
@@ -396,9 +409,21 @@ class _FormState extends ConsumerState<_Form> {
           label: context.tr('examForm.examType'),
           value: _type,
           options: [for (final type in examTypes) (type, type)],
-          onChanged: (type) => _change(() => _type = type),
+          onChanged: (type) => _change(() {
+            _type = type;
+            if (type == practiceType) {
+              _weightage.text = '0';
+              // US-11: practice tests use only the four objective types.
+              for (final rule in _rules) {
+                if (writtenTypeTexts.containsKey(rule.type)) rule.type = null;
+              }
+            }
+          }),
         ),
-        if (!isSupplementary)
+        if (_type == practiceType) ...[
+          Text(context.tr('examForm.practiceNeverCounts'), style: mutedText(context)),
+          Notice(context.tr('examForm.practiceNote'), isError: false),
+        ] else if (!isSupplementary)
           NumberField(
             label: context.tr('examForm.weightage'),
             helper: context.tr('examForm.shareOfTheCoursesFinal'),
@@ -446,13 +471,15 @@ class _FormState extends ConsumerState<_Form> {
                 onChanged: (_) => _change(),
               ),
             ),
-            Expanded(
-              child: NumberField(
-                label: context.tr('examForm.attemptLimit'),
-                controller: _attempts,
-                onChanged: (_) => _change(),
+            // A practice test can be taken again as often as the window allows.
+            if (_type != practiceType)
+              Expanded(
+                child: NumberField(
+                  label: context.tr('examForm.attemptLimit'),
+                  controller: _attempts,
+                  onChanged: (_) => _change(),
+                ),
               ),
-            ),
           ],
         ),
         NumberField(
@@ -536,7 +563,7 @@ class _FormState extends ConsumerState<_Form> {
         label: context.tr('questionForm.type'),
         value: rule.type,
         none: context.tr('examForm.anyType'),
-        options: choices(context, allTypeTexts),
+        options: choices(context, _type == practiceType ? typeTexts : allTypeTexts),
         onChanged: (value) => _change(() => rule.type = value),
       ),
       const SizedBox(height: 4),

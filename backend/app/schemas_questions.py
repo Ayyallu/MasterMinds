@@ -175,6 +175,14 @@ class QuestionSearch(BaseModel):
     retired: bool = False
     # US-82: only versions this person wrote.
     mine: bool = False
+    # US-106: true lists only questions allowed in practice, false only the others.
+    practice: bool | None = None
+
+
+class PracticeUpdate(BaseModel):
+    """US-106: allow a question in practice tests, or stop allowing it."""
+
+    allowed: bool
 
 
 class TagsUpdate(BaseModel):

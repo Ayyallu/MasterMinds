@@ -508,15 +508,49 @@ async def score_history(session: AsyncSession, institution_id: int, attempt_id: 
     }
 
 
+PRACTICE_NOT_DONE = "Submit this practice test to see your result"
+_DONE = (AttemptStatus.submitted.value, AttemptStatus.expired.value)
+
+
+async def score_practice_attempts(session: AsyncSession, exam: Exam, attempts: list[ExamAttempt]) -> None:
+    """US-106: finish and score a student's practice attempts whose time ran
+    out (submit scores at once; an attempt that expired is scored here)."""
+    from app.services.attempt_service import _finalize_if_expired
+    from app.services.exam_service import is_practice
+
+    if not is_practice(exam) or not attempts:
+        return
+    now = _utcnow()
+    for a in attempts:
+        _finalize_if_expired(a, now)
+    scored = set((await session.scalars(
+        select(AttemptScore.attempt_id).where(AttemptScore.attempt_id.in_([a.id for a in attempts]))
+    )).all())
+    for a in attempts:
+        if a.status in _DONE and a.id not in scored:
+            await score_attempt(session, a, actor_id=None)
+
+
 async def student_result(
     session: AsyncSession, student_id: int, attempt_id: int
 ) -> dict:
+    from app.services.exam_service import is_practice
+
     attempt = await session.get(ExamAttempt, attempt_id)
     if attempt is None or attempt.student_user_id != student_id:
         raise AuthError("Attempt not found", 404)
     exam = await session.get(Exam, attempt.exam_id)
     await release_if_due(session, exam)
-    if not exam.results_published:
+    # US-106 (owner decision 2026-12-29): a practice test's result is the
+    # student's own straight after they submit, with the correct answers and
+    # explanations. This is the only place a key reaches a student, and only
+    # for their own finished practice attempt.
+    practice = is_practice(exam)
+    if practice:
+        await score_practice_attempts(session, exam, [attempt])
+        if attempt.status not in _DONE:
+            raise AuthError(PRACTICE_NOT_DONE, 403)
+    elif not exam.results_published:
         raise AuthError("Results are not released yet", 403)
     res = await session.execute(
         select(AttemptScore).where(AttemptScore.attempt_id == attempt_id)
@@ -526,7 +560,8 @@ async def student_result(
         raise AuthError("No score available", 404)
     # Per question: the outcome, the question as the student saw it and their
     # own response (owner decision 2026-12-22). Never the correct answer, the
-    # explanation, which options are correct or the numerical key.
+    # explanation, which options are correct or the numerical key, except for
+    # a finished practice attempt (above).
     outcome = {b["version_id"]: b for b in (score.breakdown or [])}
     answers = {
         a.question_version_id: a
@@ -557,7 +592,8 @@ async def student_result(
         qtype = version.type if version else sq.get("type")
         if qtype in DESCRIPTIVE_TYPES:
             # US-11: their own words, the marks and the comment; never the
-            # model answer. US-12: the question's own image, if any.
+            # model answer (not even in a practice test, which has none).
+            # US-12: the question's own image, if any.
             written = answer_text(given)
             questions.append(question_image_service.with_image({
                 "version_id": vid,
@@ -572,26 +608,35 @@ async def student_result(
                 "comment": row.mark_comment if row else None,
             }, version))
             continue
-        questions.append(question_image_service.with_image({
+        options = []
+        for oid in order:
+            if oid not in rows:
+                continue
+            item = {"id": oid, "text": rows[oid].text, "selected": oid in selected}
+            if practice:
+                item["is_correct"] = bool(rows[oid].is_correct)
+            options.append(question_image_service.with_image(item, rows[oid]))
+        line = {
             "version_id": vid,
             "type": version.type if version else sq.get("type"),
             "text": version.text if version else "",
-            "options": [
-                question_image_service.with_image(
-                    {"id": oid, "text": rows[oid].text, "selected": oid in selected}, rows[oid]
-                )
-                for oid in order if oid in rows
-            ],
+            "options": options,
             "your_answer": given.get("numerical_value") or None,
             "answered": bool(selected) or bool(given.get("numerical_value")),
             "marks": b["marks"],
             "awarded": b["awarded"],
             "correct": b["correct"],
-        }, version))
+        }
+        if practice:
+            line["correct_answer"] = version.numerical_answer if version else None
+            line["tolerance"] = version.numerical_tolerance if version else None
+            line["explanation"] = version.explanation if version else None
+        questions.append(question_image_service.with_image(line, version))
     return {
         "attempt_id": attempt_id,
         "exam_id": attempt.exam_id,
         "exam_title": exam.title,
+        "practice": practice,
         "attempt_no": attempt.attempt_no,
         "total_marks": score.total_marks,
         "awarded_marks": score.awarded_marks,
