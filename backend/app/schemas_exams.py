@@ -21,8 +21,10 @@ def _check_zone(value: str | None) -> str | None:
     return value.strip()
 
 
-EXAM_TYPES = ("CIA-1", "CIA-2", "Mid-semester", "End-semester", "Quiz", "Practical", "Practice")
-ExamType = Literal["CIA-1", "CIA-2", "Mid-semester", "End-semester", "Quiz", "Practical", "Practice"]
+EXAM_TYPES = ("CIA-1", "CIA-2", "Mid-semester", "End-semester", "Quiz", "Practical", "Practice",
+              "Supplementary")
+ExamType = Literal["CIA-1", "CIA-2", "Mid-semester", "End-semester", "Quiz", "Practical", "Practice",
+                   "Supplementary"]
 WEIGHTAGE_MSG = "Enter a weightage between 0 and 100"
 # US-106: practice tests never count, so their weightage is always 0.
 PRACTICE = "Practice"
@@ -32,6 +34,9 @@ PRACTICE_OBJECTIVE_MSG = (
     "Practice tests use only single-answer, multi-select, true/false and numerical "
     "questions, because short-answer and essay answers need marking"
 )
+# US-108: counts in its original exam's slot, so it has no weightage of its own.
+SUPPLEMENTARY = "Supplementary"
+PASS_MARK_MSG = "Enter a pass mark between 0 and the original exam's total marks"
 
 
 class DistributionRule(BaseModel):
@@ -53,6 +58,9 @@ class ExamCreate(BaseModel):
     course_offering_id: int | None = None
     exam_type: ExamType | None = None
     weightage: Decimal | None = None
+    # US-108: only for a Supplementary exam. Pass mark is in marks of the original.
+    original_exam_id: int | None = None
+    pass_mark: Decimal | None = None
     duration_minutes: int = Field(default=60, ge=1)
     attempt_limit: int = Field(default=1, ge=1)
     distribution: list[DistributionRule] = Field(default_factory=list)
@@ -84,6 +92,19 @@ class ExamCreate(BaseModel):
             raise ValueError(WEIGHTAGE_MSG)
         return num.quantize(Decimal("0.01"))
 
+    @field_validator("pass_mark", mode="before")
+    @classmethod
+    def _pass_mark(cls, value):
+        if value is None or value == "":
+            return None
+        try:
+            num = Decimal(str(value))
+        except Exception:
+            raise ValueError(PASS_MARK_MSG)
+        if not num.is_finite() or num < 0 or num > 99999 or num != num.quantize(Decimal("0.01")):
+            raise ValueError(PASS_MARK_MSG)
+        return num.quantize(Decimal("0.01"))
+
     @model_validator(mode="after")
     def _check_schedule(self) -> "ExamCreate":
         if self.course_offering_id is not None and self.exam_type is None:
@@ -94,7 +115,12 @@ class ExamCreate(BaseModel):
             self.weightage = Decimal("0.00")
             if any(r.type is not None and r.type.value in DESCRIPTIVE_TYPES for r in self.distribution):
                 raise ValueError(PRACTICE_OBJECTIVE_MSG)
-        if self.exam_type is not None and self.weightage is None:
+        if self.exam_type == SUPPLEMENTARY:
+            if self.original_exam_id is None:
+                raise ValueError("Choose the original exam")
+            if self.pass_mark is None:
+                raise ValueError(PASS_MARK_MSG)
+        elif self.exam_type is not None and self.weightage is None:
             raise ValueError(WEIGHTAGE_MSG)
         if self.start_at and self.end_at and self.end_at <= self.start_at:
             raise ValueError("end_at must be after start_at")
@@ -197,6 +223,14 @@ class ExamOut(BaseModel):
     offering_name: str | None = None
     exam_type: str | None = None
     weightage: float | None = None
+    # US-108: the exam a supplementary exam is for, its pass mark, and (on the
+    # single-exam read) how many students it reaches now.
+    original_exam_id: int | None = None
+    original_exam_title: str | None = None
+    pass_mark: float | None = None
+    audience_count: int | None = None
+    # Total marks fixed on approval (frozen paper); None before approval.
+    total_marks: int | None = None
     results_published: bool = False
     negative_marking: bool = False
     distribution: list[dict] = Field(default_factory=list)

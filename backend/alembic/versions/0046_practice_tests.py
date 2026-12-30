@@ -5,7 +5,7 @@ their pool only from approved questions with this flag. The flag sits on the
 question, not on a version, so setting it never creates a new version.
 
 Revision ID: 0046_practice_tests
-Revises: 0046_descriptive_questions
+Revises: 0046_supplementary_exams
 """
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "0046_practice_tests"
-down_revision = "0046_descriptive_questions"
+down_revision = "0046_supplementary_exams"
 branch_labels = None
 depends_on = None
 

@@ -111,7 +111,8 @@ final offeringChoicesProvider = FutureProvider.autoDispose.family<OfferingChoice
   );
 });
 
-typedef MarkCell = ({String state, int? marks, String weighted});
+/// [supplementary] is set when the better supplementary result counts (US-108).
+typedef MarkCell = ({String state, int? marks, String weighted, ({String title, int outOf})? supplementary});
 typedef MarkRow = ({String name, String? rollNumber, List<MarkCell> exams, String total, bool complete});
 typedef InternalMarks = ({
   String max,
@@ -146,7 +147,18 @@ final internalMarksProvider = FutureProvider.autoDispose.family<InternalMarks, O
                 rollNumber: r['roll_number'] as String?,
                 exams: [
                   for (final c in rows(r['exams']))
-                    (state: c['state']! as String, marks: c['marks'] as int?, weighted: '${c['weighted']}'),
+                    (
+                      state: c['state']! as String,
+                      marks: c['marks'] as int?,
+                      weighted: '${c['weighted']}',
+                      supplementary: switch (c['supplementary']) {
+                        final Map<String, Object?> s => (
+                          title: s['title']! as String,
+                          outOf: s['out_of']! as int,
+                        ),
+                        _ => null,
+                      },
+                    ),
                 ],
                 total: '${r['internal_total']}',
                 complete: r['complete']! as bool,

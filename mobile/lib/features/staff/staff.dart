@@ -21,6 +21,9 @@ class StaffExam {
     this.type,
     this.startAt,
     this.endAt,
+    this.offeringId,
+    this.originalId,
+    this.totalMarks,
   });
   final int id;
   final String title;
@@ -29,6 +32,13 @@ class StaffExam {
   final String? type;
   final DateTime? startAt;
   final DateTime? endAt;
+  final int? offeringId;
+
+  /// US-108: the exam a supplementary exam is for.
+  final int? originalId;
+
+  /// Fixed when the exam is approved.
+  final int? totalMarks;
 
   factory StaffExam.fromJson(Map<String, Object?> j) => StaffExam(
     id: j['id']! as int,
@@ -38,6 +48,9 @@ class StaffExam {
     type: j['exam_type'] as String?,
     startAt: readTime(j['start_at']),
     endAt: readTime(j['end_at']),
+    offeringId: j['course_offering_id'] as int?,
+    originalId: j['original_exam_id'] as int?,
+    totalMarks: j['total_marks'] as int?,
   );
 }
 
