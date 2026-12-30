@@ -487,7 +487,7 @@ export default function StudentAttemptPage() {
   }
   if (!attempt) {
     return (
-      <div style={{ maxWidth: 520, margin: "10vh auto", padding: "0 var(--s-4)" }}>
+      <main style={{ maxWidth: 520, margin: "10vh auto", padding: "0 var(--s-4)" }}>
         <Card className="stack gap-4">
           <h1>{t("exam.unable")}</h1>
           {error && <Alert tone="error">{error}</Alert>}
@@ -495,7 +495,7 @@ export default function StudentAttemptPage() {
             {t("exam.backToPortal")}
           </Link>
         </Card>
-      </div>
+      </main>
     );
   }
 
@@ -509,7 +509,7 @@ export default function StudentAttemptPage() {
 
   if (!isOpen) {
     return (
-      <div style={{ maxWidth: 560, margin: "8vh auto", padding: "0 var(--s-4)" }}>
+      <main style={{ maxWidth: 560, margin: "8vh auto", padding: "0 var(--s-4)" }}>
         <Card className="stack gap-4" style={{ textAlign: "center" }}>
           <span className="state-icon" style={{ margin: "0 auto", background: "var(--success-50)", color: "var(--success-500)", width: 56, height: 56 }}>
             <Icon.CheckCircle size={28} />
@@ -527,13 +527,13 @@ export default function StudentAttemptPage() {
             {t("common.backToDashboard")}
           </Link>
         </Card>
-      </div>
+      </main>
     );
   }
 
   if (total === 0 || !q) {
     return (
-      <div style={{ maxWidth: 520, margin: "10vh auto", padding: "0 var(--s-4)" }}>
+      <main style={{ maxWidth: 520, margin: "10vh auto", padding: "0 var(--s-4)" }}>
         <Card className="stack gap-4">
           <h1>{t("exam.noQuestions")}</h1>
           <p className="muted">{t("exam.noQuestionsBody")}</p>
@@ -541,7 +541,7 @@ export default function StudentAttemptPage() {
             {t("common.backToDashboard")}
           </Link>
         </Card>
-      </div>
+      </main>
     );
   }
 
@@ -628,6 +628,7 @@ export default function StudentAttemptPage() {
         </div>
       </header>
 
+      <main>
       {error && (
         <div style={{ maxWidth: 1120, margin: "var(--s-4) auto 0", padding: "0 var(--s-6)" }}>
           <Alert tone="error">{error}</Alert>
@@ -758,6 +759,7 @@ export default function StudentAttemptPage() {
           </Card>
         </aside>
       </div>
+      </main>
 
       {/* Phones: Previous / question navigator / Next stay in reach of the thumb. */}
       <nav className="exam-mobile-bar" aria-label={t("exam.navAria")}>

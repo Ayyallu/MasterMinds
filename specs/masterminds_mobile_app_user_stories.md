@@ -274,6 +274,8 @@ Everything else works with the API as it is.
 
 **API:** `POST /invitations/accept`, `POST /students/self-register`
 
+A person who already has an account of another college joins with it on the website (`POST /invitations/accept-signed-in`); the invitation screen of the app opens that page.
+
 ### User Story US-71 (Pri P2)
 - **Summary:** Work in each college with the right role.
 
@@ -1758,6 +1760,7 @@ Lowest priority: these tasks are rare and mostly done at a desk. They are here s
 | `GET /auth/tenant/{institution_id}/context` | Technical check, not used by the website either |
 | `POST /registrations` | A college applies once, on the public website |
 | `POST /admin/institutions/{id}/password-resets/preview`, `GET POST /admin/institutions/{id}/password-resets`, `GET .../password-resets/{rid}`, `POST .../password-resets/{rid}/links` | Resetting a whole college is rare and has a wide effect; the Super Admin does it at a desk, where the list of links is also safer than on a phone (US-58) |
+| `POST /institutions/{id}/exams/question-choices`, `POST /institutions/{id}/versions/set-course` | Going through a long list of questions is desk work; the app keeps the choice and shows how many were chosen (US-114, US-115) |
 | `GET /institutions/{id}/deletion-requests`, `PUT .../deletion-requests/records-kept`, `POST .../deletion-requests/{rid}/complete`, `POST .../deletion-requests/{rid}/decline` | Deleting a person's data cannot be undone; the College Admin decides at a desk (US-105) |
 | `GET POST /institutions/{id}/grade-levels`, `GET POST /institutions/{id}/class-groups`, `GET POST /institutions/{id}/teacher-assignments`, `POST /institutions/{id}/enrollments`, `POST /institutions/{id}/enrollments/transfer`, `POST /institutions/{id}/roster/import`, `DELETE PUT /institutions/{id}/grade-levels/{obj_id}`, `DELETE PUT /institutions/{id}/class-groups/{obj_id}`, `GET /institutions/{id}/class-groups/available-for-exam`, `DELETE /institutions/{id}/teacher-assignments/{assignment_id}` | Old class-group model. It stays on the website (owner decision 3); the app uses programmes, batches, sections and offerings |
 | `POST GET /institutions/{id}/paper-imports`, `GET DELETE .../paper-imports/{pid}`, `PUT .../paper-imports/{pid}/questions/{no}`, `POST .../paper-imports/{pid}/save` | Comparing a question paper with what AI found needs a large screen (US-111) |

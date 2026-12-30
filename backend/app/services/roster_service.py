@@ -110,7 +110,7 @@ async def process_roster(
         if not register or not full_name:
             errors.append({"row": idx, "message": "register_number and full_name required"})
             continue
-        if register in seen_in_file:
+        if register.upper() in seen_in_file:
             errors.append({"row": idx, "message": f"Duplicate register_number in file: {register}"})
             continue
         if email and not _valid_email(email):
@@ -119,7 +119,7 @@ async def process_roster(
         if email and email.lower() in seen_emails:
             errors.append({"row": idx, "message": f"Duplicate email in file: {email}"})
             continue
-        seen_in_file.add(register)
+        seen_in_file.add(register.upper())
         if email:
             seen_emails.add(email.lower())
         valid_rows.append(
@@ -139,12 +139,12 @@ async def process_roster(
                 InstitutionMembership.register_number.is_not(None),
             )
         )
-        existing = {r for (r,) in existing_res.all()}
+        existing = {r.upper() for (r,) in existing_res.all()}
         # An email that already has an account would violate users.email; report
         # it as a row error instead of failing the whole import with a 500.
         new_emails = [
             i["email"].lower() for i in valid_rows
-            if i["email"] and i["register_number"] not in existing
+            if i["email"] and i["register_number"].upper() not in existing
         ]
         if new_emails:
             taken_res = await session.execute(
@@ -154,7 +154,7 @@ async def process_roster(
             if taken:
                 for item in valid_rows:
                     if (item["email"] and item["email"].lower() in taken
-                            and item["register_number"] not in existing):
+                            and item["register_number"].upper() not in existing):
                         errors.append({
                             "row": item["row"],
                             "message": f"An account with this email already exists: {item['email']}",
@@ -168,7 +168,7 @@ async def process_roster(
         # nobody can sign in with it, and it avoids an argon2 run per row.
         unusable_hash = hash_password(generate_opaque_token()) if valid_rows else None
         for item in valid_rows:
-            if item["register_number"] in existing:
+            if item["register_number"].upper() in existing:
                 continue  # safe retry
             # Imported students get a random password; they set their own via
             # the password-reset flow. No real credential is ever logged.

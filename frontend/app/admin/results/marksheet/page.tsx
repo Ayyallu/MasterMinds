@@ -6,7 +6,7 @@
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { useMe } from "@/components/SessionProvider";
-import { Alert, Button, Card, Spinner } from "@/components/ui";
+import { Alert, Button, Card, Spinner, ScrollBox } from "@/components/ui";
 import { tr } from "@/lib/i18n";
 
 type Line = {
@@ -88,6 +88,7 @@ export default function MarksheetPage() {
         {ms.rows.length === 0 ? (
           <p>{tr("marksheet.empty")}</p>
         ) : (
+          <ScrollBox className="marksheet-scroll">
           <table className="marksheet-table">
             <thead>
               <tr>
@@ -110,6 +111,7 @@ export default function MarksheetPage() {
               ))}
             </tbody>
           </table>
+          </ScrollBox>
         )}
         <p className="marksheet-summary">
           {tr("marksheet.summary", { total: ms.rows.length, present, absent: ms.rows.length - present })}

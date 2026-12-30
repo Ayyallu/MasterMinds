@@ -1,7 +1,7 @@
 """Shared helpers for creating users, granting roles and memberships."""
 from __future__ import annotations
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
@@ -69,6 +69,19 @@ async def ensure_membership(
         )
         session.add(membership)
     return membership
+
+
+async def register_number_taken(
+    session: AsyncSession, institution_id: int, number: str, exclude_user_id: int | None = None
+) -> bool:
+    """Roll numbers are unique per college ignoring case and outer spaces."""
+    q = select(InstitutionMembership.id).where(
+        InstitutionMembership.institution_id == institution_id,
+        func.upper(InstitutionMembership.register_number) == number.strip().upper(),
+    )
+    if exclude_user_id is not None:
+        q = q.where(InstitutionMembership.user_id != exclude_user_id)
+    return (await session.scalar(q.limit(1))) is not None
 
 
 async def get_user_by_email(session: AsyncSession, email: str) -> User | None:

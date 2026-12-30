@@ -347,6 +347,7 @@ try:
     }
     S["q"] = {}
     for k, qb in Q.items():
+        qb["course_id"] = S["course"]  # an exam draws only its own course's questions (US-114)
         r = c.post(f"{base}/questions", json=qb, headers=hT)
         S["q"][k] = j(r)
         check(f"E02.{k}", f"Teacher creates a valid {qb['type']} question (draft)", r.status_code == 201 and r.json()["status"] == "draft", j(r))

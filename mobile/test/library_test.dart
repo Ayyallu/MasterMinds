@@ -106,6 +106,7 @@ void main() {
       var isUsed = used;
       app.api
         ..on[_search] = ((_) => (200, [_question('approved')]))
+        ..on['GET $base/offerings'] = ((_) => (200, [offeringRow(1, 'CS301'), offeringRow(2, 'CS302')]))
         ..on['GET $base/library/adopted'] = ((_) => (200, [if (isUsed) _question('approved')]))
         ..on['POST $base/library/adopt'] = ((_) {
           isUsed = true;
@@ -127,8 +128,13 @@ void main() {
       expect(find.text('In review'), findsNothing);
       await scrollTo(tester, find.text('Add to my exam pool'));
       await tapOn(tester, find.text('Add to my exam pool'));
+      // The course whose exams may use it (US-114).
+      expect(find.text('Which course is this question for?'), findsOneWidget);
+      expect(app.api.to('POST $base/library/adopt'), isEmpty);
+      await tapOn(tester, find.textContaining('CS302'));
       expect(app.api.bodyOf('POST $base/library/adopt'), {
         'version_ids': [40],
+        'course_id': 2,
       });
       await scrollTo(tester, find.text('Remove from pool'));
     });

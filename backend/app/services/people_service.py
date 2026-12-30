@@ -12,13 +12,17 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
+    Batch,
     ClassGroup,
     Enrollment,
     EnrollmentStatus,
     InstitutionMembership,
     PasswordResetToken,
+    Programme,
     Role,
     RoleName,
+    Section,
+    StudentProfile,
     TeacherAssignment,
     User,
     UserRole,
@@ -84,6 +88,18 @@ async def list_members(
             {"enrollment_id": eid, "class_group_id": cg_id, "class_group_name": cg_name}
         )
 
+    placed = {
+        uid: {"programme": code if code and not code.startswith("_") else None, "batch": batch, "section": section}
+        for uid, code, batch, section in (await session.execute(
+            select(StudentProfile.user_id, Programme.code, Batch.name, Section.name)
+            .outerjoin(Programme, Programme.id == StudentProfile.programme_id)
+            .outerjoin(Batch, Batch.id == StudentProfile.batch_id)
+            .outerjoin(Section, Section.id == StudentProfile.section_id)
+            .where(StudentProfile.institution_id == institution_id, StudentProfile.user_id.in_(user_ids),
+                   StudentProfile.section_id.is_not(None))
+        )).all()
+    }
+
     out = []
     for membership, user in rows:
         user_roles = sorted(roles.get(user.id, []))
@@ -99,6 +115,8 @@ async def list_members(
                 "status": membership.status,
                 "joined_at": membership.created_at.isoformat(),
                 "enrollments": enrollments.get(user.id, []),
+                # Where the student is now (US-30); `enrollments` is the old model.
+                "placement": placed.get(user.id),
             }
         )
     return out

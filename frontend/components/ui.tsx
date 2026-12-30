@@ -222,20 +222,42 @@ export function LabeledInput({
 }
 
 /* ----------------------------------------------------------------- Table */
+/** Holds a table that may be wider than the page. While it scrolls sideways it
+    can be focused, so the keyboard scrolls it too. */
+export function ScrollBox({ className, children }: { className?: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [scrolls, setScrolls] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const check = () => setScrolls(el.scrollWidth > el.clientWidth + 1);
+    check();
+    const watch = new ResizeObserver(check);
+    watch.observe(el);
+    if (el.firstElementChild) watch.observe(el.firstElementChild);
+    return () => watch.disconnect();
+  }, []);
+  return (
+    <div className={className} ref={ref} {...(scrolls ? { tabIndex: 0, role: "group", "aria-label": tr("ui.scrollTable") } : {})}>
+      {children}
+    </div>
+  );
+}
+
 export function Table({ columns, children }: { columns: ReactNode[]; children: ReactNode }) {
   return (
-    <div className="table-wrap">
+    <ScrollBox className="table-wrap">
       <table className="table">
         <thead>
           <tr>
             {columns.map((c, i) => (
-              <th key={i}>{c}</th>
+              <th key={i}>{c === "" ? <span className="sr-only">{tr(i === 0 ? "ui.select" : "ui.actions")}</span> : c}</th>
             ))}
           </tr>
         </thead>
         <tbody>{children}</tbody>
       </table>
-    </div>
+    </ScrollBox>
   );
 }
 
@@ -347,12 +369,15 @@ export function Dialog({
   title,
   children,
   actions,
+  wide = false,
 }: {
   open: boolean;
   onClose: () => void;
   title: ReactNode;
   children: ReactNode;
   actions?: ReactNode;
+  /** For lists to choose from. */
+  wide?: boolean;
 }) {
   useEffect(() => {
     if (!open) return;
@@ -367,7 +392,7 @@ export function Dialog({
   return (
     <div className="dialog-overlay" onMouseDown={onClose}>
       <div
-        className="dialog"
+        className={wide ? "dialog dialog-wide" : "dialog"}
         role="dialog"
         aria-modal="true"
         aria-label={typeof title === "string" ? title : undefined}

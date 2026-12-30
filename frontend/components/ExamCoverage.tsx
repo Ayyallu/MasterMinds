@@ -24,12 +24,12 @@ export function ExamCoverage({ coverage }: { coverage: Coverage }) {
   if (coverage.questions === 0) return null;
   return (
     <div className="stack gap-4" data-testid="exam-coverage">
-      <h3 className="strong" style={{ margin: 0, fontSize: "1rem" }}>
+      <h2 className="strong" style={{ margin: 0, fontSize: "1rem" }}>
         {tr("examCoverage.coverageMarks", { total_marks: coverage.total_marks })}
-      </h3>
+      </h2>
       <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))" }}>
         <div className="stack gap-2">
-          <h4 style={{ margin: 0, fontSize: "0.95rem" }}>{tr("examCoverage.byCourseOutcome")}</h4>
+          <h3 style={{ margin: 0, fontSize: "0.95rem" }}>{tr("examCoverage.byCourseOutcome")}</h3>
           <Table columns={[tr("examCoverage.outcome"), tr("examCoverage.questions"), tr("examCoverage.marks"), tr("examCoverage.share")]}>
             {coverage.by_co.map((r) => (
               <tr key={r.co_id ?? "none"}>
@@ -47,7 +47,7 @@ export function ExamCoverage({ coverage }: { coverage: Coverage }) {
           </Table>
         </div>
         <div className="stack gap-2">
-          <h4 style={{ margin: 0, fontSize: "0.95rem" }}>{tr("examCoverage.byBloomsLevel")}</h4>
+          <h3 style={{ margin: 0, fontSize: "0.95rem" }}>{tr("examCoverage.byBloomsLevel")}</h3>
           <Table columns={[tr("examCoverage.level"), tr("examCoverage.questions"), tr("examCoverage.marks"), tr("examCoverage.share")]}>
             {coverage.by_bloom.map((r) => (
               <tr key={r.level ?? "none"}>

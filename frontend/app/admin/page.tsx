@@ -7,7 +7,7 @@ import { useMe } from "@/components/SessionProvider";
 import { Icon } from "@/components/icons";
 import { InstitutionProfileCard, useInstitutionProfile } from "@/components/Institution";
 import { AsyncView, Badge, Card, CardHeader, PageHeader, StatusBadge, useAsync } from "@/components/ui";
-import { primaryRoleLabel, type Me } from "@/lib/session";
+import { hasRole, primaryRoleLabel, type Me } from "@/lib/session";
 import { tr } from "@/lib/i18n";
 
 /* US-52: each role's dashboard is one request to a summary endpoint. */
@@ -49,6 +49,8 @@ type CollegeDashboard = {
   to_decide: ExamBrief[];
   draft_exams: ExamBrief[];
   questions_in_review: number;
+  /** Versions this person may approve or send back (HoD, College Admin). */
+  questions_to_review?: number;
   offerings: Offering[];
   ai_usage: { month: string; jobs: number; questions: number; spent_inr: string; unpriced_jobs: number };
   pending_registrations?: number;
@@ -205,6 +207,26 @@ function SuperAdminOverview({ me }: { me: Me }) {
   );
 }
 
+/** A Central Academic Reviewer works for the shared library, not for a college. */
+function ReviewerOverview({ me }: { me: Me }) {
+  const waiting = useAsync(() => api<unknown[]>("/global/library/search", { method: "POST", body: { status: "in_review" } }), []);
+  return (
+    <>
+      <PageHeader title={tr("admin.welcome", { v: me.full_name.split(" ")[0] })} subtitle={tr("admin.reviewerSubtitle")} />
+      <AsyncView state={waiting}>
+        {(rows) => (
+          <div className="dash-tiles">
+            <Tile label={tr("admin.questionsToReview")} value={rows.length} href="/admin/global?status=in_review" />
+          </div>
+        )}
+      </AsyncView>
+      <div style={{ marginTop: "var(--s-6)" }}>
+        <Link href="/admin/global" className="btn btn-primary">{tr("admin.openLibrary")}</Link>
+      </div>
+    </>
+  );
+}
+
 function CollegeOverview({ me }: { me: Me }) {
   const institutionId = me.active_institution_id;
   const isAdmin = me.roles.includes("institution_admin");
@@ -217,6 +239,7 @@ function CollegeOverview({ me }: { me: Me }) {
     [institutionId],
   );
 
+  if (!institutionId && hasRole(me, "central_academic_reviewer")) return <ReviewerOverview me={me} />;
   if (!institutionId) {
     return (
       <>
@@ -263,7 +286,7 @@ function AdminBody({ d }: { d: CollegeDashboard }) {
         {Boolean(d.deletion_requests) && (
           <Tile label={tr("deletionAdmin.title")} value={d.deletion_requests ?? 0} href="/admin/deletion-requests" />
         )}
-        <Tile label={tr("admin.questionsInReview")} value={d.questions_in_review} href="/admin/questions" />
+        <Tile label={tr("admin.questionsInReview")} value={d.questions_in_review} href="/admin/questions?status=in_review" />
         {b && <Tile label={tr("admin.aiBudgetUsed2")} value={`${b.percent_used}%`} href="/admin/ai-usage" />}
       </div>
       <div className="dash-grid">
@@ -343,6 +366,9 @@ function FacultyBody({ d }: { d: CollegeDashboard }) {
         <Tile label={tr("admin.awaitingApproval")} value={s.awaiting_approval ?? 0} href="/admin/exams" />
         <Tile label={tr("admin.scheduled")} value={s.scheduled ?? 0} href="/admin/exams" />
         <Tile label={tr("admin.live")} value={s.live ?? 0} href="/admin/exams" />
+        {d.is_hod && (
+          <Tile label={tr("admin.questionsToReview")} value={d.questions_to_review ?? 0} href="/admin/questions?status=in_review" />
+        )}
         <Tile label={tr("admin.myQuestionsInReview")} value={d.questions_in_review} href="/admin/questions" />
       </div>
       <div className="dash-grid">

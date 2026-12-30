@@ -193,11 +193,11 @@ export function ReportView({
                           size="sm"
                           variant="ghost"
                           onClick={() => onIntegrity!(r)}
-                          aria-label={tr("reportView.integrityFor", { v: r.student_name ?? `student ${r.student_user_id}` })}
                         >
                           {(r.integrity_events ?? 0) > 0
                             ? <Badge tone="warning">{tr("reportView.integrityCount", { n: r.integrity_events ?? 0 })}</Badge>
                             : tr("reportView.integrityNone")}
+                          <span className="sr-only">{`, ${tr("reportView.integrityFor", { v: r.student_name ?? `student ${r.student_user_id}` })}`}</span>
                         </Button>
                       )}
                     </td>

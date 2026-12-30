@@ -95,22 +95,45 @@ class _GlobalLibraryState extends ConsumerState<GlobalLibrary> with PageActions 
     done: 'adminGlobal.rejected',
   );
 
-  Future<void> _use(int college, Question q, {required bool on}) => on
-      ? act(
-          q.versionId,
-          () => api.post(
-            '/institutions/$college/library/adopt',
-            body: {
-              'version_ids': [q.versionId],
-            },
-          ),
-          done: 'app.addedToPool',
-        )
-      : act(
-          q.versionId,
-          () => api.delete('/institutions/$college/library/adopted/${q.versionId}'),
-          done: 'app.removedFromPool',
-        );
+  /// US-114: an exam draws only questions of its course, so the course is
+  /// asked. Without any offering the question can still be chosen by hand.
+  Future<void> _add(int college, Question q) async {
+    final List<Offering> offerings;
+    try {
+      offerings = await ref.read(offeringsProvider(widget.staff!).future);
+    } on ApiException catch (e) {
+      if (mounted) showMessage(context, e.message);
+      return;
+    }
+    if (!mounted) return;
+    final courses = {for (final o in offerings) o.courseId: o.course};
+    final course = courses.isEmpty
+        ? null
+        : await pickOne<int>(
+            context,
+            title: tr('setCourse.placeTitle'),
+            items: courses.keys.toList(),
+            label: (id) => courses[id]!,
+          );
+    if (!mounted || (course == null && courses.isNotEmpty)) return;
+    await act(
+      q.versionId,
+      () => api.post(
+        '/institutions/$college/library/adopt',
+        body: {
+          'version_ids': [q.versionId],
+          'course_id': ?course,
+        },
+      ),
+      done: 'app.addedToPool',
+    );
+  }
+
+  Future<void> _remove(int college, Question q) => act(
+    q.versionId,
+    () => api.delete('/institutions/$college/library/adopted/${q.versionId}'),
+    done: 'app.removedFromPool',
+  );
 
   Future<void> _generate() async {
     await Navigator.push(
@@ -221,7 +244,7 @@ class _GlobalLibraryState extends ConsumerState<GlobalLibrary> with PageActions 
             children: [
               IconLine(Icons.check_circle_outline, context.tr('adminGlobal.inYourExamPool')),
               OutlinedButton(
-                onPressed: idle ? () => _use(college, q, on: false) : null,
+                onPressed: idle ? () => _remove(college, q) : null,
                 child: Text(context.tr('adminGlobal.removeFromPool')),
               ),
             ],
@@ -229,7 +252,7 @@ class _GlobalLibraryState extends ConsumerState<GlobalLibrary> with PageActions 
         : SubmitButton(
             label: context.tr('adminGlobal.addToMyExamPool'),
             busy: busy == q.versionId,
-            onPressed: () => idle ? _use(college, q, on: true) : null,
+            onPressed: () => idle ? _add(college, q) : null,
           );
   }
 }

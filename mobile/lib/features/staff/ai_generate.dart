@@ -308,6 +308,7 @@ class _AiGenerateState extends ConsumerState<AiGenerate> {
         '$_path/library/adopt',
         body: {
           'version_ids': [for (final q in picked) q.id],
+          'course_id': ?_course,
         },
       );
     } on ApiException catch (e) {

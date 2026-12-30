@@ -146,7 +146,7 @@ function ApproveDialog({
 }) {
   const toast = useToast();
   const [adminEmail, setAdminEmail] = useState(reg.contact_email);
-  const [adminName, setAdminName] = useState(`${reg.institution_name} Admin`);
+  const [adminName, setAdminName] = useState(reg.contact_name);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tempPassword, setTempPassword] = useState<string | null>(null);

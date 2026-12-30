@@ -1,6 +1,7 @@
 "use client";
 
 import { StudentRecords } from "@/components/Cohorts";
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { tokenLink } from "@/lib/urlToken";
@@ -47,6 +48,8 @@ type Member = {
   roles: string[];
   status: string;
   joined_at: string;
+  /** Programme, batch and section (US-30); null while not placed. */
+  placement?: { programme: string | null; batch: string | null; section: string | null } | null;
   enrollments: { enrollment_id: number; class_group_id: number; class_group_name: string }[];
 };
 type Assignment = {
@@ -60,6 +63,7 @@ type Assignment = {
 export default function PeoplePage() {
   const me = useMe();
   const institutionId = me.active_institution_id;
+  const [placing, setPlacing] = useState("");
   const [tab, setTab] = useState<"students" | "records" | "staff" | "invite" | "roster">("students");
 
   if (!institutionId) {
@@ -85,10 +89,22 @@ export default function PeoplePage() {
           { id: "roster", label: tr("adminPeople.rosterImport") },
         ]}
         value={tab}
-        onChange={setTab}
+        onChange={(next) => {
+          setPlacing("");
+          setTab(next);
+        }}
       />
-      {tab === "students" && <StudentsTab institutionId={institutionId} myId={me.id} />}
-      {tab === "records" && <StudentRecords institutionId={institutionId} />}
+      {tab === "students" && (
+        <StudentsTab
+          institutionId={institutionId}
+          myId={me.id}
+          onPlace={(m) => {
+            setPlacing(m.register_number ?? m.full_name);
+            setTab("records");
+          }}
+        />
+      )}
+      {tab === "records" && <StudentRecords institutionId={institutionId} initialQuery={placing} />}
       {tab === "staff" && <StaffTab institutionId={institutionId} myId={me.id} />}
       {tab === "invite" && <InviteTab institutionId={institutionId} />}
       {tab === "roster" && <RosterTab institutionId={institutionId} />}
@@ -178,7 +194,16 @@ function useAccessLink(institutionId: number) {
   return { issue, busyId, dialog };
 }
 
-function StudentsTab({ institutionId, myId }: { institutionId: number; myId: number }) {
+function StudentsTab({
+  institutionId,
+  myId,
+  onPlace,
+}: {
+  institutionId: number;
+  myId: number;
+  /** Opens the student's record, where programme, batch and section are set. */
+  onPlace: (m: Member) => void;
+}) {
   const toast = useToast();
   const [filter, setFilter] = useState<"pending" | "active" | "disabled" | "">("");
   const [query, setQuery] = useState("");
@@ -284,9 +309,11 @@ function StudentsTab({ institutionId, myId }: { institutionId: number; myId: num
                   <td className="mono">{m.register_number ?? "—"}</td>
                   <td><StatusBadge status={m.status === "disabled" ? "rejected" : m.status} /></td>
                   <td>
-                    {m.enrollments.length
+                    {m.placement
+                      ? <Badge>{[m.placement.programme, m.placement.batch, m.placement.section].filter(Boolean).join(" · ")}</Badge>
+                      : m.enrollments.length
                       ? m.enrollments.map((e) => <Badge key={e.enrollment_id}>{e.class_group_name}</Badge>)
-                      : <span className="muted">{tr("adminPeople.notEnrolled")}</span>}
+                      : <span className="muted">{tr("adminPeople.notPlaced")}</span>}
                   </td>
                   <td>
                     <div className="row gap-2 wrap">
@@ -297,9 +324,15 @@ function StudentsTab({ institutionId, myId }: { institutionId: number; myId: num
                         </>
                       ) : m.status === "active" ? (
                         <>
-                          <Button size="sm" variant="secondary" onClick={() => setEnrolling(m)}>
-                            {m.enrollments.length ? tr("adminPeople.moveClass") : tr("adminPeople.enroll")}
-                          </Button>
+                          {!m.placement && (
+                            <Button size="sm" variant="secondary" onClick={() => onPlace(m)}>{tr("adminPeople.setSection")}</Button>
+                          )}
+                          {/* Only colleges that still use the old sections. */}
+                          {!m.placement && (groups.data ?? []).length > 0 && (
+                            <Button size="sm" variant="ghost" onClick={() => setEnrolling(m)}>
+                              {m.enrollments.length ? tr("adminPeople.moveClass") : tr("adminPeople.enroll")}
+                            </Button>
+                          )}
                           {m.user_id !== myId && (
                             <Button size="sm" variant="ghost" loading={access.busyId === m.user_id} onClick={() => access.issue(m)}>
                               {tr("adminPeople.passwordLink")}
@@ -465,11 +498,16 @@ function StaffTab({ institutionId, myId }: { institutionId: number; myId: number
     }
   }
 
+  // Sections of the old model; new colleges choose the faculty of each course.
+  const oldModel = (groups.data ?? []).length > 0 || (assignments.data ?? []).length > 0;
   const activeTeachers = (teachers.data ?? []).filter((t) => t.status === "active");
 
   return (
     <div className="stack gap-6">
-      <Card pad={false}>
+      <Alert tone="info">
+        {tr("adminPeople.facultyWriteExamsFor")} <Link href="/admin/courses">{tr("adminPeople.openCourses")}</Link>
+      </Alert>
+      {oldModel && <Card pad={false}>
         <CardHeader title={tr("adminPeople.assignFacultyToASection")} />
         <form className="card-pad row gap-3 wrap" style={{ alignItems: "flex-end" }} onSubmit={assign}>
           <Field label={tr("adminPeople.facultyMember")}>
@@ -510,7 +548,7 @@ function StaffTab({ institutionId, myId }: { institutionId: number; myId: number
             </Table>
           )}
         </AsyncView>
-      </Card>
+      </Card>}
 
       <Card pad={false}>
         <CardHeader title={tr("adminPeople.faculty")} />

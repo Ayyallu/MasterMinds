@@ -142,7 +142,7 @@ export default function ResultsPage() {
           <Field label={tr("adminResults.exam")}>
             <AsyncView state={exams}>
               {(rows) => (
-                <Select value={examId} onChange={(e) => setExamId(e.target.value)} aria-label={tr("adminResults.exam")} style={{ minWidth: 320 }}>
+                <Select value={examId} onChange={(e) => setExamId(e.target.value)} aria-label={tr("adminResults.exam")} style={{ minWidth: "min(320px, 70vw)" }}>
                   <option value="">{rows.length ? tr("adminResults.selectAnExam") : tr("adminResults.noExamsYet")}</option>
                   {rows.map((e) => (
                     <option key={e.id} value={e.id}>

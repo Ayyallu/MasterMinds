@@ -36,6 +36,7 @@ Map<String, Object?> dashboard({bool admin = false, bool hod = false}) => {
   ],
   'draft_exams': [examRow(5, 'Draft test', 'draft')],
   'questions_in_review': 7,
+  'questions_to_review': hod ? 12 : 0,
   'offerings': [
     {
       'id': 1,

@@ -51,6 +51,7 @@ void main() {
 
   testWidgets('a Head of Department sees the exams of their department to decide', (tester) async {
     await staffApp('teacher', hod: true).start(tester);
+    expect(_tile('Questions to review', 12), findsOneWidget);
     expect(find.text('Head of Department'), findsOneWidget);
     await scrollTo(tester, find.text('Waiting test'));
     expect(find.text('Other department'), findsNothing);

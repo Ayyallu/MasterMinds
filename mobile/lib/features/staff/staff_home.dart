@@ -102,6 +102,8 @@ class _StaffHomeState extends ConsumerState<StaffHome> {
         (context.tr('admin.live'), count('live'), exams('live')),
         (context.tr('admin.scheduled'), count('scheduled'), exams('scheduled')),
         (context.tr('admin.drafts'), count('draft'), exams('draft')),
+        if (!isAdmin && d.isHod)
+          (context.tr('admin.questionsToReview'), d.questionsToReview, '/staff/questions?status=in_review'),
         (
           context.tr(isAdmin ? 'admin.questionsInReview' : 'admin.myQuestionsInReview'),
           d.questionsInReview,

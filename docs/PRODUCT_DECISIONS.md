@@ -19,3 +19,8 @@ Answers to the open questions from the product gap analysis. Later work must fol
 - Languages: the College Admin enables languages and sets the college default; each student (and user) can switch among the enabled ones. Every screen is translated (student, faculty and admin). Question text written by faculty is not machine-translated.
 - Audit retention: a daily job permanently deletes audit events older than 6 months. Admins can export CSV before then.
 - Build order: quick wins first (late-entry limit, audit retention, students see question and own answer, HoD question review and department reports), then languages.
+
+## Answers after the QA run (2026-12-30)
+
+- Half marks: no. Written answers are marked in whole marks only.
+- A practice test closes the course's chatbot for as long as it is open, like any other exam: yes.

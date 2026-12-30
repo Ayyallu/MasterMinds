@@ -22,7 +22,7 @@ from tests.test_offerings import _college, _headers, _students
 KEY_FIELDS = ("correct_answer", "tolerance", "explanation")
 
 
-async def _questions(sessionmaker, inst_id, n, *, practice=0, numerical=False):
+async def _questions(sessionmaker, inst_id, n, course_id, *, practice=0, numerical=False):
     """n approved single-choice questions ("a" is correct); the first `practice`
     of them are allowed in practice. Returns their question ids."""
     ids = []
@@ -32,13 +32,13 @@ async def _questions(sessionmaker, inst_id, n, *, practice=0, numerical=False):
             s.add(q)
             await s.flush()
             if numerical:
-                v = QuestionVersion(question_id=q.id, version_no=1, type="numerical", text=f"N{i}",
+                v = QuestionVersion(question_id=q.id, version_no=1, course_id=course_id, type="numerical", text=f"N{i}",
                                     explanation=f"Why N{i}", difficulty="easy", marks=2,
                                     numerical_answer="3.14", numerical_tolerance="0.01",
                                     status=QuestionStatus.approved.value)
                 s.add(v)
             else:
-                v = QuestionVersion(question_id=q.id, version_no=1, type="single_mcq", text=f"Q{i}",
+                v = QuestionVersion(question_id=q.id, version_no=1, course_id=course_id, type="single_mcq", text=f"Q{i}",
                                     explanation=f"Why Q{i}", difficulty="easy", marks=2,
                                     status=QuestionStatus.approved.value)
                 s.add(v)
@@ -119,7 +119,7 @@ async def test_practice_weightage_is_fixed_at_zero(client, factory, sessionmaker
 
 async def test_staff_toggle_allowed_in_practice(client, factory, sessionmaker):
     c, _, rolls = await _setup(client, factory, sessionmaker)
-    qid, other = await _questions(sessionmaker, c["inst"].id, 2)
+    qid, other = await _questions(sessionmaker, c["inst"].id, 2, c["cs301"])
     rao = await _headers(client, "rao@COL1.edu")
     url = f"{c['base']}/questions/{qid}/practice"
     r = await client.put(url, json={"allowed": True}, headers=rao)
@@ -149,7 +149,7 @@ async def test_staff_toggle_allowed_in_practice(client, factory, sessionmaker):
 
 async def test_practice_pool_uses_only_allowed_questions(client, factory, sessionmaker):
     c, oid, _ = await _setup(client, factory, sessionmaker)
-    qids = await _questions(sessionmaker, c["inst"].id, 5, practice=2)
+    qids = await _questions(sessionmaker, c["inst"].id, 5, c["cs301"], practice=2)
     eid = (await client.post(f"{c['base']}/exams", json=_body(oid, distribution=[{"type": "single_mcq", "count": 3}]),
                              headers=c["h"])).json()["id"]
     base = f"{c['base']}/exams/{eid}"
@@ -174,7 +174,7 @@ async def test_practice_pool_uses_only_allowed_questions(client, factory, sessio
 
 async def test_unlimited_retries_and_instant_result_with_key(client, factory, sessionmaker):
     c, oid, rolls = await _setup(client, factory, sessionmaker)
-    await _questions(sessionmaker, c["inst"].id, 2, practice=2)
+    await _questions(sessionmaker, c["inst"].id, 2, c["cs301"], practice=2)
     eid = await _live(client, c, _body(oid, attempt_limit=1))
     sh = await _student_headers(client, "COL1", rolls[0])
 
@@ -219,7 +219,7 @@ async def test_unlimited_retries_and_instant_result_with_key(client, factory, se
 
 async def test_numerical_practice_result_and_expired_attempt(client, factory, sessionmaker):
     c, oid, rolls = await _setup(client, factory, sessionmaker)
-    await _questions(sessionmaker, c["inst"].id, 2, practice=2, numerical=True)
+    await _questions(sessionmaker, c["inst"].id, 2, c["cs301"], practice=2, numerical=True)
     eid = await _live(client, c, _body(oid, randomize=False, distribution=[{"type": "numerical", "count": 2}]))
     sh = await _student_headers(client, "COL1", rolls[0])
     att = await _take(client, eid, sh, submit=False)
@@ -238,7 +238,7 @@ async def test_numerical_practice_result_and_expired_attempt(client, factory, se
 
 async def test_marked_exam_types_never_return_the_key(client, factory, sessionmaker):
     c, oid, rolls = await _setup(client, factory, sessionmaker)
-    await _questions(sessionmaker, c["inst"].id, 2, practice=2)
+    await _questions(sessionmaker, c["inst"].id, 2, c["cs301"], practice=2)
     sh = await _student_headers(client, "COL1", rolls[0])
     for exam_type in ("CIA-1", "CIA-2", "Mid-semester", "End-semester", "Quiz", "Practical"):
         eid = await _live(client, c, {**_body(oid), "exam_type": exam_type, "weightage": 10,
@@ -257,7 +257,7 @@ async def test_marked_exam_types_never_return_the_key(client, factory, sessionma
 
 async def test_practice_never_counts_and_sends_no_result_email(client, factory, sessionmaker):
     c, oid, rolls = await _setup(client, factory, sessionmaker)
-    await _questions(sessionmaker, c["inst"].id, 2, practice=2)
+    await _questions(sessionmaker, c["inst"].id, 2, c["cs301"], practice=2)
     eid = await _live(client, c, _body(oid, result_release_rule="after_close"))
     sh = await _student_headers(client, "COL1", rolls[0])
     await _take(client, eid, sh)
@@ -280,13 +280,13 @@ async def test_staff_role_checks_unchanged(client, factory, sessionmaker):
     assert (await client.post(f"{c['base']}/exams", json=_body(oid), headers=rao)).status_code == 201
 
 
-async def _written(sessionmaker, inst_id, qtype, *, practice=False):
+async def _written(sessionmaker, inst_id, qtype, course_id=None, *, practice=False):
     """An approved short-answer or essay question (US-11) with a model answer."""
     async with sessionmaker() as s:
         q = Question(institution_id=inst_id, is_global=False, allowed_in_practice=practice)
         s.add(q)
         await s.flush()
-        s.add(QuestionVersion(question_id=q.id, version_no=1, type=qtype, text=f"Explain {qtype}",
+        s.add(QuestionVersion(question_id=q.id, version_no=1, course_id=course_id, type=qtype, text=f"Explain {qtype}",
                               difficulty="easy", marks=5, model_answer="Secret model answer",
                               status=QuestionStatus.approved.value))
         await s.commit()
@@ -297,14 +297,14 @@ async def test_written_questions_cannot_be_allowed_in_practice(client, factory, 
     """US-11 interaction: a practice result is instant, so no answer may need marking."""
     c, _, _ = await _setup(client, factory, sessionmaker)
     for qtype in ("short_answer", "essay"):
-        qid = await _written(sessionmaker, c["inst"].id, qtype)
+        qid = await _written(sessionmaker, c["inst"].id, qtype, c["cs301"])
         url = f"{c['base']}/questions/{qid}/practice"
         r = await client.put(url, json={"allowed": True}, headers=c["h"])
         assert r.status_code == 409 and "short-answer and essay answers need marking" in r.text
         async with sessionmaker() as s:
             assert (await s.get(Question, qid)).allowed_in_practice is False
     # A flag set earlier can still be cleared.
-    flagged = await _written(sessionmaker, c["inst"].id, "essay", practice=True)
+    flagged = await _written(sessionmaker, c["inst"].id, "essay", c["cs301"], practice=True)
     r = await client.put(f"{c['base']}/questions/{flagged}/practice", json={"allowed": False}, headers=c["h"])
     assert r.status_code == 200 and r.json()["changed"] is True
 
@@ -327,10 +327,10 @@ async def test_practice_blueprint_refuses_written_types(client, factory, session
 
 async def test_practice_pool_never_picks_written_questions(client, factory, sessionmaker):
     c, oid, rolls = await _setup(client, factory, sessionmaker)
-    qids = await _questions(sessionmaker, c["inst"].id, 2, practice=2)
+    qids = await _questions(sessionmaker, c["inst"].id, 2, c["cs301"], practice=2)
     # Flagged directly, as if allowed before the type rule: still never picked.
-    await _written(sessionmaker, c["inst"].id, "essay", practice=True)
-    await _written(sessionmaker, c["inst"].id, "short_answer", practice=True)
+    await _written(sessionmaker, c["inst"].id, "essay", c["cs301"], practice=True)
+    await _written(sessionmaker, c["inst"].id, "short_answer", c["cs301"], practice=True)
     any_type = [{"count": 3}]
     eid = (await client.post(f"{c['base']}/exams", json=_body(oid, distribution=any_type), headers=c["h"])).json()["id"]
     await client.post(f"{c['base']}/exams/{eid}/submit", headers=c["h"])
@@ -346,7 +346,7 @@ async def test_practice_pool_never_picks_written_questions(client, factory, sess
 
 async def test_practice_result_never_includes_a_model_answer(client, factory, sessionmaker):
     c, oid, rolls = await _setup(client, factory, sessionmaker)
-    qids = await _questions(sessionmaker, c["inst"].id, 2, practice=2)
+    qids = await _questions(sessionmaker, c["inst"].id, 2, c["cs301"], practice=2)
     async with sessionmaker() as s:
         for v in (await s.scalars(select(QuestionVersion).where(QuestionVersion.question_id.in_(qids)))).all():
             v.model_answer = "Secret model answer"

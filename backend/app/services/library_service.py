@@ -10,7 +10,7 @@ Flow:
    global questions matching the same subject/grade/topics and *adopt* them,
    so only the shortfall needs to be generated.
 4. Only adopted global questions are eligible for that institution's exam
-   pools (see ``exam_service._eligible_versions``).
+   pools (see ``exam_choice_service.pool``).
 """
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
+    Course,
     Exam,
     ExamQuestion,
     ExamStatus,
@@ -28,7 +29,7 @@ from app.models import (
     QuestionVersion,
     SyllabusTopic,
 )
-from app.services import question_image_service, question_service
+from app.services import question_image_service, question_service, tenant_refs
 from app.services.auth_service import AuthError, record_audit
 from app.services.question_service import (
     MAX_SEARCH_ROWS,
@@ -237,11 +238,15 @@ async def adopt(
     actor_id: int,
     version_ids: list[int],
     topic_id: int | None = None,
+    course_id: int | None = None,
 ) -> dict:
+    if course_id is not None:
+        await tenant_refs.check_same_college(session, institution_id, [(Course, course_id)])
     if topic_id is not None:
         topic = await session.get(SyllabusTopic, topic_id)
         if topic is None or topic.institution_id != institution_id:
             raise AuthError("Topic not in this institution", 404)
+        course_id = course_id or topic.course_id
 
     ids = list(dict.fromkeys(version_ids))
     res = await session.execute(
@@ -261,12 +266,23 @@ async def adopt(
             raise AuthError(f"Version {vid} is not an approved global question", 400)
 
     existing = await session.execute(
-        select(GlobalAdoption.question_version_id).where(
+        select(GlobalAdoption).where(
             GlobalAdoption.institution_id == institution_id,
             GlobalAdoption.question_version_id.in_(ids),
         )
     )
-    already = set(existing.scalars().all())
+    in_use = list(existing.scalars().all())
+    already = {a.question_version_id for a in in_use}
+    # US-114: asked for again with a course, a question in use moves to it.
+    moved = [a for a in in_use if course_id is not None and a.course_id != course_id]
+    for a in moved:
+        a.course_id = course_id
+    if moved:
+        await record_audit(
+            session, "global_question.course_set", actor_user_id=actor_id,
+            institution_id=institution_id,
+            detail={"version_ids": [a.question_version_id for a in moved], "course_id": course_id},
+        )
     new_ids = [vid for vid in ids if vid not in already]
     for vid in new_ids:
         session.add(
@@ -274,6 +290,7 @@ async def adopt(
                 institution_id=institution_id,
                 question_version_id=vid,
                 topic_id=topic_id,
+                course_id=course_id,
                 adopted_by_user_id=actor_id,
             )
         )
@@ -283,7 +300,7 @@ async def adopt(
             "global_question.adopted",
             actor_user_id=actor_id,
             institution_id=institution_id,
-            detail={"version_ids": new_ids, "topic_id": topic_id},
+            detail={"version_ids": new_ids, "topic_id": topic_id, "course_id": course_id},
         )
     await session.flush()
     return {"adopted": len(new_ids), "already_adopted": len(already)}
@@ -313,15 +330,16 @@ async def unadopt(
 
 async def list_adopted(
     session: AsyncSession, institution_id: int
-) -> list[QuestionVersion]:
+) -> list[tuple[QuestionVersion, int | None]]:
+    """The adopted versions, each with the course it is used for (US-114)."""
     res = await session.execute(
-        select(QuestionVersion)
+        select(QuestionVersion, GlobalAdoption.course_id)
         .join(GlobalAdoption, GlobalAdoption.question_version_id == QuestionVersion.id)
         .where(GlobalAdoption.institution_id == institution_id)
         .order_by(GlobalAdoption.id)
         .limit(MAX_SEARCH_ROWS)
     )
-    return list(res.scalars().all())
+    return [(v, course_id) for v, course_id in res.all()]
 
 
 async def stats(session: AsyncSession, institution_id: int) -> dict:

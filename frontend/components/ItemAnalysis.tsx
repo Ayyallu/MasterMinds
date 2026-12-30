@@ -145,17 +145,17 @@ export function ItemAnalysis({ base, title }: { base: string; title: string }) {
                 ? tr("itemAnalysis.explain")
                 : tr("itemAnalysis.tooFew", { n: data.min_students_for_discrimination })}
             </p>
-            <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))" }}>
+            <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 300px), 1fr))" }}>
               <div className="stack gap-2">
-                <h4 style={{ margin: 0, fontSize: "0.95rem" }}>{tr("itemAnalysis.byCo", { target: data.target_percent })}</h4>
+                <h3 style={{ margin: 0, fontSize: "0.95rem" }}>{tr("itemAnalysis.byCo", { target: data.target_percent })}</h3>
                 <AttainmentTable first={tr("itemAnalysis.outcome")} rows={data.by_co} />
               </div>
               <div className="stack gap-2">
-                <h4 style={{ margin: 0, fontSize: "0.95rem" }}>{tr("itemAnalysis.byBloom")}</h4>
+                <h3 style={{ margin: 0, fontSize: "0.95rem" }}>{tr("itemAnalysis.byBloom")}</h3>
                 <AttainmentTable first={tr("itemAnalysis.level")} rows={data.by_bloom} />
               </div>
             </div>
-            <h4 style={{ margin: 0, fontSize: "0.95rem" }}>{tr("itemAnalysis.questionsHeading")}</h4>
+            <h3 style={{ margin: 0, fontSize: "0.95rem" }}>{tr("itemAnalysis.questionsHeading")}</h3>
             <Table columns={["#", tr("itemAnalysis.question"), tr("itemAnalysis.tags"), tr("itemAnalysis.correct"),
               tr("itemAnalysis.facility"), tr("itemAnalysis.discrimination"), tr("itemAnalysis.notes")]}>
               {data.items.map((it) => (

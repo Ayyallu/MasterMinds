@@ -15,9 +15,11 @@ async def _setup(client, factory, sessionmaker):
     cse = depts["CSE"]
     ece = (await client.post(f"{base}/departments", json={"name": "ECE"}, headers=h)).json()["id"]
     exams = {}
+    courses = {}
     for name, dept in (("CSE", cse), ("CSE2", cse), ("ECE", ece)):
         course = (await client.post(f"{base}/courses", json={"code": f"{name}401", "name": f"{name} course",
                                                              "department_id": dept}, headers=h)).json()["id"]
+        courses[name] = course
         off = await client.post(f"{base}/offerings", json={"course_id": course, "term_id": c["term"],
                                                            "section_ids": [c["sec"]["A"]],
                                                            "faculty_user_ids": [c["rao"].id]}, headers=h)
@@ -30,7 +32,7 @@ async def _setup(client, factory, sessionmaker):
         assert ex.json()["department_id"] == dept
         assert (await client.post(f"{base}/exams/{ex.json()['id']}/submit", headers=h)).status_code == 200
         exams[name] = ex.json()["id"]
-    await _approved_questions(sessionmaker, c["inst"].id, 3)
+    await _approved_questions(sessionmaker, c["inst"].id, 3, courses["CSE"])
     return {**c, "cse": cse, "ece": ece, "exams": exams}
 
 

@@ -70,6 +70,18 @@ STUDENT_EXAMS = [
      "results_published": True, "can_start": False,
      "attempts": [{"id": 77, "attempt_no": 1, "status": "submitted", "started_at": "2026-12-01T04:31:00Z",
                    "submitted_at": "2026-12-01T04:55:00Z", "awarded_marks": 17, "total_marks": 20}]},
+    {"id": 4, "institution_id": INST, "institution_name": "ABC Engineering", "title": "DBMS CIA-1", "course_code": "CS302",
+     "course_name": "Databases", "offering_name": "CS302 Odd 2026 (A)", "exam_type": "CIA-1", "status": "live",
+     "start_at": "2026-12-20T04:30:00Z", "end_at": "2026-12-20T06:00:00Z", "duration_minutes": 60, "attempt_limit": 1,
+     "results_published": False, "can_start": False,
+     "attempts": [{"id": 78, "attempt_no": 1, "status": "submitted", "started_at": "2026-12-20T04:31:00Z",
+                   "submitted_at": "2026-12-20T05:00:00Z"}]},
+    {"id": 5, "institution_id": INST, "institution_name": "ABC Engineering", "title": "DBMS Quiz", "course_code": "CS302",
+     "course_name": "Databases", "offering_name": "CS302 Odd 2026 (A)", "exam_type": "Quiz", "status": "closed",
+     "start_at": "2026-12-10T04:30:00Z", "end_at": "2026-12-10T06:00:00Z", "duration_minutes": 60, "attempt_limit": 1,
+     "results_published": False, "can_start": False,
+     "attempts": [{"id": 79, "attempt_no": 1, "status": "expired", "started_at": "2026-12-10T04:31:00Z",
+                   "submitted_at": "2026-12-10T05:31:00Z"}]},
 ]
 PROFILE = {"full_name": "Meena Rao", "email": None, "roll_number": "23CS042", "college_name": "ABC Engineering",
            "college_code": "ABCE", "programme_code": "BTCSE", "programme_name": "B.Tech CSE", "batch": "2023-27",
@@ -116,6 +128,13 @@ def test_student_dashboard(page: Page) -> None:
     expect(page.locator(".dash-course").filter(has_text="CS351 Machine Learning")).to_contain_text("ML Quiz 1")
     expect(os_card.get_by_role("button", name="Start OS CIA-1")).to_be_visible()
     expect(page.get_by_text("Not open yet")).to_be_visible()
+    # A submitted exam says so, while its window is open and until results are out.
+    open_one = page.locator(".dash-row").filter(has_text="DBMS CIA-1")
+    expect(open_one).to_contain_text("Submitted")
+    expect(open_one).not_to_contain_text("Not open yet")
+    closed = page.locator(".dash-row").filter(has_text="DBMS Quiz")
+    expect(closed).to_contain_text("Waiting for results")
+    expect(closed).to_contain_text("Submitted")
     # US-18: students are told that leaving the exam tab is recorded.
     expect(page.get_by_test_id("integrity-notice")).to_contain_text("leaving the exam tab for more than 3 seconds is recorded")
     results = page.locator("section", has=page.get_by_role("heading", name="Released results"))
@@ -147,6 +166,34 @@ def test_faculty_dashboard(page: Page) -> None:
     expect(page.get_by_role("link", name="OS CIA-1")).to_have_attribute("href", "/admin/exams/31")
     expect(page.get_by_text("Pending registrations")).to_have_count(0)
     assert_accessible(page, "faculty dashboard")
+
+
+def test_hod_sees_questions_to_review(page: Page) -> None:
+    me = {**_me(["teacher"]), "hod_department_ids": [1], "hod_by_institution": {str(INST): [1]}}
+    _open(page, FakeApi(me, {**COLLEGE_DASH, "role": "faculty", "is_hod": True, "questions_to_review": 12}), "/admin")
+    tile = page.locator(".dash-tiles").get_by_role("link", name="12 Questions to review")
+    expect(tile).to_have_attribute("href", "/admin/questions?status=in_review")
+
+
+def test_reviewer_without_a_college_gets_the_library(page: Page) -> None:
+    me = {**_me([]), "roles": ["central_academic_reviewer"], "platform_roles": ["central_academic_reviewer"],
+          "institution_ids": [], "roles_by_institution": {}, "colleges": []}
+    api = FakeApi(me)
+    searches: list[dict] = []
+
+    def library(route) -> None:
+        searches.append(route.request.post_data_json)
+        route.fulfill(json=[])
+
+    _open(page, api, "/login")
+    page.route(f"{API_ORIGIN}/global/library/search", library)
+    page.goto(f"{BASE_URL}/admin")
+    expect(page.get_by_text("No college is linked")).to_have_count(0)
+    expect(page.get_by_role("link", name="Open the global library")).to_be_visible()
+    page.get_by_role("link", name="0 Questions to review").click()
+    expect(page).to_have_url(f"{BASE_URL}/admin/global?status=in_review")
+    expect(page.locator("select").filter(has=page.locator("option[value=in_review]"))).to_have_value("in_review")
+    assert searches and all(s == {"status": "in_review"} for s in searches)
 
 
 def test_college_admin_dashboard(page: Page) -> None:

@@ -67,7 +67,7 @@ async def _setup(client, factory, sessionmaker):
     5: 6 then 12 (best 12), 6: exactly 10, 7: expired attempt scored 9 (below).
     Invited: 0, 2, 4, 7. Section C is not registered."""
     c = await _college(client, factory)
-    await _approved_questions(sessionmaker, c["inst"].id, 3)
+    await _approved_questions(sessionmaker, c["inst"].id, 3, c["cs301"])
     off = (await client.post(f"{c['base']}/offerings", json={
         "course_id": c["cs301"], "term_id": c["term"], "section_ids": [c["sec"]["A"], c["sec"]["B"]],
         "faculty_user_ids": [c["rao"].id]}, headers=c["h"])).json()

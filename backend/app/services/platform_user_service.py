@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
@@ -30,7 +30,10 @@ from app.services.auth_service import AuthError, record_audit
 
 SET_PASSWORD_TTL = timedelta(days=7)
 DUPLICATE_ROLL = "This roll number is already used in this college"
-DUPLICATE_EMAIL = "An account with this email already exists"
+DUPLICATE_EMAIL = (
+    "An account with this email already exists. Invite this email from the college's "
+    "People page instead: the person joins with the account they have."
+)
 STAFF_ROLES = {RoleName.institution_admin.value, RoleName.teacher.value}
 
 
@@ -120,13 +123,7 @@ async def create_college_user(
     placement = None
     if is_student:
         placement = await _student_placement(session, institution_id, data)
-        taken = await session.scalar(
-            select(InstitutionMembership.id).where(
-                InstitutionMembership.institution_id == institution_id,
-                func.upper(InstitutionMembership.register_number) == data.roll_number.upper(),
-            ).limit(1)
-        )
-        if taken is not None:
+        if await provisioning.register_number_taken(session, institution_id, data.roll_number):
             raise AuthError(DUPLICATE_ROLL, 409)
 
     if data.department_id is not None:

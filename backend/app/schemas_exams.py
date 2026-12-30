@@ -39,6 +39,10 @@ SUPPLEMENTARY = "Supplementary"
 PASS_MARK_MSG = "Enter a pass mark between 0 and the original exam's total marks"
 
 
+# US-115: how many questions of one exam can be chosen by hand.
+MAX_CHOSEN = 200
+
+
 class DistributionRule(BaseModel):
     count: int = Field(ge=1)
     type: QuestionType | None = None
@@ -64,6 +68,9 @@ class ExamCreate(BaseModel):
     duration_minutes: int = Field(default=60, ge=1)
     attempt_limit: int = Field(default=1, ge=1)
     distribution: list[DistributionRule] = Field(default_factory=list)
+    # US-115: questions chosen by hand. A client that leaves the key out (older
+    # app builds) keeps the exam's choice.
+    chosen_question_ids: list[int] = Field(default_factory=list, max_length=MAX_CHOSEN)
     randomize: bool = True
     # Minutes after the start a student may still begin; 0 = any time in the window.
     late_entry_minutes: int = Field(default=0, ge=0, le=1440)
@@ -123,8 +130,24 @@ class ExamCreate(BaseModel):
         elif self.exam_type is not None and self.weightage is None:
             raise ValueError(WEIGHTAGE_MSG)
         if self.start_at and self.end_at and self.end_at <= self.start_at:
-            raise ValueError("end_at must be after start_at")
+            raise ValueError("The end time must be after the start time")
         return self
+
+
+class ChoiceSearch(BaseModel):
+    """US-115: approved questions that can be chosen for an exam of this offering."""
+
+    course_offering_id: int
+    exam_id: int | None = None  # the exam being edited, left out of "used in"
+    practice: bool = False
+    type: QuestionType | None = None
+    difficulty: Difficulty | None = None
+    bloom_level: BloomLevel | None = None
+    co_id: int | None = None
+    text: str | None = Field(default=None, max_length=200)
+    # Only questions that no exam has used yet.
+    unused: bool = False
+    page: int = Field(default=1, ge=1, le=1000)
 
 
 class RejectIn(BaseModel):
@@ -195,7 +218,7 @@ class ScheduleIn(BaseModel):
     @model_validator(mode="after")
     def _check(self) -> "ScheduleIn":
         if self.end_at <= self.start_at:
-            raise ValueError("end_at must be after start_at")
+            raise ValueError("The end time must be after the start time")
         return self
 
 
@@ -234,3 +257,4 @@ class ExamOut(BaseModel):
     results_published: bool = False
     negative_marking: bool = False
     distribution: list[dict] = Field(default_factory=list)
+    chosen_question_ids: list[int] = Field(default_factory=list)

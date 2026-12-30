@@ -400,7 +400,7 @@ export function InstitutionForm({
     <div className="stack gap-6">
       <section className="form-section">
         <div className="form-section-head">
-          <h3>{tr("institution.basicDetails")}</h3>
+          <h2>{tr("institution.basicDetails")}</h2>
           <p className="muted text-sm">{tr("institution.howTheCollegeOrUniversity")}</p>
         </div>
         <div className="form-grid">
@@ -482,7 +482,7 @@ export function InstitutionForm({
 
       <section className="form-section">
         <div className="form-section-head">
-          <h3>{tr("institution.contact")}</h3>
+          <h2>{tr("institution.contact")}</h2>
           <p className="muted text-sm">{tr("institution.officialContactDetailsShownTo")}</p>
         </div>
         <div className="form-grid">
@@ -490,7 +490,7 @@ export function InstitutionForm({
             <Input type="email" required maxLength={320} value={values.email} onChange={set("email")} placeholder={tr("institution.officeCollegeEdu")} aria-label={tr("institution.officialEmail2")} />
           </Field>
           <Field label={tr("institution.phone2")}>
-            <Input type="tel" required maxLength={32} pattern="[0-9+()\-.\s]{6,32}" value={values.phone} onChange={set("phone")} placeholder="+91 44 1234 5678" aria-label={tr("institution.phone")} />
+            <Input type="tel" required maxLength={32} pattern="[0-9+\(\)\-.\s]{6,32}" value={values.phone} onChange={set("phone")} placeholder="+91 44 1234 5678" aria-label={tr("institution.phone")} />
           </Field>
           <div className="span-2">
             <Field label={tr("institution.website")}>
@@ -502,7 +502,7 @@ export function InstitutionForm({
 
       <section className="form-section">
         <div className="form-section-head">
-          <h3>{tr("institution.address")}</h3>
+          <h2>{tr("institution.address")}</h2>
           <p className="muted text-sm">{tr("institution.campusAddressAndTheTime")}</p>
         </div>
         <div className="form-grid">
@@ -545,7 +545,7 @@ export function InstitutionForm({
       {mode === "create" && (
         <section className="form-section">
           <div className="form-section-head">
-            <h3>{tr("institution.institutionAdmin")}</h3>
+            <h2>{tr("institution.institutionAdmin")}</h2>
             <p className="muted text-sm">{tr("institution.theFirstAdministratorAccountFor")}</p>
           </div>
           <div className="form-grid">

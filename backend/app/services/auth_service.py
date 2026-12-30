@@ -187,6 +187,20 @@ async def institution_access_blocked(session: AsyncSession, user: User) -> bool:
     return not await get_user_institution_ids(session, user.id)
 
 
+async def find_institution_by_code(session: AsyncSession, code: str | None) -> Institution | None:
+    """Ignores case and outer spaces; an exact match wins, an ambiguous code finds nothing."""
+    code = (code or "").strip()
+    if not code:
+        return None
+    exact = await session.scalar(select(Institution).where(Institution.code == code))
+    if exact is not None:
+        return exact
+    found = (await session.scalars(
+        select(Institution).where(func.upper(Institution.code) == code.upper()).limit(2)
+    )).all()
+    return found[0] if len(found) == 1 else None
+
+
 async def _find_user_for_login(
     session: AsyncSession,
     *,
@@ -198,28 +212,21 @@ async def _find_user_for_login(
         res = await session.execute(select(User).where(User.email == email.lower()))
         return res.scalar_one_or_none()
 
-    # Register-number login is scoped to a single institution. Codes are
-    # matched ignoring case and surrounding spaces; an exact match wins.
-    code = (institution_code or "").strip()
-    institution = (await session.execute(
-        select(Institution).where(Institution.code == code)
-    )).scalar_one_or_none()
-    if institution is None and code:
-        candidates = (await session.execute(
-            select(Institution).where(func.upper(Institution.code) == code.upper()).limit(2)
-        )).scalars().all()
-        institution = candidates[0] if len(candidates) == 1 else None
-    if institution is None:
+    # Register-number login is scoped to a single institution. Roll numbers
+    # follow the same rule as codes: any case, an exact match wins.
+    institution = await find_institution_by_code(session, institution_code)
+    number = (register_number or "").strip()
+    if institution is None or not number:
         return None
-    mem_res = await session.execute(
-        select(InstitutionMembership).where(
-            InstitutionMembership.institution_id == institution.id,
-            InstitutionMembership.register_number == (register_number or "").strip(),
-        )
-    )
-    membership = mem_res.scalar_one_or_none()
+    here = select(InstitutionMembership).where(InstitutionMembership.institution_id == institution.id)
+    membership = await session.scalar(here.where(InstitutionMembership.register_number == number))
     if membership is None:
-        return None
+        found = (await session.scalars(
+            here.where(func.upper(InstitutionMembership.register_number) == number.upper()).limit(2)
+        )).all()
+        if len(found) != 1:
+            return None
+        membership = found[0]
     user_res = await session.execute(select(User).where(User.id == membership.user_id))
     return user_res.scalar_one_or_none()
 
@@ -539,9 +546,9 @@ async def confirm_password_reset(
     )
     token = res.scalar_one_or_none()
     if token is None or token.used_at is not None:
-        raise AuthError("Invalid or used reset token")
+        raise AuthError("This link has already been used or is not valid. Ask for a new one.")
     if _aware(token.expires_at) < _utcnow():
-        raise AuthError("Reset token expired")
+        raise AuthError("This link has expired. Ask for a new one.")
 
     user_res = await session.execute(select(User).where(User.id == token.user_id))
     user = user_res.scalar_one()

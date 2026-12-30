@@ -228,7 +228,7 @@ async def test_the_real_exam_flow(client, factory, sessionmaker, storage_root, m
             await chat_service.open_documents(s, me, inst.id, course_id + 999)
     assert missing.value.status_code == 404
 
-    await _approved_mcq(sessionmaker, inst.id, 2)
+    await _approved_mcq(sessionmaker, inst.id, 2, course_id)
     base = f"/institutions/{inst.id}/exams"
     r = await client.post(base, headers=h["admin"], json={
         "title": "CIA-1", "course_offering_id": offering, "exam_type": "CIA-1", "weightage": 20,

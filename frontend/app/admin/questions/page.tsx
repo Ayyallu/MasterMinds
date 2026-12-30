@@ -60,7 +60,7 @@ export default function QuestionBankPage() {
   const [retiring, setRetiring] = useState<QuestionVersion | null>(null);
   // US-106: "", "yes" or "no" for "Allowed in practice".
   const [practiceFilter, setPracticeFilter] = useState("");
-  const filterOutcomes = useOutcomes(institutionId, courseFilter ? Number(courseFilter) : null);
+  const filterOutcomes = useOutcomes(institutionId, courseFilter && courseFilter !== "none" ? Number(courseFilter) : null);
   const [tagging, setTagging] = useState<QuestionVersion | null>(null);
   // US-110: questions ticked to approve or submit together.
   const [ticked, setTicked] = useState<Set<number>>(new Set());
@@ -82,7 +82,7 @@ export default function QuestionBankPage() {
           ...(difficulty ? { difficulty } : {}),
           ...(status ? { status } : {}),
           ...(subjectFilter.trim() ? { subject: subjectFilter.trim() } : {}),
-          ...(courseFilter ? { course_id: Number(courseFilter) } : {}),
+          ...(courseFilter === "none" ? { no_course: true } : courseFilter ? { course_id: Number(courseFilter) } : {}),
           ...(coFilter ? { co_id: Number(coFilter) } : {}),
           ...(bloomFilter ? { bloom_level: bloomFilter } : {}),
           ...(show === "retired" ? { retired: true } : {}),
@@ -116,9 +116,13 @@ export default function QuestionBankPage() {
 
   const canApprove = (q: QuestionVersion) => !q.retired && q.status === "in_review" && (q.can_review ?? isAdmin);
   const canSubmit = (q: QuestionVersion) => !q.retired && q.status === "draft";
+  // US-114: exams draw only questions of their course, so older ones need one.
+  const canSetCourse = (q: QuestionVersion) => !q.retired && !q.course_id && (isAdmin || !!q.mine);
+  const canTick = (q: QuestionVersion) => canApprove(q) || canSubmit(q) || canSetCourse(q);
   const tickedRows = (results ?? []).filter((q) => ticked.has(q.version_id));
   const toApprove = tickedRows.filter(canApprove);
   const toSubmit = tickedRows.filter(canSubmit);
+  const toCourse = tickedRows.filter(canSetCourse);
   const myDrafts = (results ?? []).filter((q) => q.mine && canSubmit(q)).slice(0, MAX_TOGETHER);
 
   function toggle(versionId: number) {
@@ -131,22 +135,27 @@ export default function QuestionBankPage() {
     setTicked(next);
   }
 
-  async function changeMany(rows: QuestionVersion[], action: "approve" | "submit") {
+  const [settingCourse, setSettingCourse] = useState(false);
+  const [newCourse, setNewCourse] = useState("");
+
+  async function changeMany(rows: QuestionVersion[], action: "approve" | "submit" | "course") {
     setManyBusy(true);
     try {
-      const res = await api<ManyResult>(`/institutions/${institutionId}/versions/${action}-many`, {
+      const res = await api<ManyResult>(`/institutions/${institutionId}/versions/${action === "course" ? "set-course" : `${action}-many`}`, {
         method: "POST",
-        body: { version_ids: rows.map((q) => q.version_id) },
+        body: { version_ids: rows.map((q) => q.version_id), ...(action === "course" ? { course_id: Number(newCourse) } : {}) },
       });
       setConfirmMany(false);
+      setSettingCourse(false);
       if (res.done.length) {
-        toast.push(tr(action === "approve" ? "many.approved" : "many.submitted", { n: res.done.length }), "success");
+        toast.push(tr(action === "approve" ? "many.approved" : action === "submit" ? "many.submitted" : "setCourse.done", { n: res.done.length }), "success");
       }
       const text = new Map(rows.map((q) => [q.version_id, q.text]));
       await search();
       setNotDone(res.refused.map((r) => ({ id: r.version_id, text: text.get(r.version_id) ?? "", reason: r.reason })));
     } catch (err) {
       setConfirmMany(false);
+      setSettingCourse(false);
       toast.push(err instanceof Error ? err.message : tr("adminQuestions.reviewFailed"), "error");
     } finally {
       setManyBusy(false);
@@ -310,6 +319,7 @@ export default function QuestionBankPage() {
               aria-label={tr("adminQuestions.courseFilter")}
             >
               <option value="">{tr("adminQuestions.anyCourse")}</option>
+              <option value="none">{tr("setCourse.none")}</option>
               {courses.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.label}
@@ -318,7 +328,7 @@ export default function QuestionBankPage() {
             </Select>
           </Field>
           <Field label={tr("adminQuestions.courseOutcome")}>
-            <Select value={coFilter} onChange={(e) => setCoFilter(e.target.value)} aria-label={tr("adminQuestions.courseOutcomeFilter")} disabled={!courseFilter}>
+            <Select value={coFilter} onChange={(e) => setCoFilter(e.target.value)} aria-label={tr("adminQuestions.courseOutcomeFilter")} disabled={!courseFilter || courseFilter === "none"}>
               <option value="">{tr("adminQuestions.anyOutcome")}</option>
               {(filterOutcomes.data?.outcomes ?? []).map((o) => (
                 <option key={o.id} value={o.id}>
@@ -388,7 +398,7 @@ export default function QuestionBankPage() {
         </Card>
       ) : (
         <div className="stack gap-4">
-          {results.some((q) => canApprove(q) || canSubmit(q)) && (
+          {results.some(canTick) && (
             <div className="card card-pad row between gap-3 wrap many-bar" role="region" aria-label={tr("many.region")}>
               <span className="text-sm" aria-live="polite">
                 {ticked.size ? tr("many.ticked", { n: ticked.size }) : tr("many.hint")}
@@ -409,6 +419,11 @@ export default function QuestionBankPage() {
                     {tr("many.submitN", { n: toSubmit.length })}
                   </Button>
                 )}
+                {toCourse.length > 0 && (
+                  <Button size="sm" variant="secondary" disabled={manyBusy || actionId != null} onClick={() => { setNewCourse(""); setSettingCourse(true); }}>
+                    {tr("setCourse.setN", { n: toCourse.length })}
+                  </Button>
+                )}
                 {toApprove.length > 0 && (
                   <Button size="sm" variant="success" icon={<Icon.Check size={16} />} disabled={manyBusy || actionId != null} onClick={() => setConfirmMany(true)}>
                     {tr("many.approveN", { n: toApprove.length })}
@@ -421,12 +436,13 @@ export default function QuestionBankPage() {
             <div key={q.version_id} className="stack gap-2">
               <QuestionCard
                 q={q}
-                selectable={canApprove(q) || canSubmit(q)}
+                selectable={canTick(q)}
                 selected={ticked.has(q.version_id)}
                 onToggle={() => toggle(q.version_id)}
               />
               <div className="row gap-2 wrap" style={{ justifyContent: "flex-end" }}>
                 {actionId === q.version_id && <Spinner />}
+                {!q.course_id && !q.retired && <Badge tone="warning">{tr("setCourse.badge")}</Badge>}
                 {q.retired ? (
                   <>
                     <Badge tone="warning">{tr("retireQuestion.retiredBadge")}</Badge>
@@ -576,6 +592,30 @@ export default function QuestionBankPage() {
         tone="success"
         loading={manyBusy}
       />
+      <Dialog
+        open={settingCourse}
+        onClose={() => setSettingCourse(false)}
+        title={tr("setCourse.title")}
+        actions={
+          <>
+            <Button variant="secondary" onClick={() => setSettingCourse(false)} disabled={manyBusy}>
+              {tr("adminQuestions.cancel")}
+            </Button>
+            <Button onClick={() => void changeMany(toCourse, "course")} loading={manyBusy} disabled={!newCourse}>
+              {tr("setCourse.setN", { n: toCourse.length })}
+            </Button>
+          </>
+        }
+      >
+        <Field label={tr("adminQuestions.course")} hint={tr("setCourse.hint")}>
+          <Select value={newCourse} onChange={(e) => setNewCourse(e.target.value)} aria-label={tr("adminQuestions.course")}>
+            <option value="">{tr("setCourse.choose")}</option>
+            {courses.map((c) => (
+              <option key={c.id} value={c.id}>{c.label}</option>
+            ))}
+          </Select>
+        </Field>
+      </Dialog>
       <SendBackDialog
         open={sendingBack != null}
         busy={actionId != null}

@@ -571,11 +571,11 @@ const SAMPLE =
   "roll_number,full_name,email,programme_code,batch,section,current_semester\n" +
   "23CS001,Asha Rao,asha@student.example.com,BTCSE,2023-27,A,4";
 
-export function StudentRecords({ institutionId }: { institutionId: number }) {
+export function StudentRecords({ institutionId, initialQuery = "" }: { institutionId: number; initialQuery?: string }) {
   const base = `/institutions/${institutionId}`;
   const toast = useToast();
   const batches = useAsync<BatchRow[]>(() => api(`${base}/batches`), [base]);
-  const [filters, setFilters] = useState({ batch_id: "", section_id: "", semester: "", q: "" });
+  const [filters, setFilters] = useState({ batch_id: "", section_id: "", semester: "", q: initialQuery });
   const [query, setQuery] = useState(filters);
   const [page, setPage] = useState(1);
   const params = new URLSearchParams();
