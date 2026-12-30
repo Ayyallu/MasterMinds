@@ -27,7 +27,7 @@ from app.models import (
     ScoreHistory,
     User,
 )
-from app.services import notification_service
+from app.services import notification_service, question_image_service
 from app.services.auth_service import AuthError, record_audit
 
 
@@ -582,19 +582,20 @@ async def student_result(
         row = answers.get(vid)
         given = (row.answer if row else None) or {}
         selected = set(given.get("selected_option_ids") or [])
-        opts = {
+        rows = {
             o.id: o
             for o in (await session.scalars(
                 select(QuestionOption).where(QuestionOption.question_version_id == vid)
             )).all()
         }
-        order = sq.get("option_order") or sorted(opts)
+        order = sq.get("option_order") or sorted(rows)
         qtype = version.type if version else sq.get("type")
         if qtype in DESCRIPTIVE_TYPES:
             # US-11: their own words, the marks and the comment; never the
             # model answer (not even in a practice test, which has none).
+            # US-12: the question's own image, if any.
             written = answer_text(given)
-            questions.append({
+            questions.append(question_image_service.with_image({
                 "version_id": vid,
                 "type": qtype,
                 "text": version.text if version else "",
@@ -605,16 +606,16 @@ async def student_result(
                 "awarded": b["awarded"],
                 "correct": b["correct"],
                 "comment": row.mark_comment if row else None,
-            })
+            }, version))
             continue
         options = []
         for oid in order:
-            if oid not in opts:
+            if oid not in rows:
                 continue
-            item = {"id": oid, "text": opts[oid].text, "selected": oid in selected}
+            item = {"id": oid, "text": rows[oid].text, "selected": oid in selected}
             if practice:
-                item["is_correct"] = bool(opts[oid].is_correct)
-            options.append(item)
+                item["is_correct"] = bool(rows[oid].is_correct)
+            options.append(question_image_service.with_image(item, rows[oid]))
         line = {
             "version_id": vid,
             "type": version.type if version else sq.get("type"),
@@ -630,7 +631,7 @@ async def student_result(
             line["correct_answer"] = version.numerical_answer if version else None
             line["tolerance"] = version.numerical_tolerance if version else None
             line["explanation"] = version.explanation if version else None
-        questions.append(line)
+        questions.append(question_image_service.with_image(line, version))
     return {
         "attempt_id": attempt_id,
         "exam_id": attempt.exam_id,

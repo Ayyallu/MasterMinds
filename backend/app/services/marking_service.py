@@ -24,7 +24,7 @@ from app.models import (
     QuestionVersion,
     User,
 )
-from app.services import scoring_service
+from app.services import question_image_service, scoring_service
 from app.services.auth_service import AuthError, record_audit
 
 PUBLISHED = "Results are published. Change the score with a correction instead."
@@ -103,6 +103,8 @@ async def marking_queue(session: AsyncSession, institution_id: int, exam_id: int
             "text": v.text,
             "marks": v.marks,
             "model_answer": v.model_answer,
+            # US-12: the question's image, as the students saw it.
+            "image": question_image_service.image_out(v.image_id, v.image_alt),
             "needs_marking": sum(1 for r in answers if r["marks_awarded"] is None),
             "answers": answers,
         })
