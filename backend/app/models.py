@@ -1385,6 +1385,13 @@ class Exam(Base):
     )
     exam_type: Mapped[str | None] = mapped_column(String(24), nullable=True)
     weightage: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True)
+    # US-108: a supplementary exam names its (held, regular) original exam and a
+    # pass mark in marks of the original; see services/exam_audience.py.
+    original_exam_id: Mapped[int | None] = mapped_column(
+        ForeignKey("exams.id", ondelete="CASCADE", name="fk_exams_original_exam_id"),
+        nullable=True, index=True,
+    )
+    pass_mark: Mapped[Decimal | None] = mapped_column(Numeric(7, 2), nullable=True)
 
     # Blueprint
     num_questions: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
