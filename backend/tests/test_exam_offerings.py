@@ -55,7 +55,7 @@ async def _visible(client, headers):
 
 async def test_core_offering_exam_reaches_exactly_its_sections(client, factory, sessionmaker):
     c = await _college(client, factory)
-    await _approved_questions(sessionmaker, c["inst"].id, 3)
+    await _approved_questions(sessionmaker, c["inst"].id, 3, c["cs301"])
     off = (await client.post(f"{c['base']}/offerings", json={
         "course_id": c["cs301"], "term_id": c["term"], "section_ids": [c["sec"]["A"], c["sec"]["B"]],
         "faculty_user_ids": [c["rao"].id]}, headers=c["h"])).json()
@@ -85,7 +85,7 @@ async def test_core_offering_exam_reaches_exactly_its_sections(client, factory, 
 
 async def test_elective_exam_reaches_only_registered_students(client, factory, sessionmaker):
     c = await _college(client, factory)
-    await _approved_questions(sessionmaker, c["inst"].id, 3)
+    await _approved_questions(sessionmaker, c["inst"].id, 3, c["cs351"])
     oid = (await client.post(f"{c['base']}/offerings", json={
         "course_id": c["cs351"], "term_id": c["term"], "registration_mode": "selected",
         "section_ids": list(c["sec"].values())}, headers=c["h"])).json()["id"]

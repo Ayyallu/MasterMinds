@@ -234,6 +234,9 @@ export default function ExamDetailPage() {
             ) : (
               <Row label={tr("adminExamsExamId.weightage")} value={exam.weightage != null ? `${exam.weightage}%` : tr("adminExamsExamId.notSet")} />
             )}
+            {exam.chosen_question_ids && exam.chosen_question_ids.length > 0 && (
+              <Row label={tr("examChoice.title")} value={String(exam.chosen_question_ids.length)} />
+            )}
             <Row label={tr("adminExamsExamId.timeZone")} value={exam.timezone} />
             <Row label={tr("adminExamsExamId.starts")} value={exam.start_at ? formatInZone(exam.start_at, exam.timezone) : tr("adminExamsExamId.notScheduled")} />
             <Row label={tr("adminExamsExamId.ends")} value={exam.end_at ? formatInZone(exam.end_at, exam.timezone) : tr("adminExamsExamId.notScheduled")} />
@@ -293,7 +296,15 @@ export default function ExamDetailPage() {
               {preview.length === 0 ? (
                 <p className="muted text-sm">{tr("adminExamsExamId.noQuestionsPinnedYetQuestions")}</p>
               ) : (
-                preview.map((q, i) => <QuestionCard key={q.version_id} q={q} index={i} />)
+                <>
+                  {!exam.frozen && <Alert tone="info">{tr("examChoice.previewBefore")}</Alert>}
+                  {preview.map((q, i) => (
+                    <div key={q.version_id} className="stack gap-2">
+                      {q.unavailable && <Alert tone="warning">{tr("examChoice.unavailableHint")}</Alert>}
+                      <QuestionCard q={q} index={i} />
+                    </div>
+                  ))}
+                </>
               )}
             </div>
           )}

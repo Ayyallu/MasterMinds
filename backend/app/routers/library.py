@@ -80,7 +80,8 @@ async def adopt(
 ):
     try:
         result = await library_service.adopt(
-            session, institution_id, current.id, payload.version_ids, payload.topic_id
+            session, institution_id, current.id, payload.version_ids, payload.topic_id,
+            payload.course_id,
         )
     except AuthError as exc:
         raise _err(exc)
@@ -94,8 +95,11 @@ async def list_adopted(
     _: CurrentUser = Depends(require_institution_staff()),
     session: AsyncSession = Depends(get_session),
 ):
-    versions = await library_service.list_adopted(session, institution_id)
-    return await _serialize_all(session, versions)
+    rows = await library_service.list_adopted(session, institution_id)
+    out = await _serialize_all(session, [v for v, _ in rows])
+    for item, (_, course_id) in zip(out, rows):
+        item["course_id"] = course_id
+    return out
 
 
 @router.delete("/library/adopted/{version_id}", status_code=204)

@@ -10,6 +10,7 @@ import {
   Alert,
   Button,
   Card,
+  Dialog,
   EmptyState,
   Badge,
   Field,
@@ -21,6 +22,7 @@ import {
   Tabs,
   useToast,
 } from "@/components/ui";
+import { useCourseOptions } from "@/lib/outcomes";
 import { hasRole } from "@/lib/session";
 import { tr } from "@/lib/i18n";
 
@@ -41,15 +43,19 @@ export default function GlobalLibraryPage() {
   const [subject, setSubject] = useState("");
   // Institution staff can adopt approved global questions into their own pool.
   const institutionId = me.active_institution_id;
-  const [adopted, setAdopted] = useState<Set<number>>(new Set());
+  // Version id -> the course it is used for (US-114), null when not chosen yet.
+  const [adopted, setAdopted] = useState<Map<number, number | null>>(new Map());
+  const courses = useCourseOptions(institutionId);
+  const [placing, setPlacing] = useState<number | null>(null);
+  const [placeCourse, setPlaceCourse] = useState("");
 
   const loadAdopted = useCallback(async () => {
     if (!institutionId) return;
     try {
       const rows = await api<QuestionVersion[]>(`/institutions/${institutionId}/library/adopted`);
-      setAdopted(new Set(rows.map((r) => r.version_id)));
+      setAdopted(new Map(rows.map((r) => [r.version_id, r.course_id ?? null])));
     } catch {
-      setAdopted(new Set());
+      setAdopted(new Map());
     }
   }, [institutionId]);
 
@@ -57,15 +63,16 @@ export default function GlobalLibraryPage() {
     void loadAdopted();
   }, [loadAdopted]);
 
-  async function toggleAdopt(versionId: number) {
+  async function changePool(versionId: number, courseId: number | null) {
     if (!institutionId) return;
     setActionId(versionId);
     try {
-      if (adopted.has(versionId)) {
+      if (courseId === null) {
         await api(`/institutions/${institutionId}/library/adopted/${versionId}`, { method: "DELETE" });
         toast.push(tr("adminGlobal.removedFromYourExamPool"), "info");
       } else {
-        await api(`/institutions/${institutionId}/library/adopt`, { method: "POST", body: { version_ids: [versionId] } });
+        await api(`/institutions/${institutionId}/library/adopt`, { method: "POST", body: { version_ids: [versionId], course_id: courseId } });
+        setPlacing(null);
         toast.push(tr("adminGlobal.addedToYourExamPool"), "success");
       }
       await loadAdopted();
@@ -205,12 +212,25 @@ export default function GlobalLibraryPage() {
                     <div className="row gap-2 wrap" style={{ justifyContent: "flex-end" }}>
                       {actionId === q.version_id && <Spinner />}
                       {adopted.has(q.version_id) && <Badge tone="success">{tr("adminGlobal.inYourExamPool")}</Badge>}
+                      {adopted.has(q.version_id) && (
+                        <>
+                          <Badge tone={adopted.get(q.version_id) ? "neutral" : "warning"}>
+                            {adopted.get(q.version_id) ? courses.find((c) => c.id === adopted.get(q.version_id))?.label ?? tr("setCourse.other") : tr("setCourse.badge")}
+                          </Badge>
+                          <Button size="sm" variant="ghost" disabled={actionId != null} onClick={() => { setPlaceCourse(String(adopted.get(q.version_id) ?? "")); setPlacing(q.version_id); }}>
+                            {tr("setCourse.set")}
+                          </Button>
+                        </>
+                      )}
                       <Button
                         size="sm"
                         variant={adopted.has(q.version_id) ? "secondary" : "primary"}
                         icon={adopted.has(q.version_id) ? undefined : <Icon.Plus size={16} />}
                         disabled={actionId != null}
-                        onClick={() => toggleAdopt(q.version_id)}
+                        onClick={() => {
+                          if (adopted.has(q.version_id)) void changePool(q.version_id, null);
+                          else { setPlaceCourse(""); setPlacing(q.version_id); }
+                        }}
                       >
                         {adopted.has(q.version_id) ? tr("adminGlobal.removeFromPool") : tr("adminGlobal.addToMyExamPool")}
                       </Button>
@@ -227,6 +247,30 @@ export default function GlobalLibraryPage() {
           {job && <JobResult job={job} reviewHref="#" />}
         </div>
       )}
+      <Dialog
+        open={placing != null}
+        onClose={() => setPlacing(null)}
+        title={tr("setCourse.placeTitle")}
+        actions={
+          <>
+            <Button variant="secondary" onClick={() => setPlacing(null)} disabled={actionId != null}>
+              {tr("examForm.cancel")}
+            </Button>
+            <Button loading={actionId != null} disabled={!placeCourse} onClick={() => placing != null && void changePool(placing, Number(placeCourse))}>
+              {placing != null && adopted.has(placing) ? tr("setCourse.set") : tr("adminGlobal.addToMyExamPool")}
+            </Button>
+          </>
+        }
+      >
+        <Field label={tr("adminQuestions.course")} hint={courses.length ? tr("setCourse.placeHint") : tr("setCourse.noCourses")}>
+          <Select value={placeCourse} onChange={(e) => setPlaceCourse(e.target.value)} aria-label={tr("adminQuestions.course")}>
+            <option value="">{tr("setCourse.choose")}</option>
+            {courses.map((c) => (
+              <option key={c.id} value={c.id}>{c.label}</option>
+            ))}
+          </Select>
+        </Field>
+      </Dialog>
       <SendBackDialog
         open={sendingBack != null}
         busy={actionId != null}

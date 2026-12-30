@@ -64,6 +64,9 @@ class ExamDetail extends StaffExam {
       ),
   ];
 
+  /// US-115: how many questions were chosen by hand, on the website.
+  late final int chosen = (json['chosen_question_ids'] as List<Object?>? ?? const []).length;
+
   static ExamDetail parse(Object? json) => readJson(json, (j) {
     final exam = ExamDetail.fromJson(j);
     // Reads every value now, so that a wrong shape is an error here.
@@ -77,7 +80,7 @@ class ExamDetail extends StaffExam {
       exam.minutes,
       exam.attempts,
       exam.lateEntry, //
-      exam.negativeMarking, exam.randomize, exam.zone, exam.sentBackBecause, exam.rules,
+      exam.negativeMarking, exam.randomize, exam.zone, exam.sentBackBecause, exam.rules, exam.chosen,
     ].length;
     return exam;
   });

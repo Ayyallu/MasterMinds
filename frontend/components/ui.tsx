@@ -347,12 +347,15 @@ export function Dialog({
   title,
   children,
   actions,
+  wide = false,
 }: {
   open: boolean;
   onClose: () => void;
   title: ReactNode;
   children: ReactNode;
   actions?: ReactNode;
+  /** For lists to choose from. */
+  wide?: boolean;
 }) {
   useEffect(() => {
     if (!open) return;
@@ -367,7 +370,7 @@ export function Dialog({
   return (
     <div className="dialog-overlay" onMouseDown={onClose}>
       <div
-        className="dialog"
+        className={wide ? "dialog dialog-wide" : "dialog"}
         role="dialog"
         aria-modal="true"
         aria-label={typeof title === "string" ? title : undefined}

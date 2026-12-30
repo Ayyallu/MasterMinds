@@ -3,8 +3,10 @@
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { Icon } from "./icons";
-import { Alert, Button, Dialog, Field, Input, Select } from "./ui";
+import { Alert, Badge, Button, Dialog, Field, Input, Select } from "./ui";
 import { BLOOM_LEVELS, useOutcomes } from "@/lib/outcomes";
+import { ExamQuestionPicker, type ChosenQuestion } from "./ExamQuestionPicker";
+import { MathText } from "./MathText";
 import { tr } from "@/lib/i18n";
 
 type Rule = {
@@ -67,6 +69,7 @@ export type EditableExam = {
     bloom_level?: string | null;
     co_id?: number | null;
   }[];
+  chosen_question_ids?: number[];
 };
 
 /** Create-exam dialog, or edit a draft when `initial` is given. */
@@ -108,8 +111,15 @@ export function ExamForm({
           bloom_level: r.bloom_level ?? "",
           co_id: r.co_id ?? null,
         }))
-      : [{ count: 10, type: "", difficulty: "" }],
+      : initial?.chosen_question_ids?.length
+        ? []
+        : [{ count: 10, type: "", difficulty: "" }],
   );
+  const [rulesTouched, setRulesTouched] = useState(editing);
+  // US-115: questions chosen by hand; null while (or when) they could not be loaded.
+  const chosenBefore = initial?.chosen_question_ids?.length ?? 0;
+  const [chosen, setChosen] = useState<ChosenQuestion[] | null>(chosenBefore ? null : []);
+  const [picking, setPicking] = useState(false);
   // US-42: rules can ask for a Course Outcome of the offering's course.
   const courseId = offerings.find((o) => String(o.id) === offeringId)?.course_id ?? null;
   const outcomeList = useOutcomes(institutionId, courseId);
@@ -137,6 +147,35 @@ export function ExamForm({
       .finally(() => { if (active) setOfferingsLoading(false); });
     return () => { active = false; };
   }, [institutionId]);
+
+  const examId = initial?.id;
+  useEffect(() => {
+    if (!examId || !chosenBefore) return;
+    let active = true;
+    api<ChosenQuestion[]>(`/institutions/${institutionId}/exams/${examId}/preview`)
+      .then((rows) => { if (active) setChosen(rows); })
+      .catch((err) => { if (active) setError(err instanceof Error ? err.message : tr("examChoice.couldNotLoad")); });
+    return () => { active = false; };
+  }, [institutionId, examId, chosenBefore]);
+
+  function changeRules(change: (p: Rule[]) => Rule[]) {
+    setRulesTouched(true);
+    setRules(change);
+  }
+
+  function chooseOffering(id: string) {
+    const course = offerings.find((o) => String(o.id) === id)?.course_id ?? null;
+    // Questions belong to one course.
+    if (course !== courseId) setChosen([]);
+    setOfferingId(id);
+  }
+
+  function takeChosen(list: ChosenQuestion[]) {
+    setChosen(list);
+    setPicking(false);
+    // The rule that a new exam starts with was not asked for.
+    if (list.length && !rulesTouched) setRules([]);
+  }
 
   // US-108: the held, regular exams of the chosen offering can be supplemented
   // (never a practice test, US-106).
@@ -184,6 +223,10 @@ export function ExamForm({
       setError(tr("examForm.enterAWeightageBetween0"));
       return;
     }
+    if (rules.length === 0 && chosen?.length === 0) {
+      setError(tr("examChoice.chooseOrAddRule"));
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -212,6 +255,8 @@ export function ExamForm({
           // Omitted on create: the server uses the institution's time zone.
           ...(initial?.timezone ? { timezone: initial.timezone } : {}),
           distribution,
+          // Left out when they could not be loaded: the server keeps them.
+          ...(chosen && (editing || chosen.length) ? { chosen_question_ids: chosen.map((q) => q.question_id) } : {}),
         },
       });
       onCreated(exam);
@@ -222,8 +267,26 @@ export function ExamForm({
     }
   }
 
-  const totalQuestions = rules.reduce((n, r) => n + (r.count || 0), 0);
+  const byRule = rules.reduce((n, r) => n + (r.count || 0), 0);
+  const chosenCount = chosen ? chosen.length : chosenBefore;
+  const totalQuestions = byRule + chosenCount;
   const practice = examType === PRACTICE;
+
+  // In place of the form, which keeps its entries, so that Escape closes only this.
+  if (picking) {
+    return (
+      <ExamQuestionPicker
+        institutionId={institutionId}
+        offeringId={Number(offeringId)}
+        examId={initial?.id}
+        practice={practice}
+        outcomes={courseOutcomes}
+        chosen={chosen ?? []}
+        onClose={() => setPicking(false)}
+        onDone={takeChosen}
+      />
+    );
+  }
 
   return (
     <Dialog
@@ -249,7 +312,7 @@ export function ExamForm({
           <Select
             required
             value={offeringId}
-            onChange={(e) => setOfferingId(e.target.value)}
+            onChange={(e) => chooseOffering(e.target.value)}
             aria-label={tr("examForm.courseOffering")}
             disabled={offeringsLoading || offerings.length === 0}
           >
@@ -364,7 +427,49 @@ export function ExamForm({
           </Field>
         </div>
 
-        <Field label={tr("examForm.blueprintQuestion", { totalQuestions })} hint={tr("examForm.eachRuleDrawsApprovedQuestions")}>
+        <Field
+          label={chosenCount ? tr("examChoice.chosenCount", { n: chosenCount }) : tr("examChoice.title")}
+          hint={tr("examChoice.hint")}
+        >
+          <div className="stack gap-2">
+            {chosen === null ? (
+              <p className="muted text-sm" style={{ margin: 0 }}>{tr("common.loading")}</p>
+            ) : (
+              <>
+                {chosen.length > 0 && (
+                  <ol className="chosen-list" aria-label={tr("examChoice.title")}>
+                    {chosen.map((q, i) => (
+                      <li key={q.question_id}>
+                        <span className="muted text-sm">{i + 1}</span>
+                        <span className="chosen-text text-sm" title={q.text}><MathText text={q.text} /></span>
+                        {q.unavailable && <Badge tone="warning">{tr("examChoice.unavailable")}</Badge>}
+                        <span className="muted text-sm">{tr("questionView.mark", { marks: q.marks })}</span>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="btn-icon"
+                          aria-label={tr("examChoice.removeN", { n: i + 1 })}
+                          onClick={() => setChosen(chosen.filter((x) => x.question_id !== q.question_id))}
+                        >
+                          <Icon.Close size={16} />
+                        </Button>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+                <div>
+                  <Button type="button" variant="secondary" size="sm" icon={<Icon.Search size={16} />} disabled={!offeringId} onClick={() => setPicking(true)}>
+                    {chosen.length ? tr("examChoice.change") : tr("examChoice.choose")}
+                  </Button>
+                  {!offeringId && <span className="muted text-sm" style={{ marginInlineStart: "var(--s-3)" }}>{tr("examChoice.offeringFirst")}</span>}
+                </div>
+              </>
+            )}
+          </div>
+        </Field>
+
+        <Field label={tr("examForm.blueprintQuestion", { totalQuestions: byRule })} hint={tr("examForm.eachRuleDrawsApprovedQuestions")}>
           <div className="stack gap-2">
             {rules.map((r, i) => (
               <div key={i} className="row gap-2 wrap">
@@ -372,13 +477,13 @@ export function ExamForm({
                   type="number"
                   min={1}
                   value={r.count}
-                  onChange={(e) => setRules((p) => p.map((x, idx) => (idx === i ? { ...x, count: Math.max(1, Number(e.target.value) || 1) } : x)))}
+                  onChange={(e) => changeRules((p) => p.map((x, idx) => (idx === i ? { ...x, count: Math.max(1, Number(e.target.value) || 1) } : x)))}
                   aria-label={tr("examForm.ruleCount", { v: i + 1 })}
                   style={{ width: 80 }}
                 />
                 <Select
                   value={r.type}
-                  onChange={(e) => setRules((p) => p.map((x, idx) => (idx === i ? { ...x, type: e.target.value } : x)))}
+                  onChange={(e) => changeRules((p) => p.map((x, idx) => (idx === i ? { ...x, type: e.target.value } : x)))}
                   aria-label={tr("examForm.ruleType", { v: i + 1 })}
                   style={{ width: 150 }}
                 >
@@ -392,7 +497,7 @@ export function ExamForm({
                 </Select>
                 <Select
                   value={r.difficulty}
-                  onChange={(e) => setRules((p) => p.map((x, idx) => (idx === i ? { ...x, difficulty: e.target.value } : x)))}
+                  onChange={(e) => changeRules((p) => p.map((x, idx) => (idx === i ? { ...x, difficulty: e.target.value } : x)))}
                   aria-label={tr("examForm.ruleDifficulty", { v: i + 1 })}
                   style={{ width: 130 }}
                 >
@@ -403,7 +508,7 @@ export function ExamForm({
                 </Select>
                 <Select
                   value={r.bloom_level ?? ""}
-                  onChange={(e) => setRules((p) => p.map((x, idx) => (idx === i ? { ...x, bloom_level: e.target.value } : x)))}
+                  onChange={(e) => changeRules((p) => p.map((x, idx) => (idx === i ? { ...x, bloom_level: e.target.value } : x)))}
                   aria-label={tr("examForm.ruleBloomsLevel", { v: i + 1 })}
                   style={{ width: 150 }}
                 >
@@ -417,7 +522,7 @@ export function ExamForm({
                 {courseOutcomes.length > 0 && (
                   <Select
                     value={r.co_id ? String(r.co_id) : ""}
-                    onChange={(e) => setRules((p) => p.map((x, idx) => (idx === i ? { ...x, co_id: e.target.value ? Number(e.target.value) : null } : x)))}
+                    onChange={(e) => changeRules((p) => p.map((x, idx) => (idx === i ? { ...x, co_id: e.target.value ? Number(e.target.value) : null } : x)))}
                     aria-label={tr("examForm.ruleCourseOutcome", { v: i + 1 })}
                     style={{ width: 130 }}
                   >
@@ -429,20 +534,25 @@ export function ExamForm({
                     ))}
                   </Select>
                 )}
-                {rules.length > 1 && (
-                  <Button type="button" variant="ghost" size="sm" className="btn-icon" aria-label={tr("examForm.removeRule")} onClick={() => setRules((p) => p.filter((_, idx) => idx !== i))}>
+                {(rules.length > 1 || chosenCount > 0) && (
+                  <Button type="button" variant="ghost" size="sm" className="btn-icon" aria-label={tr("examForm.removeRule")} onClick={() => changeRules((p) => p.filter((_, idx) => idx !== i))}>
                     <Icon.Close size={16} />
                   </Button>
                 )}
               </div>
             ))}
             <div>
-              <Button type="button" variant="ghost" size="sm" icon={<Icon.Plus size={16} />} onClick={() => setRules((p) => [...p, { count: 5, type: "", difficulty: "" }])}>
+              <Button type="button" variant="ghost" size="sm" icon={<Icon.Plus size={16} />} onClick={() => changeRules((p) => [...p, { count: 5, type: "", difficulty: "" }])}>
                 {tr("examForm.addRule")}
               </Button>
             </div>
           </div>
         </Field>
+        {chosenCount > 0 && byRule > 0 && (
+          <p className="text-sm" style={{ margin: 0 }} aria-live="polite">
+            {tr("examChoice.total", { total: totalQuestions, chosen: chosenCount, rules: byRule })}
+          </p>
+        )}
 
         <div className="row gap-4 wrap">
           <label className="row gap-2 text-sm">

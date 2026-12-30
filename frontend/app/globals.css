@@ -871,7 +871,23 @@ input[type="radio"] {
   overflow: auto;
   animation: dialog-in 280ms var(--ease-out);
 }
-.dialog-pad { padding: var(--s-6); }
+.dialog-wide { max-width: 860px; }
+/* A long list to choose from: what is chosen and the button stay in view. */
+.dialog-wide .dialog-actions {
+  position: sticky;
+  bottom: 0;
+  margin: var(--s-6) calc(-1 * var(--pad)) calc(-1 * var(--pad));
+  padding: var(--s-4) var(--pad);
+  background: var(--bg-surface);
+  border-top: 1px solid var(--border);
+  align-items: center;
+  flex-wrap: wrap;
+}
+.chosen-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--r-md); max-height: 260px; overflow: auto; }
+.chosen-list li { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-3); }
+.chosen-list li + li { border-top: 1px solid var(--border); }
+.chosen-list .chosen-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dialog-pad { --pad: var(--s-6); padding: var(--pad); }
 .dialog-title { font-size: var(--text-lg); font-weight: 700; margin-bottom: var(--s-2); }
 .dialog-actions {
   display: flex;
@@ -1448,7 +1464,7 @@ input[type="radio"] {
   .content { padding: var(--s-5) var(--s-4); }
   .page { padding: var(--s-5) var(--s-4); }
   h1, .page-title { font-size: var(--text-xl); }
-  .card-pad, .dialog-pad { padding: var(--s-5); }
+  .card-pad, .dialog-pad { --pad: var(--s-5); padding: var(--s-5); }
 }
 
 /* Student header: institution chip sits between brand and user */

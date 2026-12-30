@@ -295,7 +295,7 @@ export function GenerateForm({
     await run(async () => {
       const res = await api<{ adopted: number; already_adopted: number }>(`${libraryBase}/adopt`, {
         method: "POST",
-        body: { version_ids: picked.map((q) => q.version_id) },
+        body: { version_ids: picked.map((q) => q.version_id), ...(courseId ? { course_id: Number(courseId) } : {}) },
       });
       onReused?.(res.adopted);
       toast.push(tr("aiGenerate.addedQuestionFromTheShared", { length: picked.length }), "success");

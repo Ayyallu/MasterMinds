@@ -32,6 +32,7 @@ from app.schemas_questions import (
     QuestionSearch,
     TagsUpdate,
     TopicCreate,
+    SetCourse,
     VersionIds,
 )
 from app.services import (
@@ -196,6 +197,24 @@ async def submit_many(
 ):
     """US-110: submit up to 50 drafts for review."""
     result = await question_service.submit_many(session, institution_id, payload.version_ids, current.id)
+    await session.commit()
+    return result
+
+
+@router.post("/versions/set-course")
+async def set_course(
+    institution_id: int,
+    payload: SetCourse,
+    current: CurrentUser = Depends(require_institution_staff()),
+    session: AsyncSession = Depends(get_session),
+):
+    """US-114: set the course of up to 50 questions that have none."""
+    try:
+        result = await question_service.set_course(
+            session, institution_id, payload.version_ids, payload.course_id, current
+        )
+    except AuthError as exc:
+        raise _err(exc)
     await session.commit()
     return result
 

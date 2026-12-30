@@ -214,6 +214,34 @@ void main() {
     expect(find.text('Edit'), findsNothing);
   });
 
+  testWidgets('questions chosen on the website stay, unless the course changes', (tester) async {
+    await open(tester, '/staff/exams');
+    app.api.on['GET $path/9'] = (_) => (
+      200,
+      {
+        ...exam(),
+        'distribution': <Object>[],
+        'chosen_question_ids': [4, 6],
+      },
+    );
+    app.api.on['PUT $path/9'] = (_) => (200, exam());
+    await app.go(tester, '/staff/exams/9/edit');
+    await scrollTo(tester, find.text('2 questions chosen by hand'));
+    // No rule is needed, and the choice is not sent, so the server keeps it.
+    await tapOn(tester, find.widgetWithText(FilledButton, 'Save changes'));
+    final sent = app.api.bodyOf('PUT $path/9');
+    expect(sent['distribution'], isEmpty);
+    expect(sent.containsKey('chosen_question_ids'), isFalse);
+
+    await app.go(tester, '/staff/exams/9/edit');
+    await tapOn(tester, find.widgetWithText(PickField, 'Course offering'));
+    await tapOn(tester, find.textContaining('CS302'));
+    expect(find.text('2 questions chosen by hand'), findsNothing);
+    await tapOn(tester, find.widgetWithText(FilledButton, 'Save changes'));
+    expect(find.text('Choose questions or add a rule.'), findsOneWidget);
+    expect(app.api.to('PUT $path/9'), hasLength(1));
+  });
+
   testWidgets('entries of an exam that somebody else changed are not used', (tester) async {
     await open(tester, '/staff/exams/9/edit');
     await type(tester, 'Exam title', 'Mine');

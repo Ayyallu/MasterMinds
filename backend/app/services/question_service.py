@@ -13,6 +13,7 @@ from app.models import (
     QuestionStatus,
     QuestionType,
     QuestionVersion,
+    RoleName,
 )
 from app.services import notification_service, outcome_service, question_image_service, tenant_refs
 from app.schemas_exams import PRACTICE_OBJECTIVE_MSG
@@ -444,6 +445,38 @@ async def submit_many(
     )
 
 
+async def set_course(
+    session: AsyncSession, institution_id: int, version_ids: list[int], course_id: int, current
+) -> dict:
+    """US-114: an exam draws only questions of its course, so older questions
+    without one can get it afterwards. Only an empty course is filled, by a
+    College Admin or the author; nothing the students see changes, so the
+    version keeps its review and stays pinned where it is."""
+    course = await outcome_service.teachable_course(session, current, institution_id, course_id)
+    is_admin = current.is_super_admin or RoleName.institution_admin.value in current.roles
+    done: list[int] = []
+    refused: list[dict] = []
+    for version_id in sorted(set(version_ids)):
+        try:
+            v = await _get_version(session, institution_id, version_id, lock=True)
+            if v.course_id is not None:
+                raise AuthError("This question already has a course", 409)
+            if not is_admin and v.created_by_user_id != current.id:
+                raise AuthError("Only its author or a College Admin can set the course", 403)
+        except AuthError as exc:
+            refused.append({"version_id": version_id, "reason": exc.message})
+            continue
+        v.course_id = course.id
+        done.append(version_id)
+    if done:
+        await record_audit(
+            session, "question.course_set", actor_user_id=current.id,
+            institution_id=institution_id, target=f"course:{course.id}",
+            detail={"course_id": course.id, "version_ids": done},
+        )
+    return {"done": done, "refused": refused}
+
+
 async def review_global_version(
     session: AsyncSession, version_id: int, reviewer_id: int, approve: bool,
     *, reason: str | None = None,
@@ -558,6 +591,8 @@ async def search(
         stmt = stmt.where(QuestionVersion.bloom_level == filters.bloom_level.value)
     if getattr(filters, "practice", None) is not None:
         stmt = stmt.where(Question.allowed_in_practice.is_(bool(filters.practice)))
+    if getattr(filters, "no_course", False):
+        stmt = stmt.where(QuestionVersion.course_id.is_(None))
     stmt = apply_classification_filters(stmt, filters)
     # Bound result sets so a large question bank cannot be dumped in one call.
     res = await session.execute(stmt.order_by(QuestionVersion.id).limit(MAX_SEARCH_ROWS))

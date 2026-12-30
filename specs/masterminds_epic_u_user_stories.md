@@ -1,6 +1,6 @@
 # MasterMinds user stories: Epic U, faster start, safer exams, quicker marking (2026-12-30)
 
-Owner request (2026-12-30): write the stories for question paper import, a live exam screen and AI help with marking. Status: all five built (2026-12-30). US-111 still needs a test with 10 real papers, and US-113 a comparison with 100 marked answers, both with a real AI model. Owner answers of 2026-12-30 are at the end.
+Owner request (2026-12-30): write the stories for question paper import, a live exam screen and AI help with marking. Status: all built (2026-12-30); US-114 and US-115 were added the same day. US-111 still needs a test with 10 real papers, and US-113 a comparison with 100 marked answers, both with a real AI model. Owner answers of 2026-12-30 are at the end.
 
 Import is split into three stories, because each is useful alone and the first needs no AI.
 
@@ -11,6 +11,8 @@ Import is split into three stories, because each is useful alone and the first n
 | 3 | US-111 Import a question paper from Word or PDF | P1 | L | US-109's check screen, AI providers (US-59), budgets (US-37), PDF text (US-43) |
 | 4 | US-112 Live exam screen | P1 | M | attempts (Phase 7), exam report, extra time (US-17) |
 | 5 | US-113 AI suggests marks for written answers | P2 | L | manual marking (US-11), AI providers, budgets |
+| 6 | US-114 Exams use only their own course's questions | P0 | S | exams on course offerings (US-32), global library |
+| 7 | US-115 Choose exam questions by hand | P1 | M | US-114, exam approval |
 
 Personas: Faculty, Head of Department (HoD), College Admin, Student. Lines marked "Proposed" are my defaults for the owner to change.
 
@@ -257,6 +259,70 @@ Personas: Faculty, Head of Department (HoD), College Admin, Student. Lines marke
 - **Before any real use:** compare suggestions with marks given by faculty on at least 100 sample answers. Proposed target: within 1 mark out of 10 for 85% of answers. If no model reaches it, the setting stays off.
 - Built: only answers of attempts that started while the setting was on are sent, because only those students were told. At most 200 answers per request.
 - Web only, because marking is on the website.
+
+---
+
+## User Story US-114 (Pri P0, built)
+- **Summary:** An exam uses only questions of its own course.
+
+### Use Case
+- **As** Faculty who write a blueprint
+- **I want to** get only questions of my course
+- **so that** my students never see a question of another subject
+
+### Acceptance Criteria
+- **Scenario:** A rule with no other filter.
+  - **Given:** approved questions of CS301 and CS351
+  - **When:** a CS301 exam with "5 questions, any type" is approved
+  - **Then:** all 5 are CS301 questions, or approval says how many are missing
+- **Scenario:** Older questions without a course.
+  - **Given:** approved questions with no course
+  - **When:** I tick them in the question bank and press "Set course"
+  - **Then:** they can be drawn, and stay approved
+- **Scenario:** A shared question.
+  - **Given:** I add a question from the global library
+  - **When:** I choose the course it is for
+  - **Then:** only exams of that course draw it
+
+### Notes
+- Exams that are already approved keep their questions.
+- A question with two approved versions counts once, with the newer one.
+
+---
+
+## User Story US-115 (Pri P1, built)
+- **Summary:** Choose the exact questions of an exam.
+
+### Use Case
+- **As** Faculty
+- **I want to** tick the questions of my exam
+- **so that** I decide what is asked and do not repeat last year's paper
+
+### Acceptance Criteria
+- **Scenario:** Choose.
+  - **Given:** a draft exam with a course offering
+  - **When:** I press "Choose questions", search and tick 12 questions
+  - **Then:** the form lists them with their marks, and I can remove each one
+- **Scenario:** Chosen and drawn together.
+  - **Given:** 12 chosen questions and a rule for 5
+  - **When:** the exam is approved
+  - **Then:** it has the 12 chosen questions first and 5 others of the course
+- **Scenario:** Not the same as last time.
+  - **Given:** questions that earlier exams of the course used
+  - **When:** I look through the list
+  - **Then:** each shows where it was used, and I can list only unused ones
+- **Scenario:** The approver sees the choice.
+  - **Given:** an exam awaiting approval
+  - **When:** the College Admin or HoD opens the preview
+  - **Then:** they see the chosen questions, without answers
+- **Scenario:** A chosen question is retired.
+  - **Given:** a chosen question that was retired later
+  - **When:** the exam is approved
+  - **Then:** approval stops and names the question
+
+### Notes
+- When a correction of a chosen question is approved before the exam is, the corrected version is used.
+- Choosing is on the website; the app shows how many are chosen and keeps them.
 
 ---
 

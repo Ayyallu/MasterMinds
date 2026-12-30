@@ -28,7 +28,7 @@ async def _headers(client, email, password="Password123!"):
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
 
 
-async def _approved_questions(sessionmaker, institution_id, n):
+async def _approved_questions(sessionmaker, institution_id, n, course_id=None):
     async with sessionmaker() as s:
         for i in range(n):
             q = Question(institution_id=institution_id, is_global=False)
@@ -36,7 +36,7 @@ async def _approved_questions(sessionmaker, institution_id, n):
             await s.flush()
             v = QuestionVersion(
                 question_id=q.id, version_no=1, type="single_mcq",
-                text=f"Q{i}", difficulty="easy", marks=2,
+                text=f"Q{i}", difficulty="easy", marks=2, course_id=course_id,
                 status=QuestionStatus.approved.value,
             )
             s.add(v)

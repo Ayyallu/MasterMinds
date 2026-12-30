@@ -369,7 +369,10 @@ class _ExamDetailScreenState extends ConsumerState<ExamDetailScreen> {
           Text(context.tr('adminExamsExamId.noQuestionsPinnedYetQuestions'), style: mutedText(context)),
         ],
         AsyncData(:final value) => [
-          CoverageCard(value.coverage),
+          if (value.coverage.marks > 0)
+            CoverageCard(value.coverage)
+          else
+            Notice(context.tr('examChoice.previewBefore'), isError: false),
           for (final (i, question) in value.questions.indexed) _Question(question, number: i + 1),
         ],
         AsyncError(isLoading: false) => [

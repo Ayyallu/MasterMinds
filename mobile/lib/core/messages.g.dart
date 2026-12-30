@@ -321,7 +321,7 @@ const websiteMessages = <String, Map<String, String>>{
     'adminExamsExamId.manual': 'Manual',
     'adminExamsExamId.no': 'No',
     'adminExamsExamId.noQuestionsPinnedYetQuestions':
-        'No questions pinned yet. Questions are selected on approval.',
+        'No questions yet. The rules pick them when the exam is approved.',
     'adminExamsExamId.none': 'None',
     'adminExamsExamId.notScheduled': 'Not scheduled',
     'adminExamsExamId.notSet': 'Not set',
@@ -992,6 +992,11 @@ const websiteMessages = <String, Map<String, String>>{
     'exam.unable': 'Unable to open exam',
     'exam.waitingN': ' ({n} waiting)',
     'exam.writtenLabel': 'Your answer',
+    'examChoice.chooseOrAddRule': 'Choose questions or add a rule.',
+    'examChoice.chosenCount':
+        '{n, plural, one {# question chosen by hand} other {# questions chosen by hand}}',
+    'examChoice.previewBefore':
+        'These questions were chosen by hand. The rules add theirs when the exam is approved.',
     'examCoverage.byBloomsLevel': 'By Bloom\'s level',
     'examCoverage.byCourseOutcome': 'By course outcome',
     'examCoverage.coverageMarks': 'Coverage ({total_marks} marks)',
@@ -1016,7 +1021,8 @@ const websiteMessages = <String, Map<String, String>>{
     'examForm.createExam': 'Create exam',
     'examForm.durationMin': 'Duration (min)',
     'examForm.eGCs301Cia1': 'e.g. CS301 CIA-1',
-    'examForm.eachRuleDrawsApprovedQuestions': 'Each rule draws approved questions matching its filters.',
+    'examForm.eachRuleDrawsApprovedQuestions':
+        'Each rule draws approved questions of this course that match its filters.',
     'examForm.editDraftExam': 'Edit draft exam',
     'examForm.enterAPassMarkBetween': 'Enter a pass mark between 0 and {total}',
     'examForm.enterAWeightageBetween0': 'Enter a weightage between 0 and 100',
@@ -1413,6 +1419,7 @@ const websiteMessages = <String, Map<String, String>>{
     'scoreCorrection.scoreHistory': 'Score history: {v}',
     'scoreCorrection.system': 'System',
     'scoreCorrection.theChangeIsRecordedIn': '. The change is recorded in the score history and the audit log with your name and reason. Re-scoring the exam will keep this correction.',
+    'setCourse.placeTitle': 'Which course is this question for?',
     'student.aiMarkingNotice':
         'AI may help your teachers mark the written answers. A teacher decides every mark.',
     'student.attemptN': 'attempt {n}',
@@ -1799,7 +1806,7 @@ const websiteMessages = <String, Map<String, String>>{
     'adminExamsExamId.manual': 'मैन्युअल',
     'adminExamsExamId.no': 'नहीं',
     'adminExamsExamId.noQuestionsPinnedYetQuestions':
-        'अभी कोई प्रश्न तय नहीं। स्वीकृति पर प्रश्न चुने जाते हैं।',
+        'अभी कोई प्रश्न नहीं। परीक्षा स्वीकृत होने पर नियम प्रश्न चुनते हैं।',
     'adminExamsExamId.none': 'कोई नहीं',
     'adminExamsExamId.notScheduled': 'निर्धारित नहीं',
     'adminExamsExamId.notSet': 'तय नहीं',
@@ -2475,6 +2482,10 @@ const websiteMessages = <String, Map<String, String>>{
     'exam.unable': 'परीक्षा खोली नहीं जा सकी',
     'exam.waitingN': ' ({n} प्रतीक्षा में)',
     'exam.writtenLabel': 'आपका उत्तर',
+    'examChoice.chooseOrAddRule': 'प्रश्न चुनें या कोई नियम जोड़ें।',
+    'examChoice.chosenCount': '{n, plural, one {हाथ से चुना गया # प्रश्न} other {हाथ से चुने गए # प्रश्न}}',
+    'examChoice.previewBefore':
+        'ये प्रश्न हाथ से चुने गए हैं। परीक्षा स्वीकृत होने पर नियम अपने प्रश्न जोड़ते हैं।',
     'examCoverage.byBloomsLevel': 'ब्लूम स्तर के अनुसार',
     'examCoverage.byCourseOutcome': 'कोर्स परिणाम के अनुसार',
     'examCoverage.coverageMarks': 'कवरेज ({total_marks} अंक)',
@@ -2500,7 +2511,7 @@ const websiteMessages = <String, Map<String, String>>{
     'examForm.durationMin': 'अवधि (मिनट)',
     'examForm.eGCs301Cia1': 'जैसे CS301 CIA-1',
     'examForm.eachRuleDrawsApprovedQuestions':
-        'हर नियम अपने फ़िल्टर से मेल खाने वाले स्वीकृत प्रश्न लेता है।',
+        'हर नियम इस कोर्स के वे स्वीकृत प्रश्न लेता है जो उसके फ़िल्टर से मेल खाते हैं।',
     'examForm.editDraftExam': 'ड्राफ़्ट परीक्षा संपादित करें',
     'examForm.enterAPassMarkBetween': '0 और {total} के बीच उत्तीर्ण अंक दर्ज करें',
     'examForm.enterAWeightageBetween0': '0 से 100 के बीच भारांक दर्ज करें',
@@ -2900,6 +2911,7 @@ const websiteMessages = <String, Map<String, String>>{
     'scoreCorrection.scoreHistory': 'अंक इतिहास: {v}',
     'scoreCorrection.system': 'सिस्टम',
     'scoreCorrection.theChangeIsRecordedIn': '। बदलाव आपके नाम और कारण के साथ अंक इतिहास और ऑडिट लॉग में दर्ज होता है। परीक्षा का दोबारा अंकन करने पर भी यह सुधार बना रहेगा।',
+    'setCourse.placeTitle': 'यह प्रश्न किस कोर्स के लिए है?',
     'student.aiMarkingNotice':
         'लिखित उत्तरों के अंक देने में AI आपके शिक्षकों की मदद कर सकता है। हर अंक शिक्षक ही तय करते हैं।',
     'student.attemptN': 'प्रयास {n}',
@@ -3286,7 +3298,7 @@ const websiteMessages = <String, Map<String, String>>{
     'adminExamsExamId.manual': 'دستی',
     'adminExamsExamId.no': 'نہیں',
     'adminExamsExamId.noQuestionsPinnedYetQuestions':
-        'ابھی کوئی سوال مقرر نہیں۔ منظوری پر سوالات منتخب ہوتے ہیں۔',
+        'ابھی کوئی سوال نہیں۔ امتحان منظور ہونے پر اصول سوالات چنتے ہیں۔',
     'adminExamsExamId.none': 'کوئی نہیں',
     'adminExamsExamId.notScheduled': 'شیڈول نہیں',
     'adminExamsExamId.notSet': 'مقرر نہیں',
@@ -3964,6 +3976,10 @@ const websiteMessages = <String, Map<String, String>>{
     'exam.unable': 'امتحان نہیں کھل سکا',
     'exam.waitingN': ' ({n} انتظار میں)',
     'exam.writtenLabel': 'آپ کا جواب',
+    'examChoice.chooseOrAddRule': 'سوالات چنیں یا کوئی اصول شامل کریں۔',
+    'examChoice.chosenCount': '{n, plural, one {خود چنا گیا # سوال} other {خود چنے گئے # سوالات}}',
+    'examChoice.previewBefore':
+        'یہ سوالات خود چنے گئے ہیں۔ امتحان منظور ہونے پر اصول اپنے سوالات شامل کرتے ہیں۔',
     'examCoverage.byBloomsLevel': 'بلوم سطح کے لحاظ سے',
     'examCoverage.byCourseOutcome': 'کورس کے نتیجے کے لحاظ سے',
     'examCoverage.coverageMarks': 'احاطہ ({total_marks} نمبر)',
@@ -3987,7 +4003,8 @@ const websiteMessages = <String, Map<String, String>>{
     'examForm.createExam': 'امتحان بنائیں',
     'examForm.durationMin': 'دورانیہ (منٹ)',
     'examForm.eGCs301Cia1': 'مثلاً CS301 CIA-1',
-    'examForm.eachRuleDrawsApprovedQuestions': 'ہر اصول اپنے فلٹر سے ملنے والے منظور شدہ سوالات لیتا ہے۔',
+    'examForm.eachRuleDrawsApprovedQuestions':
+        'ہر اصول اس کورس کے وہ منظور شدہ سوالات لیتا ہے جو اس کے فلٹر سے ملتے ہیں۔',
     'examForm.editDraftExam': 'مسودہ امتحان میں ترمیم کریں',
     'examForm.enterAPassMarkBetween': '0 اور {total} کے درمیان پاس نمبر درج کریں',
     'examForm.enterAWeightageBetween0': '0 سے 100 کے درمیان وزن درج کریں',
@@ -4386,6 +4403,7 @@ const websiteMessages = <String, Map<String, String>>{
     'scoreCorrection.scoreHistory': 'اسکور کا تاریخچہ: {v}',
     'scoreCorrection.system': 'سسٹم',
     'scoreCorrection.theChangeIsRecordedIn': '۔ تبدیلی آپ کے نام اور وجہ کے ساتھ اسکور کے تاریخچے اور آڈٹ لاگ میں درج ہوتی ہے۔ امتحان کے دوبارہ نمبر لگانے پر بھی یہ درستی برقرار رہے گی۔',
+    'setCourse.placeTitle': 'یہ سوال کس کورس کے لیے ہے؟',
     'student.aiMarkingNotice':
         'تحریری جوابات کے نمبر دینے میں AI آپ کے اساتذہ کی مدد کر سکتا ہے۔ ہر نمبر استاد ہی طے کرتے ہیں۔',
     'student.attemptN': 'کوشش {n}',
@@ -4775,7 +4793,7 @@ const websiteMessages = <String, Map<String, String>>{
     'adminExamsExamId.manual': 'Manual',
     'adminExamsExamId.no': 'No',
     'adminExamsExamId.noQuestionsPinnedYetQuestions':
-        'Aún no hay preguntas fijadas. Se seleccionan al aprobar.',
+        'Aún no hay preguntas. Las reglas las eligen al aprobar el examen.',
     'adminExamsExamId.none': 'Ninguna',
     'adminExamsExamId.notScheduled': 'Sin programar',
     'adminExamsExamId.notSet': 'Sin definir',
@@ -5447,6 +5465,11 @@ const websiteMessages = <String, Map<String, String>>{
     'exam.unable': 'No se puede abrir el examen',
     'exam.waitingN': ' ({n} en espera)',
     'exam.writtenLabel': 'Tu respuesta',
+    'examChoice.chooseOrAddRule': 'Elige preguntas o añade una regla.',
+    'examChoice.chosenCount':
+        '{n, plural, one {# pregunta elegida a mano} other {# preguntas elegidas a mano}}',
+    'examChoice.previewBefore':
+        'Estas preguntas se eligieron a mano. Las reglas añaden las suyas al aprobar el examen.',
     'examCoverage.byBloomsLevel': 'Por nivel de Bloom',
     'examCoverage.byCourseOutcome': 'Por resultado de aprendizaje',
     'examCoverage.coverageMarks': 'Cobertura ({total_marks} puntos)',
@@ -5471,7 +5494,8 @@ const websiteMessages = <String, Map<String, String>>{
     'examForm.createExam': 'Crear examen',
     'examForm.durationMin': 'Duración (min)',
     'examForm.eGCs301Cia1': 'p. ej. CS301 CIA-1',
-    'examForm.eachRuleDrawsApprovedQuestions': 'Cada regla toma preguntas aprobadas que cumplen sus filtros.',
+    'examForm.eachRuleDrawsApprovedQuestions':
+        'Cada regla toma preguntas aprobadas de este curso que cumplen sus filtros.',
     'examForm.editDraftExam': 'Editar examen en borrador',
     'examForm.enterAPassMarkBetween': 'Introduzca una nota de aprobado entre 0 y {total}',
     'examForm.enterAWeightageBetween0': 'Introduce una ponderación entre 0 y 100',
@@ -5874,6 +5898,7 @@ const websiteMessages = <String, Map<String, String>>{
     'scoreCorrection.scoreHistory': 'Historial de notas: {v}',
     'scoreCorrection.system': 'Sistema',
     'scoreCorrection.theChangeIsRecordedIn': '. El cambio queda en el historial de notas y en el registro de auditoría con tu nombre y el motivo. Volver a calificar el examen conservará esta corrección.',
+    'setCourse.placeTitle': '¿Para qué curso es esta pregunta?',
     'student.aiMarkingNotice': 'La IA puede ayudar a tus profesores a calificar las respuestas escritas. Un profesor decide cada nota.',
     'student.attemptN': 'intento {n}',
     'student.batch': 'Cohorte',

@@ -177,6 +177,8 @@ class QuestionSearch(BaseModel):
     mine: bool = False
     # US-106: true lists only questions allowed in practice, false only the others.
     practice: bool | None = None
+    # US-114: only questions without a course (no course's exams draw them).
+    no_course: bool = False
 
 
 class PracticeUpdate(BaseModel):
@@ -189,6 +191,12 @@ class VersionIds(BaseModel):
     """US-110: questions to approve or submit together."""
 
     version_ids: list[int] = Field(min_length=1, max_length=50)
+
+
+class SetCourse(VersionIds):
+    """US-114: give questions without a course the course they belong to."""
+
+    course_id: int
 
 
 class TagsUpdate(BaseModel):
@@ -232,3 +240,6 @@ class LibraryMatchRequest(BaseModel):
 class AdoptRequest(BaseModel):
     version_ids: list[int] = Field(min_length=1, max_length=200)
     topic_id: int | None = None
+    # US-114: the course whose exams may draw them; also sets or changes the
+    # course of questions that are already in use.
+    course_id: int | None = None

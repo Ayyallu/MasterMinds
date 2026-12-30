@@ -51,6 +51,11 @@ export type QuestionVersion = {
   review_note?: string | null;
   /** US-106: the question may be used in practice tests (from question search). */
   allowed_in_practice?: boolean;
+  /** US-115, when choosing for an exam: exams of this course that used it, and whether it is a shared library question. */
+  used_in?: string[];
+  shared?: boolean;
+  /** US-115, in an exam's preview: chosen, but no longer usable. */
+  unavailable?: boolean;
   /** US-12: an image shown with the question. */
   image?: QuestionImageRef | null;
 };

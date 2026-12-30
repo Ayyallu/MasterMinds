@@ -1319,6 +1319,12 @@ class GlobalAdoption(Base):
         nullable=False,
         index=True,
     )
+    # US-114: the course whose exams may draw this question by rule. Without one
+    # it can only be chosen by hand.
+    course_id: Mapped[int | None] = mapped_column(
+        ForeignKey("courses.id", ondelete="SET NULL", name="fk_global_adoptions_course_id"),
+        nullable=True,
+    )
     topic_id: Mapped[int | None] = mapped_column(
         ForeignKey("syllabus_topics.id", ondelete="SET NULL"), nullable=True
     )
@@ -1444,6 +1450,9 @@ class Exam(Base):
     attempt_limit: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     # Distribution: list of {type, difficulty?, topic_id?, count}
     distribution: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    # US-115: ids of questions chosen by hand, in paper order; the rules above
+    # fill the rest. Approval pins the latest approved version of each.
+    chosen_question_ids: Mapped[list | None] = mapped_column(JSON, nullable=True)
     randomize: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     late_entry_minutes: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     # Gap #3: why the exam was last sent back to draft; cleared on approval.

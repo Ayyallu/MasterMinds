@@ -49,7 +49,7 @@ def test_approve_ticked_questions(page: Page) -> None:
     api = ManyApi()
     _open(page, api, "/admin/questions")
     page.get_by_role("button", name="Search", exact=True).click()
-    bar = page.get_by_role("region", name="Approve or submit several questions")
+    bar = page.get_by_role("region", name="Change several questions")
     expect(bar.get_by_role("button", name="Approve")).to_have_count(0)
     _tick(page, TEXTS[1]).check()
     _tick(page, TEXTS[2]).check()
@@ -67,7 +67,7 @@ def test_approve_ticked_questions(page: Page) -> None:
     expect(page.get_by_text("1 question was not changed:")).to_be_visible()
     expect(page.get_by_text("What is a mutex?: Already approved")).to_be_visible()
     assert api.posted == [("approve", [10, 20])]
-    expect(bar.get_by_text("Tick questions to approve")).to_be_visible()
+    expect(bar.get_by_text("Tick questions to change")).to_be_visible()
 
 
 def test_submit_my_drafts_from_the_import(page: Page) -> None:

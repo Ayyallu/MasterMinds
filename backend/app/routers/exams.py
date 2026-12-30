@@ -8,8 +8,8 @@ from app.db import get_session
 from app.dependencies import require_exam_approver, require_institution_admin, require_institution_staff
 from app.models import Exam
 from app.schemas import CurrentUser
-from app.schemas_exams import CancelIn, ExamCreate, ExamOut, RejectIn, ScheduleIn
-from app.services import exam_service, notification_service
+from app.schemas_exams import CancelIn, ChoiceSearch, ExamCreate, ExamOut, RejectIn, ScheduleIn
+from app.services import exam_choice_service, exam_service, notification_service
 from app.services.auth_service import AuthError
 
 router = APIRouter(prefix="/institutions/{institution_id}/exams", tags=["exams"])
@@ -33,6 +33,7 @@ def _out(
         results_published=exam.results_published,
         negative_marking=exam.negative_marking,
         distribution=list(exam.distribution or []),
+        chosen_question_ids=list(exam.chosen_question_ids or []),
         id=exam.id,
         title=exam.title,
         status=exam.status,
@@ -97,6 +98,21 @@ async def list_exams(
         item.original_exam_title = titles.get(exam.original_exam_id) if exam.original_exam_id else None
         out.append(item)
     return out
+
+
+@router.post("/question-choices")
+async def question_choices(
+    institution_id: int,
+    payload: ChoiceSearch,
+    current: CurrentUser = Depends(require_institution_staff()),
+    session: AsyncSession = Depends(get_session),
+):
+    """US-115: approved questions to choose from, 20 at a time, for the people
+    who may write this offering's exams."""
+    try:
+        return await exam_choice_service.search(session, institution_id, current, payload)
+    except AuthError as exc:
+        raise _err(exc)
 
 
 @router.post("/{exam_id}/close", response_model=ExamOut)

@@ -118,6 +118,16 @@ class _FormState extends ConsumerState<_Form> {
   bool _negative = false;
   List<_Rule> _rules = [];
 
+  /// US-115: questions chosen on the website. The server keeps them when they
+  /// are not sent, unless the course changes.
+  late final int _chosenBefore = widget.exam?.chosen ?? 0;
+
+  bool _keepsChosen(List<Offering> offerings) =>
+      _chosenBefore > 0 &&
+      (_offering == widget.exam?.offeringId ||
+          _chosen(offerings)?.courseId ==
+              offerings.where((o) => o.id == widget.exam?.offeringId).firstOrNull?.courseId);
+
   /// The entries before anything was typed.
   late final Map<String, Object?> _first = _start(widget.exam);
   bool _restored = false;
@@ -169,7 +179,7 @@ class _FormState extends ConsumerState<_Form> {
     'randomize': e?.randomize ?? true,
     'negative': e?.negativeMarking ?? false,
     'rules': [
-      if (e == null || e.rules.isEmpty)
+      if (e == null || (e.rules.isEmpty && e.chosen == 0))
         _Rule(count: '10').toJson()
       else
         for (final r in e.rules)
@@ -288,6 +298,9 @@ class _FormState extends ConsumerState<_Form> {
     } else {
       final weight = _type == practiceType ? 0 : _weight;
       if (weight == null || weight > 100) return tr('examForm.enterAWeightageBetween0');
+    }
+    if (_rules.isEmpty && !_keepsChosen(ref.read(offeringsProvider(widget.staff)).value ?? const [])) {
+      return tr('examChoice.chooseOrAddRule');
     }
     return wholeNumberProblem(tr('examForm.durationMin'), _minutes.text) ??
         wholeNumberProblem(tr('examForm.attemptLimit'), _attempts.text) ??
@@ -529,6 +542,11 @@ class _FormState extends ConsumerState<_Form> {
             ],
           ),
         ),
+        if (_keepsChosen(offerings))
+          InfoCard(
+            title: context.tr('examChoice.chosenCount', {'n': '$_chosenBefore'}),
+            lines: [Text(context.tr('app.chosenOnWebsite'))],
+          ),
         PageHeading(context.tr('examForm.blueprintQuestion', {'totalQuestions': '$total'})),
         Text(context.tr('examForm.eachRuleDrawsApprovedQuestions'), style: mutedText(context)),
         for (final (i, rule) in _rules.indexed) _ruleCard(context, i, rule, outcomes),
@@ -544,7 +562,7 @@ class _FormState extends ConsumerState<_Form> {
   Widget _ruleCard(BuildContext context, int i, _Rule rule, List<Outcome> outcomes) => InfoCard(
     key: ObjectKey(rule),
     title: context.tr('app.rule', {'n': '${i + 1}'}),
-    menu: _rules.length < 2
+    menu: _rules.length < 2 && _chosenBefore == 0
         ? null
         : IconButton(
             tooltip: context.tr('examForm.removeRule'),

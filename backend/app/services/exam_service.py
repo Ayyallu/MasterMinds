@@ -7,7 +7,6 @@ from sqlalchemy import and_, delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
-    DESCRIPTIVE_TYPES,
     AttemptStatus,
     ClassGroup,
     Course,
@@ -17,11 +16,8 @@ from app.models import (
     ExamAttempt,
     ExamQuestion,
     ExamStatus,
-    GlobalAdoption,
     GradeLevel,
     Institution,
-    Question,
-    QuestionStatus,
     QuestionVersion,
     RoleName,
     Term,
@@ -29,7 +25,7 @@ from app.models import (
 from app.schemas import CurrentUser
 from app.schemas_exams import PRACTICE
 from app.services.auth_service import AuthError, record_audit
-from app.services import notification_service, tenant_refs
+from app.services import exam_choice_service, notification_service, tenant_refs
 from app.services.exam_audience import faculty_exam_filter, faculty_teaches
 
 # Server-enforced lifecycle transitions.
@@ -487,12 +483,14 @@ async def create_exam(
     )
     zone = data.timezone or await _institution_zone(session, institution_id)
     _apply(exam, data, offering, class_group_id)
+    exam.timezone = zone  # before any query, which would write the exam
     await tenant_refs.check_same_college(session, institution_id, [
         (Course, exam.course_id), (GradeLevel, exam.grade_level_id), (Term, exam.term_id),
     ])
     await _check_rule_outcomes(session, institution_id, exam)
+    exam.chosen_question_ids = data.chosen_question_ids
+    await exam_choice_service.check(session, exam)
     await _check_supplementary(session, institution_id, exam)
-    exam.timezone = zone
     session.add(exam)
     await record_audit(
         session, "exam.created", actor_user_id=current.id,
@@ -525,12 +523,18 @@ async def update_exam(
         session, current, institution_id, offering.id if offering else None, class_group_id
     )
     zone = data.timezone or exam.timezone or await _institution_zone(session, institution_id)
+    course_before = await exam_choice_service.exam_course_id(session, exam)
     _apply(exam, data, offering, class_group_id)
+    exam.timezone = zone  # before any query, which would write the exam
     await tenant_refs.check_same_college(session, institution_id, [
         (Course, exam.course_id), (GradeLevel, exam.grade_level_id), (Term, exam.term_id),
     ])
     await _check_rule_outcomes(session, institution_id, exam)
-    exam.timezone = zone
+    if "chosen_question_ids" in data.model_fields_set:
+        exam.chosen_question_ids = data.chosen_question_ids
+    elif await exam_choice_service.exam_course_id(session, exam) != course_before:
+        exam.chosen_question_ids = None  # they belong to the other course
+    await exam_choice_service.check(session, exam)
     await _check_supplementary(session, institution_id, exam)
     await record_audit(
         session, "exam.updated", actor_user_id=current.id,
@@ -547,8 +551,8 @@ async def submit_for_approval(
         session, current, institution_id, exam.course_offering_id, exam.class_group_id
     )
     _require_transition(exam, ExamStatus.awaiting_approval.value)
-    if not exam.distribution:
-        raise AuthError("Blueprint distribution is required before submission", 400)
+    if not exam.distribution and not exam.chosen_question_ids:
+        raise AuthError("Choose questions or add a blueprint rule before submission", 400)
     exam.status = ExamStatus.awaiting_approval.value
     await notification_service.exam_waiting(
         session, exam, department_id=await exam_department_id(session, exam), actor_id=current.id,
@@ -565,56 +569,6 @@ def is_practice(exam: Exam) -> bool:
     return exam.exam_type == PRACTICE
 
 
-async def _eligible_versions(
-    session: AsyncSession, institution_id: int, rule: dict, *, practice: bool = False
-) -> list[QuestionVersion]:
-    stmt = (
-        select(QuestionVersion)
-        .join(Question, Question.id == QuestionVersion.question_id)
-        .outerjoin(
-            GlobalAdoption,
-            (GlobalAdoption.question_version_id == QuestionVersion.id)
-            & (GlobalAdoption.institution_id == institution_id),
-        )
-        .where(
-            QuestionVersion.status == QuestionStatus.approved.value,
-            Question.withdrawn.is_(False),
-            # Approved private (this institution) OR an approved global
-            # question this institution explicitly adopted. Un-adopted global
-            # questions are never pulled in (they may be another subject).
-            # Prefer the institution's own first; adopted global fills the rest.
-            (Question.institution_id == institution_id)
-            | (Question.is_global.is_(True) & GlobalAdoption.id.is_not(None)),
-        )
-    )
-    if practice:
-        # US-106: students see a practice test's answers after submitting, so
-        # only questions staff allowed in practice are used, and never a
-        # short-answer or essay one (US-11), which would need marking.
-        stmt = stmt.where(
-            Question.allowed_in_practice.is_(True),
-            QuestionVersion.type.not_in(DESCRIPTIVE_TYPES),
-        )
-    if rule.get("type"):
-        stmt = stmt.where(QuestionVersion.type == rule["type"])
-    if rule.get("difficulty"):
-        stmt = stmt.where(QuestionVersion.difficulty == rule["difficulty"])
-    if rule.get("bloom_level"):
-        stmt = stmt.where(QuestionVersion.bloom_level == rule["bloom_level"])
-    if rule.get("co_id"):
-        stmt = stmt.where(QuestionVersion.co_id == rule["co_id"])
-    if rule.get("topic_id"):
-        # Global questions carry no institution topic; use the adopter's mapping.
-        stmt = stmt.where(
-            (QuestionVersion.topic_id == rule["topic_id"])
-            | (GlobalAdoption.topic_id == rule["topic_id"])
-        )
-    # Institution-owned first (is_global False sorts before True).
-    stmt = stmt.order_by(Question.is_global, QuestionVersion.id)
-    res = await session.execute(stmt)
-    return list(res.scalars().all())
-
-
 async def approve(
     session: AsyncSession, institution_id: int, exam_id: int, admin: CurrentUser
 ) -> Exam:
@@ -622,13 +576,18 @@ async def approve(
     _require_transition(exam, ExamStatus.approved.value)
 
     # Select an approved pool satisfying the blueprint; block on insufficiency.
-    selected: list[int] = []
-    used: set[int] = set()
-    total_marks = 0
+    # US-115: the questions chosen by hand come first; the rules fill the rest.
+    await exam_choice_service.check(session, exam)
+    chosen, _ = await exam_choice_service.resolve(session, exam)
+    selected: list[int] = [v.id for v in chosen]
+    used: set[int] = set(selected)
+    total_marks = sum(v.marks for v in chosen)
     shortfalls: list[dict] = []
     practice = is_practice(exam)
+    course_id = await exam_choice_service.exam_course_id(session, exam)
     for rule in exam.distribution or []:
-        eligible = await _eligible_versions(session, institution_id, rule, practice=practice)
+        eligible = await exam_choice_service.for_rule(
+            session, institution_id, rule, course_id=course_id, practice=practice)
         available = [v for v in eligible if v.id not in used]
         need = rule["count"]
         if len(available) < need:
@@ -641,6 +600,17 @@ async def approve(
             selected.append(v.id)
             total_marks += v.marks
 
+    no_course = 0
+    if shortfalls and course_id is not None:
+        # US-114: the likely reason in colleges with older questions.
+        no_course = max([
+            await exam_choice_service.without_course(session, institution_id, s["rule"], practice=practice)
+            for s in shortfalls
+        ])
+    hint = (
+        " Some matching questions have no course, so no exam draws them: set their course in "
+        "the question bank, or choose them by hand."
+    ) if no_course else ""
     if shortfalls and practice:
         lines = "; ".join(
             f"{_describe_rule(s['rule'])}: needs {s['needed']}, "
@@ -650,7 +620,7 @@ async def approve(
         raise AuthError(
             "Not enough approved questions allowed in practice for this practice test. "
             f"{lines}. Mark more approved questions \"Allowed in practice\" in the "
-            "question bank, or reduce the counts in the blueprint.",
+            f"question bank, or reduce the counts in the blueprint.{hint}",
             400,
         )
     if shortfalls:
@@ -659,9 +629,9 @@ async def approve(
             for s in shortfalls
         )
         raise AuthError(
-            "Not enough approved questions for this exam. "
+            f"Not enough approved questions {'of this course ' if course_id else ''}for this exam. "
             f"{lines}. Approve more questions in the question bank (or adopt them "
-            "from the shared library), or reduce the counts in the blueprint.",
+            f"from the shared library), or reduce the counts in the blueprint.{hint}",
             400,
         )
 
@@ -689,11 +659,12 @@ async def approve(
         "result_release_rule": exam.result_release_rule,
         "total_marks": total_marks,
         "question_version_ids": selected,
+        "chosen": len(chosen),
     }
     await record_audit(
         session, "exam.approved", actor_user_id=admin.id,
         institution_id=institution_id, target=str(exam_id),
-        detail={"num_questions": len(selected), "total_marks": total_marks},
+        detail={"num_questions": len(selected), "chosen_by_hand": len(chosen), "total_marks": total_marks},
     )
     await notification_service.exam_decided(session, exam, approved=True, actor_id=admin.id)
     return exam
@@ -766,20 +737,26 @@ async def preview_questions(
     """Staff preview — answer keys are NOT included (student-safe)."""
     from app.services import question_service
 
-    await _load_exam(session, institution_id, exam_id)
-    res = await session.execute(
-        select(ExamQuestion)
+    exam = await _load_exam(session, institution_id, exam_id)
+    versions = list((await session.scalars(
+        select(QuestionVersion)
+        .join(ExamQuestion, ExamQuestion.question_version_id == QuestionVersion.id)
         .where(ExamQuestion.exam_id == exam_id)
         .order_by(ExamQuestion.order_index)
-    )
+    )).all())
+    lost: list[QuestionVersion] = []
+    if not versions:
+        # US-115: before approval, the questions chosen by hand so far.
+        versions, lost = await exam_choice_service.resolve(session, exam)
+    options = await exam_choice_service.options_by_version(session, [v.id for v in versions + lost])
     out = []
-    for eq in res.scalars().all():
-        v = await session.get(QuestionVersion, eq.question_version_id)
-        opts = await question_service.load_options(session, v.id)
-        item = question_service.serialize(v, opts, include_keys=False)
+    for v in versions + lost:
+        item = question_service.serialize(v, options[v.id], include_keys=False)
         # US-42: staff see the tags (never the answer key).
         item["bloom_level"] = v.bloom_level
         item["co_id"] = v.co_id
+        if v in lost:
+            item["unavailable"] = True
         out.append(item)
     from app.services import outcome_service
 

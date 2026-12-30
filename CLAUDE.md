@@ -32,7 +32,7 @@ Multi-tenant online examination platform for schools and colleges.
 
 - **Phase 11 (cross-institution question reuse):** implemented — reduces AI usage by reusing approved questions across institutions. Question versions carry an institution-independent classification (`subject`, `grade_label`, `topics_key`, normalized lower-case). Institution Admin may **opt in per question** to share an **approved, AI-generated** private question: an **anonymous, detached copy** goes to the global library as `in_review` and needs **Central Academic Reviewer** approval (blocked while the question is in an approved/scheduled/live exam; identical text not duplicated). Before generating, staff get a **library-first** check (`/library/matches`) and can **adopt** matching approved global questions so only the shortfall is generated. **Only adopted global questions are eligible for an institution's exam pools** (previously any approved global question could fill a pool regardless of subject); adoptions may map onto the adopter's own topic. Migration `0010_library_reuse`.
 
-- **Latest migration:** `0047_papers_live_marking` (US-111 to US-113; follows `0046_practice_tests`).
+- **Latest migration:** `0048_exam_question_choice` (US-114 and US-115; follows `0047_papers_live_marking`).
 
 **All phases (1 → 11) are implemented and verified.**
 
@@ -453,6 +453,15 @@ Multi-tenant online examination platform for schools and colleges.
 - `mark_suggestions` (one per answer) is shown only in the marking queue and deleted when results are published. **A suggestion never becomes a mark by itself**; there is no "accept all". `answer.marked` records `suggested`. `check_closely` comes from the AI or from words that talk to the marker (`app/ai/marking.py`).
 - Tests: `tests/test_ai_marking.py`, `frontend/e2e/test_marking.py`.
 
+## Exam questions: own course only, and chosen by hand (US-114, US-115, 2026-12-30)
+- `app/services/exam_choice_service.py` `pool` is the only rule for which questions an exam may use: approved, not retired, the college's own or adopted, and (US-114) of the exam's course (`exam_course_id`: the offering's course first; exams without a course take any). Of a question with several approved versions only the newest counts. Practice tests keep their extra rules.
+- A rule draws only questions whose course is set to that course. Adopted shared questions carry `global_adoptions.course_id` (`POST library/adopt` takes `course_id`; again with another course moves it; the topic's course by default). A refusal for too few questions says when matching ones have no course.
+- Older questions: `POST /institutions/{id}/versions/set-course` `{version_ids (50), course_id}` fills an empty course (College Admin, or the author for a course they teach), without a new version or review; audit `question.course_set`. Search takes `no_course`. The question bank marks them "No course".
+- US-115: `exams.chosen_question_ids` (question ids in paper order, at most 200; `ExamCreate` / `ExamOut`). They come first and the rules fill the rest; either is enough to submit. By hand, questions without a course are allowed too. Checked on save and again on approval (422 naming the question); approval pins the newest approved version, and `GET .../preview` shows the choice before approval (`unavailable: true` for one that can no longer be used). A payload without the key keeps the choice (older apps), unless the course changes.
+- `POST /institutions/{id}/exams/question-choices` (people who may write the offering's exams): 20 per page, filters, `text`, `unused`; rows with the answer, `shared` and `used_in` (exams of this course).
+- UI: `components/ExamQuestionPicker.tsx` in `ExamForm`; a new exam's untouched first rule goes when questions are chosen. The app keeps and shows the number chosen, and asks the course when adding a shared question; choosing is on the website.
+- Migration `0048_exam_question_choice`. Tests: `tests/test_exam_question_choice.py`, `frontend/e2e/test_exam_question_choice.py`, `mobile/test/exam_form_test.dart`, `library_test.dart`.
+
 ## Short-answer and essay questions (US-11 revised, 2026-12-29)
 - Types `short_answer` and `essay` (`models.DESCRIPTIVE_TYPES`): no options, no key; optional `question_versions.model_answer` (up to 10,000 characters, staff serializer only, never in previews, attempts or results; refused on other types). The blueprint can ask for them. AI generation and mixes refuse them (`schemas_ai.OBJECTIVE_ONLY_MSG`); the global library cannot get them (only AI questions are shared).
 - Answers `{"text": ...}` through the usual autosave, up to `ANSWER_TEXT_LIMITS` (1,000 / 10,000 code points, 400 above). A blank answer scores 0 and needs no mark.
@@ -511,7 +520,7 @@ Multi-tenant online examination platform for schools and colleges.
 ## Library reuse notes (Phase 11)
 - Service: `app/services/library_service.py`; endpoints in `app/routers/library.py` under `/institutions/{id}/…`: `POST versions/{vid}/share-global` (admin), `POST library/matches`, `POST library/adopt`, `GET library/adopted`, `DELETE library/adopted/{vid}`, `GET library/stats` (staff).
 - Global copies have `institution_id`/`created_by_user_id`/`generation_job_id` and course/topic/grade ids all null; provenance is only `questions.shared_from_version_id` (never serialized). Manually authored questions are never shared.
-- `exam_service._eligible_versions`: own approved + adopted approved global (`global_adoptions`). Unadopting affects future pools only; frozen exams keep their pinned versions.
+- `exam_choice_service.pool`: own approved + adopted approved global (`global_adoptions`). Unadopting affects future pools only; frozen exams keep their pinned versions.
 
 ## Post-phase additions
 - **Academic structure CRUD:** list / edit (PUT) / delete for academic years, terms, grade levels, departments, courses, class groups (`academic_service.update_row/delete_row`; in-use rows return 409). No migration.
