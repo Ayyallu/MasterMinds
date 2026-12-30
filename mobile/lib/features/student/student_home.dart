@@ -296,6 +296,7 @@ class _ExamCard extends ConsumerWidget {
             context.tr('common.minutes', {'n': '${exam.durationMinutes}'}),
           ]),
         ),
+        if (exam.aiMarking) IconLine(Icons.info_outline, context.tr('student.aiMarkingNotice')),
         if (exam.startAt case final start?)
           IconLine(
             Icons.calendar_today_outlined,

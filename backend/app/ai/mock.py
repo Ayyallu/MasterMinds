@@ -10,6 +10,43 @@ from app.ai.base import GenerationResult, GenerationSpec, QuestionProvider
 _BLOOM = ["Remember", "Understand", "Apply", "Analyze", "Evaluate", "Create"]
 
 
+def _read_paper(user: str) -> list[dict]:
+    """US-111: "1. Text [2]", then "a) option" lines and perhaps "Answer: b"."""
+    paper = re.search(r"of the paper:\n<<<(.*?)>>>", user, re.S)
+    key = dict(re.findall(r"^\s*(\d+)\s*[.)]\s*([a-f])\s*$", user.rsplit("Answer key", 1)[-1], re.M | re.I))
+    found: list[dict] = []
+    for block in re.split(r"\n(?=\s*\d+\s*[.)])", "\n" + (paper.group(1) if paper else "")):
+        head = re.match(r"\s*(\d+)\s*[.)]\s*(.+)", block)
+        if not head:
+            continue
+        options = re.findall(r"^\s*([a-f])\s*\)\s*(.+?)\s*$", block, re.M | re.I)
+        stated = re.search(r"^\s*Answer:\s*(\S+)", block, re.M | re.I)
+        marks = re.search(r"\[(\d+)\]\s*$", head.group(2))
+        answer = stated.group(1) if stated else key.get(head.group(1), "")
+        letter = (answer or "a").lower()
+        found.append({
+            "type": "single_mcq" if options else "short_answer",
+            "text": re.sub(r"\s*\[\d+\]\s*$", "", head.group(2)).strip(),
+            "options": [{"text": t, "is_correct": x.lower() == letter} for x, t in options],
+            "numerical_answer": "", "marks": int(marks.group(1)) if marks else 1, "difficulty": "medium",
+            "answer_source": "none" if not options else "paper" if answer else "ai",
+            "answer_quote": f"{head.group(1)}. {answer}" if not stated and answer else stated.group(0) if stated else "",
+            "model_answer": "", "needs_picture": False,
+        })
+    return found
+
+
+def _mark(user: str) -> dict:
+    """US-113: a mark for each sentence of the model answer whose words are in the answer."""
+    most = int(re.search(r"Maximum marks: (\d+)", user).group(1))
+    model, answer = re.search(r"Model answer: <<<(.*?)>>>\nStudent's answer: <<<(.*)>>>", user, re.S).groups()
+    points = [p.strip() for p in re.split(r"[.;\n]", model) if p.strip()]
+    words = set(re.findall(r"\w+", answer.lower()))
+    covered = [p for p in points if {w for w in re.findall(r"\w+", p.lower()) if len(w) > 3} <= words]
+    return {"marks": round(most * len(covered) / max(len(points), 1)), "covered": covered,
+            "missing": [p for p in points if p not in covered], "check_closely": False}
+
+
 class MockProvider(QuestionProvider):
     name = "mock"
     model = "mock-1"
@@ -27,6 +64,10 @@ class MockProvider(QuestionProvider):
 
     async def ask_json(self, client, *, system: str, user: str, schema: dict, max_tokens: int) -> tuple[dict, dict]:
         usage = {"prompt_tokens": 0, "completion_tokens": 0}
+        if "questions" in schema["properties"]:
+            return {"questions": _read_paper(user)}, usage
+        if "covered" in schema["properties"]:
+            return _mark(user), usage
         question = user.rsplit("Latest question:", 1)[-1]
         personal = bool(re.search(r"\bmy (marks|results?|attendance|fees)\b", question, re.I))
         if "terms" in schema["properties"]:

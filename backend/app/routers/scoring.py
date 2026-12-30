@@ -3,8 +3,9 @@ from __future__ import annotations
 
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from fastapi.responses import PlainTextResponse
+from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_session
@@ -19,7 +20,11 @@ from app.models import Department, Exam, ExamAttempt, RoleName
 from app.services.exam_audience import faculty_teaches
 from app.schemas import CurrentUser
 from app.schemas_scoring import CorrectionIn, MarkIn
-from app.services import exam_service, integrity_service, item_analysis_service, marking_service, scoring_service
+from app.routers.ai import _choose_provider, _rate_check
+from app.services import (
+    ai_job_service, exam_service, integrity_service, item_analysis_service, live_exam_service,
+    mark_suggestion_service, marking_service, scoring_service,
+)
 from app.services.auth_service import AuthError, record_audit
 
 router = APIRouter(prefix="/institutions/{institution_id}", tags=["scoring"])
@@ -153,10 +158,81 @@ async def marking_queue(
     try:
         await _teacher_report_scope(session, current, institution_id, exam_id)
         queue = await marking_service.marking_queue(session, institution_id, exam_id)
+        await mark_suggestion_service.add_to_queue(session, institution_id, exam_id, queue)
     except AuthError as exc:
         raise _err(exc)
     await session.commit()  # persist clock-driven status
     return queue
+
+
+@router.post("/exams/{exam_id}/marking/{version_id}/suggestions", status_code=202)
+async def suggest_marks(
+    institution_id: int,
+    exam_id: int,
+    version_id: int,
+    background: BackgroundTasks,
+    current: CurrentUser = Depends(require_institution_staff()),
+    session: AsyncSession = Depends(get_session),
+):
+    """US-113: AI suggestions for the unmarked answers to one question. They
+    appear in the marking queue; a person still gives every mark."""
+    try:
+        await _teacher_report_scope(session, current, institution_id, exam_id)
+        await _rate_check(current.id)
+        provider = await _choose_provider(session, institution_id)
+        job, answer_ids = await mark_suggestion_service.start(
+            session, institution_id, exam_id, version_id, current.id, provider
+        )
+    except AuthError as exc:
+        raise _err(exc)
+    await session.commit()
+    background.add_task(
+        mark_suggestion_service.suggest, ai_job_service.maker_of(session), provider, job.id, answer_ids
+    )
+    return {"answers": len(answer_ids)}
+
+
+class AiMarkingIn(BaseModel):
+    enabled: bool
+
+
+@router.get("/ai-marking")
+async def ai_marking_settings(
+    institution_id: int,
+    _: CurrentUser = Depends(require_institution_admin()),
+    session: AsyncSession = Depends(get_session),
+):
+    return await mark_suggestion_service.settings(session, institution_id)
+
+
+@router.put("/ai-marking")
+async def set_ai_marking(
+    institution_id: int,
+    payload: AiMarkingIn,
+    current: CurrentUser = Depends(require_institution_admin()),
+    session: AsyncSession = Depends(get_session),
+):
+    out = await mark_suggestion_service.set_enabled(session, institution_id, current.id, payload.enabled)
+    await session.commit()
+    return out
+
+
+@router.get("/exams/{exam_id}/live")
+async def live_exam(
+    institution_id: int,
+    exam_id: int,
+    current: CurrentUser = Depends(require_institution_staff()),
+    session: AsyncSession = Depends(get_session),
+):
+    """US-112: who is writing. Same staff as the report; others get 404."""
+    try:
+        await _teacher_report_scope(session, current, institution_id, exam_id)
+        admin = current.is_super_admin or RoleName.institution_admin.value in current.roles
+        view = await live_exam_service.live_view(session, institution_id, exam_id, admin=admin)
+    except AuthError as exc:
+        raise HTTPException(status_code=404, detail="Exam not found") if exc.status_code == 403 else _err(exc)
+    await session.commit()  # persist clock-driven status
+    return view
 
 
 @router.put("/attempts/{attempt_id}/marks/{version_id}")

@@ -115,12 +115,16 @@ class Student(HttpUser):
         _log("starts", {"roll": self.roll, "attempt_id": self.attempt_id, "questions": len(self.questions)})
         self.stop_at = time.monotonic() + AUTOSAVE_MINUTES * 60
         self.submitted = False
+        self.signal_at = time.monotonic() + random.uniform(0, 5)
 
     @task
     def autosave(self) -> None:
         if time.monotonic() >= self.stop_at:
             self.submit()
             return
+        if time.monotonic() >= self.signal_at:  # US-112: like the exam screen, every 30 seconds
+            self.signal_at = time.monotonic() + 30
+            self.client.post(f"/attempts/{self.attempt_id}/signal", name="POST /attempts/{id}/signal")
         qid, options = random.choice(self.questions)
         body = {"selected_option_ids": [random.choice(options)]}
         for attempt in range(CONNECTION_RETRIES + 1):
@@ -171,6 +175,13 @@ class CollegeAdmin(HttpUser):
     def report(self) -> None:
         self.client.get(f"/institutions/{SEED['institution_id']}/exams/{SEED['exam_id']}/report",
                         name="GET /institutions/{id}/exams/{id}/report")
+
+    @task(3)
+    def live(self) -> None:
+        self.client.get(
+            f"/institutions/{SEED['institution_id']}/exams/{SEED['exam_id']}/live",
+            name="GET /institutions/{id}/exams/{eid}/live",
+        )
 
     @task(1)
     def dashboard(self) -> None:

@@ -108,6 +108,7 @@ class ExamController extends Notifier<ExamState> {
 
   static const _typingPause = Duration(milliseconds: 450);
   static const _syncRetry = Duration(seconds: 5);
+  static const _signalEvery = Duration(seconds: 30);
 
   /// Changes every second; only the timer listens to it.
   final secondsLeft = ValueNotifier<int>(0);
@@ -115,7 +116,7 @@ class ExamController extends Notifier<ExamState> {
   /// The server's copy of each answer, as far as this phone knows.
   final Map<int, Answer> _sent = {};
   Future<bool>? _sending;
-  Timer? _sendTimer, _syncTimer, _ticker, _warningTimer;
+  Timer? _sendTimer, _syncTimer, _ticker, _warningTimer, _signalTimer;
   int _failures = 0, _submitFailures = 0, _syncId = 0;
 
   Duration _left = Duration.zero, _leftAt = Duration.zero, _submitNotBefore = Duration.zero;
@@ -146,7 +147,7 @@ class ExamController extends Notifier<ExamState> {
     final lifecycle = AppLifecycleListener(onHide: _onHide, onShow: _onShow);
     ref.onDispose(() {
       lifecycle.dispose();
-      for (final timer in [_sendTimer, _syncTimer, _ticker, _warningTimer]) {
+      for (final timer in [_sendTimer, _syncTimer, _ticker, _warningTimer, _signalTimer]) {
         timer?.cancel();
       }
       secondsLeft.dispose();
@@ -214,6 +215,8 @@ class ExamController extends Notifier<ExamState> {
     }
     _remember();
     _ticker ??= Timer.periodic(const Duration(seconds: 1), (_) => _tick());
+    // A whole class starts in the same minute, so the first signals are spread.
+    _signalTimer ??= Timer(Duration(milliseconds: Random().nextInt(5000)), _signal);
     unawaited(_send());
   }
 
@@ -360,6 +363,19 @@ class ExamController extends Notifier<ExamState> {
     }
   }
 
+  /// US-112: tells the staff's live view that this phone is connected. A
+  /// failed one is not repeated; the next follows soon.
+  Future<void> _signal() async {
+    try {
+      await _api.post('/attempts/$_id/signal');
+    } on SessionEnded {
+      return;
+    } on ApiException {
+      // Offline, or the attempt has ended.
+    }
+    if (ref.mounted && !_ended) _signalTimer = Timer(_signalEvery, _signal);
+  }
+
   void _scheduleSync() {
     _syncTimer?.cancel();
     _syncTimer = Timer(_syncRetry, _sync);
@@ -454,7 +470,7 @@ class ExamController extends Notifier<ExamState> {
     final saved = _store.answers(_userId, _id);
     final late = state.attempt != null ? _ready().length : saved?.unsent.length ?? 0;
     _ended = true;
-    for (final timer in [_sendTimer, _syncTimer, _ticker, _warningTimer]) {
+    for (final timer in [_sendTimer, _syncTimer, _ticker, _warningTimer, _signalTimer]) {
       timer?.cancel();
     }
     _store.removeAttempt(_userId, _id);

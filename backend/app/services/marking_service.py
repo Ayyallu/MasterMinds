@@ -24,7 +24,7 @@ from app.models import (
     QuestionVersion,
     User,
 )
-from app.services import question_image_service, scoring_service
+from app.services import mark_suggestion_service, question_image_service, scoring_service
 from app.services.auth_service import AuthError, record_audit
 
 PUBLISHED = "Results are published. Change the score with a correction instead."
@@ -159,6 +159,7 @@ async def mark_answer(
     changed = row.marks_awarded != marks or row.mark_comment != comment
     if changed:
         previous = row.marks_awarded
+        suggested = await mark_suggestion_service.suggested_marks(session, row.id)
         row.marks_awarded = marks
         row.mark_comment = comment
         row.marked_by_user_id = actor_id
@@ -168,7 +169,8 @@ async def mark_answer(
         await record_audit(
             session, "answer.marked", actor_user_id=actor_id,
             institution_id=institution_id, target=str(attempt_id),
-            detail={"version_id": version_id, "previous": previous, "marks": marks},
+            detail={"version_id": version_id, "previous": previous, "marks": marks,
+                    **({"suggested": suggested} if suggested is not None else {})},
         )
     else:  # same mark again (a repeated request): nothing to record
         score = await session.scalar(select(AttemptScore).where(AttemptScore.attempt_id == attempt_id))

@@ -51,6 +51,7 @@ class _StartButtonState extends ConsumerState<StartButton> {
                 }),
               ),
             Text(context.tr('app.recorded')),
+            if (exam.aiMarking) Text(context.tr('student.aiMarkingNotice')),
           ],
         ),
         actions: [

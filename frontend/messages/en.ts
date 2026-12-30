@@ -97,6 +97,7 @@ const en = {
   "student.practiceTries": "{n, plural, one {# try} other {# tries}}",
   "student.practiceAgain": "Practice again",
   "student.startPractice": "Start practice",
+  "student.aiMarkingNotice": "AI may help your teachers mark the written answers. A teacher decides every mark.",
   "student.integrityNotice": "During an exam, leaving the exam tab for more than 3 seconds is recorded, along with the device you use. Your college may review this.",
   "student.resultsTitle": "Released results",
   "student.noResults": "No results have been released yet.",

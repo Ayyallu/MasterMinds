@@ -1,0 +1,56 @@
+name: Android test build
+
+# An installable APK for testers, kept for 14 days with the run (docs/MOBILE_RELEASE.md).
+# It uses the staging website.
+# Runs when this file changes on the work branch, or by hand.
+on:
+  push:
+    branches: [feature/Mobile_app]
+    paths: [".github/workflows/android-test-build.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Keep in step with mobile.yml.
+  FLUTTER_VERSION: "3.50.4"
+  FLUTTER_COMMIT: fd84ba6db81a704a5cc59ea539c3ecc244c930b3
+  API_BASE_URL: https://masterminds-web.aa-ak5691.workers.dev/api
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Check the server's address
+        run: |
+          [[ "$API_BASE_URL" =~ ^https://([A-Za-z0-9.-]+)/api$ ]] || { echo "API_BASE_URL must be https://<website>/api"; exit 1; }
+          echo "LINK_HOST=${BASH_REMATCH[1]}" >> "$GITHUB_ENV"
+      - name: Install Flutter
+        run: |
+          git clone --quiet --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = "$FLUTTER_COMMIT"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Build and check
+        working-directory: mobile
+        run: |
+          flutter pub get --enforce-lockfile
+          flutter build apk --release --dart-define=API_BASE_URL="$API_BASE_URL"
+          bash tool/check_apk.sh build/app/outputs/flutter-apk/app-release.apk
+          "$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)" verify --print-certs build/app/outputs/flutter-apk/app-release.apk
+          cp build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/masterminds-test.apk"
+          sha256sum "$RUNNER_TEMP/masterminds-test.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: masterminds-test
+          path: ${{ runner.temp }}/masterminds-test.apk
+          retention-days: 14
+          if-no-files-found: error

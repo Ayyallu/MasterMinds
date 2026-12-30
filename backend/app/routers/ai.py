@@ -5,7 +5,6 @@ from dataclasses import replace
 from datetime import date
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import rate_limit
@@ -21,7 +20,7 @@ from app.dependencies import (
     require_roles,
 )
 from app.email import send_email, templates as email_templates
-from app.models import Course, CourseOffering, Document, GenerationJob, Institution, OfferingFaculty, RoleName
+from app.models import Course, Document, GenerationJob, Institution, RoleName
 from app.schemas import CurrentUser
 from app.schemas_exams import ReviewIn
 from app.schemas_ai import GenerationJobOut, GenerationRequest
@@ -143,24 +142,10 @@ async def _generation_course(
     Admins may only pick a course they teach (US-40)."""
     if course_id is None:
         return None
-    course = await session.get(Course, course_id)
-    if course is None or course.institution_id != institution_id:
-        raise HTTPException(status_code=422, detail=COURSE_MSG)
-    if current.is_super_admin or RoleName.institution_admin.value in current.roles:
-        return course
-    teaches = await session.scalar(
-        select(OfferingFaculty.id)
-        .join(CourseOffering, CourseOffering.id == OfferingFaculty.offering_id)
-        .where(
-            OfferingFaculty.user_id == current.id,
-            CourseOffering.institution_id == institution_id,
-            CourseOffering.course_id == course_id,
-        )
-        .limit(1)
-    )
-    if teaches is None:
-        raise HTTPException(status_code=422, detail=NOT_TAUGHT_MSG)
-    return course
+    try:
+        return await outcome_service.teachable_course(session, current, institution_id, course_id)
+    except AuthError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message)
 
 
 # --- Provider status (lets the UI show which generator is active) ---
@@ -195,8 +180,6 @@ async def _choose_provider(session: AsyncSession, institution_id: int | None) ->
 
 
 # --- Institution-private generation ---
-COURSE_MSG = "Choose a course of this college"
-NOT_TAUGHT_MSG = "Choose a course you teach"
 
 inst_router = APIRouter(prefix="/institutions/{institution_id}", tags=["ai"])
 

@@ -21,6 +21,7 @@ class StudentExam {
     this.startAt,
     this.endAt,
     this.practice = false,
+    this.aiMarking = false,
   });
 
   final int id;
@@ -41,6 +42,9 @@ class StudentExam {
 
   /// US-106: a practice test (unmarked, take it again, answers shown after submit).
   final bool practice;
+
+  /// US-113: AI may suggest marks for the written answers of this exam.
+  final bool aiMarking;
 
   ExamAttempt? get inProgress => attempts.where((a) => a.isOpen).firstOrNull;
   Iterable<ExamAttempt> get finished => attempts.where((a) => !a.isOpen);
@@ -63,6 +67,7 @@ class StudentExam {
     published: j['results_published']! as bool,
     canStart: j['can_start']! as bool,
     practice: j['practice'] as bool? ?? false,
+    aiMarking: j['ai_marking'] as bool? ?? false,
     attempts: [
       for (final a in (j['attempts']! as List<Object?>).cast<Map<String, Object?>>()) ExamAttempt.fromJson(a),
     ],
@@ -82,6 +87,7 @@ class StudentExam {
     published: published,
     canStart: false,
     practice: practice,
+    aiMarking: aiMarking,
     attempts: [...attempts, attempt],
   );
 
@@ -100,6 +106,7 @@ class StudentExam {
     'results_published': published,
     'can_start': canStart,
     'practice': practice,
+    'ai_marking': aiMarking,
     'attempts': [for (final a in attempts) a.toJson()],
   };
 

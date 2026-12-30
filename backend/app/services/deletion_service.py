@@ -35,6 +35,7 @@ from app.models import (
     Notification,
     PushDevice,
     OfferingFaculty,
+    PaperImport,
     PasswordResetToken,
     RefreshToken,
     Role,
@@ -294,6 +295,7 @@ async def _leave_college(session: AsyncSession, institution_id: int, user_id: in
             AttemptIntegrityEvent.attempt_id.in_(attempts),
         ),
         delete(Notification).where(*here(Notification, Notification.user_id)),
+        delete(PaperImport).where(*here(PaperImport, PaperImport.user_id)),
         update(Invitation).where(*here(Invitation, Invitation.accepted_user_id)).values(email=None),
     ):
         await session.execute(statement.execution_options(synchronize_session=False))

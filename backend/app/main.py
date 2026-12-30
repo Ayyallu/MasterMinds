@@ -21,6 +21,7 @@ from app.routers import scoring as scoring_router
 from app.routers import teacher_assignments as teacher_assignments_router
 from app.routers import exams as exams_router
 from app.routers import questions as questions_router
+from app.routers import papers as papers_router
 from app.routers import question_images as question_images_router
 from app.routers import library as library_router
 from app.routers import people as people_router
@@ -269,6 +270,7 @@ app.include_router(outcomes_router.router)
 app.include_router(user_admin_router.router)
 app.include_router(dashboard_router.router)
 app.include_router(syllabus_router.router)
+app.include_router(papers_router.router)
 app.include_router(chat_router.router)
 app.include_router(accommodations_router.router)
 app.include_router(deletion_router.router)

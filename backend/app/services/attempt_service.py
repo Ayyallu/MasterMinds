@@ -16,6 +16,7 @@ from app.models import (
     ExamAttempt,
     ExamQuestion,
     ExamStatus,
+    Institution,
     InstitutionMembership,
     QuestionOption,
     QuestionVersion,
@@ -165,6 +166,11 @@ async def start_or_resume(
     extra = extra_minutes(exam.duration_minutes, await effective_percent(session, exam, current.id))
     if extra:
         snapshot["extra_minutes"] = extra
+    institution = await session.get(Institution, exam.institution_id)
+    if institution.ai_marking_enabled and not is_practice(exam) and any(
+        q["type"] in DESCRIPTIVE_TYPES for q in snapshot["questions"]
+    ):
+        snapshot["ai_marking"] = True  # US-113: this student was told before starting
     deadline = now + timedelta(minutes=exam.duration_minutes + extra)
     if exam.end_at and _aware(exam.end_at) + timedelta(minutes=extra) < deadline:
         deadline = _aware(exam.end_at) + timedelta(minutes=extra)

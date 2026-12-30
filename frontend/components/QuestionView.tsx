@@ -19,6 +19,8 @@ export type QuestionOption = {
 export type QuestionVersion = {
   /** From question search: whether this user may approve/reject it (admin, or HoD of its course's department). */
   can_review?: boolean;
+  /** US-110: this user wrote this version (from question search). */
+  mine?: boolean;
   /** US-13: the question is retired (left out of search and new exam pools). */
   retired?: boolean;
   question_id: number;
@@ -121,7 +123,7 @@ export function QuestionCard({
         </div>
         {selectable && (
           <label className="row gap-2 text-sm" style={{ cursor: "pointer" }}>
-            <input type="checkbox" checked={!!selected} onChange={onToggle} aria-label={tr("questionView.selectQuestion")} />
+            <input type="checkbox" checked={!!selected} onChange={onToggle} aria-label={`${tr("questionView.selectQuestion")}: ${q.text.slice(0, 80)}`} />
             {tr("questionView.select")}
           </label>
         )}

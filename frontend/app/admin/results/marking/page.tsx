@@ -5,9 +5,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { useMe } from "@/components/SessionProvider";
+import { Icon } from "@/components/icons";
 import { MathText } from "@/components/MathText";
 import { QuestionImage, type QuestionImageRef } from "@/components/QuestionImage";
-import { Alert, Badge, Button, Card, Field, Input, PageHeader, Spinner, Textarea, useToast } from "@/components/ui";
+import { Alert, Badge, Button, Card, ConfirmDialog, Field, Input, PageHeader, Spinner, Textarea, useToast } from "@/components/ui";
 import { tr } from "@/lib/i18n";
 
 type Answer = {
@@ -22,6 +23,8 @@ type Answer = {
   marked_by_name: string | null;
   marked_at: string | null;
   corrected: boolean;
+  /** US-113: the AI's suggestion. Never counts: a person gives every mark. */
+  suggestion?: { marks: number; covered: string[]; missing: string[]; check_closely: boolean } | null;
 };
 type Question = {
   no: number;
@@ -34,6 +37,8 @@ type Question = {
   image?: QuestionImageRef | null;
   needs_marking: number;
   answers: Answer[];
+  /** Only while AI mark suggestions are turned on. */
+  suggest?: { waiting: number; reason: string | null; running: boolean; error: string | null };
 };
 type Queue = {
   exam_id: number;
@@ -58,6 +63,8 @@ export default function MarkingPage() {
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [askAi, setAskAi] = useState(false);
+  const [asking, setAsking] = useState(false);
 
   useEffect(() => {
     const raw = new URLSearchParams(window.location.search).get("exam");
@@ -89,6 +96,14 @@ export default function MarkingPage() {
     setComment(answer?.comment ?? "");
     setSaveError(null);
   }, [answer?.attempt_id, answer?.marks_awarded, answer?.comment, question?.version_id]);
+
+  // Suggestions arrive a few at a time while the AI works.
+  const suggesting = queue?.questions.some((q) => q.suggest?.running) ?? false;
+  useEffect(() => {
+    if (!suggesting) return;
+    const timer = setInterval(() => void load(), 3000);
+    return () => clearInterval(timer);
+  }, [suggesting, load]);
 
   if (examId == null) {
     return <Card><p className="muted">{tr("marking.noExam")}</p></Card>;
@@ -149,7 +164,23 @@ export default function MarkingPage() {
     }
   }
 
+  async function suggest() {
+    if (!question) return;
+    setAsking(true);
+    try {
+      await api(`/institutions/${institutionId}/exams/${examId}/marking/${question.version_id}/suggestions`, { method: "POST" });
+      await load();
+    } catch (err) {
+      toast.push(err instanceof Error ? err.message : tr("suggest.failed"), "error");
+    } finally {
+      setAsking(false);
+      setAskAi(false);
+    }
+  }
+
   const total = question?.answers.length ?? 0;
+  const aiHelp = question?.suggest;
+  const suggestion = answer?.suggestion;
 
   return (
     <>
@@ -195,6 +226,26 @@ export default function MarkingPage() {
               <p className="muted" style={{ whiteSpace: "pre-wrap", lineHeight: 1.6 }}>{question.model_answer}</p>
             </details>
           )}
+          {aiHelp && !queue.results_published && question.needs_marking > 0 && (
+            <div className="stack gap-2">
+              <div className="row gap-3 wrap">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  icon={<Icon.Sparkles size={16} />}
+                  loading={aiHelp.running}
+                  disabled={aiHelp.running || aiHelp.waiting === 0}
+                  onClick={() => setAskAi(true)}
+                >
+                  {tr("suggest.button")}
+                </Button>
+                <span className="muted text-sm" role="status">
+                  {aiHelp.running ? tr("suggest.running") : aiHelp.reason ?? tr("suggest.hint")}
+                </span>
+              </div>
+              {aiHelp.error && !aiHelp.running && <Alert tone="warning">{aiHelp.error}</Alert>}
+            </div>
+          )}
         </Card>
       )}
 
@@ -230,6 +281,34 @@ export default function MarkingPage() {
           </div>
 
           {answer.corrected && !queue.results_published && <Alert tone="info">{tr("marking.correctedNote")}</Alert>}
+
+          {suggestion && !readOnly && (
+            <section className="suggestion stack gap-3" aria-label={tr("suggest.title")}>
+              <div className="row between gap-3 wrap">
+                <div className="row gap-2 wrap">
+                  <Icon.Sparkles size={16} />
+                  <span className="strong">{tr("suggest.marks", { marks: suggestion.marks, max: question.marks })}</span>
+                  {suggestion.check_closely && <Badge tone="warning">{tr("suggest.checkClosely")}</Badge>}
+                </div>
+                <Button size="sm" variant="secondary" onClick={() => setMarks(String(suggestion.marks))}>
+                  {tr("suggest.use", { marks: suggestion.marks })}
+                </Button>
+              </div>
+              {(["covered", "missing"] as const).map((part) =>
+                suggestion[part].length ? (
+                  <div key={part} className="text-sm">
+                    <span className="strong">{part === "covered" ? tr("suggest.covered") : tr("suggest.missing")}</span>
+                    <ul style={{ margin: "var(--s-1) 0 0", paddingInlineStart: "var(--s-5)" }}>
+                      {suggestion[part].map((point, i) => (
+                        <li key={i}>{point}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null,
+              )}
+              <span className="muted text-sm">{tr("suggest.note")}</span>
+            </section>
+          )}
 
           <div className="row gap-3 wrap items-start">
             <Field label={tr("marking.marks", { max: question.marks })} htmlFor="mark-value" error={marks.trim() !== "" && !marksOk ? tr("marking.marksRange", { max: question.marks }) : undefined}>
@@ -276,6 +355,15 @@ export default function MarkingPage() {
           </div>
         </Card>
       )}
+      <ConfirmDialog
+        open={askAi}
+        onClose={() => setAskAi(false)}
+        onConfirm={() => void suggest()}
+        title={tr("suggest.confirmTitle", { n: aiHelp?.waiting ?? 0 })}
+        message={tr("suggest.confirmMessage")}
+        confirmLabel={tr("suggest.button")}
+        loading={asking}
+      />
     </>
   );
 }

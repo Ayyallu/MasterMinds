@@ -26,6 +26,7 @@ BLOOM_ORDER = [b.value for b in BloomLevel]
 BLOOM_LABELS = {b: b.capitalize() for b in BLOOM_ORDER}
 
 COURSE_MSG = "Choose a course of this college"
+NOT_TAUGHT_MSG = "Choose a course you teach"
 CODE_MSG = "Enter a code like CO1 (letters and numbers, up to 16 characters)"
 MANAGE_MSG = (
     "Only the College Admin, the Head of Department or faculty who teach this "
@@ -90,6 +91,29 @@ async def course_of(session: AsyncSession, institution_id: int, course_id: int) 
     course = await session.get(Course, course_id)
     if course is None or course.institution_id != institution_id:
         raise AuthError(COURSE_MSG, 422)
+    return course
+
+
+async def teachable_course(
+    session: AsyncSession, current: CurrentUser, institution_id: int, course_id: int
+) -> Course:
+    """A course this person may write questions for in bulk (AI, import): any
+    for College Admins, else one they teach an offering of (US-40, US-109)."""
+    course = await course_of(session, institution_id, course_id)
+    if current.is_super_admin or RoleName.institution_admin.value in current.roles:
+        return course
+    teaches = await session.scalar(
+        select(OfferingFaculty.id)
+        .join(CourseOffering, CourseOffering.id == OfferingFaculty.offering_id)
+        .where(
+            OfferingFaculty.user_id == current.id,
+            CourseOffering.institution_id == institution_id,
+            CourseOffering.course_id == course_id,
+        )
+        .limit(1)
+    )
+    if teaches is None:
+        raise AuthError(NOT_TAUGHT_MSG, 422)
     return course
 
 

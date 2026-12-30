@@ -78,7 +78,7 @@ def _normalize(text: str) -> str:
     return " ".join(text.strip().lower().split())
 
 
-async def _existing_texts(
+async def existing_texts(
     session: AsyncSession, institution_id: int | None, is_global: bool
 ) -> set[str]:
     stmt = select(QuestionVersion.text).join(
@@ -303,7 +303,7 @@ async def run_generation(
         await session.flush()
         return job
 
-    seen = await _existing_texts(session, institution_id, is_global)
+    seen = await existing_texts(session, institution_id, is_global)
     stored = rejected = duplicate = 0
     by_type: dict[str, int] = {}
     by_difficulty: dict[str, int] = {}

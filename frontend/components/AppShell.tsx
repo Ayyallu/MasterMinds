@@ -33,7 +33,7 @@ export function AppShell({
   const { t } = useT();
 
   const isActive = (href: string) =>
-    pathname === href || (href !== "/admin" && href !== "/student" && pathname.startsWith(href));
+    pathname === href || (href !== "/admin" && href !== "/student" && pathname.startsWith(`${href}/`));
   const activeLabel = nav.flatMap((g) => g.items).find((i) => isActive(i.href))?.label;
 
   return (
