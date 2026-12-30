@@ -188,7 +188,7 @@ function JobRow({ job, open, busy, href, onCancel, onRetry }: {
             {tr("aiGenerate.reviewNewCandidates")}{" "}<Icon.ArrowRight size={16} />
           </Link>
         )}
-        {job.can_cancel && <Button size="sm" variant="ghost" onClick={onCancel}>{tr("aiJobs.cancel")}</Button>}
+        {job.can_cancel && <Button size="sm" variant="secondary" onClick={onCancel}>{tr("aiJobs.cancel")}</Button>}
         {job.can_retry && <Button size="sm" variant="secondary" disabled={busy} onClick={onRetry}>{tr("aiJobs.retry")}</Button>}
       </div>
       {job.status === "completed" && (

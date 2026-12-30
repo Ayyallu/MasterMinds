@@ -206,7 +206,7 @@ function Ours({ base }: { base: string }) {
                   <Head row={r} extra={[r.mine ? null : r.author_name, day(r.created_at)]} />
                   <Answer text={r.answer} />
                   {r.can_withdraw && (
-                    <div><Button size="sm" variant="ghost" onClick={() => setTaking(r)}>{tr("ideas.withdraw")}</Button></div>
+                    <div><Button size="sm" variant="secondary" onClick={() => setTaking(r)}>{tr("ideas.withdraw")}</Button></div>
                   )}
                 </Card>
               </li>
@@ -329,7 +329,6 @@ export function PlatformSuggestions() {
     <>
       <PageHeader title={tr("ideas.platformTitle")} subtitle={tr("ideas.platformSubtitle")} />
       <div className="stack gap-4">
-        <Card>
           <form className="filters" style={{ margin: 0 }} onSubmit={(e) => { e.preventDefault(); set({ q: word.trim() }); }}>
             <Pick label={tr("ideas.status")} value={filters.status} onChange={(status) => set({ status })} options={STATUSES.map((s) => [s, statusText(s)])} />
             <Pick label={tr("ideas.kind")} value={filters.kind} onChange={(kind) => set({ kind })} options={KINDS.map((k) => [k, kindText(k)])} />
@@ -345,7 +344,6 @@ export function PlatformSuggestions() {
             </Field>
             <Button type="submit" variant="secondary" icon={<Icon.Search size={16} />}>{tr("ideas.find")}</Button>
           </form>
-        </Card>
         <AsyncView state={state}>
           {(found) =>
             found.items.length === 0 ? (

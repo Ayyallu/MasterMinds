@@ -66,3 +66,19 @@ Not changed in US-54; each needs its own story and a re-run.
 4. **Autosave itself is cheap** (p50 about 20 ms, p95 under 60 ms when the box is
    not saturated), so 1,000 students x 1 save / 15 s (about 67 req/s) should be
    well within reach once sign-in is fixed.
+
+## AI requests during an exam (US-119, 2026-12-30)
+
+200 students in a live exam, once without and once with 4 AI requests running all the time (a demo AI that waits
+5 seconds per call, 50 questions per request). API with 2 processes, PostgreSQL and Locust on one 4-core machine, so
+only the difference counts, not the numbers themselves.
+
+| | p50 / p95 without | p50 / p95 with AI requests |
+|---|---|---|
+| Save an answer | 10 / 1100 ms | 12 / 1100 ms |
+| Submit | 47 / 100 ms | 57 / 110 ms |
+| Start the exam | 1900 / 3100 ms | 2000 / 3000 ms |
+| Exam list | 910 / 2100 ms | 930 / 2200 ms |
+
+In both runs every acknowledged answer was stored and every attempt submitted exactly once. The only errors were the
+connection resets of finding 3. An AI request was accepted within 0.15 seconds. Not tried with a real AI company.
