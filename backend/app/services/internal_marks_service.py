@@ -23,8 +23,10 @@ from __future__ import annotations
 
 import csv
 import io
+from datetime import datetime, timezone
 from decimal import ROUND_HALF_UP, Decimal
 from fractions import Fraction
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -35,15 +37,18 @@ from app.models import (
     Course,
     CourseOffering,
     CourseRegistration,
+    Department,
     Exam,
     ExamAttempt,
     ExamStatus,
+    Institution,
     InstitutionMembership,
     RoleName,
     User,
 )
 from app.schemas import CurrentUser
 from app.schemas_exams import PRACTICE
+from app.services import offering_service, scoring_service
 from app.services.audit_service import _cell
 from app.services.auth_service import AuthError
 from app.services.exam_audience import faculty_teaches
@@ -171,6 +176,60 @@ async def internal_marks(
         "offering_id": off.id, "offering_name": off.name,
         "course_code": course.code if course else None, "course_name": course.name if course else None,
         "internal_max": str(_q(maximum)), "exams": columns, "not_counted": not_counted, "rows": rows,
+    }
+
+
+FINAL = {ExamStatus.published.value, ExamStatus.archived.value}
+
+
+async def mark_sheet(
+    session: AsyncSession, institution_id: int, offering_id: int, current: CurrentUser
+) -> dict:
+    """US-107: the internal marks above plus what a printed sheet needs.
+
+    The numbers are exactly those of ``internal_marks`` (and so of the CSV).
+    The sheet is provisional while a row is incomplete (Absent / Not scored)
+    or a counted exam's results are not published, since marks can change.
+    US-108: a held supplementary exam of a counted exam can decide its cells,
+    so its results must be published too. US-11: an attempt whose written
+    answers still need marking has a provisional score.
+    """
+    sheet = await internal_marks(session, institution_id, offering_id, current)
+    counted_ids = [c["exam_id"] for c in sheet["exams"]]
+    supplementary = [
+        e for e in (await session.scalars(
+            select(Exam).where(Exam.institution_id == institution_id, Exam.course_offering_id == offering_id,
+                               Exam.original_exam_id.in_(counted_ids), Exam.status.in_(HELD))
+        )).all()
+        if int((e.frozen_snapshot or {}).get("total_marks") or 0) > 0
+    ] if counted_ids else []
+    statuses = [c["status"] for c in sheet["exams"]] + [e.status for e in supplementary]
+    provisional = any(not r["complete"] for r in sheet["rows"]) or any(s not in FINAL for s in statuses)
+    for exam_id in [*counted_ids, *(e.id for e in supplementary)]:
+        if provisional:
+            break
+        provisional = bool(await scoring_service.unmarked_by_attempt(session, exam_id))
+    college = await session.get(Institution, institution_id)
+    off = await offering_service.offering_dict(session, institution_id, offering_id)
+    course = await session.get(Course, off["course_id"]) if off["course_id"] else None
+    dept = await session.get(Department, course.department_id) if course and course.department_id else None
+    zone_name = college.time_zone if college else "UTC"
+    try:
+        zone = ZoneInfo(zone_name)
+    except (ZoneInfoNotFoundError, ValueError):
+        zone_name, zone = "UTC", ZoneInfo("UTC")
+    return {
+        **sheet,
+        "college_name": college.name if college else None,
+        "has_logo": bool(college and college.logo_data),
+        "logo_updated_at": college.updated_at.isoformat() if college and college.updated_at else None,
+        "department_name": dept.name if dept else None,
+        "term_name": off["term_name"],
+        "sections": [s["label"] for s in off["sections"]],
+        "faculty": [f["full_name"] for f in off["faculty"]],
+        "printed_at": datetime.now(timezone.utc).astimezone(zone).isoformat(),
+        "time_zone": zone_name,
+        "provisional": provisional,
     }
 
 
