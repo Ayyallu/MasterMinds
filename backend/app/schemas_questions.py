@@ -3,7 +3,9 @@ from __future__ import annotations
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from app.models import BloomLevel, Difficulty, QuestionType
+from app.models import DESCRIPTIVE_TYPES, BloomLevel, Difficulty, QuestionType
+
+MODEL_ANSWER_MAX = 10000
 
 
 # --- Syllabus ---
@@ -50,10 +52,22 @@ class QuestionCreate(BaseModel):
     options: list[OptionIn] = Field(default_factory=list)
     numerical_answer: str | None = None
     numerical_tolerance: str | None = None
+    # US-11: staff-only model answer of a short-answer or essay question.
+    model_answer: str | None = Field(default=None, max_length=MODEL_ANSWER_MAX)
 
     @model_validator(mode="after")
     def _validate_by_type(self) -> "QuestionCreate":
         t = self.type
+        if t.value in DESCRIPTIVE_TYPES:
+            if self.options:
+                raise ValueError("Short-answer and essay questions have no options")
+            if self.numerical_answer is not None or self.numerical_tolerance is not None:
+                raise ValueError("Only numerical questions use numerical_answer")
+            self.model_answer = (self.model_answer or "").strip() or None
+            return self
+        if self.model_answer is not None and self.model_answer.strip():
+            raise ValueError("Only short-answer and essay questions have a model answer")
+        self.model_answer = None
         if t == QuestionType.numerical:
             if self.options:
                 raise ValueError("Numerical questions must not have options")
@@ -123,6 +137,7 @@ class QuestionVersionOut(BaseModel):
     options: list[OptionOut]
     numerical_answer: str | None = None
     numerical_tolerance: str | None = None
+    model_answer: str | None = None
 
 
 class QuestionSearch(BaseModel):

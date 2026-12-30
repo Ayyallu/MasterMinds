@@ -183,6 +183,8 @@ export default function QuestionBankPage() {
               <option value="multi_mcq">{tr("adminQuestions.multiSelect")}</option>
               <option value="true_false">{tr("adminQuestions.trueFalse")}</option>
               <option value="numerical">{tr("adminQuestions.numerical")}</option>
+              <option value="short_answer">{tr("descriptive.shortAnswer")}</option>
+              <option value="essay">{tr("descriptive.essay")}</option>
             </Select>
           </Field>
           <Field label={tr("adminQuestions.difficulty")}>

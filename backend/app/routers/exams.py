@@ -9,7 +9,7 @@ from app.dependencies import require_exam_approver, require_institution_admin, r
 from app.models import Exam
 from app.schemas import CurrentUser
 from app.schemas_exams import CancelIn, ExamCreate, ExamOut, RejectIn, ScheduleIn
-from app.services import exam_service
+from app.services import exam_service, notification_service
 from app.services.auth_service import AuthError
 
 router = APIRouter(prefix="/institutions/{institution_id}/exams", tags=["exams"])
@@ -27,6 +27,9 @@ def _out(
         offering_name=offering_name,
         exam_type=exam.exam_type,
         weightage=float(exam.weightage) if exam.weightage is not None else None,
+        original_exam_id=exam.original_exam_id,
+        pass_mark=float(exam.pass_mark) if exam.pass_mark is not None else None,
+        total_marks=(exam.frozen_snapshot or {}).get("total_marks") if exam.frozen else None,
         results_published=exam.results_published,
         negative_marking=exam.negative_marking,
         distribution=list(exam.distribution or []),
@@ -50,7 +53,13 @@ def _out(
 
 async def _one(session: AsyncSession, exam: Exam) -> ExamOut:
     cg_name, off_name = await exam_service.target_names(session, exam)
-    return _out(exam, cg_name, off_name, await exam_service.exam_department_id(session, exam))
+    out = _out(exam, cg_name, off_name, await exam_service.exam_department_id(session, exam))
+    if exam.original_exam_id is not None:
+        # US-108: which exam it supplements and how many students it reaches now.
+        original = await session.get(Exam, exam.original_exam_id)
+        out.original_exam_title = original.title if original else None
+        out.audience_count = len(await notification_service.exam_student_ids(session, exam))
+    return out
 
 
 def _err(exc: AuthError) -> HTTPException:
@@ -81,8 +90,13 @@ async def list_exams(
 ) -> list[ExamOut]:
     rows = await exam_service.list_exams(session, institution_id, current)
     await session.commit()  # persist any clock-driven status changes
-    return [_out(exam, cg, off, await exam_service.exam_department_id(session, exam))
-            for exam, cg, off in rows]
+    titles = {exam.id: exam.title for exam, _, _ in rows}
+    out = []
+    for exam, cg, off in rows:
+        item = _out(exam, cg, off, await exam_service.exam_department_id(session, exam))
+        item.original_exam_title = titles.get(exam.original_exam_id) if exam.original_exam_id else None
+        out.append(item)
+    return out
 
 
 @router.post("/{exam_id}/close", response_model=ExamOut)
