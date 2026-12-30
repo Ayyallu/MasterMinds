@@ -36,7 +36,7 @@ Multi-tenant online examination platform for schools and colleges.
 
 **All phases (1 → 11) are implemented and verified.**
 
-**Written, not built:** US-110 to US-113 (approving many questions, paper import from Word or PDF, live exam screen, AI mark suggestions), with the owner's decisions, in `specs/masterminds_epic_u_user_stories.md`.
+**Written, not built:** US-111 to US-113 (paper import from Word or PDF, live exam screen, AI mark suggestions), with the owner's decisions, in `specs/masterminds_epic_u_user_stories.md`.
 
 ## Android and iOS app (in progress)
 - Stories US-66 to US-105 in `specs/masterminds_mobile_app_user_stories.md`: one Flutter app on the existing API, students first. It lists every endpoint per story, the backend and website changes needed (B1 to B9), and what stays on the website. New API endpoints should be added to a story there or to its "Left on the website" list.
@@ -428,6 +428,12 @@ Multi-tenant online examination platform for schools and colleges.
 - `parse_row` builds the same `QuestionCreate` as the question form, so its rules apply; keep new question fields in step in `COLUMNS` (and `HEADINGS` of the page). The answer is letters of the option columns or the text of one option. Cells that Excel turned into dates are refused. Duplicates are judged by the question text (`generation_service.existing_texts`, retired questions and adopted ones included).
 - Good rows become drafts (version 1, `source` = file name, no `generation_job_id`, so they can't be shared to the global library) in a few statements; one audit event `questions.imported` with counts. On PostgreSQL an advisory lock per college makes two imports at once save a file once.
 - UI: `/admin/questions/import` ("Import questions" in the question bank); refused rows download as CSV, with `'` before formula-like cells, which the import removes again. Website only. No migration. Tests: `tests/test_question_import.py` (one Postgres test), `frontend/e2e/test_question_import.py`.
+
+## Approve or submit many questions (US-110, 2026-12-30)
+- `POST /institutions/{id}/versions/approve-many` (`require_exam_approver`) and `.../submit-many` (staff), body `{version_ids}` (1 to 50), return `{done, refused: [{version_id, reason}]}`: one that cannot be changed is reported and does not stop the others. `question_service.approve_many` / `submit_many` call the single `review_version` / `submit_for_review` for each, so the HoD rule, audit events and emails are the same. A person may approve their own questions (owner decision). There is no rejecting in a group: every rejection needs its own reason.
+- `_get_version(lock=True)` locks and re-reads the row, also for single reviews, and the ids are handled in order, so two reviewers never decide the same version twice.
+- Question search rows add `mine` (the person wrote this version).
+- UI (website only): tick boxes in the question bank where the person may approve or submit, a bar that stays in view, "Tick my drafts"; `/admin/questions?status=draft` opens the list filtered (linked from the import). Tests: `tests/test_approve_many.py` (one Postgres test), `frontend/e2e/test_approve_many.py`. No migration.
 
 ## Short-answer and essay questions (US-11 revised, 2026-12-29)
 - Types `short_answer` and `essay` (`models.DESCRIPTIVE_TYPES`): no options, no key; optional `question_versions.model_answer` (up to 10,000 characters, staff serializer only, never in previews, attempts or results; refused on other types). The blueprint can ask for them. AI generation and mixes refuse them (`schemas_ai.OBJECTIVE_ONLY_MSG`); the global library cannot get them (only AI questions are shared).

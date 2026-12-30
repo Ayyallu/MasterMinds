@@ -32,6 +32,7 @@ from app.schemas_questions import (
     QuestionSearch,
     TagsUpdate,
     TopicCreate,
+    VersionIds,
 )
 from app.services import (
     document_service, outcome_service, question_import_service, question_service, syllabus_service,
@@ -166,6 +167,39 @@ async def add_version(
     return {"version_id": v.id, "version_no": v.version_no, "status": v.status}
 
 
+def _reviews_any(current: CurrentUser) -> bool:
+    return current.is_super_admin or RoleName.institution_admin.value in current.roles
+
+
+@router.post("/versions/approve-many")
+async def approve_many(
+    institution_id: int,
+    payload: VersionIds,
+    current: CurrentUser = Depends(require_exam_approver()),
+    session: AsyncSession = Depends(get_session),
+):
+    """US-110: approve up to 50 versions. Those that cannot be approved are
+    listed in ``refused`` with the reason; the others are approved."""
+    result = await question_service.approve_many(
+        session, institution_id, payload.version_ids, current, any_department=_reviews_any(current)
+    )
+    await session.commit()
+    return result
+
+
+@router.post("/versions/submit-many")
+async def submit_many(
+    institution_id: int,
+    payload: VersionIds,
+    current: CurrentUser = Depends(require_institution_staff()),
+    session: AsyncSession = Depends(get_session),
+):
+    """US-110: submit up to 50 drafts for review."""
+    result = await question_service.submit_many(session, institution_id, payload.version_ids, current.id)
+    await session.commit()
+    return result
+
+
 @router.post("/versions/{version_id}/submit")
 async def submit_version(
     institution_id: int,
@@ -197,7 +231,7 @@ async def review_version(
         raise HTTPException(status_code=422, detail="A reason is required")
     # College Admins review any question; an HoD only questions of courses in
     # a department they head (owner decision 2026-12-22).
-    if not current.is_super_admin and RoleName.institution_admin.value not in current.roles:
+    if not _reviews_any(current):
         try:
             allowed = await question_service.hod_may_review(
                 session, institution_id, version_id, current
@@ -208,7 +242,7 @@ async def review_version(
             await session.commit()
             raise HTTPException(
                 status_code=403,
-                detail="You can only review questions of courses in the department you head",
+                detail=question_service.HOD_REVIEW_MSG,
             )
     try:
         v = await question_service.review_version(
@@ -256,7 +290,7 @@ async def search_questions(
         out.append(question_service.serialize(v, opts, include_keys=True))
     # Whether this user may approve/reject each version: College Admins any,
     # an HoD those of courses in a department they head.
-    is_admin = current.is_super_admin or RoleName.institution_admin.value in current.roles
+    is_admin = _reviews_any(current)
     hod_courses: set[int] = set()
     if not is_admin and current.hod_department_ids:
         hod_courses = set((await session.scalars(select(Course.id).where(
@@ -264,7 +298,9 @@ async def search_questions(
             Course.department_id.in_(current.hod_department_ids),
         ))).all())
     practice = await question_service.practice_flags(session, list({r["question_id"] for r in out}))
+    own = {v.id for v in versions if v.created_by_user_id == current.id}
     for row in out:
+        row["mine"] = row["version_id"] in own
         row["can_review"] = is_admin or row.get("course_id") in hod_courses
         row["retired"] = filters.retired
         row["allowed_in_practice"] = practice.get(row["question_id"], False)

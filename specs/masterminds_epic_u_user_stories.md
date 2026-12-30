@@ -1,6 +1,6 @@
 # MasterMinds user stories: Epic U, faster start, safer exams, quicker marking (2026-12-30)
 
-Owner request (2026-12-30): write the stories for question paper import, a live exam screen and AI help with marking. Status: US-109 built (2026-12-30), the others not yet. Owner answers of 2026-12-30 are at the end.
+Owner request (2026-12-30): write the stories for question paper import, a live exam screen and AI help with marking. Status: US-109 and US-110 built (2026-12-30), the others not yet. Owner answers of 2026-12-30 are at the end.
 
 Import is split into three stories, because each is useful alone and the first needs no AI.
 

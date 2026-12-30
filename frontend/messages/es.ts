@@ -2581,6 +2581,20 @@ const messages: Partial<Record<MessageKey, string>> = {
   "questionImport.answer": "Respuesta correcta",
   "questionImport.marks": "Puntos",
   "questionImport.reason": "Motivo",
+  "many.region": "Aprobar o enviar varias preguntas",
+  "many.hint": "Marca preguntas para aprobarlas o enviarlas juntas.",
+  "many.ticked": "{n, plural, one {# pregunta marcada} other {# preguntas marcadas}}",
+  "many.clear": "Desmarcar",
+  "many.tickMyDrafts": "Marcar mis borradores ({n})",
+  "many.atMost": "Puedes marcar hasta {max} preguntas a la vez.",
+  "many.submitN": "Enviar {n} a revisión",
+  "many.approveN": "Aprobar {n}",
+  "many.confirmTitle": "{n, plural, one {¿Aprobar # pregunta?} other {¿Aprobar # preguntas?}}",
+  "many.confirmMessage": "Las preguntas aprobadas se pueden usar en exámenes. Comprueba que has leído cada pregunta y su respuesta.",
+  "many.approved": "{n, plural, one {# pregunta aprobada} other {# preguntas aprobadas}}",
+  "many.submitted": "{n, plural, one {# pregunta enviada a revisión} other {# preguntas enviadas a revisión}}",
+  "many.notDone": "{n, plural, one {# pregunta no se modificó:} other {# preguntas no se modificaron:}}",
+  "questionImport.openDrafts": "Abrir los borradores",
 };
 
 export default messages;

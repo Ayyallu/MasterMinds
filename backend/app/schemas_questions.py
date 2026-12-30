@@ -185,6 +185,12 @@ class PracticeUpdate(BaseModel):
     allowed: bool
 
 
+class VersionIds(BaseModel):
+    """US-110: questions to approve or submit together."""
+
+    version_ids: list[int] = Field(min_length=1, max_length=50)
+
+
 class TagsUpdate(BaseModel):
     """US-42: change a version's Bloom's level and Course Outcome in place."""
 

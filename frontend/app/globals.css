@@ -1576,3 +1576,15 @@ a.dash-tile:hover { border-color: var(--border-strong); box-shadow: var(--shadow
   .marksheet-table th, .marksheet-table td { border-color: #000; }
   .marksheet-table tr { break-inside: avoid; }
 }
+
+/* US-110: stays in view while questions are ticked further down. */
+.many-bar {
+  position: sticky;
+  top: 88px;
+  z-index: 5;
+}
+@media (max-width: 860px) {
+  .many-bar {
+    top: 72px;
+  }
+}

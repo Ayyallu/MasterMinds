@@ -199,7 +199,12 @@ export default function ImportQuestionsPage() {
               <Stat label={report.committed ? tr("questionImport.savedAsDrafts") : tr("questionImport.ready")} value={report.ready} icon={<Icon.CheckCircle size={18} />} />
               <Stat label={tr("questionImport.refused")} value={report.rejected.length} icon={<Icon.AlertCircle size={18} />} />
             </div>
-            {report.committed && report.ready > 0 && <Alert tone="info">{tr("questionImport.nextStep")}</Alert>}
+            {report.committed && report.ready > 0 && (
+              <Alert tone="info">
+                {tr("questionImport.nextStep")}{" "}
+                <Link href="/admin/questions?status=draft">{tr("questionImport.openDrafts")}</Link>
+              </Alert>
+            )}
             {report.ignored_columns.length > 0 && (
               <Alert tone="warning">{tr("questionImport.ignoredColumns", { names: report.ignored_columns.join(", ") })}</Alert>
             )}

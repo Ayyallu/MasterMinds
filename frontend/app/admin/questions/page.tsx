@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { useMe } from "@/components/SessionProvider";
 import { Icon } from "@/components/icons";
@@ -25,6 +25,11 @@ import {
 import { QuestionForm } from "@/components/QuestionForm";
 import { BLOOM_LEVELS, useCourseOptions, useOutcomes } from "@/lib/outcomes";
 import { tr } from "@/lib/i18n";
+
+/** US-110: how many questions one approval or submission takes (backend VersionIds). */
+const MAX_TOGETHER = 50;
+
+type ManyResult = { done: number[]; refused: { version_id: number; reason: string }[] };
 
 export default function QuestionBankPage() {
   const me = useMe();
@@ -57,6 +62,11 @@ export default function QuestionBankPage() {
   const [practiceFilter, setPracticeFilter] = useState("");
   const filterOutcomes = useOutcomes(institutionId, courseFilter ? Number(courseFilter) : null);
   const [tagging, setTagging] = useState<QuestionVersion | null>(null);
+  // US-110: questions ticked to approve or submit together.
+  const [ticked, setTicked] = useState<Set<number>>(new Set());
+  const [confirmMany, setConfirmMany] = useState(false);
+  const [manyBusy, setManyBusy] = useState(false);
+  const [notDone, setNotDone] = useState<{ id: number; text: string; reason: string }[]>([]);
 
   const search = useCallback(
     async (e?: React.FormEvent) => {
@@ -64,6 +74,8 @@ export default function QuestionBankPage() {
       if (!institutionId) return;
       setLoading(true);
       setError(null);
+      setTicked(new Set());
+      setNotDone([]);
       try {
         const body = {
           ...(type ? { type } : {}),
@@ -85,6 +97,61 @@ export default function QuestionBankPage() {
     },
     [institutionId, type, difficulty, status, subjectFilter, courseFilter, coFilter, bloomFilter, show, practiceFilter],
   );
+
+  // "?status=draft" (from the import) opens the list with that filter.
+  const [openWith, setOpenWith] = useState<string | null>(null);
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get("status");
+    if (wanted && ["draft", "in_review", "approved", "rejected"].includes(wanted)) {
+      setStatus(wanted);
+      setOpenWith(wanted);
+    }
+  }, []);
+  useEffect(() => {
+    if (openWith && status === openWith) {
+      setOpenWith(null);
+      void search();
+    }
+  }, [openWith, status, search]);
+
+  const canApprove = (q: QuestionVersion) => !q.retired && q.status === "in_review" && (q.can_review ?? isAdmin);
+  const canSubmit = (q: QuestionVersion) => !q.retired && q.status === "draft";
+  const tickedRows = (results ?? []).filter((q) => ticked.has(q.version_id));
+  const toApprove = tickedRows.filter(canApprove);
+  const toSubmit = tickedRows.filter(canSubmit);
+  const myDrafts = (results ?? []).filter((q) => q.mine && canSubmit(q)).slice(0, MAX_TOGETHER);
+
+  function toggle(versionId: number) {
+    const next = new Set(ticked);
+    if (next.has(versionId)) next.delete(versionId);
+    else if (next.size >= MAX_TOGETHER) {
+      toast.push(tr("many.atMost", { max: MAX_TOGETHER }), "info");
+      return;
+    } else next.add(versionId);
+    setTicked(next);
+  }
+
+  async function changeMany(rows: QuestionVersion[], action: "approve" | "submit") {
+    setManyBusy(true);
+    try {
+      const res = await api<ManyResult>(`/institutions/${institutionId}/versions/${action}-many`, {
+        method: "POST",
+        body: { version_ids: rows.map((q) => q.version_id) },
+      });
+      setConfirmMany(false);
+      if (res.done.length) {
+        toast.push(tr(action === "approve" ? "many.approved" : "many.submitted", { n: res.done.length }), "success");
+      }
+      const text = new Map(rows.map((q) => [q.version_id, q.text]));
+      await search();
+      setNotDone(res.refused.map((r) => ({ id: r.version_id, text: text.get(r.version_id) ?? "", reason: r.reason })));
+    } catch (err) {
+      setConfirmMany(false);
+      toast.push(err instanceof Error ? err.message : tr("adminQuestions.reviewFailed"), "error");
+    } finally {
+      setManyBusy(false);
+    }
+  }
 
   async function setPractice(q: QuestionVersion, allowed: boolean) {
     setActionId(q.version_id);
@@ -287,6 +354,20 @@ export default function QuestionBankPage() {
       </Card>
 
       {error && <Alert tone="error">{error}</Alert>}
+      {notDone.length > 0 && (
+        <div style={{ marginBottom: "var(--s-4)" }}>
+          <Alert tone="warning">
+            <strong>{tr("many.notDone", { n: notDone.length })}</strong>
+            <ul style={{ margin: "var(--s-2) 0 0", paddingInlineStart: "var(--s-5)" }}>
+              {notDone.map((r) => (
+                <li key={r.id}>
+                  {r.text.length > 100 ? `${r.text.slice(0, 100)}...` : r.text}: {r.reason}
+                </li>
+              ))}
+            </ul>
+          </Alert>
+        </div>
+      )}
 
       {loading && results === null ? (
         <LoadingState label={tr("adminQuestions.searchingQuestions")} />
@@ -304,9 +385,43 @@ export default function QuestionBankPage() {
         </Card>
       ) : (
         <div className="stack gap-4">
+          {results.some((q) => canApprove(q) || canSubmit(q)) && (
+            <div className="card card-pad row between gap-3 wrap many-bar" role="region" aria-label={tr("many.region")}>
+              <span className="text-sm" aria-live="polite">
+                {ticked.size ? tr("many.ticked", { n: ticked.size }) : tr("many.hint")}
+              </span>
+              <div className="row gap-2 wrap">
+                {ticked.size > 0 && (
+                  <Button size="sm" variant="ghost" disabled={manyBusy} onClick={() => setTicked(new Set())}>
+                    {tr("many.clear")}
+                  </Button>
+                )}
+                {myDrafts.length > 1 && (
+                  <Button size="sm" variant="ghost" disabled={manyBusy} onClick={() => setTicked(new Set(myDrafts.map((q) => q.version_id)))}>
+                    {tr("many.tickMyDrafts", { n: myDrafts.length })}
+                  </Button>
+                )}
+                {toSubmit.length > 0 && (
+                  <Button size="sm" variant="secondary" loading={manyBusy && !confirmMany} disabled={manyBusy || actionId != null} onClick={() => void changeMany(toSubmit, "submit")}>
+                    {tr("many.submitN", { n: toSubmit.length })}
+                  </Button>
+                )}
+                {toApprove.length > 0 && (
+                  <Button size="sm" variant="success" icon={<Icon.Check size={16} />} disabled={manyBusy || actionId != null} onClick={() => setConfirmMany(true)}>
+                    {tr("many.approveN", { n: toApprove.length })}
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
           {results.map((q) => (
             <div key={q.version_id} className="stack gap-2">
-              <QuestionCard q={q} />
+              <QuestionCard
+                q={q}
+                selectable={canApprove(q) || canSubmit(q)}
+                selected={ticked.has(q.version_id)}
+                onToggle={() => toggle(q.version_id)}
+              />
               <div className="row gap-2 wrap" style={{ justifyContent: "flex-end" }}>
                 {actionId === q.version_id && <Spinner />}
                 {q.retired ? (
@@ -447,6 +562,16 @@ export default function QuestionBankPage() {
         confirmLabel={tr("retireQuestion.retire")}
         tone="danger"
         loading={actionId != null}
+      />
+      <ConfirmDialog
+        open={confirmMany}
+        onClose={() => setConfirmMany(false)}
+        onConfirm={() => void changeMany(toApprove, "approve")}
+        title={tr("many.confirmTitle", { n: toApprove.length })}
+        message={tr("many.confirmMessage")}
+        confirmLabel={tr("many.approveN", { n: toApprove.length })}
+        tone="success"
+        loading={manyBusy}
       />
       <SendBackDialog
         open={sendingBack != null}

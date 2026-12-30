@@ -2404,6 +2404,20 @@ const screens = {
   "questionImport.answer": "Correct answer",
   "questionImport.marks": "Marks",
   "questionImport.reason": "Reason",
+  "many.region": "Approve or submit several questions",
+  "many.hint": "Tick questions to approve or submit them together.",
+  "many.ticked": "{n, plural, one {# question ticked} other {# questions ticked}}",
+  "many.clear": "Clear",
+  "many.tickMyDrafts": "Tick my drafts ({n})",
+  "many.atMost": "You can tick up to {max} questions at a time.",
+  "many.submitN": "Submit {n} for review",
+  "many.approveN": "Approve {n}",
+  "many.confirmTitle": "{n, plural, one {Approve # question?} other {Approve # questions?}}",
+  "many.confirmMessage": "Approved questions can be used in exams. Check that you have read each question and its answer.",
+  "many.approved": "{n, plural, one {# question approved} other {# questions approved}}",
+  "many.submitted": "{n, plural, one {# question submitted for review} other {# questions submitted for review}}",
+  "many.notDone": "{n, plural, one {# question was not changed:} other {# questions were not changed:}}",
+  "questionImport.openDrafts": "Open the drafts",
 } as const;
 
 export default screens;

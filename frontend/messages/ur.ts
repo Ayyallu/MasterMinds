@@ -2581,6 +2581,20 @@ const messages: Partial<Record<MessageKey, string>> = {
   "questionImport.answer": "درست جواب",
   "questionImport.marks": "نمبر",
   "questionImport.reason": "وجہ",
+  "many.region": "کئی سوالات منظور کریں یا بھیجیں",
+  "many.hint": "ایک ساتھ منظور کرنے یا بھیجنے کے لیے سوالات منتخب کریں۔",
+  "many.ticked": "{n, plural, one {# سوال منتخب} other {# سوالات منتخب}}",
+  "many.clear": "صاف کریں",
+  "many.tickMyDrafts": "میرے مسودے منتخب کریں ({n})",
+  "many.atMost": "ایک وقت میں زیادہ سے زیادہ {max} سوالات منتخب ہو سکتے ہیں۔",
+  "many.submitN": "{n} جائزے کے لیے بھیجیں",
+  "many.approveN": "{n} منظور کریں",
+  "many.confirmTitle": "{n, plural, one {# سوال منظور کریں؟} other {# سوالات منظور کریں؟}}",
+  "many.confirmMessage": "منظور شدہ سوالات امتحانات میں استعمال ہو سکتے ہیں۔ یقینی بنائیں کہ آپ نے ہر سوال اور اس کا جواب پڑھ لیا ہے۔",
+  "many.approved": "{n, plural, one {# سوال منظور ہوا} other {# سوالات منظور ہوئے}}",
+  "many.submitted": "{n, plural, one {# سوال جائزے کے لیے بھیجا گیا} other {# سوالات جائزے کے لیے بھیجے گئے}}",
+  "many.notDone": "{n, plural, one {# سوال نہیں بدلا گیا:} other {# سوالات نہیں بدلے گئے:}}",
+  "questionImport.openDrafts": "مسودے کھولیں",
 };
 
 export default messages;

@@ -301,9 +301,13 @@ async def add_version(
 
 
 async def _get_version(
-    session: AsyncSession, institution_id: int, version_id: int
+    session: AsyncSession, institution_id: int, version_id: int, *, lock: bool = False
 ) -> QuestionVersion:
-    v = await session.get(QuestionVersion, version_id)
+    # Locked when its status is about to change, so that two reviewers cannot
+    # both decide the same version.
+    v = await session.get(
+        QuestionVersion, version_id, with_for_update=lock or None, populate_existing=lock
+    )
     if v is None:
         raise AuthError("Version not found", 404)
     await _load_question(session, institution_id, v.question_id)
@@ -313,7 +317,7 @@ async def _get_version(
 async def submit_for_review(
     session: AsyncSession, institution_id: int, version_id: int, actor_id: int
 ) -> QuestionVersion:
-    v = await _get_version(session, institution_id, version_id)
+    v = await _get_version(session, institution_id, version_id, lock=True)
     q = await session.get(Question, v.question_id)
     if q is not None and q.withdrawn:
         raise AuthError(RETIRED_LOCKED, 409)
@@ -332,7 +336,7 @@ async def review_version(
     *,
     reason: str | None = None,
 ) -> QuestionVersion:
-    v = await _get_version(session, institution_id, version_id)
+    v = await _get_version(session, institution_id, version_id, lock=True)
     if v.status != QuestionStatus.in_review.value:
         raise AuthError("Version is not awaiting review", 400)
     if approve:
@@ -387,6 +391,57 @@ async def hod_may_review(
                 "reason": "outside_hod_department"},
     )
     return False
+
+
+HOD_REVIEW_MSG = "You can only review questions of courses in the department you head"
+_STATUS_REASON = {
+    QuestionStatus.draft.value: "Not submitted for review yet",
+    QuestionStatus.in_review.value: "Already in review",
+    QuestionStatus.approved.value: "Already approved",
+    QuestionStatus.rejected.value: "Already sent back",
+}
+
+
+async def _one_by_one(session: AsyncSession, institution_id: int, version_ids: list[int], expected: set[str], act) -> dict:
+    """US-110: ``act`` on each version; one that cannot be changed is reported
+    and does not stop the others. In id order, so that two people working on
+    the same questions wait for each other instead of deadlocking."""
+    done: list[int] = []
+    refused: list[dict] = []
+    for version_id in sorted(set(version_ids)):
+        try:
+            v = await _get_version(session, institution_id, version_id, lock=True)
+            if v.status not in expected:
+                raise AuthError(_STATUS_REASON.get(v.status, "This question cannot be changed now"), 409)
+            await act(version_id)
+            done.append(version_id)
+        except AuthError as exc:
+            refused.append({"version_id": version_id, "reason": exc.message})
+    return {"done": done, "refused": refused}
+
+
+async def approve_many(
+    session: AsyncSession, institution_id: int, version_ids: list[int], current, *, any_department: bool
+) -> dict:
+    """The rules, audit events and emails are those of a single approval."""
+    async def approve(version_id: int) -> None:
+        if not any_department and not await hod_may_review(session, institution_id, version_id, current):
+            raise AuthError(HOD_REVIEW_MSG, 403)
+        await review_version(session, institution_id, version_id, current.id, True)
+
+    return await _one_by_one(session, institution_id, version_ids, {QuestionStatus.in_review.value}, approve)
+
+
+async def submit_many(
+    session: AsyncSession, institution_id: int, version_ids: list[int], actor_id: int
+) -> dict:
+    async def submit(version_id: int) -> None:
+        await submit_for_review(session, institution_id, version_id, actor_id)
+
+    return await _one_by_one(
+        session, institution_id, version_ids,
+        {QuestionStatus.draft.value, QuestionStatus.rejected.value}, submit,
+    )
 
 
 async def review_global_version(
