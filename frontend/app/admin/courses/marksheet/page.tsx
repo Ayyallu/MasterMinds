@@ -8,7 +8,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { useMe } from "@/components/SessionProvider";
 import { useLogoUrl } from "@/components/Institution";
-import { Alert, Button, Card, Spinner } from "@/components/ui";
+import { Alert, Button, Card, Spinner, ScrollBox } from "@/components/ui";
 import { tr } from "@/lib/i18n";
 
 type Column = { exam_id: number; title: string; exam_type: string; weightage: string; out_of: number; status: string };
@@ -126,6 +126,7 @@ export default function InternalMarksSheetPage() {
         {sheet.rows.length === 0 ? (
           <p>{tr("internalMarks.noStudentsAreRegisteredIn")}</p>
         ) : (
+          <ScrollBox className="marksheet-scroll">
           <table className="marksheet-table">
             <thead>
               <tr>
@@ -150,6 +151,7 @@ export default function InternalMarksSheetPage() {
               ))}
             </tbody>
           </table>
+          </ScrollBox>
         )}
         <p className="marksheet-summary">{tr("internalSheet.legend")}</p>
         {supplementaryTitles.length > 0 && (

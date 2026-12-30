@@ -203,6 +203,12 @@ class _InviteScreenState extends ConsumerState<InviteScreen> with Sending, _NewA
     if (sent && mounted) setState(() => done = true);
   }
 
+  Future<void> _withMyAccount() async {
+    final code = resetCode(_code.text);
+    if (code.isEmpty) return fail(tr('app.enterCode'));
+    await openWebsite(context, ref, '/invite?token=${Uri.encodeQueryComponent(code)}');
+  }
+
   @override
   Widget build(BuildContext context) => _Page(
     title: context.tr('invite.joinYourInstitution'),
@@ -230,6 +236,11 @@ class _InviteScreenState extends ConsumerState<InviteScreen> with Sending, _NewA
             if (errorStatus case 400 || 404 || 409 || 410)
               Text(context.tr('app.askNewInvitation'), style: mutedText(context)),
             SubmitButton(label: context.tr('invite.activateAccount'), busy: busy, onPressed: _submit),
+            // Joining with an account of another college is a page of the website.
+            OutlinedButton(
+              onPressed: busy ? null : _withMyAccount,
+              child: Text(context.tr('invite.haveAccount')),
+            ),
           ],
   );
 }

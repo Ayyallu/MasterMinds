@@ -130,7 +130,7 @@ class ExamCreate(BaseModel):
         elif self.exam_type is not None and self.weightage is None:
             raise ValueError(WEIGHTAGE_MSG)
         if self.start_at and self.end_at and self.end_at <= self.start_at:
-            raise ValueError("end_at must be after start_at")
+            raise ValueError("The end time must be after the start time")
         return self
 
 
@@ -218,7 +218,7 @@ class ScheduleIn(BaseModel):
     @model_validator(mode="after")
     def _check(self) -> "ScheduleIn":
         if self.end_at <= self.start_at:
-            raise ValueError("end_at must be after start_at")
+            raise ValueError("The end time must be after the start time")
         return self
 
 

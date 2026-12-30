@@ -68,6 +68,8 @@ export type EditableExam = {
     topic_id?: number | null;
     bloom_level?: string | null;
     co_id?: number | null;
+    /** The outcome's code, kept with the rule by the server. */
+    co_code?: string | null;
   }[];
   chosen_question_ids?: number[];
 };

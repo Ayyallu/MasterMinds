@@ -274,6 +274,8 @@ Everything else works with the API as it is.
 
 **API:** `POST /invitations/accept`, `POST /students/self-register`
 
+A person who already has an account of another college joins with it on the website (`POST /invitations/accept-signed-in`); the invitation screen of the app opens that page.
+
 ### User Story US-71 (Pri P2)
 - **Summary:** Work in each college with the right role.
 

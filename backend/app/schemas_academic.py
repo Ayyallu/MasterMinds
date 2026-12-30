@@ -156,6 +156,10 @@ class InvitationAccept(BaseModel):
     password: str = Field(min_length=8, max_length=NEW_PASSWORD_MAX)
 
 
+class InvitationJoin(BaseModel):
+    token: str = Field(min_length=1, max_length=200)
+
+
 class StudentSelfRegister(BaseModel):
     institution_code: str = Field(min_length=1)
     register_number: str = Field(min_length=1, max_length=64)

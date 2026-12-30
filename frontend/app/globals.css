@@ -384,7 +384,7 @@ a:hover {
   grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
 }
 .grid-cards {
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
 }
 /* List + side form (e.g. academic structure) */
 .crud-grid {
@@ -392,7 +392,7 @@ a:hover {
   align-items: start;
 }
 @media (max-width: 1100px) {
-  .crud-grid { grid-template-columns: 1fr; }
+  .crud-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* Gentle entrance for page content */
@@ -459,6 +459,9 @@ a:hover {
   padding: var(--s-4) var(--s-6);
   min-height: 60px;
   border-bottom: 1px solid var(--border);
+}
+@media (max-width: 640px) {
+  .card-header, .card-header > .row { flex-wrap: wrap; }
 }
 .card-title {
   font-family: var(--font-display);
@@ -1242,7 +1245,7 @@ input[type="radio"] {
 .feature-card {
   padding: var(--s-6);
 }
-.feature-card h3 { margin: var(--s-4) 0 var(--s-2); }
+.feature-card h2 { margin: var(--s-4) 0 var(--s-2); }
 
 /* Split auth screen */
 .auth-split {
@@ -1392,7 +1395,7 @@ input[type="radio"] {
   border-bottom: 1px solid var(--border);
 }
 .form-section:last-child { border-bottom: none; padding-bottom: 0; }
-.form-section-head h3 { font-size: var(--text-md); margin-bottom: var(--s-1); }
+.form-section-head h2 { font-size: var(--text-md); margin-bottom: var(--s-1); }
 .form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1573,6 +1576,7 @@ a.dash-tile:hover { border-color: var(--border-strong); box-shadow: var(--shadow
 .marksheet-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--s-2) var(--s-5); margin: 0 0 var(--s-5); }
 .marksheet-meta dt { font-size: 0.8rem; color: var(--text-muted); }
 .marksheet-meta dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.marksheet-scroll { overflow-x: auto; }
 .marksheet-table { width: 100%; border-collapse: collapse; }
 .marksheet-table th, .marksheet-table td { border: 1px solid var(--border); padding: 6px 8px; text-align: start; }
 .marksheet-summary { margin: var(--s-4) 0 0; }
@@ -1590,6 +1594,7 @@ a.dash-tile:hover { border-color: var(--border-strong); box-shadow: var(--shadow
   body { background: #fff !important; }
   .marksheet-sheet { border: 0; padding: 0; max-width: none; background: #fff; color: #000; }
   .marksheet-table th, .marksheet-table td { border-color: #000; }
+  .marksheet-scroll { overflow: visible; }
   .marksheet-table tr { break-inside: avoid; }
 }
 

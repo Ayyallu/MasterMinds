@@ -111,7 +111,7 @@ async def test_duplicate_email_refused(client, setup):
     s = setup
     r = await client.post(s["url"], json={"full_name": "X", "email": "admin@abc.edu", "roles": ["teacher"]},
                           headers=s["sh"])
-    assert r.status_code == 409 and r.json()["detail"] == "An account with this email already exists"
+    assert r.status_code == 409 and r.json()["detail"].startswith("An account with this email already exists. Invite this email")
 
 
 async def test_validation_rules(client, setup, factory):

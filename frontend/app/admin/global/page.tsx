@@ -83,6 +83,17 @@ export default function GlobalLibraryPage() {
     }
   }
 
+  // The reviewer's home page links to the questions that wait for a decision.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("status") !== "in_review") return;
+    setStatus("in_review");
+    setLoading(true);
+    api<QuestionVersion[]>("/global/library/search", { method: "POST", body: { status: "in_review" } })
+      .then(setResults)
+      .catch((err) => setError(err instanceof Error ? err.message : tr("adminGlobal.searchFailed")))
+      .finally(() => setLoading(false));
+  }, []);
+
   async function search(e?: React.FormEvent) {
     e?.preventDefault();
     setLoading(true);

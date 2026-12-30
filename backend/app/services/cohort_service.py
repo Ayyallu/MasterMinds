@@ -329,7 +329,9 @@ async def list_students(
               & (UserRole.role_id == student_role))
         .outerjoin(StudentProfile, (StudentProfile.user_id == User.id)
                    & (StudentProfile.institution_id == institution_id))
-        .where(InstitutionMembership.institution_id == institution_id)
+        # Registrations that wait or were rejected are not records yet.
+        .where(InstitutionMembership.institution_id == institution_id,
+               InstitutionMembership.status == UserStatus.active.value)
     )
     if programme_id is not None:
         base = base.where(StudentProfile.programme_id == programme_id)
@@ -607,13 +609,7 @@ EMAIL_LOCKED = "This student already has an email. Ask the Super Admin to change
 
 
 async def _roll_taken(session, institution_id: int, roll: str, exclude_user_id: int | None = None) -> bool:
-    q = select(InstitutionMembership.id).where(
-        InstitutionMembership.institution_id == institution_id,
-        func.upper(InstitutionMembership.register_number) == roll.upper(),
-    )
-    if exclude_user_id is not None:
-        q = q.where(InstitutionMembership.user_id != exclude_user_id)
-    return (await session.scalar(q.limit(1))) is not None
+    return await provisioning.register_number_taken(session, institution_id, roll, exclude_user_id)
 
 
 async def _registration_check(session, institution_id: int, user_id: int, section_id: int) -> dict:
@@ -691,6 +687,8 @@ async def update_student(session: AsyncSession, institution_id: int, user_id: in
     )
     if membership is None or not await _is_student(session, user_id, institution_id):
         raise AuthError("Student not found", 404)
+    if membership.status != UserStatus.active.value:
+        raise AuthError("Approve this student's registration before changing the record", 409)
     user = await session.get(User, user_id)
     prog, batch, sec, semester = await _student_placement(session, institution_id, data)
     if await _roll_taken(session, institution_id, data.roll_number, exclude_user_id=user_id):

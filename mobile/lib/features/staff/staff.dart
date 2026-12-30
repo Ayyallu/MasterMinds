@@ -70,6 +70,7 @@ class Dashboard {
     required this.questionsInReview,
     required this.courses,
     required this.aiUse,
+    this.questionsToReview = 0,
     this.studentsWaiting,
     this.aiBudget,
   });
@@ -82,6 +83,9 @@ class Dashboard {
   final List<StaffExam> live;
   final List<StaffExam> upcoming;
   final int questionsInReview;
+
+  /// Of a Head of Department: questions they may approve or send back.
+  final int questionsToReview;
   final List<TaughtCourse> courses;
   final AiUse aiUse;
 
@@ -102,6 +106,7 @@ class Dashboard {
       live: exams('live_exams'),
       upcoming: exams('upcoming_exams'),
       questionsInReview: j['questions_in_review']! as int,
+      questionsToReview: j['questions_to_review'] as int? ?? 0,
       courses: [
         for (final c in (j['offerings']! as List<Object?>).cast<Map<String, Object?>>())
           (

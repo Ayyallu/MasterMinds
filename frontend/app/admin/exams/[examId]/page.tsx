@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api } from "@/lib/api";
 import { useMe } from "@/components/SessionProvider";
 import { Icon } from "@/components/icons";
@@ -30,6 +30,7 @@ import {
   useToast,
 } from "@/components/ui";
 import { tr } from "@/lib/i18n";
+import { bloomLabel } from "@/lib/outcomes";
 
 type Exam = EditableExam & {
   department_id: number | null;
@@ -137,6 +138,9 @@ export default function ExamDetailPage() {
   }
 
   const s = exam.status;
+  const practice = exam.exam_type === "Practice";
+  const rules = exam.distribution ?? [];
+  const planned = rules.reduce((n, r) => n + r.count, 0) + (exam.chosen_question_ids?.length ?? 0);
   // US-33: a Head of Department may approve/reject exams of their department.
   const canDecide =
     isAdmin || (exam.department_id !== null && (me.hod_department_ids ?? []).includes(exam.department_id));
@@ -212,10 +216,10 @@ export default function ExamDetailPage() {
       )}
 
       <div className="grid grid-stats" style={{ marginBottom: "var(--s-6)" }}>
-        <Stat label={tr("adminExamsExamId.questions")} value={exam.num_questions} icon={<Icon.FileText size={18} />} />
+        <Stat label={exam.num_questions ? tr("adminExamsExamId.questions") : tr("adminExamsExamId.questionsPlanned")} value={exam.num_questions || planned} icon={<Icon.FileText size={18} />} />
         <Stat label={tr("adminExamsExamId.duration")} value={`${exam.duration_minutes}m`} icon={<Icon.Clock size={18} />} />
-        <Stat label={tr("adminExamsExamId.attempts")} value={exam.attempt_limit} icon={<Icon.ClipboardCheck size={18} />} />
-        <Stat label={tr("adminExamsExamId.release")} value={exam.result_release_rule === "manual" ? tr("adminExamsExamId.manual") : tr("adminExamsExamId.autoAfterClose")} icon={<Icon.Chart size={18} />} />
+        <Stat label={tr("adminExamsExamId.attempts")} value={practice ? tr("adminExamsExamId.unlimited") : exam.attempt_limit} icon={<Icon.ClipboardCheck size={18} />} />
+        <Stat label={tr("adminExamsExamId.release")} value={practice ? tr("adminExamsExamId.afterEachTry") : exam.result_release_rule === "manual" ? tr("adminExamsExamId.manual") : tr("adminExamsExamId.autoAfterClose")} icon={<Icon.Chart size={18} />} />
       </div>
 
       <div className="grid grid-cards" style={{ alignItems: "start", marginBottom: "var(--s-6)" }}>
@@ -236,6 +240,16 @@ export default function ExamDetailPage() {
             )}
             {exam.chosen_question_ids && exam.chosen_question_ids.length > 0 && (
               <Row label={tr("examChoice.title")} value={String(exam.chosen_question_ids.length)} />
+            )}
+            {rules.length > 0 && (
+              <Row
+                label={tr("adminExamsExamId.questionRules")}
+                value={
+                  <span className="stack gap-1" data-testid="exam-rules">
+                    {rules.map((r, i) => <span key={i}>{ruleText(r)}</span>)}
+                  </span>
+                }
+              />
             )}
             <Row label={tr("adminExamsExamId.timeZone")} value={exam.timezone} />
             <Row label={tr("adminExamsExamId.starts")} value={exam.start_at ? formatInZone(exam.start_at, exam.timezone) : tr("adminExamsExamId.notScheduled")} />
@@ -441,9 +455,30 @@ export default function ExamDetailPage() {
   );
 }
 
-function Row({ label, value }: { label: string; value: string }) {
+const TYPE_KEYS = {
+  single_mcq: "examForm.singleChoice",
+  multi_mcq: "examForm.multiSelect",
+  true_false: "examForm.trueFalse",
+  numerical: "examForm.numerical",
+  short_answer: "descriptive.shortAnswer",
+  essay: "descriptive.essay",
+} as const;
+const LEVEL_KEYS = { easy: "examForm.easy", medium: "examForm.medium", hard: "examForm.hard" } as const;
+
+/** One blueprint rule as text, for the person who approves (US-33). */
+function ruleText(r: Exam["distribution"][number]): string {
+  return [
+    `${r.count} × ${tr(TYPE_KEYS[r.type as keyof typeof TYPE_KEYS] ?? "examForm.anyType")}`,
+    r.difficulty ? tr(LEVEL_KEYS[r.difficulty as keyof typeof LEVEL_KEYS]) : null,
+    bloomLabel(r.bloom_level) || null,
+    r.co_code ?? null,
+    r.topic_id ? tr("questionForm.topic") : null,
+  ].filter(Boolean).join(" · ");
+}
+
+function Row({ label, value }: { label: string; value: ReactNode }) {
   return (
-    <div className="row between">
+    <div className="row between gap-3">
       <span className="muted">{label}</span>
       <span className="strong">{value}</span>
     </div>

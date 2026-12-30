@@ -130,7 +130,7 @@ export default function Home() {
             {features.map((f) => (
               <div className="card card-interactive feature-card" key={f.title}>
                 <span className="stat-icon">{f.icon}</span>
-                <h3>{f.title}</h3>
+                <h2>{f.title}</h2>
                 <p className="muted text-sm">{f.body}</p>
               </div>
             ))}

@@ -81,6 +81,9 @@ void main() {
     await tapOn(tester, find.byType(SubmitButton));
     expect(find.text('This invitation is no longer valid'), findsOneWidget);
     expect(find.text('Ask your college for a new invitation.'), findsOneWidget);
+    // Somebody with an account of another college joins on the website.
+    await tapOn(tester, find.text('I already have an account'));
+    expect(app.opened.single, Uri.parse('https://mm.example/invite?token=inv-code'));
     valid = true;
     await tapOn(tester, find.byType(SubmitButton));
     expect(app.api.bodyOf(_accept), {

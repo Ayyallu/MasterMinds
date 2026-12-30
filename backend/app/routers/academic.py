@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.db import get_session
-from app.dependencies import require_institution_admin
+from app.dependencies import get_current_user, require_institution_admin
 from app.models import (
     AcademicYear,
     ClassGroup,
@@ -26,6 +26,7 @@ from app.schemas_academic import (
     EnrollmentTransfer,
     GradeLevelCreate,
     InvitationAccept,
+    InvitationJoin,
     InvitationCreate,
     MembershipApprove,
     RosterError,
@@ -409,6 +410,25 @@ async def accept_invitation(
         raise _err(exc)
     await session.commit()
     return {"user_id": user.id}
+
+
+@public_router.post("/invitations/accept-signed-in")
+async def accept_invitation_signed_in(
+    payload: InvitationJoin,
+    request: Request,
+    current: CurrentUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """A person with an account joins another college with it (one account, many colleges)."""
+    await _public_write_limit(request)
+    try:
+        inv = await academic_service.accept_invitation_signed_in(session, payload.token, current)
+    except AuthError as exc:
+        raise _err(exc)
+    institution = await session.get(Institution, inv.institution_id)
+    result = {"institution_id": inv.institution_id, "college": institution.name, "role": inv.role}
+    await session.commit()
+    return result
 
 
 @public_router.post("/students/self-register", status_code=201)

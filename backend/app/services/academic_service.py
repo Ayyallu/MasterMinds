@@ -29,7 +29,7 @@ from app.models import (
 )
 from app.security import generate_opaque_token, hash_token
 from app.services import notification_service, provisioning
-from app.services.auth_service import AuthError, record_audit
+from app.services.auth_service import AuthError, find_institution_by_code, record_audit
 
 VALID_INVITE_ROLES = {RoleName.teacher.value, RoleName.student.value}
 
@@ -262,12 +262,15 @@ async def create_invitation(
 ) -> tuple[Invitation, str]:
     if data.role not in VALID_INVITE_ROLES:
         raise AuthError("Invitations are limited to teacher or student", 400)
+    number = (data.register_number or "").strip() or None
+    if number and await provisioning.register_number_taken(session, institution_id, number):
+        raise AuthError(ROLL_TAKEN, 409)
     raw = generate_opaque_token()
     inv = Invitation(
         institution_id=institution_id,
         email=data.email.lower() if data.email else None,
         role=data.role,
-        register_number=data.register_number,
+        register_number=number,
         token_hash=hash_token(raw),
         status=InvitationStatus.pending.value,
         expires_at=_utcnow() + timedelta(days=14),
@@ -285,6 +288,7 @@ async def create_invitation(
     return inv, raw
 
 
+ROLL_TAKEN = "This roll number is already used in this college"
 INVITATION_REVOKED = "This invitation is no longer valid"
 INVITATION_TTL = timedelta(days=14)
 
@@ -359,40 +363,37 @@ async def resend_invitation(
     return inv, raw
 
 
-async def accept_invitation(session: AsyncSession, data) -> User:
+async def _open_invitation(session: AsyncSession, token: str) -> Invitation:
+    """The pending invitation of this token, locked until the caller commits."""
     res = await session.execute(
         select(Invitation)
-        .where(Invitation.token_hash == hash_token(data.token))
+        .where(Invitation.token_hash == hash_token(token))
         .with_for_update()  # single use, even for two requests at once
     )
     inv = res.scalar_one_or_none()
     if inv is not None and inv.status == InvitationStatus.revoked.value:
         raise AuthError(INVITATION_REVOKED, 400)
     if inv is None or inv.status != InvitationStatus.pending.value:
-        raise AuthError("Invalid or used invitation", 400)
+        raise AuthError("This invitation has already been used or is not valid", 400)
     inst = await session.get(Institution, inv.institution_id)
     if inst is None or inst.status != InstitutionStatus.active.value:
         raise AuthError("This institution is not currently active", 403)
     if _aware(inv.expires_at) < _utcnow():
         inv.status = InvitationStatus.expired.value
         raise AuthError("Invitation expired", 400)
-    if inv.email and await provisioning.get_user_by_email(session, inv.email):
-        raise AuthError(
-            "An account with this email already exists. Sign in with it and ask "
-            "your college admin to add you to this college.",
-            409,
-        )
+    return inv
 
-    user = await provisioning.create_user(
-        session,
-        email=inv.email,
-        full_name=data.full_name,
-        password=data.password,
-        status=UserStatus.active.value,
-    )
-    await provisioning.grant_role(
-        session, user.id, RoleName(inv.role), inv.institution_id
-    )
+
+async def _check_invited_number(session: AsyncSession, inv: Invitation) -> None:
+    """The roll number may have been given to somebody else since the invitation."""
+    if inv.register_number and await provisioning.register_number_taken(
+        session, inv.institution_id, inv.register_number
+    ):
+        raise AuthError(ROLL_TAKEN + ". Ask the college for a new invitation.", 409)
+
+
+async def _finish_invitation(session: AsyncSession, inv: Invitation, user: User, *, existing: bool) -> None:
+    await provisioning.grant_role(session, user.id, RoleName(inv.role), inv.institution_id)
     await provisioning.ensure_membership(
         session,
         user.id,
@@ -407,29 +408,71 @@ async def accept_invitation(session: AsyncSession, data) -> User:
         "account.invitation_accepted",
         actor_user_id=user.id,
         institution_id=inv.institution_id,
+        detail={"role": inv.role, "existing_account": existing},
     )
+
+
+async def accept_invitation_signed_in(session: AsyncSession, token: str, current) -> Invitation:
+    """Joins the college with the account that is signed in (it keeps its password).
+
+    An invitation sent to an email only works for the account with that email.
+    A person who already belongs to the college is refused: the College Admin
+    changes their role there, and an ended membership must not come back.
+    """
+    inv = await _open_invitation(session, token)
+    if inv.email and inv.email != (current.email or "").lower():
+        raise AuthError("This invitation was sent to another email address. Sign in with that account.", 403)
+    if current.is_super_admin:
+        raise AuthError("A Super Admin account cannot join a college", 409)
+    if inv.role == RoleName.student.value and current.platform_roles:
+        raise AuthError("An account with a platform role cannot join as a student", 409)
+    # Two invitations of one college accepted at the same moment: one waits here.
+    user = await session.scalar(select(User).where(User.id == current.id).with_for_update())
+    member = await session.scalar(select(InstitutionMembership.id).where(
+        InstitutionMembership.user_id == user.id,
+        InstitutionMembership.institution_id == inv.institution_id,
+    ))
+    if member is not None:
+        raise AuthError("This account already belongs to this college. Ask the College Admin to change it.", 409)
+    await _check_invited_number(session, inv)
+    await _finish_invitation(session, inv, user, existing=True)
+    user.last_institution_id = inv.institution_id  # opens in the new college
+    return inv
+
+
+async def accept_invitation(session: AsyncSession, data) -> User:
+    inv = await _open_invitation(session, data.token)
+    if inv.email and await provisioning.get_user_by_email(session, inv.email):
+        raise AuthError(
+            "An account with this email already exists. Sign in with it to join this college.",
+            409,
+        )
+    await _check_invited_number(session, inv)
+
+    user = await provisioning.create_user(
+        session,
+        email=inv.email,
+        full_name=data.full_name,
+        password=data.password,
+        status=UserStatus.active.value,
+    )
+    await _finish_invitation(session, inv, user, existing=False)
     return user
 
 
 # --- Student self-registration (pending admin approval) ---
 async def student_self_register(session: AsyncSession, data) -> User:
-    res = await session.execute(
-        select(Institution).where(Institution.code == data.institution_code)
-    )
-    institution = res.scalar_one_or_none()
+    institution = await find_institution_by_code(session, data.institution_code)
     if institution is None:
         raise AuthError("Unknown institution code", 404)
     if institution.status != InstitutionStatus.active.value:
         raise AuthError("This institution is not accepting registrations", 403)
 
     # Register number must be unique within the institution.
-    dup = await session.execute(
-        select(InstitutionMembership).where(
-            InstitutionMembership.institution_id == institution.id,
-            InstitutionMembership.register_number == data.register_number,
-        )
-    )
-    if dup.scalar_one_or_none() is not None:
+    number = data.register_number.strip()
+    if not number:
+        raise AuthError("Enter your roll number", 422)
+    if await provisioning.register_number_taken(session, institution.id, number):
         # Usually a student whose school already imported them: they don't
         # register again, they activate the existing account.
         raise AuthError(
@@ -462,7 +505,7 @@ async def student_self_register(session: AsyncSession, data) -> User:
         session,
         user.id,
         institution.id,
-        register_number=data.register_number,
+        register_number=number,
         status=UserStatus.pending.value,
     )
     await record_audit(
@@ -487,6 +530,10 @@ async def approve_membership(
     if membership is None:
         raise AuthError("Membership not found", 404)
     was_pending = membership.status == UserStatus.pending.value
+    if was_pending and membership.register_number and await provisioning.register_number_taken(
+        session, institution_id, membership.register_number, exclude_user_id=user_id
+    ):
+        raise AuthError(ROLL_TAKEN + ". Reject this registration, or correct the other record first.", 409)
     membership.status = UserStatus.active.value
     # Activate the account too, so an approved student can authenticate.
     student = await session.get(User, user_id)

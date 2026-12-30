@@ -106,7 +106,7 @@ async def login(
     identifier = (
         payload.email.lower()
         if payload.email
-        else f"{(payload.institution_code or '').strip().upper()}:{(payload.register_number or '').strip()}"
+        else f"{(payload.institution_code or '').strip().upper()}:{(payload.register_number or '').strip().upper()}"
     )
     rl_key = f"{identifier}|{ip}"
 

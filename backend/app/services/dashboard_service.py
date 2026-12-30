@@ -150,7 +150,12 @@ async def college_dashboard(session: AsyncSession, institution_id: int, current:
         Question.withdrawn.is_(False),  # as in the question bank's list
         QuestionVersion.status == QuestionStatus.in_review.value,
     )
+    # Versions this person may approve or send back (`hod_may_review` is the same rule).
+    to_review = review
     if not is_admin:
+        to_review = review.join(Course, Course.id == QuestionVersion.course_id).where(
+            Course.institution_id == institution_id, Course.department_id.in_(current.hod_department_ids)
+        ) if current.hod_department_ids else None
         review = review.where(QuestionVersion.created_by_user_id == current.id)
     offerings = await _my_offerings(session, institution_id, current.id)
     out = {
@@ -163,6 +168,7 @@ async def college_dashboard(session: AsyncSession, institution_id: int, current:
         "to_decide": brief(to_decide),
         "draft_exams": pick(ExamStatus.draft.value),
         "questions_in_review": int(await session.scalar(review) or 0),
+        "questions_to_review": int(await session.scalar(to_review) or 0) if to_review is not None else 0,
         "offerings": offerings,
         "ai_usage": await _ai_for_courses(
             session, institution, sorted({o["course_id"] for o in offerings if o["course_id"]})

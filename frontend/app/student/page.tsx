@@ -240,6 +240,7 @@ export default function StudentHome() {
                   <ul className="dash-list">
                     {list.map((exam) => {
                       const active = exam.attempts.find((a) => a.status === "in_progress");
+                      const submitted = !active && exam.attempts.length > 0;
                       return (
                         <li key={exam.id} className="dash-row">
                           <div className="stack" style={{ minWidth: 0 }}>
@@ -264,6 +265,8 @@ export default function StudentHome() {
                             <Button size="sm" loading={starting === exam.id} onClick={() => startExam(exam)} aria-label={t("student.startExam", { title: exam.title })}>
                               {t("student.start")}
                             </Button>
+                          ) : submitted ? (
+                            <Badge tone="success">{t("student.submitted")}</Badge>
                           ) : (
                             <span className="muted text-sm">{t("student.notOpen")}</span>
                           )}
@@ -327,11 +330,11 @@ export default function StudentHome() {
 
           <section className="stack gap-3" aria-labelledby="results-h">
             <h2 id="results-h" className="dash-h">{t("student.resultsTitle")}</h2>
-            {results.length === 0 ? (
+            {results.length === 0 && waiting.length === 0 ? (
               <Card>
                 <p className="muted" style={{ margin: 0 }}>{t("student.noResults")}</p>
               </Card>
-            ) : (
+            ) : results.length > 0 && (
               <Card pad={false}>
                 <ul className="dash-list">
                   {results.map(({ exam, attempt }) => (
@@ -357,9 +360,19 @@ export default function StudentHome() {
               </Card>
             )}
             {waiting.length > 0 && (
-              <p className="muted text-sm" style={{ margin: 0 }}>
-                {t("student.waiting", { titles: waiting.map((e) => e.title).join(", ") })}
-              </p>
+              <Card pad={false}>
+                <ul className="dash-list">
+                  {waiting.map((e) => (
+                    <li key={e.id} className="dash-row">
+                      <div className="stack" style={{ minWidth: 0 }}>
+                        <span className="strong">{e.title}</span>
+                        <span className="muted text-sm">{t("student.waitingResults")}</span>
+                      </div>
+                      <Badge tone="success">{t("student.submitted")}</Badge>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
             )}
           </section>
         </div>
