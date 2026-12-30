@@ -2078,6 +2078,8 @@ const messages: Partial<Record<MessageKey, string>> = {
   "internalSheet.examColumn": "{exam} (/{weightage})",
   "internalSheet.total": "Total (/{internal_max})",
   "internalSheet.legend": "La aportación de cada examen es nota ÷ total del examen × ponderación. AB: ausente.",
+  "internalSheet.supplementaryShort": "Compl.",
+  "internalSheet.supplementaryNote": "Compl.: cuenta el mejor resultado complementario del estudiante en el lugar del examen original, como nota ÷ total del examen complementario × ponderación del examen original ({v}).",
   "internalSheet.facultySign": "Firma del docente",
   "adminReset.button": "Restablecer contraseña",
   "adminReset.openFor": "Restablecer la contraseña de {name}",

@@ -2078,6 +2078,8 @@ const messages: Partial<Record<MessageKey, string>> = {
   "internalSheet.examColumn": "{exam} (/{weightage})",
   "internalSheet.total": "कुल (/{internal_max})",
   "internalSheet.legend": "हर परीक्षा का योगदान = अंक ÷ परीक्षा के कुल अंक × वेटेज। AB: अनुपस्थित।",
+  "internalSheet.supplementaryShort": "पूरक",
+  "internalSheet.supplementaryNote": "पूरक: मूल परीक्षा के स्थान पर छात्र का बेहतर पूरक परिणाम गिना गया है, अंक ÷ पूरक परीक्षा के कुल अंक × मूल परीक्षा का वेटेज ({v})।",
   "internalSheet.facultySign": "शिक्षक के हस्ताक्षर",
   "adminReset.button": "पासवर्ड रीसेट करें",
   "adminReset.openFor": "{name} का पासवर्ड रीसेट करें",

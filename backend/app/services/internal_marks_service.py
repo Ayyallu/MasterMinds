@@ -47,7 +47,7 @@ from app.models import (
     User,
 )
 from app.schemas import CurrentUser
-from app.services import offering_service
+from app.services import offering_service, scoring_service
 from app.services.audit_service import _cell
 from app.services.auth_service import AuthError
 from app.services.exam_audience import faculty_teaches
@@ -187,8 +187,25 @@ async def mark_sheet(
     The numbers are exactly those of ``internal_marks`` (and so of the CSV).
     The sheet is provisional while a row is incomplete (Absent / Not scored)
     or a counted exam's results are not published, since marks can change.
+    US-108: a held supplementary exam of a counted exam can decide its cells,
+    so its results must be published too. US-11: an attempt whose written
+    answers still need marking has a provisional score.
     """
     sheet = await internal_marks(session, institution_id, offering_id, current)
+    counted_ids = [c["exam_id"] for c in sheet["exams"]]
+    supplementary = [
+        e for e in (await session.scalars(
+            select(Exam).where(Exam.institution_id == institution_id, Exam.course_offering_id == offering_id,
+                               Exam.original_exam_id.in_(counted_ids), Exam.status.in_(HELD))
+        )).all()
+        if int((e.frozen_snapshot or {}).get("total_marks") or 0) > 0
+    ] if counted_ids else []
+    statuses = [c["status"] for c in sheet["exams"]] + [e.status for e in supplementary]
+    provisional = any(not r["complete"] for r in sheet["rows"]) or any(s not in FINAL for s in statuses)
+    for exam_id in [*counted_ids, *(e.id for e in supplementary)]:
+        if provisional:
+            break
+        provisional = bool(await scoring_service.unmarked_by_attempt(session, exam_id))
     college = await session.get(Institution, institution_id)
     off = await offering_service.offering_dict(session, institution_id, offering_id)
     course = await session.get(Course, off["course_id"]) if off["course_id"] else None
@@ -209,8 +226,7 @@ async def mark_sheet(
         "faculty": [f["full_name"] for f in off["faculty"]],
         "printed_at": datetime.now(timezone.utc).astimezone(zone).isoformat(),
         "time_zone": zone_name,
-        "provisional": any(not r["complete"] for r in sheet["rows"])
-        or any(c["status"] not in FINAL for c in sheet["exams"]),
+        "provisional": provisional,
     }
 
 

@@ -7,9 +7,10 @@ from datetime import datetime
 
 from sqlalchemy import select, update
 
-from app.models import AuditEvent, Exam, Institution, RoleName
+from app.models import AttemptAnswer, AuditEvent, Exam, Institution, RoleName
 from tests.test_internal_marks import _attempt, _exam, _setup
-from tests.test_offerings import _college, _headers
+from tests.test_offerings import _college, _headers, _students
+from tests.test_supplementary_exams import _question, _written
 
 
 def _sheet_url(c, off):
@@ -118,3 +119,72 @@ async def test_sheet_load_is_audited(client, factory, sessionmaker):
         n = len((await s.scalars(select(AuditEvent).where(
             AuditEvent.event_type == "internal_marks.sheet_viewed"))).all())
     assert n == 1
+
+
+async def _one_exam_offering(client, c):
+    off = (await client.post(f"{c['base']}/offerings", json={
+        "course_id": c["cs301"], "term_id": c["term"], "section_ids": [c["sec"]["A"]]}, headers=c["h"])).json()
+    studs = await _students(client, c, "A")
+    rolls = sorted(studs)
+    return off, rolls, [studs[r] for r in rolls]
+
+
+async def test_sheet_with_supplementary_result_matches_csv(client, factory, sessionmaker):
+    """US-108: the better supplementary result counts in the original's cell on
+    the sheet exactly as in the CSV, and an unpublished supplementary exam keeps
+    the sheet provisional."""
+    c = await _college(client, factory)
+    off, rolls, u = await _one_exam_offering(client, c)
+    async with sessionmaker() as s:
+        cia1 = await _exam(s, c["inst"].id, off["id"], "Unit 1", "CIA-1", 20, 20, day=0)
+        supp = await _exam(s, c["inst"].id, off["id"], "Unit 1 supp", "Supplementary", None, 25, day=10)
+        supp.original_exam_id, supp.pass_mark = cia1.id, 10
+        await s.flush()
+        await _attempt(s, cia1, u[0], 8)
+        await _attempt(s, supp, u[0], 14)  # 14/25 beats 8/20
+        await _attempt(s, cia1, u[1], 15)
+        await _attempt(s, supp, u[2], 15)  # absent from CIA-1
+        await _attempt(s, cia1, u[3], 10)
+        await s.commit()
+        cia1_id, supp_id = cia1.id, supp.id
+    sheet = (await client.get(_sheet_url(c, off), headers=c["h"])).json()
+    plain = (await client.get(f"{c['base']}/offerings/{off['id']}/internal-marks", headers=c["h"])).json()
+    assert sheet["rows"] == plain["rows"] and sheet["exams"] == plain["exams"]
+    assert [e["exam_id"] for e in sheet["exams"]] == [cia1_id]
+    lines = list(csv.reader(io.StringIO(
+        (await client.get(f"{c['base']}/offerings/{off['id']}/internal-marks.csv", headers=c["h"])).text)))
+    by_roll = {row[0]: row for row in lines[1:]}
+    for row in sheet["rows"]:
+        cell = row["exams"][0]
+        marks = (f"{cell['marks']} (Supplementary, out of {cell['supplementary']['out_of']})"
+                 if "supplementary" in cell else str(cell["marks"]))
+        assert by_roll[row["roll_number"]][2:] == [marks, cell["weighted"], row["internal_total"], "yes"]
+    sup = {r["roll_number"]: r["exams"][0].get("supplementary") for r in sheet["rows"]}
+    assert sup[rolls[0]] == {"exam_id": supp_id, "title": "Unit 1 supp", "out_of": 25}
+    assert by_roll[rolls[0]][2:4] == ["14 (Supplementary, out of 25)", "11.20"]
+    assert sup[rolls[1]] is None and sup[rolls[2]] is not None
+    # Both exams published: final.
+    assert sheet["provisional"] is False
+    async with sessionmaker() as s:
+        await s.execute(update(Exam).where(Exam.id == supp_id).values(status="closed", results_published=False))
+        await s.commit()
+    assert (await client.get(_sheet_url(c, off), headers=c["h"])).json()["provisional"] is True
+
+
+async def test_answers_still_to_mark_keep_the_sheet_provisional(client, factory, sessionmaker):
+    """US-11: a score with written answers still to mark is provisional."""
+    c = await _college(client, factory)
+    off, _, u = await _one_exam_offering(client, c)
+    async with sessionmaker() as s:
+        essay = await _question(s, c["inst"].id)
+        cia1 = await _exam(s, c["inst"].id, off["id"], "Unit 1", "CIA-1", 20, 20, day=0)
+        for uid in u:
+            await _attempt(s, cia1, uid, 12)
+        answer = await _written(s, cia1.id, u[0], essay, "Paging moves pages")
+        await s.commit()
+        answer_id = answer.id
+    assert (await client.get(_sheet_url(c, off), headers=c["h"])).json()["provisional"] is True
+    async with sessionmaker() as s:
+        await s.execute(update(AttemptAnswer).where(AttemptAnswer.id == answer_id).values(marks_awarded=4))
+        await s.commit()
+    assert (await client.get(_sheet_url(c, off), headers=c["h"])).json()["provisional"] is False

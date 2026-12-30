@@ -42,6 +42,27 @@ Future<Uint8List> internalMarkSheetPdf(BuildContext context, InternalMarkSheet s
   }
 }
 
+/// One exam's cell on the printed internal marks sheet: the weighted
+/// contribution, as in the CSV, with a short mark where the better
+/// supplementary result counts (US-108).
+String internalSheetCell(MarkCell cell) => switch (cell.state) {
+  'scored' when cell.supplementary != null => '${cell.weighted} ${tr('internalSheet.supplementaryShort')}',
+  'scored' => cell.weighted,
+  'absent' => tr('marksheet.absentShort'),
+  _ => tr('marksheet.notScored'),
+};
+
+/// The footnote naming the supplementary exams whose results count on the
+/// sheet, or null when none does (US-108).
+String? internalSheetSupplementaryNote(InternalMarks marks) {
+  final titles = {
+    for (final r in marks.rows)
+      for (final c in r.exams)
+        if (c.supplementary case final s?) s.title,
+  };
+  return titles.isEmpty ? null : tr('internalSheet.supplementaryNote', {'v': titles.join('; ')});
+}
+
 Future<Uint8List> _pdf(String title, _Sheet painter) async {
   final document = pw.Document(title: title);
   for (final page in await painter.pages()) {
@@ -350,12 +371,7 @@ class _InternalSheet extends _Sheet {
         '${i + 1}',
         row.rollNumber ?? '-',
         row.name,
-        for (final c in row.exams)
-          switch (c.state) {
-            'scored' => c.weighted,
-            'absent' => tr('marksheet.absentShort'),
-            _ => tr('marksheet.notScored'),
-          },
+        for (final c in row.exams) internalSheetCell(c),
         row.total,
       ];
       if (_y + _height(cells) > _bottom) {
@@ -371,6 +387,7 @@ class _InternalSheet extends _Sheet {
     if (_y + needed > _bottom) _newPage();
     _y += 10;
     _line(tr('internalSheet.legend'), size: 9);
+    if (internalSheetSupplementaryNote(sheet.marks) case final note?) _line(note, size: 9);
     if (sheet.marks.notCounted.isNotEmpty) {
       _line(tr('internalMarks.notCountedYet', {'v': sheet.marks.notCounted.join('; ')}), size: 9);
     }

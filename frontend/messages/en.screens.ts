@@ -1916,6 +1916,8 @@ const screens = {
   "internalSheet.examColumn": "{exam} (/{weightage})",
   "internalSheet.total": "Total (/{internal_max})",
   "internalSheet.legend": "Each exam's contribution is marks ÷ exam total × weightage. AB: absent.",
+  "internalSheet.supplementaryShort": "Supp.",
+  "internalSheet.supplementaryNote": "Supp.: the student's better supplementary result counts in the original exam's place, as marks ÷ supplementary exam total × the original exam's weightage ({v}).",
   "internalSheet.facultySign": "Faculty's signature",
   "adminReset.button": "Reset password",
   "adminReset.openFor": "Reset password of {name}",

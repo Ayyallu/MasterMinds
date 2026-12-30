@@ -2,6 +2,7 @@
 The API is a test double at /api."""
 from __future__ import annotations
 
+import copy
 import os
 from urllib.parse import urlparse
 
@@ -60,3 +61,29 @@ def test_sheet_prints_contributions_and_provisional(page: Page) -> None:
     expect(page.locator(".sidebar")).to_be_hidden()
     expect(page.get_by_role("button", name="Print")).to_be_hidden()
     expect(sheet).to_be_visible()
+
+
+def test_sheet_marks_a_supplementary_result(page: Page) -> None:
+    """US-108: the cell where the better supplementary result counts is marked
+    and a footnote names the supplementary exam; the number equals the CSV's."""
+    printable = copy.deepcopy(PRINTABLE)
+    printable["rows"][1]["exams"][1] = {
+        "exam_id": printable["exams"][1]["exam_id"], "state": "scored", "marks": 20, "weighted": "16.00",
+        "supplementary": {"exam_id": 9, "title": "Unit 2 supplementary", "out_of": 25}}
+    printable["rows"][1]["internal_total"] = "34.00"
+
+    def supp_handle(route) -> None:
+        path = urlparse(route.request.url).path.removeprefix("/api")
+        if path == f"/institutions/{INST}/offerings/{OFFERING['id']}/internal-marks/sheet":
+            return route.fulfill(json=printable)
+        marks_handle(route)
+
+    page.add_init_script("localStorage.setItem('mm_access_token', 'automation-token');")
+    page.route(f"{API_ORIGIN}/**", supp_handle)
+    page.goto(f"{BASE_URL}/admin/courses/marksheet?offering={OFFERING['id']}")
+    sheet = page.locator(".marksheet-sheet")
+    rows = sheet.locator("tbody tr")
+    expect(rows.nth(1)).to_contain_text("223CS002Bala K18.0016.00 Supp.34.00")
+    expect(rows.nth(0)).not_to_contain_text("Supp.")
+    expect(sheet).to_contain_text("Supp.: the student's better supplementary result counts")
+    expect(sheet).to_contain_text("(Unit 2 supplementary)")

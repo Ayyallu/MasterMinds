@@ -7,7 +7,9 @@ import 'package:masterminds_app/core/dialogs.dart';
 import 'package:masterminds_app/core/strings.dart';
 import 'package:masterminds_app/core/widgets.dart';
 import 'package:masterminds_app/features/auth/session.dart';
+import 'package:masterminds_app/features/staff/courses.dart';
 import 'package:masterminds_app/features/staff/exports.dart';
+import 'package:masterminds_app/features/staff/mark_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'staff_support.dart';
@@ -368,6 +370,81 @@ void main() {
     expect(latin1.decode(sheet.pdf.sublist(0, 5)), '%PDF-');
     expect(app.api.to('GET $base/logo'), hasLength(1));
     expect(app.api.to('GET $_offering/internal-marks/sheet'), hasLength(1));
+  });
+
+  testWidgets('a supplementary result on the printed internal marks sheet', (tester) async {
+    // US-108: Bala was absent from CIA-1 and sat its supplementary exam.
+    final marks = _marks();
+    ((marks['rows']! as List<Object?>)[1]! as Map<String, Object?>)
+      ..['exams'] = [
+        {
+          'exam_id': 3,
+          'state': 'scored',
+          'marks': 14,
+          'weighted': '11.20',
+          'supplementary': {'exam_id': 9, 'title': 'Memory supplementary', 'out_of': 25},
+        },
+      ]
+      ..['internal_total'] = '11.20'
+      ..['complete'] = true;
+    final app = await open(
+      tester,
+      '/staff/courses/5',
+      set: (api) => api
+        ..on['GET $_offering'] = ((_) => (200, _detail()))
+        ..on['GET $_offering/internal-marks'] = ((_) => (200, marks))
+        ..on['GET $_offering/internal-marks/sheet'] = ((_) => (
+          200,
+          {
+            ...marks,
+            'offering_name': 'CS301 Operating Systems (Odd 2026)',
+            'college_name': 'ABC College',
+            'has_logo': false,
+            'printed_at': '2026-12-29T10:15:00+05:30',
+            'time_zone': 'Asia/Kolkata',
+            'provisional': false,
+          },
+        )),
+    );
+    await tapOn(tester, find.text('Internal marks'));
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Mark sheet'));
+      for (var i = 0; i < 100 && app.files.printed.isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+    });
+    expect(latin1.decode(app.files.printed.single.pdf.sublist(0, 5)), '%PDF-');
+    expect(app.api.to('GET $base/logo'), isEmpty);
+  });
+
+  test('the printed internal marks sheet marks a supplementary result like the CSV', () {
+    const MarkCell supplementary = (
+      state: 'scored',
+      marks: 14,
+      weighted: '11.20',
+      supplementary: (title: 'Memory supplementary', outOf: 25),
+    );
+    const MarkCell plain = (state: 'scored', marks: 9, weighted: '9.00', supplementary: null);
+    const MarkCell absent = (state: 'absent', marks: null, weighted: '0.00', supplementary: null);
+    // The number is the weighted contribution, the same as in the CSV.
+    expect(internalSheetCell(supplementary), '11.20 Supp.');
+    expect(internalSheetCell(plain), '9.00');
+    expect(internalSheetCell(absent), 'AB');
+    InternalMarks sheet(List<MarkCell> cells) => (
+      max: '20.00',
+      exams: [(type: 'CIA-1', title: 'Memory', outOf: 20, weightage: '20.00')],
+      notCounted: const [],
+      rows: [
+        for (final c in cells)
+          (name: 'Asha Test', rollNumber: null, exams: [c], total: c.weighted, complete: true),
+      ],
+    );
+    expect(
+      internalSheetSupplementaryNote(sheet([supplementary, plain, supplementary])),
+      'Supp.: the student\'s better supplementary result counts in the original exam\'s place, '
+      'as marks ÷ supplementary exam total × the original exam\'s weightage (Memory supplementary).',
+    );
+    expect(internalSheetSupplementaryNote(sheet([plain, absent])), isNull);
   });
 
   testWidgets('a College Admin offers a course to a section', (tester) async {

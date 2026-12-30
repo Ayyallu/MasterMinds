@@ -12,7 +12,14 @@ import { Alert, Button, Card, Spinner } from "@/components/ui";
 import { tr } from "@/lib/i18n";
 
 type Column = { exam_id: number; title: string; exam_type: string; weightage: string; out_of: number; status: string };
-type Cell = { exam_id: number; state: "scored" | "absent" | "not_scored"; marks: number | null; weighted: string };
+type Cell = {
+  exam_id: number;
+  state: "scored" | "absent" | "not_scored";
+  marks: number | null;
+  weighted: string;
+  // US-108: set when the better supplementary result counts in this exam's place.
+  supplementary?: { exam_id: number; title: string; out_of: number };
+};
 type Row = { student_user_id: number; roll_number: string | null; full_name: string; exams: Cell[]; internal_total: string; complete: boolean };
 type Sheet = {
   offering_id: number;
@@ -71,7 +78,21 @@ export default function InternalMarksSheetPage() {
 
   const course = [sheet.course_code, sheet.course_name].filter(Boolean).join(" ");
   const cell = (c: Cell) =>
-    c.state === "scored" ? c.weighted : c.state === "absent" ? tr("marksheet.absentShort") : tr("marksheet.notScored");
+    c.state === "scored" ? (
+      <>
+        {c.weighted}
+        {c.supplementary && (
+          <>
+            {" "}
+            <span title={tr("internalMarks.supplementaryResult", { title: c.supplementary.title, out_of: c.supplementary.out_of })}>
+              {tr("internalSheet.supplementaryShort")}
+            </span>
+          </>
+        )}
+      </>
+    ) : c.state === "absent" ? tr("marksheet.absentShort") : tr("marksheet.notScored");
+  // US-108: the supplementary exams whose result counts in some cell, for the footnote.
+  const supplementaryTitles = [...new Set(sheet.rows.flatMap((r) => r.exams.flatMap((c) => (c.supplementary ? [c.supplementary.title] : []))))];
 
   return (
     <div className="marksheet">
@@ -131,6 +152,9 @@ export default function InternalMarksSheetPage() {
           </table>
         )}
         <p className="marksheet-summary">{tr("internalSheet.legend")}</p>
+        {supplementaryTitles.length > 0 && (
+          <p className="marksheet-summary">{tr("internalSheet.supplementaryNote", { v: supplementaryTitles.join("; ") })}</p>
+        )}
         {sheet.not_counted.length > 0 && (
           <p className="marksheet-summary">
             {tr("internalMarks.notCountedYet", { v: sheet.not_counted.map((n) => `${n.exam_type ? `${n.exam_type} ` : ""}${n.title} (${n.reason.toLowerCase()})`).join("; ") })}

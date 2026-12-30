@@ -2078,6 +2078,8 @@ const messages: Partial<Record<MessageKey, string>> = {
   "internalSheet.examColumn": "{exam} (/{weightage})",
   "internalSheet.total": "کل (/{internal_max})",
   "internalSheet.legend": "ہر امتحان کا حصہ = نمبر ÷ امتحان کے کل نمبر × وزن۔ AB: غیر حاضر۔",
+  "internalSheet.supplementaryShort": "ضمنی",
+  "internalSheet.supplementaryNote": "ضمنی: اصل امتحان کی جگہ طالب علم کا بہتر ضمنی نتیجہ شمار ہوا ہے، نمبر ÷ ضمنی امتحان کے کل نمبر × اصل امتحان کا وزن ({v})۔",
   "internalSheet.facultySign": "استاد کے دستخط",
   "adminReset.button": "پاس ورڈ ری سیٹ کریں",
   "adminReset.openFor": "{name} کا پاس ورڈ ری سیٹ کریں",
