@@ -24,3 +24,9 @@ Answers to the open questions from the product gap analysis. Later work must fol
 
 - Half marks: no. Written answers are marked in whole marks only.
 - A practice test closes the course's chatbot for as long as it is open, like any other exam: yes.
+
+## Suggestions from colleges (2026-12-30)
+
+- Faculty and Heads of Department can send suggestions about MasterMinds too, not only College Admins: yes.
+- Colleges can see and vote for each other's suggestions, without names: yes. The Super Admin checks a text before it is shared.
+- Suggestions are kept until the Super Admin deletes them: yes.
