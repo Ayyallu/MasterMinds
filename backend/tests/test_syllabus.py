@@ -14,7 +14,7 @@ from app.ai.mock import MockProvider
 from app.config import get_settings
 from app.models import AiModelPrice, Document, GenerationJob, QuestionVersion, RoleName
 from app.routers import ai as ai_router
-from app.services import question_service, syllabus_service
+from app.services import outcome_service, question_service, syllabus_service
 from app.storage import LocalStorage, S3Storage, set_storage
 from tests.test_ai_generic_generation import _login, _setup
 from tests.test_ai_nvidia import _reply, nim  # noqa: F401  (fixture)
@@ -306,7 +306,7 @@ async def test_sources_must_belong_to_the_course_and_college(client, factory, se
     assert r.status_code == 422 and r.json()["detail"] == syllabus_service.WRONG_COURSE_MSG
     # faculty who do not teach the syllabus's course
     r = await client.post(url, headers=await _login(client, "syc_other@example.com"), json={**base, "document_id": doc["id"]})
-    assert r.status_code == 422 and r.json()["detail"] == ai_router.NOT_TAUGHT_MSG
+    assert r.status_code == 422 and r.json()["detail"] == outcome_service.NOT_TAUGHT_MSG
 
 
 async def test_candidates_without_a_valid_source_are_rejected(client, factory, sessionmaker, storage_root, monkeypatch):

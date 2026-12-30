@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useState } from "react";
 import { api } from "@/lib/api";
 import { useMe } from "@/components/SessionProvider";
@@ -185,9 +186,14 @@ export default function QuestionBankPage() {
         title={tr("adminQuestions.questionBank")}
         subtitle={tr("adminQuestions.institutionPrivateQuestionsEditingCreate")}
         actions={
-          <Button icon={<Icon.Plus size={16} />} onClick={() => setCreating(true)}>
-            {tr("adminQuestions.newQuestion")}
-          </Button>
+          <>
+            <Link href="/admin/questions/import" className="btn btn-secondary">
+              <Icon.Upload size={16} /> {tr("questionImport.title")}
+            </Link>
+            <Button icon={<Icon.Plus size={16} />} onClick={() => setCreating(true)}>
+              {tr("adminQuestions.newQuestion")}
+            </Button>
+          </>
         }
       />
 

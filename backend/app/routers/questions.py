@@ -1,10 +1,13 @@
 """Phase 4 endpoints: syllabus, question bank, private document uploads."""
 from __future__ import annotations
 
+import asyncio
+
 from fastapi import (
     APIRouter,
     Depends,
     File,
+    Form,
     HTTPException,
     UploadFile,
 )
@@ -31,7 +34,8 @@ from app.schemas_questions import (
     TopicCreate,
 )
 from app.services import (
-    document_service, outcome_service, question_service, syllabus_service, tenant_refs,
+    document_service, outcome_service, question_import_service, question_service, syllabus_service,
+    tenant_refs,
 )
 from app.services.auth_service import AuthError
 
@@ -107,6 +111,41 @@ async def create_question(
         raise _err(exc)
     await session.commit()
     return {"question_id": v.question_id, "version_id": v.id, "status": v.status}
+
+
+@router.get("/questions/import/template")
+async def import_template(
+    institution_id: int, _: CurrentUser = Depends(require_institution_staff())
+):
+    """US-109: an empty question spreadsheet with one example row per type."""
+    return Response(
+        content=await asyncio.to_thread(question_import_service.template),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="masterminds-questions.xlsx"'},
+    )
+
+
+@router.post("/questions/import")
+async def import_questions(
+    institution_id: int,
+    file: UploadFile = File(...),
+    course_id: int = Form(...),
+    commit: bool = Form(False),
+    current: CurrentUser = Depends(require_institution_staff()),
+    session: AsyncSession = Depends(get_session),
+):
+    """US-109: check a question spreadsheet; with ``commit`` save its good
+    rows as drafts. Without it nothing is saved."""
+    content = await file.read(get_settings().upload_max_bytes + 1)
+    try:
+        report = await question_import_service.import_questions(
+            session, current, institution_id, course_id=course_id,
+            filename=file.filename or "", content=content, commit=commit,
+        )
+    except AuthError as exc:
+        raise _err(exc)
+    await session.commit()
+    return report
 
 
 @router.post("/questions/{question_id}/versions", status_code=201)
