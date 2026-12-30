@@ -424,6 +424,8 @@ def _apply(exam: Exam, data, offering: CourseOffering | None, class_group_id: in
     exam.course_offering_id = offering.id if offering else None
     exam.exam_type = data.exam_type
     exam.weightage = data.weightage
+    exam.original_exam_id = data.original_exam_id
+    exam.pass_mark = data.pass_mark
     exam.duration_minutes = data.duration_minutes
     exam.attempt_limit = data.attempt_limit
     exam.distribution = [r.model_dump(mode="json") for r in data.distribution]
@@ -434,6 +436,36 @@ def _apply(exam: Exam, data, offering: CourseOffering | None, class_group_id: in
     exam.timezone = data.timezone
     exam.start_at = data.start_at
     exam.end_at = data.end_at
+
+
+REGULAR_ORIGINAL_MSG = "Choose a regular exam as the original"
+_HELD = (ExamStatus.closed.value, ExamStatus.results_pending.value,
+         ExamStatus.published.value, ExamStatus.archived.value)
+
+
+async def _check_supplementary(session: AsyncSession, institution_id: int, exam: Exam) -> None:
+    """US-108: a supplementary exam's original is a held, regular exam of the
+    same college and course offering; the pass mark is within its total marks.
+    Other exam types carry no original or pass mark."""
+    from app.schemas_exams import PASS_MARK_MSG, SUPPLEMENTARY
+
+    if exam.exam_type != SUPPLEMENTARY:
+        exam.original_exam_id = None
+        exam.pass_mark = None
+        return
+    exam.weightage = None  # it counts in the original's slot
+    original = await session.get(Exam, exam.original_exam_id)
+    if original is None or original.institution_id != institution_id:
+        raise AuthError("Original exam not found in this college", 404)
+    if original.exam_type == SUPPLEMENTARY or original.original_exam_id is not None:
+        raise AuthError(REGULAR_ORIGINAL_MSG, 422)
+    if exam.course_offering_id is None or original.course_offering_id != exam.course_offering_id:
+        raise AuthError("Choose an original exam of the same course offering", 422)
+    if original.status not in _HELD:
+        raise AuthError("The original exam has not been held yet", 422)
+    total = int((original.frozen_snapshot or {}).get("total_marks") or 0)
+    if exam.pass_mark is None or exam.pass_mark > total:
+        raise AuthError(f"{PASS_MARK_MSG} ({total})", 422)
 
 
 async def create_exam(
@@ -454,6 +486,7 @@ async def create_exam(
         (Course, exam.course_id), (GradeLevel, exam.grade_level_id), (Term, exam.term_id),
     ])
     await _check_rule_outcomes(session, institution_id, exam)
+    await _check_supplementary(session, institution_id, exam)
     exam.timezone = zone
     session.add(exam)
     await record_audit(
@@ -463,6 +496,8 @@ async def create_exam(
             "course_offering_id": exam.course_offering_id,
             "exam_type": exam.exam_type,
             "weightage": str(exam.weightage) if exam.weightage is not None else None,
+            "original_exam_id": exam.original_exam_id,
+            "pass_mark": str(exam.pass_mark) if exam.pass_mark is not None else None,
         },
     )
     await session.flush()
@@ -491,6 +526,7 @@ async def update_exam(
     ])
     await _check_rule_outcomes(session, institution_id, exam)
     exam.timezone = zone
+    await _check_supplementary(session, institution_id, exam)
     await record_audit(
         session, "exam.updated", actor_user_id=current.id,
         institution_id=institution_id, target=str(exam_id),

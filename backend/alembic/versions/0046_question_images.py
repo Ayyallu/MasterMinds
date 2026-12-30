@@ -1,7 +1,7 @@
 """US-12 (2026-12-29): images in questions and answer options.
 
 Revision ID: 0046_question_images
-Revises: 0046_descriptive_questions
+Revises: 0046_supplementary_exams
 """
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "0046_question_images"
-down_revision = "0046_descriptive_questions"
+down_revision = "0046_supplementary_exams"
 branch_labels = None
 depends_on = None
 
