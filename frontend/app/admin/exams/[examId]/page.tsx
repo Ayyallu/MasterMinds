@@ -258,7 +258,12 @@ export default function ExamDetailPage() {
               {s === "archived" && tr("adminExamsExamId.archivedStudentsKeepAccessTo")}
               {s === "cancelled" && tr("adminExamsExamId.cancelledStudentsNoLongerSee")}
             </p>
-            <div>
+            <div className="row gap-2 wrap">
+              {s === "live" && (
+                <Link href={`/admin/exams/live?exam=${exam.id}`} className="btn btn-primary btn-sm">
+                  {tr("live.title")}
+                </Link>
+              )}
               <Link href={`/admin/results?exam=${exam.id}`} className="btn btn-secondary btn-sm">
                 {tr("adminExamsExamId.resultsReports")}{" "}<Icon.ArrowRight size={14} />
               </Link>

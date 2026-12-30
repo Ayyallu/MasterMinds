@@ -85,6 +85,10 @@ class Institution(Base):
     country: Mapped[str | None] = mapped_column(String(128), nullable=True)
     time_zone: Mapped[str] = mapped_column(String(64), default="UTC", nullable=False)
     # Owner decision 2026-12-22: languages the college turns on, and its default.
+    # US-113: AI may suggest marks for written answers (College Admin's choice).
+    ai_marking_enabled: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False, server_default=text("false")
+    )
     enabled_languages: Mapped[list] = mapped_column(
         JSON, default=lambda: ["en"], server_default='["en"]', nullable=False
     )
@@ -1712,6 +1716,10 @@ class GenerationJob(Base):
     own_key: Mapped[bool] = mapped_column(
         Boolean, default=False, nullable=False, server_default=text("false")
     )
+    # What the AI was asked for: "questions", "paper" (US-111) or "marking" (US-113).
+    kind: Mapped[str] = mapped_column(
+        String(16), default="questions", nullable=False, server_default="questions"
+    )
     # US-39: the catalogue course the questions are for (optional), for usage by course.
     course_id: Mapped[int | None] = mapped_column(
         ForeignKey("courses.id", ondelete="SET NULL"), nullable=True
@@ -2036,3 +2044,53 @@ Index(
     AttemptIntegrityEvent.client_event_id,
     unique=True,
 )
+
+
+class PaperImport(Base):
+    """US-111: a question paper that waits on the check screen for 10 days.
+    Only its text is kept, never the file. Seen only by the person who
+    uploaded it. The status is that of its job."""
+
+    __tablename__ = "paper_imports"
+    __table_args__ = (Index("ix_paper_imports_owner", "institution_id", "user_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    institution_id: Mapped[int] = mapped_column(ForeignKey("institutions.id", ondelete="CASCADE"), nullable=False)
+    course_id: Mapped[int] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"), nullable=False)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    job_id: Mapped[int] = mapped_column(ForeignKey("generation_jobs.id", ondelete="CASCADE"), nullable=False)
+    filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    # The found questions with the person's changes (paper_import_service).
+    questions: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+
+
+class AttemptSignal(Base):
+    """US-112: when the exam screen of an attempt last reported. A table of its
+    own, so it never waits for the attempt's row lock."""
+
+    __tablename__ = "attempt_signals"
+
+    attempt_id: Mapped[int] = mapped_column(
+        ForeignKey("exam_attempts.id", ondelete="CASCADE"), primary_key=True, autoincrement=False
+    )
+    seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class MarkSuggestion(Base):
+    """US-113: the AI's suggestion for one written answer. For staff only, never
+    counted, and deleted when results are published."""
+
+    __tablename__ = "mark_suggestions"
+
+    answer_id: Mapped[int] = mapped_column(
+        ForeignKey("attempt_answers.id", ondelete="CASCADE"), primary_key=True, autoincrement=False
+    )
+    marks: Mapped[int] = mapped_column(Integer, nullable=False)
+    covered: Mapped[list] = mapped_column(JSON, nullable=False)
+    missing: Mapped[list] = mapped_column(JSON, nullable=False)
+    check_closely: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)

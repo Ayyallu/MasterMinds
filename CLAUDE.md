@@ -32,11 +32,9 @@ Multi-tenant online examination platform for schools and colleges.
 
 - **Phase 11 (cross-institution question reuse):** implemented — reduces AI usage by reusing approved questions across institutions. Question versions carry an institution-independent classification (`subject`, `grade_label`, `topics_key`, normalized lower-case). Institution Admin may **opt in per question** to share an **approved, AI-generated** private question: an **anonymous, detached copy** goes to the global library as `in_review` and needs **Central Academic Reviewer** approval (blocked while the question is in an approved/scheduled/live exam; identical text not duplicated). Before generating, staff get a **library-first** check (`/library/matches`) and can **adopt** matching approved global questions so only the shortfall is generated. **Only adopted global questions are eligible for an institution's exam pools** (previously any approved global question could fill a pool regardless of subject); adoptions may map onto the adopter's own topic. Migration `0010_library_reuse`.
 
-- **Latest migration:** `0046_practice_tests` (practice tests, US-106; follows `0046_question_images`).
+- **Latest migration:** `0047_papers_live_marking` (US-111 to US-113; follows `0046_practice_tests`).
 
 **All phases (1 → 11) are implemented and verified.**
-
-**Written, not built:** US-111 to US-113 (paper import from Word or PDF, live exam screen, AI mark suggestions), with the owner's decisions, in `specs/masterminds_epic_u_user_stories.md`.
 
 ## Android and iOS app (in progress)
 - Stories US-66 to US-105 in `specs/masterminds_mobile_app_user_stories.md`: one Flutter app on the existing API, students first. It lists every endpoint per story, the backend and website changes needed (B1 to B9), and what stays on the website. New API endpoints should be added to a story there or to its "Left on the website" list.
@@ -434,6 +432,26 @@ Multi-tenant online examination platform for schools and colleges.
 - `_get_version(lock=True)` locks and re-reads the row, also for single reviews, and the ids are handled in order, so two reviewers never decide the same version twice.
 - Question search rows add `mine` (the person wrote this version).
 - UI (website only): tick boxes in the question bank where the person may approve or submit, a bar that stays in view, "Tick my drafts"; `/admin/questions?status=draft` opens the list filtered (linked from the import). Tests: `tests/test_approve_many.py` (one Postgres test), `frontend/e2e/test_approve_many.py`. No migration.
+
+## Import a question paper from Word or PDF (US-111, 2026-12-30)
+- `/institutions/{id}/paper-imports`: `POST` (multipart `file`, `course_id`; 202), `GET`, `GET/DELETE /{pid}`, `PUT /{pid}/questions/{no}`, `POST /{pid}/save` `{numbers}`. Only the person who uploaded a paper sees it (others 404); the course rule is `outcome_service.teachable_course`.
+- `app/services/paper_text.py` reads `.docx` (zipfile + defusedxml: list numbers, tables, `^`/`_`, `[picture]`) or a text PDF, up to 60,000 characters. No text (a scan) is refused before any AI call. `app/ai/papers.py` holds the prompt; the paper is sent in parts of 8,000 characters that end between questions, each with the answer key at the end of the paper.
+- `paper_import_service.read` checks what the AI says against the paper's own text: `wording_differs`, `needs_picture`, and `answer_from` (`paper` only when the quoted answer is in the paper, else `ai`, which must be confirmed or changed before saving). Saving uses the checks and `_save` of US-109; drafts have no `generation_job_id`, so they can't be shared to the global library.
+- Table `paper_imports` keeps the text (never the file) and the found questions for 10 days (scheduler); also deleted by `_leave_college`. Audit `paper.uploaded`, `questions.imported` (counts only).
+- `app/services/ai_job_service.py` is for AI work in the background (US-111, US-113): `generation_jobs.kind` (`questions`, `paper`, `marking`), one reservation per job with a token estimate (`reserve(tokens=)`), no database connection held while the AI works. A job cut off by a restart is failed after 15 minutes. Only `kind='questions'` counts in the estimate for new questions.
+- UI: `/admin/questions/paper`. Website only. **Before release: test with 10 real papers and a real model (target 90%).** Tests: `tests/test_paper_import.py`, `frontend/e2e/test_paper_import.py`.
+
+## Live exam view (US-112, 2026-12-30)
+- `POST /attempts/{id}/signal` every 30 seconds from the exam screen (`frontend/lib/examSignal.ts`, `ExamController._signal` in the app); only the latest time is kept, in `attempt_signals`, a table of its own so it never waits for the attempt's row lock. A failed signal is never repeated or shown.
+- `GET /institutions/{id}/exams/{eid}/live` (`live_exam_service.live_view`; same staff as the exam report, others 404): one row per student with state `offline` (nothing heard for 90 seconds) / `writing` / `not_started` / `submitted`, number of answered questions, time left. Never which answers. Extra time and tab-leaving counts only for College Admins. A client that never sent a signal is never "offline".
+- UI: `/admin/exams/live?exam=ID` ("Live view" on a live exam), refreshed every 15 seconds. `loadtest/` sends the signal and loads the view. Tests: `tests/test_live_exam.py`, `frontend/e2e/test_live_exam.py`.
+
+## AI mark suggestions (US-113, 2026-12-30)
+- `institutions.ai_marking_enabled` (default off): `GET/PUT /institutions/{id}/ai-marking` (College Admin; audit `ai.marking_turned_on/off`), page `/admin/ai-marking`. **Keep it off for real exams until a model comes within 1 mark of 10 for 85% of 100 answers marked by faculty.**
+- `POST /institutions/{id}/exams/{eid}/marking/{version_id}/suggestions` (staff who may mark; 202, works in the background): the unmarked answers of one question, at most 200, one answer per AI request. Sent: question, model answer, marks, answer text; never a name, roll number or email. Refused without a model answer, for a question with a picture, and after publishing.
+- Only answers of attempts that started while the setting was on are sent (`snapshot.ai_marking`), because only those students were told: `ai_marking` in `/student/exams` shows the notice on the website and in the app.
+- `mark_suggestions` (one per answer) is shown only in the marking queue and deleted when results are published. **A suggestion never becomes a mark by itself**; there is no "accept all". `answer.marked` records `suggested`. `check_closely` comes from the AI or from words that talk to the marker (`app/ai/marking.py`).
+- Tests: `tests/test_ai_marking.py`, `frontend/e2e/test_marking.py`.
 
 ## Short-answer and essay questions (US-11 revised, 2026-12-29)
 - Types `short_answer` and `essay` (`models.DESCRIPTIVE_TYPES`): no options, no key; optional `question_versions.model_answer` (up to 10,000 characters, staff serializer only, never in previews, attempts or results; refused on other types). The blueprint can ask for them. AI generation and mixes refuse them (`schemas_ai.OBJECTIVE_ONLY_MSG`); the global library cannot get them (only AI questions are shared).

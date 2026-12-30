@@ -316,8 +316,15 @@ async def release_if_due(
         institution_id=exam.institution_id, target=str(exam.id),
         detail={"automatic": True, "rule": "after_close", "scored_attempts": scored},
     )
+    await _forget_suggestions(session, exam.id)
     await notification_service.results_published(session, exam)
     return True
+
+
+async def _forget_suggestions(session: AsyncSession, exam_id: int) -> None:
+    from app.services.mark_suggestion_service import forget  # imports this module
+
+    await forget(session, exam_id)
 
 
 async def _load_exam(session: AsyncSession, institution_id: int, exam_id: int) -> Exam:
@@ -407,6 +414,7 @@ async def publish_results(
         session, "results.published", actor_user_id=actor_id,
         institution_id=institution_id, target=str(exam_id),
     )
+    await _forget_suggestions(session, exam.id)
     await notification_service.results_published(session, exam)
     return exam
 

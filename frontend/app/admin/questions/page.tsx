@@ -254,6 +254,9 @@ export default function QuestionBankPage() {
         subtitle={tr("adminQuestions.institutionPrivateQuestionsEditingCreate")}
         actions={
           <>
+            <Link href="/admin/questions/paper" className="btn btn-secondary">
+              <Icon.FileText size={16} /> {tr("paper.title")}
+            </Link>
             <Link href="/admin/questions/import" className="btn btn-secondary">
               <Icon.Upload size={16} /> {tr("questionImport.title")}
             </Link>

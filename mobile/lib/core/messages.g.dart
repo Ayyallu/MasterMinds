@@ -1413,6 +1413,8 @@ const websiteMessages = <String, Map<String, String>>{
     'scoreCorrection.scoreHistory': 'Score history: {v}',
     'scoreCorrection.system': 'System',
     'scoreCorrection.theChangeIsRecordedIn': '. The change is recorded in the score history and the audit log with your name and reason. Re-scoring the exam will keep this correction.',
+    'student.aiMarkingNotice':
+        'AI may help your teachers mark the written answers. A teacher decides every mark.',
     'student.attemptN': 'attempt {n}',
     'student.batch': 'Batch',
     'student.email': 'Email',
@@ -2898,6 +2900,8 @@ const websiteMessages = <String, Map<String, String>>{
     'scoreCorrection.scoreHistory': 'अंक इतिहास: {v}',
     'scoreCorrection.system': 'सिस्टम',
     'scoreCorrection.theChangeIsRecordedIn': '। बदलाव आपके नाम और कारण के साथ अंक इतिहास और ऑडिट लॉग में दर्ज होता है। परीक्षा का दोबारा अंकन करने पर भी यह सुधार बना रहेगा।',
+    'student.aiMarkingNotice':
+        'लिखित उत्तरों के अंक देने में AI आपके शिक्षकों की मदद कर सकता है। हर अंक शिक्षक ही तय करते हैं।',
     'student.attemptN': 'प्रयास {n}',
     'student.batch': 'बैच',
     'student.email': 'ईमेल',
@@ -4382,6 +4386,8 @@ const websiteMessages = <String, Map<String, String>>{
     'scoreCorrection.scoreHistory': 'اسکور کا تاریخچہ: {v}',
     'scoreCorrection.system': 'سسٹم',
     'scoreCorrection.theChangeIsRecordedIn': '۔ تبدیلی آپ کے نام اور وجہ کے ساتھ اسکور کے تاریخچے اور آڈٹ لاگ میں درج ہوتی ہے۔ امتحان کے دوبارہ نمبر لگانے پر بھی یہ درستی برقرار رہے گی۔',
+    'student.aiMarkingNotice':
+        'تحریری جوابات کے نمبر دینے میں AI آپ کے اساتذہ کی مدد کر سکتا ہے۔ ہر نمبر استاد ہی طے کرتے ہیں۔',
     'student.attemptN': 'کوشش {n}',
     'student.batch': 'بیچ',
     'student.email': 'ای میل',
@@ -5868,6 +5874,7 @@ const websiteMessages = <String, Map<String, String>>{
     'scoreCorrection.scoreHistory': 'Historial de notas: {v}',
     'scoreCorrection.system': 'Sistema',
     'scoreCorrection.theChangeIsRecordedIn': '. El cambio queda en el historial de notas y en el registro de auditoría con tu nombre y el motivo. Volver a calificar el examen conservará esta corrección.',
+    'student.aiMarkingNotice': 'La IA puede ayudar a tus profesores a calificar las respuestas escritas. Un profesor decide cada nota.',
     'student.attemptN': 'intento {n}',
     'student.batch': 'Cohorte',
     'student.email': 'Correo',

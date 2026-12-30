@@ -142,6 +142,9 @@ Future<void> _tap(WidgetTester tester, Finder what, [int ms = 700]) async {
   await _wait(tester, ms);
 }
 
+/// Requests except the signal that is sent every 30 seconds (US-112).
+int _asked(TestApp app) => app.api.requests.where((r) => !r.url.path.endsWith('/signal')).length;
+
 Future<void> _resume(WidgetTester tester, TestApp app) async {
   await app.start(tester);
   await _tap(tester, find.text('Resume'));
@@ -405,9 +408,9 @@ void main() {
     testWidgets('question list with flags, kept on this phone only', (tester) async {
       final (app, _) = _make(tester, started: true);
       await _resume(tester, app);
-      final requests = app.api.requests.length;
+      final requests = _asked(app);
       await _tap(tester, find.text(tr('exam.flag')));
-      expect(app.api.requests, hasLength(requests));
+      expect(_asked(app), requests);
       await _tap(tester, find.text('Red', findRichText: true));
       await _tap(tester, find.textContaining('Questions 1/3 · 1 flagged'));
       expect(find.text('Answered 1 · Not answered 2 · Flagged 1'), findsOneWidget);
@@ -610,6 +613,19 @@ void main() {
       expect(server.answers[101], isNotNull);
       expect(_time(tester), startsWith('59:5'));
     });
+  });
+
+  testWidgets('the phone reports every 30 seconds that it is connected (US-112)', (tester) async {
+    final (app, _) = _make(tester, started: true);
+    app.api.on['POST /attempts/21/signal'] = (_) => (204, null);
+    await _resume(tester, app);
+    await _wait(tester, 5000);
+    expect(app.api.to('POST /attempts/21/signal'), hasLength(1));
+    app.api.offline = true;
+    await _wait(tester, 31000);
+    app.api.offline = false;
+    await _wait(tester, 31000);
+    expect(app.api.to('POST /attempts/21/signal'), hasLength(3));
   });
 
   group('leaving the app (US-77)', () {
@@ -876,12 +892,12 @@ void main() {
       },
     );
     await _resume(tester, app);
-    final requests = app.api.requests.length;
+    final requests = _asked(app);
     for (var i = 0; i < 20; i++) {
       await _next(tester);
       expect(find.byType(MathText), findsNWidgets(5));
     }
-    expect(app.api.requests, hasLength(requests)); // moving about asks nothing
+    expect(_asked(app), requests); // moving about asks nothing
   });
 
   group('formulas', () {

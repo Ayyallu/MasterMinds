@@ -54,6 +54,8 @@ type StudentExam = {
   results_published: boolean;
   /** US-106: a practice test (unmarked, take it again, answers shown after submit). */
   practice?: boolean;
+  /** US-113: AI may suggest marks for the written answers of this exam. */
+  ai_marking?: boolean;
   can_start: boolean;
   attempts: Attempt[];
 };
@@ -248,6 +250,11 @@ export default function StudentHome() {
                               <span className="row gap-1"><Icon.Clock size={14} /> {t("common.minutes", { n: exam.duration_minutes })}</span>
                               {exam.start_at && <span>{t("student.opens", { when: new Date(exam.start_at).toLocaleString(lang, { dateStyle: "medium", timeStyle: "short" }) })}</span>}
                             </span>
+                            {exam.ai_marking && (
+                              <span className="muted text-sm row gap-2">
+                                <Icon.Info size={14} /> {t("student.aiMarkingNotice")}
+                              </span>
+                            )}
                           </div>
                           {active ? (
                             <Link href={`/student/attempts/${active.id}`} className="btn btn-primary btn-sm">

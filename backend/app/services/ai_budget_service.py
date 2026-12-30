@@ -18,7 +18,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -56,6 +56,7 @@ ESTIMATE_SAMPLE_JOBS = 20
 ESTIMATE_MARGIN = Decimal("1.25")
 # A reservation older than this belongs to a job that never finished.
 STALE_RESERVATION = timedelta(hours=1)
+STALE_BACKGROUND = timedelta(minutes=15)
 WARN_AT = Decimal("0.80")
 
 
@@ -445,6 +446,7 @@ async def _tokens_per_question(session: AsyncSession, provider: str, model: str)
         .where(
             GenerationJob.provider == provider,
             GenerationJob.model == model,
+            GenerationJob.kind == "questions",
             GenerationJob.status == GenerationStatus.completed.value,
             (GenerationJob.input_tokens + GenerationJob.output_tokens) > 0,
             GenerationJob.requested_count > 0,
@@ -484,18 +486,23 @@ async def estimate_cost(
 
 async def reserve(
     session: AsyncSession, *, institution_id: int, provider, count: int,
-    extra_input_tokens: int = 0,
+    extra_input_tokens: int = 0, tokens: tuple[int, int] | None = None,
 ) -> tuple[date, Decimal] | None:
     """Hold the estimated cost against the college's month, or refuse.
 
     Runs under a row lock on the month's spend row, so two requests cannot
     both see the same headroom. Returns (month, amount), or None for a
     provider that costs nothing. The caller commits promptly to release the
-    lock before calling the provider.
+    lock before calling the provider. ``tokens`` (input, output) is the
+    estimate of a request that is not for ``count`` new questions.
     """
     if not provider.billable or provider.own_key:
         return None  # free, or paid by the college on its own key (US-59)
-    estimate = await estimate_cost(session, provider, count, extra_input_tokens)
+    if tokens is None:
+        estimate = await estimate_cost(session, provider, count, extra_input_tokens)
+    else:
+        price = await price_for(session, provider.name, provider.model)
+        estimate = cost_of(price, *tokens) if price else None
     if estimate is None:
         raise AuthError(MODEL_NOT_PRICED, 503)
     inst = await session.get(Institution, institution_id)
@@ -590,9 +597,19 @@ async def release_stale_reservations(
                 await session.execute(
                     select(GenerationJob.id).where(
                         GenerationJob.status == GenerationStatus.running.value,
-                        GenerationJob.created_at < cutoff,
-                        # Own-key jobs hold nothing but can be cut off the same way.
-                        GenerationJob.reserved_inr.is_not(None) | GenerationJob.own_key.is_(True),
+                        or_(
+                            and_(
+                                GenerationJob.created_at < cutoff,
+                                # Own-key jobs hold nothing but can be cut off the same way.
+                                GenerationJob.reserved_inr.is_not(None) | GenerationJob.own_key.is_(True),
+                            ),
+                            # Work in the background that a restart cut off (US-111, US-113):
+                            # it has its own shorter time limit (ai_job_service).
+                            and_(
+                                GenerationJob.created_at < (now or _utcnow()) - STALE_BACKGROUND,
+                                GenerationJob.kind != "questions",
+                            ),
+                        ),
                     )
                 )
             ).scalars()

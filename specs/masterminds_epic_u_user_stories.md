@@ -1,6 +1,6 @@
 # MasterMinds user stories: Epic U, faster start, safer exams, quicker marking (2026-12-30)
 
-Owner request (2026-12-30): write the stories for question paper import, a live exam screen and AI help with marking. Status: US-109 and US-110 built (2026-12-30), the others not yet. Owner answers of 2026-12-30 are at the end.
+Owner request (2026-12-30): write the stories for question paper import, a live exam screen and AI help with marking. Status: all five built (2026-12-30). US-111 still needs a test with 10 real papers, and US-113 a comparison with 100 marked answers, both with a real AI model. Owner answers of 2026-12-30 are at the end.
 
 Import is split into three stories, because each is useful alone and the first needs no AI.
 
@@ -145,10 +145,10 @@ Personas: Faculty, Head of Department (HoD), College Admin, Student. Lines marke
 ### Notes
 - Text from the paper is untrusted data in the prompt, delimited like syllabus text (US-43). Instructions inside a paper are never followed.
 - Long papers are sent in parts under one job and one budget reservation. A part that fails is reported, and the other parts are kept.
-- The found questions wait on the check screen for 10 days (owner decision), so closing the browser loses nothing. The uploaded file is then deleted.
+- The found questions wait on the check screen for 10 days (owner decision), so closing the browser loses nothing. Built: the file itself is never kept, only its text.
 - Imported questions stay private to the college. They are never offered to the global library, because the college may not own the paper. Sharing today checks only `generation_job_id`, so imported versions must not carry one (or need their own check).
 - Before release: test with at least 10 real papers of different layouts. Proposed target: 90% of questions found with the right text and options.
-- Reading .docx needs a new Python package, to be checked when this is built. Web only.
+- Built without a new Python package: a .docx is a ZIP with XML, read with `defusedxml`. Pictures in a paper are not taken over. Old .doc files are refused with a hint to save as .docx. Web only.
 
 ---
 
@@ -197,7 +197,7 @@ Personas: Faculty, Head of Department (HoD), College Admin, Student. Lines marke
 - 1,000 students writing would send about 33 of these a second, so the load test (US-54) must be run again before release.
 - An older app sends no signal. Its row says "Last saved at 10:42", never "Offline".
 - The screen has no new actions. Closing the exam stays on the exam page.
-- Web first; the staff app can follow.
+- Built: "last heard" is the later of the signal and the last saved answer. Web only so far; the app sends the signal.
 
 ---
 
@@ -251,10 +251,11 @@ Personas: Faculty, Head of Department (HoD), College Admin, Student. Lines marke
 - The setting belongs to the College Admin and is off by default. The page names the AI company and says that answers are sent to it.
 - A student may write their own name in an answer. The settings page says so, because it cannot be removed reliably.
 - There is no "accept all". Each answer is opened and saved by a person.
-- Suggestions are for staff only. They never appear in the student's result or in exports, and are deleted when results are published (proposed).
+- Suggestions are for staff only. They never appear in the student's result or in exports, and are deleted when results are published.
 - A question with a picture gets no suggestion, because the picture is not sent.
 - Cost follows the college's AI budget or its own key, with one reservation per request.
 - **Before any real use:** compare suggestions with marks given by faculty on at least 100 sample answers. Proposed target: within 1 mark out of 10 for 85% of answers. If no model reaches it, the setting stays off.
+- Built: only answers of attempts that started while the setting was on are sent, because only those students were told. At most 200 answers per request.
 - Web only, because marking is on the website.
 
 ---

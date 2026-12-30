@@ -7,6 +7,7 @@ import { useMe } from "@/components/SessionProvider";
 import { Icon } from "@/components/icons";
 import { Alert, Button, Card, CardHeader, Field, PageHeader, Select, Stat, Table, useToast } from "@/components/ui";
 import { useCourseOptions } from "@/lib/outcomes";
+import { questionTypeLabel } from "@/lib/questionTypes";
 import { tr } from "@/lib/i18n";
 
 type Refused = { row: number; reason: string; values: Record<string, string> };
@@ -35,23 +36,6 @@ const HEADINGS: [string, string][] = [
   ["explanation", "Explanation"],
   ["model_answer", "Model answer"],
 ];
-
-function typeLabel(type: string): string {
-  switch (type) {
-    case "single_mcq":
-      return tr("adminQuestions.singleChoice");
-    case "multi_mcq":
-      return tr("adminQuestions.multiSelect");
-    case "true_false":
-      return tr("adminQuestions.trueFalse");
-    case "numerical":
-      return tr("adminQuestions.numerical");
-    case "short_answer":
-      return tr("descriptive.shortAnswer");
-    default:
-      return tr("descriptive.essay");
-  }
-}
 
 /** A cell that a spreadsheet would run as a formula gets a ' in front; the import removes it again. */
 function csvCell(value: string): string {
@@ -242,7 +226,7 @@ export default function ImportQuestionsPage() {
                   {report.questions.map((q) => (
                     <tr key={q.row}>
                       <td className="mono">{q.row}</td>
-                      <td>{typeLabel(q.type)}</td>
+                      <td>{questionTypeLabel(q.type)}</td>
                       <td>{q.text.length > 160 ? `${q.text.slice(0, 160)}...` : q.text}</td>
                       <td>{q.answer || "-"}</td>
                       <td>{q.marks}</td>

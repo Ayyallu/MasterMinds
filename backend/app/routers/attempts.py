@@ -15,7 +15,7 @@ from app.models import (
 from app.schemas import CurrentUser
 from app.net import client_ip
 from app.schemas_attempts import AnswerIn, AnswerSaved, IntegrityEventsIn
-from app.services import attempt_service, integrity_service, scoring_service
+from app.services import attempt_service, integrity_service, live_exam_service, mark_suggestion_service, scoring_service
 from app.services.auth_service import AuthError
 from app.services.exam_audience import student_can_take
 from app.services.exam_service import is_practice
@@ -108,6 +108,21 @@ async def report_integrity_events(
         raise _err(exc)
     await session.commit()
     return {"accepted": added}
+
+
+@router.post("/attempts/{attempt_id}/signal", status_code=204)
+async def attempt_signal(
+    attempt_id: int,
+    current: CurrentUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> None:
+    """US-112: the exam screen is still connected (sent every 30 seconds)."""
+    _require_student(current)
+    try:
+        await live_exam_service.record_signal(session, current.id, attempt_id)
+    except AuthError as exc:
+        raise _err(exc)
+    await session.commit()
 
 
 @router.post("/attempts/{attempt_id}/submit")
@@ -223,6 +238,11 @@ async def list_student_exams(
             "attempt_limit": exam.attempt_limit,
             "results_published": exam.results_published,
             "practice": practice,
+            # US-113: told before the exam starts.
+            "ai_marking": bool(
+                institution is not None and institution.ai_marking_enabled and not practice
+                and await mark_suggestion_service.has_written(session, exam.id)
+            ),
             "can_start": (
                 exam.status in (ExamStatus.scheduled.value, ExamStatus.live.value)
                 and (exam.start_at is None or ((exam.start_at if exam.start_at.tzinfo else exam.start_at.replace(tzinfo=timezone.utc)) <= now))

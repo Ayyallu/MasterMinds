@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { redirectToLogin } from "@/lib/loginRedirect";
+import { sendSignals } from "@/lib/examSignal";
 import { watchTabLeaving } from "@/lib/integrity";
 import { ApiError, api, clearTokens, getToken } from "@/lib/api";
 import {
@@ -329,6 +330,12 @@ export default function StudentAttemptPage() {
   useEffect(() => {
     if (attemptStatus !== "in_progress") return;
     return watchTabLeaving(attemptId, () => serverOffset.current);
+  }, [attemptStatus, attemptId]);
+
+  // US-112: the staff's live view shows whether this screen is connected.
+  useEffect(() => {
+    if (attemptStatus !== "in_progress") return;
+    return sendSignals(attemptId);
   }, [attemptStatus, attemptId]);
 
   // Retry at once when the connection or the tab comes back, and correct the
