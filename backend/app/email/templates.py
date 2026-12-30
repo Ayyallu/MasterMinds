@@ -231,6 +231,21 @@ def questions_reviewed(
                    "Open the question bank", _notice_outro(institution_name))
 
 
+SUGGESTION_STATUS = {
+    "planned": "is planned", "done": "is done", "not_planned": "is not planned",
+}
+
+
+def suggestion_answered(
+    to: str, *, institution_name: str, title: str, status: str, answer: str | None,
+) -> EmailMessage:
+    lines = [f"Your suggestion \"{title}\" {SUGGESTION_STATUS.get(status, 'was looked at')}."]
+    if answer:
+        lines.append(f"Answer: {answer}")
+    return _render(to, "An answer to your suggestion", lines, f"{_base()}/admin/suggestions",
+                   "Open my suggestions", _notice_outro(institution_name))
+
+
 def registration_decision(
     to: str, *, institution_name: str, college_code: str | None, approved: bool,
 ) -> EmailMessage:

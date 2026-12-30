@@ -6,12 +6,12 @@ from decimal import Decimal
 
 from sqlalchemy import select
 
+from app.services import generation_queue
 from app.ai import nvidia
 from app.models import (
     AiModelPrice, AuditEvent, Course, CourseOffering, OfferingFaculty, Question, QuestionOption,
     QuestionStatus, QuestionVersion, RoleName,
 )
-from app.routers import ai as ai_router
 from tests.test_ai_nvidia import _reply, nim  # noqa: F401  (fixture)
 
 
@@ -206,7 +206,7 @@ async def test_ai_candidates_get_a_bloom_level_and_a_course_outcome(client, fact
     url = f"{c['base']}/ai/generate"
     r = await client.post(url, headers=c["fac"], json={
         "question_type": "single_mcq", "count": 12, "course_id": c["cs301"]})
-    assert r.status_code == 201, r.text
+    assert r.status_code == 202, r.text
     job = r.json()
     assert job["stored_count"] == 12
     async with sessionmaker() as s:
@@ -220,7 +220,7 @@ async def test_ai_candidates_get_a_bloom_level_and_a_course_outcome(client, fact
     r = await client.post(url, headers=c["fac"], json={
         "question_type": "true_false", "count": 4, "course_id": c["cs301"],
         "co_ids": [cos[0]["id"], cos[3]["id"]]})
-    assert r.status_code == 201, r.text
+    assert r.status_code == 202, r.text
     async with sessionmaker() as s:
         versions = (await s.scalars(select(QuestionVersion).where(
             QuestionVersion.generation_job_id == r.json()["id"]))).all()
@@ -262,10 +262,10 @@ async def test_nim_prompt_lists_outcomes_and_untagged_candidates_are_rejected(
         q("Is SJF optimal?", bloom="Apply", co="2"),         # bare number
     ]}
     state["handler"] = lambda req, body: _reply(json.dumps(reply))
-    monkeypatch.setattr(ai_router, "get_provider", lambda: nvidia.NvidiaNimProvider())
+    monkeypatch.setattr(generation_queue, "get_provider", lambda: nvidia.NvidiaNimProvider())
     r = await client.post(f"{c['base']}/ai/generate", headers=c["fac"], json={
         "question_type": "single_mcq", "count": 5, "course_id": c["cs301"]})
-    assert r.status_code == 201, r.text
+    assert r.status_code == 202, r.text
     job = r.json()
     assert (job["stored_count"], job["rejected_count"]) == (3, 2)
     sent = json.dumps(calls)

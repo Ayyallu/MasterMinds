@@ -1094,7 +1094,7 @@ Rights are always decided by the server for the active college. The app hides wh
   - **When:** I open the form
   - **Then:** I see a warning
 
-**API:** `GET /ai/status`, `POST /institutions/{id}/ai/generate`, `GET /institutions/{id}/ai/budget`, `GET /institutions/{id}/ai/jobs/{job_id}`, `POST /institutions/{id}/library/matches`, `POST /institutions/{id}/library/adopt`, `GET /institutions/{id}/library/stats`
+**API:** `GET /ai/status`, `POST /institutions/{id}/ai/generate`, `GET /institutions/{id}/ai/budget`, `GET /institutions/{id}/ai/jobs`, `GET /institutions/{id}/ai/jobs/{job_id}`, `POST /institutions/{id}/ai/jobs/{job_id}/cancel`, `POST /institutions/{id}/ai/jobs/{job_id}/retry`, `POST /institutions/{id}/library/matches`, `POST /institutions/{id}/library/adopt`, `GET /institutions/{id}/library/stats`
 
 ### User Story US-89 (Pri P2)
 - **Summary:** Read and publish results.
@@ -1600,7 +1600,7 @@ Lowest priority: these tasks are rare and mostly done at a desk. They are here s
   - **When:** I remove it
   - **Then:** new exams do not use it and existing ones keep it
 
-**API:** `POST /global/ai/generate`, `POST /global/questions/versions/{version_id}/review`, `POST /global/library/search`, `GET /institutions/{id}/library/adopted`, `DELETE /institutions/{id}/library/adopted/{version_id}`
+**API:** `POST /global/ai/generate`, `GET /global/ai/jobs`, `POST /global/ai/jobs/{job_id}/cancel`, `POST /global/ai/jobs/{job_id}/retry`, `POST /global/questions/versions/{version_id}/review`, `POST /global/library/search`, `GET /institutions/{id}/library/adopted`, `DELETE /institutions/{id}/library/adopted/{version_id}`
 
 ---
 

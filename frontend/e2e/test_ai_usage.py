@@ -30,6 +30,12 @@ CURRENT = {"month": "2026-12-01", "budget_inr": "1000.00", "topup_inr": "0.00", 
 
 CHATBOT: dict | None = None  # US-63: null while the server has no chatbot
 
+# The request once the queue has worked on it.
+JOB = {
+    "id": 1, "status": "completed", "provider": "mock", "model": "mock-1", "is_global": False,
+    "requested_count": 5, "stored_count": 5, "rejected_count": 0, "duplicate_count": 0,
+    "done_count": 0, "error": None, "usage": None, "breakdown": None}
+
 
 def usage(month: str) -> dict:
     if month == "2026-10-01":
@@ -169,12 +175,11 @@ def test_faculty_generates_for_a_course_with_instructions(page: Page) -> None:
                 {"id": 2, "course_id": 5, "course_code": "EC301", "course_name": "Digital Signal Processing"}])
         if path == "/institutions/7/library/matches":
             return route.fulfill(json={"matches": [], "available": 0})
+        if path == "/institutions/7/ai/jobs":
+            return route.fulfill(json=[JOB])
         if path == "/institutions/7/ai/generate":
             posts.append(json.loads(req.post_data))
-            return route.fulfill(status=201, json={
-                "id": 1, "status": "completed", "provider": "mock", "model": "mock-1", "is_global": False,
-                "requested_count": 5, "stored_count": 5, "rejected_count": 0, "duplicate_count": 0,
-                "error": None, "usage": None})
+            return route.fulfill(status=202, json={**JOB, "status": "pending", "stored_count": 0, "breakdown": None, "ahead": 0, "can_cancel": True})
         if path == "/institutions/7/library/stats":
             return route.fulfill(json={"reused_from_library": 0, "ai_generated": 0, "shared_to_library": 0})
         route.fulfill(status=404, json={"detail": "Not found"})

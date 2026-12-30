@@ -1,6 +1,6 @@
 # MasterMinds user stories: Epic W, AI generation in a queue (2026-12-30)
 
-Owner request (2026-12-30): AI questions run in a queue, and the person sees the status. Status: written, not built.
+Owner request (2026-12-30): AI questions run in a queue, and the person sees the status. Status: built on 2026-12-30 (website and app).
 Design: `docs/adr/0008-ai-generation-queue.md` (proposed).
 
 | Order | Story | Pri | Effort | Builds on |

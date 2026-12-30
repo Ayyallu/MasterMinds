@@ -1,7 +1,7 @@
 # ADR-0008: A queue in PostgreSQL for AI question generation
 
 ## Status
-Proposed (2026-12-30), for US-119 and US-120. The owner decides. Extends ADR-0002.
+Accepted and built (2026-12-30), for US-119 and US-120. Extends ADR-0002.
 
 ## Context
 - `POST .../ai/generate` answers only when the AI has finished. 50 questions are 10 calls to the AI, 4 at a
@@ -22,7 +22,7 @@ Proposed (2026-12-30), for US-119 and US-120. The owner decides. Extends ADR-000
 Use the table `generation_jobs` as the queue, and let the API processes work it off.
 
 1. **Ask:** the request is checked as today (rights, course, rate limit), its cost is reserved, and the job is saved as
-   `pending`. The answer is `202` with the job, within a second. A refusal for budget or rights still comes at once.
+   `pending`. The answer is `202` with the job, at once. A refusal for budget or rights still comes at once.
 2. **What is stored:** the checked request (`request`, JSON) with ids of course, outcomes and syllabus sections. Never
    the prompt, the syllabus text or a key. They are read again when the job starts.
 3. **Which key:** college or platform is fixed when asking, because the budget depends on it. The key itself is read
@@ -34,7 +34,7 @@ Use the table `generation_jobs` as the queue, and let the API processes work it 
    (`heartbeat_at`).
 6. **Saving questions:** all at the end in one transaction with the settlement, as today. A job that starts again
    can therefore never leave questions twice.
-7. **Restart:** a running job without a sign of life for 5 minutes goes back to the queue once. The second time it
+7. **Restart:** a running job without a sign of life for 2 minutes goes back to the queue once. The second time it
    fails. On a normal shutdown its jobs go back at once. Tokens already used are charged.
 8. **Status:** the page asks every 5 seconds while a job is open. No WebSocket.
 9. **States:** `pending` -> `running` -> `completed` or `failed`; new: `cancelled`.
@@ -68,14 +68,13 @@ Use the table `generation_jobs` as the queue, and let the API processes work it 
 - Look at this again when more than about 20 jobs wait at busy times, or when paper import and marking should queue as
   well. They can move to the same loop later (`kind` already tells them apart).
 
-## Action items
-1. [ ] Migration: `generation_jobs.request`, `done_count`, `attempts`, `started_at`, `heartbeat_at`, an index for
-       waiting jobs. Jobs that are `running` during the release are failed and their money released.
-2. [ ] Split `run_generation` into asking, working and finishing; add the loop to the lifespan next to the scheduler,
-       with settings for the limits.
-3. [ ] `202` answers, job list and cancel endpoints, also for the global library.
-4. [ ] `release_stale_reservations` leaves waiting jobs alone.
-5. [ ] Website and app: status card and list (US-119), cancel and try again (US-120).
-6. [ ] Tests on PostgreSQL: two workers never take the same job; a killed worker's job runs again once, without double
-       questions or double cost; fair order between two colleges.
-7. [ ] Load test: a live exam with 200 students while 4 jobs run.
+## As built
+- Migration `0049_generation_queue`: `request`, `done_count`, `restarts`, `worker`, `started_at`, `heartbeat_at`,
+  `cancel_requested`, `seen_at` and an index for open jobs. It changes no rows: jobs that run while it is released finish
+  in the old process, or are released after an hour as before.
+- Code: `backend/app/services/generation_queue.py` (asking, choosing the next job, sign of life, cancel, try again) and
+  `generation_service.py` (cost, calls to the AI, storing).
+- Settings: `AI_QUEUE_WORKERS` (2 per process, 0 = none). Two per college, 5 unfinished requests per person and
+  30 minutes per job are constants in the code.
+- `seen_at` is for the note "AI requests finished" on the home screen; it goes when the person opens the list.
+- Not measured with a real AI company and its limits.

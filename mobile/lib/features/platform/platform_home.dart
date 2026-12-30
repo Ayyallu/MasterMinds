@@ -73,6 +73,7 @@ class PlatformHome extends ConsumerWidget {
       (context.tr('admin.activeColleges'), b.active, '/platform/colleges'),
       (context.tr('admin.disabledColleges'), b.disabled, '/platform/colleges?status=disabled'),
       (context.tr('admin.pendingRegistrations'), b.requests, '/platform/requests'),
+      if (b.newIdeas > 0) (context.tr('ideas.newOnes'), b.newIdeas, '/platform/suggestions'),
       (context.tr('admin.above80AiBudget'), b.above80.length, '/platform/ai-usage'),
     ]),
     PageHeading(context.tr('admin.registrationRequests')),
@@ -173,6 +174,7 @@ class PlatformMenu extends ConsumerWidget {
                 page(Icons.key_outlined, 'aiKeys.title', '/platform/ai-keys'),
                 page(Icons.chat_outlined, 'chatbot.title', '/platform/chatbot'),
                 const Divider(),
+                page(Icons.lightbulb_outline, 'ideas.nav', '/platform/suggestions'),
                 page(Icons.bar_chart, 'app.examReports', '/platform/reports'),
                 page(Icons.history, 'adminAudit.auditLog', '/platform/audit'),
               ] else

@@ -43,6 +43,7 @@ from app.models import (
     QuestionVersion,
     Role,
     RoleName,
+    Suggestion,
     User,
     UserRole,
     UserStatus,
@@ -62,6 +63,7 @@ EXAM_WAITING = "exam_waiting"  # phones only
 QUESTION_REVIEWED = "question_reviewed"
 REGISTRATION_DECISION = "registration_decision"
 PASSWORD_RESET_BULK = "password_reset_bulk"
+SUGGESTION_ANSWERED = "suggestion_answered"
 
 CLAIM_LIMIT = 200          # rows per tick; the next tick takes the rest
 MAX_ATTEMPTS = 5           # then the row is marked failed
@@ -283,6 +285,30 @@ async def password_reset_bulk(
     )
 
 
+async def suggestion_answered(session: AsyncSession, suggestion: Suggestion) -> int:
+    """US-118: tell the author what became of a suggestion, once per decision."""
+    return await _queue(
+        session, kind=SUGGESTION_ANSWERED, user_ids=[suggestion.author_id],
+        institution_id=suggestion.institution_id,
+        payload={"suggestion_id": suggestion.id, "status": suggestion.status},
+        dedupe=f"{SUGGESTION_ANSWERED}:{suggestion.id}:{suggestion.status}",
+    )
+
+
+async def _is_staff(session: AsyncSession, user_id: int, institution_id: int) -> bool:
+    return await session.scalar(
+        select(InstitutionMembership.id)
+        .join(UserRole, UserRole.user_id == InstitutionMembership.user_id)
+        .join(Role, Role.id == UserRole.role_id)
+        .where(
+            InstitutionMembership.user_id == user_id, InstitutionMembership.institution_id == institution_id,
+            InstitutionMembership.status == UserStatus.active.value,
+            Role.name.in_([RoleName.institution_admin.value, RoleName.teacher.value]),
+            or_(UserRole.institution_id == institution_id, UserRole.institution_id.is_(None)),
+        ).limit(1)
+    ) is not None
+
+
 # --- Delivery -----------------------------------------------------------------
 
 def exam_changed(exam: Exam, start_at: str | None) -> bool:
@@ -371,6 +397,17 @@ async def _build(session: AsyncSession, rows: list[Notification]) -> list[tuple[
             continue
         if row.kind == QUESTION_REVIEWED:
             reviews[(row.user_id, row.institution_id)].append(row)
+            continue
+        if row.kind == SUGGESTION_ANSWERED:
+            suggestion = await session.get(Suggestion, row.payload.get("suggestion_id"))
+            if suggestion is None or suggestion.status != row.payload.get("status"):
+                out.append(([row.id], None, "suggestion no longer applies"))
+            elif not await _is_staff(session, user.id, college.id):
+                out.append(([row.id], None, "no longer staff of the college"))
+            else:
+                out.append(([row.id], email_templates.suggestion_answered(
+                    user.email, institution_name=college.name, title=suggestion.title,
+                    status=suggestion.status, answer=suggestion.answer), ""))
             continue
         exam = await session.get(Exam, row.payload.get("exam_id"))
         if exam is None or exam.status == ExamStatus.cancelled.value:

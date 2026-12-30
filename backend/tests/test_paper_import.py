@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from sqlalchemy import func, select, update
 
+from app.services import generation_queue
 from app.ai import papers as prompt
 from app.ai.base import ProviderError
 from app.ai.mock import MockProvider
@@ -15,7 +16,6 @@ from app.models import (
     AiModelPrice, AiMonthlySpend, AuditEvent, GenerationJob, Institution, PaperImport, QuestionOption,
     QuestionVersion, RoleName,
 )
-from app.routers import ai as ai_router
 from app.services import ai_budget_service, paper_import_service, paper_text
 from app.services.scheduler_service import run_tick
 from tests.test_question_import import env as sheet  # noqa: F401
@@ -55,7 +55,7 @@ def ai(monkeypatch):
     monkeypatch.setattr(get_settings(), "ai_retry_max", 0)
 
     def use(provider):
-        monkeypatch.setattr(ai_router, "get_provider", lambda: provider)
+        monkeypatch.setattr(generation_queue, "get_provider", lambda: provider)
         return provider
 
     return use

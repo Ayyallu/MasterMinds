@@ -128,6 +128,9 @@ class Settings(BaseSettings):
     ai_max_pool_size: int = 50
     ai_retry_max: int = 2
     ai_request_timeout_seconds: float = 120.0  # per batch of up to 5 questions
+    # US-119: requests for questions that one server process works on at once
+    # (0 = this process leaves the queue to others).
+    ai_queue_workers: int = 2
     ai_generation_max_per_window: int = 10
     ai_generation_window_seconds: int = 3600
 

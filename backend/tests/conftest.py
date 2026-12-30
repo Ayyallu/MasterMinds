@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.pool import StaticPool
 
 from app import main, rate_limit
-from app.services import ops_alert_service, scheduler_service
+from app.services import generation_queue, ops_alert_service, scheduler_service
 from app.db import Base, get_session
 from app.models import (
     Institution,
@@ -87,6 +87,23 @@ async def sessionmaker(engine):
     return async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
 
+class _Client(httpx.AsyncClient):
+    """Does queued AI requests (US-119) right after they are asked for, and
+    answers with the finished job, unless a test turns ``queue_runs`` off."""
+
+    queue_runs = True
+    maker = None
+
+    async def post(self, url, **kwargs):
+        r = await super().post(url, **kwargs)
+        if self.queue_runs and r.status_code == 202 and str(url).endswith("/ai/generate"):
+            await generation_queue.drain(self.maker)
+            base = str(url).removesuffix("/generate")
+            job = await self.get(f"{base}/jobs/{r.json()['id']}", headers=kwargs.get("headers"))
+            r._content = job.content
+        return r
+
+
 @pytest_asyncio.fixture
 async def client(sessionmaker):
     async def _override_get_session():
@@ -98,7 +115,8 @@ async def client(sessionmaker):
     scheduler_service.use_sessionmaker(sessionmaker)
     ops_alert_service.use_sessionmaker(sessionmaker)
     transport = httpx.ASGITransport(app=main.app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+    async with _Client(transport=transport, base_url="http://test") as c:
+        c.maker = sessionmaker
         yield c
     main.app.dependency_overrides.clear()
     rate_limit.use_sessionmaker(None)

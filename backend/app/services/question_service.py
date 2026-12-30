@@ -593,6 +593,8 @@ async def search(
         stmt = stmt.where(Question.allowed_in_practice.is_(bool(filters.practice)))
     if getattr(filters, "no_course", False):
         stmt = stmt.where(QuestionVersion.course_id.is_(None))
+    if getattr(filters, "job_id", None) is not None:
+        stmt = stmt.where(QuestionVersion.generation_job_id == filters.job_id)
     stmt = apply_classification_filters(stmt, filters)
     # Bound result sets so a large question bank cannot be dumped in one call.
     res = await session.execute(stmt.order_by(QuestionVersion.id).limit(MAX_SEARCH_ROWS))

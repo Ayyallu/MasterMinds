@@ -6,6 +6,7 @@ from decimal import Decimal
 
 from sqlalchemy import select
 
+from tests.generation_helpers import run_generation
 from app.ai.base import GenerationResult, GenerationSpec, QuestionProvider
 from app.models import AiMonthlySpend, AuditEvent, GenerationJob, Institution, RoleName
 from app.services import ai_budget_service, generation_service
@@ -127,16 +128,16 @@ async def test_usage_is_valued_in_rupees(client, factory, sessionmaker):
 
     spec = GenerationSpec(question_type="true_false", count=2)
     async with sessionmaker() as s:
-        job1 = await generation_service.run_generation(
+        job1 = await run_generation(
             s, provider=TokenProvider(), institution_id=inst.id, is_global=False, actor_id=faculty.id, spec=spec)
-        job2 = await generation_service.run_generation(
+        job2 = await run_generation(
             s, provider=TokenProvider(prompt=40_000), institution_id=inst.id, is_global=False,
             actor_id=faculty.id, spec=spec)
         await s.commit()
         ids = (job1.id, job2.id)
         # A billable model with no price is refused before any provider call (US-37).
         try:
-            await generation_service.run_generation(
+            await run_generation(
                 s, provider=TokenProvider(model="unpriced"), institution_id=inst.id, is_global=False,
                 actor_id=faculty.id, spec=spec)
             raise AssertionError("unpriced model was not refused")
@@ -170,7 +171,7 @@ async def test_usage_is_valued_in_rupees(client, factory, sessionmaker):
     hf = await _headers(client, "budget_fac@example.com")
     r = await client.post(f"/institutions/{inst.id}/ai/generate",
                           json={"question_type": "single_mcq", "count": 1}, headers=hf)
-    assert r.status_code == 201, r.text
+    assert r.status_code == 202, r.text
     assert r.json()["cost_inr"] == "0.0000" and r.json()["input_tokens"] == 0
 
 

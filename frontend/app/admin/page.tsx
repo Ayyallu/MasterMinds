@@ -51,6 +51,8 @@ type CollegeDashboard = {
   questions_in_review: number;
   /** Versions this person may approve or send back (HoD, College Admin). */
   questions_to_review?: number;
+  /** US-119: this person's AI requests that finished since they last looked. */
+  ai_finished?: number;
   offerings: Offering[];
   ai_usage: { month: string; jobs: number; questions: number; spent_inr: string; unpriced_jobs: number };
   pending_registrations?: number;
@@ -60,6 +62,7 @@ type CollegeDashboard = {
 type PlatformDashboard = {
   colleges_by_status: Record<string, number>;
   pending_registrations: number;
+  new_suggestions?: number;
   pending_requests: { id: number; institution_name: string; requested_code: string; created_at: string }[];
   above_80: { institution_id: number; name: string; code: string; percent_used: number }[];
   recent_events: { id: number; event_type: string; institution_code: string | null; actor_name: string | null; created_at: string }[];
@@ -84,6 +87,10 @@ function Tile({ label, value, href }: { label: string; value: ReactNode; href?: 
   ) : (
     <div className="dash-tile">{body}</div>
   );
+}
+
+function AiFinishedTile({ n }: { n?: number }) {
+  return n ? <Tile label={tr("aiJobs.finishedTile")} value={n} href="/admin/ai" /> : null;
 }
 
 function Meter({ percent, label }: { percent: number; label: string }) {
@@ -141,6 +148,9 @@ function SuperAdminOverview({ me }: { me: Me }) {
               <Tile label={tr("admin.activeColleges")} value={d.colleges_by_status.active ?? 0} href="/admin/institutions" />
               <Tile label={tr("admin.disabledColleges")} value={d.colleges_by_status.disabled ?? 0} href="/admin/institutions" />
               <Tile label={tr("admin.pendingRegistrations")} value={d.pending_registrations} href="/admin/registrations" />
+              {Boolean(d.new_suggestions) && (
+                <Tile label={tr("ideas.newOnes")} value={d.new_suggestions} href="/admin/suggestions" />
+              )}
               <Tile label={tr("admin.above80AiBudget")} value={d.above_80.length} href="/admin/ai-usage" />
             </div>
             <div className="dash-grid">
@@ -287,6 +297,7 @@ function AdminBody({ d }: { d: CollegeDashboard }) {
           <Tile label={tr("deletionAdmin.title")} value={d.deletion_requests ?? 0} href="/admin/deletion-requests" />
         )}
         <Tile label={tr("admin.questionsInReview")} value={d.questions_in_review} href="/admin/questions?status=in_review" />
+        <AiFinishedTile n={d.ai_finished} />
         {b && <Tile label={tr("admin.aiBudgetUsed2")} value={`${b.percent_used}%`} href="/admin/ai-usage" />}
       </div>
       <div className="dash-grid">
@@ -370,6 +381,7 @@ function FacultyBody({ d }: { d: CollegeDashboard }) {
           <Tile label={tr("admin.questionsToReview")} value={d.questions_to_review ?? 0} href="/admin/questions?status=in_review" />
         )}
         <Tile label={tr("admin.myQuestionsInReview")} value={d.questions_in_review} href="/admin/questions" />
+        <AiFinishedTile n={d.ai_finished} />
       </div>
       <div className="dash-grid">
         <div className="stack gap-6">

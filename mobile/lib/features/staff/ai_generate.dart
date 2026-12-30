@@ -16,6 +16,7 @@ import '../auth/session.dart';
 import '../auth/session_api.dart';
 import '../exam/math_text.dart';
 import 'ai.dart';
+import 'ai_jobs.dart';
 import 'exam_detail.dart' show FactsCard;
 import 'labels.dart';
 import 'questions.dart';
@@ -30,7 +31,8 @@ const _maxInstructions = 500;
 ///
 /// Every request has a key that is kept on the phone until its answer is
 /// known. The server makes and charges a request with the same key only once,
-/// so after a lost connection it is simply sent again.
+/// so after a lost connection it is simply sent again. The AI works in a
+/// queue; how far it is, is shown by [AiJobs].
 class AiGenerate extends ConsumerStatefulWidget {
   const AiGenerate({super.key, required this.userId, required this.staff});
   final int userId;
@@ -67,16 +69,12 @@ class _AiGenerateState extends ConsumerState<AiGenerate> {
   Set<int> _sections = {};
 
   LibraryOffer? _offer;
-  AiJob? _job;
   String? _error;
 
   /// The request whose answer is not known yet, with its key.
   Map<String, Object?>? _pending;
   bool _asking = false;
 
-  /// Answers of an earlier round are ignored.
-  int _round = 0;
-  Timer? _timer;
   late final AppLifecycleListener _lifecycle;
 
   Staff? get _staff => widget.staff;
@@ -98,7 +96,6 @@ class _AiGenerateState extends ConsumerState<AiGenerate> {
 
   @override
   void dispose() {
-    _timer?.cancel();
     _lifecycle.dispose();
     for (final c in [
       _count, _subject, _level, _topics, _instructions, ..._mix.values, ..._split.values, //
@@ -202,7 +199,6 @@ class _AiGenerateState extends ConsumerState<AiGenerate> {
   Future<void> _start() async {
     setState(() {
       _error = null;
-      _job = null;
     });
     final count = _number(_count);
     if (_libraryFirst) {
@@ -229,53 +225,35 @@ class _AiGenerateState extends ConsumerState<AiGenerate> {
   }
 
   Future<void> _make(int count) async {
-    final random = Random.secure();
-    final key = List.generate(24, (_) => random.nextInt(16).toRadixString(16)).join();
     _keep({
-      'body': {..._body(count), 'idempotency_key': key},
+      'body': {..._body(count), 'idempotency_key': newRequestKey()},
     });
     setState(() => _offer = null);
     await _ask(first: true);
   }
 
-  /// Sends the request, or asks how far it is. Safe to repeat.
+  /// Sends the request and shows it in the list. Safe to repeat: with the
+  /// same key the server answers with the same job.
   Future<void> _ask({bool first = false}) async {
     final pending = _pending;
-    if (pending == null || !mounted) return;
-    final round = ++_round;
-    _timer?.cancel();
+    if (pending == null || !mounted || (_asking && !first)) return;
     setState(() {
       _asking = true;
       _error = null;
     });
     try {
-      // Asked again with the same key, the server answers with the same job.
-      final known = _staff == null ? null : pending['job'] as int?;
-      final answer = known == null
-          ? await _api.send(
-              'POST',
-              '$_path/ai/generate',
-              body: pending['body'],
-              timeout: const Duration(minutes: 5),
-            )
-          : await _api.get('$_path/ai/jobs/$known');
-      if (!mounted || round != _round) return;
-      final job = readJson(answer, AiJob.fromJson);
-      if (job.isRunning) {
-        _keep({...pending, 'job': job.id});
-        _timer = Timer(const Duration(seconds: 5), () => unawaited(_ask()));
-        return;
-      }
+      await _api.post('$_path/ai/generate', body: pending['body']);
+      if (!mounted) return;
       _keep(null);
       _refresh();
-      setState(() {
-        _asking = false;
-        _job = job;
-      });
+      setState(() => _asking = false);
+      showMessage(context, tr('aiJobs.inQueue'));
+      _openJobs();
     } on SessionEnded {
-      /* the sign-in page is open; asked again afterwards */
+      // The sign-in page is open; asked again afterwards.
+      if (mounted) setState(() => _asking = false);
     } on ApiException catch (e) {
-      if (!mounted || round != _round) return;
+      if (!mounted) return;
       // A refusal: nothing was made. The first time also "too many requests"
       // and "not available"; later they say nothing about the first request.
       if (!e.isTemporary || (first && (e.status == 429 || e.status == 503))) _keep(null);
@@ -283,6 +261,15 @@ class _AiGenerateState extends ConsumerState<AiGenerate> {
         _asking = false;
         _error = e.message;
       });
+    }
+  }
+
+  void _openJobs() {
+    ref.invalidate(aiJobsProvider);
+    if (_staff == null) {
+      Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const AiJobs(staff: null)));
+    } else {
+      context.go('/staff/ai/jobs');
     }
   }
 
@@ -347,7 +334,6 @@ class _AiGenerateState extends ConsumerState<AiGenerate> {
 
     if (_pending != null) return _page([_waiting(context)]);
     if (_offer case final offer?) return _page([_offerCard(context, offer)]);
-    if (_job case final job?) return _page(_result(context, job));
     return FormPage(
       title: context.tr(_title),
       confirm: context.tr(_libraryFirst ? 'aiGenerate.checkLibraryGenerate' : 'aiGenerate.generate'),
@@ -356,6 +342,11 @@ class _AiGenerateState extends ConsumerState<AiGenerate> {
       children: [
         if (_error case final error?) Notice(error),
         ..._budget(context),
+        OutlinedButton.icon(
+          onPressed: _openJobs,
+          icon: const Icon(Icons.pending_actions),
+          label: Text(context.tr('aiJobs.title')),
+        ),
         ..._form(context, outcomes, syllabus),
         ..._provider(context),
         if (_staff == null ? null : ref.watch(libraryStatsProvider(_staff!)).value case final stats?) ...[
@@ -383,13 +374,7 @@ class _AiGenerateState extends ConsumerState<AiGenerate> {
   );
 
   Widget _waiting(BuildContext context) => _asking
-      ? InfoCard(
-          title: context.tr('app.aiWorking'),
-          lines: [
-            const LinearProgressIndicator(),
-            Text(context.tr('app.aiWorkingBody'), style: mutedText(context)),
-          ],
-        )
+      ? const PageLoading()
       : InfoCard(
           title: context.tr('app.aiLost'),
           lines: const [],
@@ -455,72 +440,6 @@ class _AiGenerateState extends ConsumerState<AiGenerate> {
         ],
       ),
     );
-  }
-
-  List<Widget> _result(BuildContext context, AiJob job) {
-    String list(Map<String, int> by, [String? Function(String)? word]) => [
-      for (final MapEntry(:key, :value) in by.entries)
-        if (value > 0) '$value ${word?.call(key) ?? key}',
-    ].join(', ');
-    final types = job.by('type');
-    final levels = job.by('difficulty');
-    final outcomes = job.by('co');
-    final bloom = job.by('bloom');
-    final sources = job.by('source');
-    final failed = job.status == 'failed';
-    return [
-      if (job.error case final error?)
-        Notice(error, isError: failed)
-      else if (failed)
-        Notice(context.tr('aiGenerate.generationFailed')),
-      InfoCard(
-        title: failed
-            ? context.tr('aiGenerate.aiGenerationFailed')
-            : job.stored == 0
-            ? context.tr('aiGenerate.noUsableQuestionsWereProduced')
-            : context.tr('aiGenerate.generatedCandidate', {'stored_count': '${job.stored}'}),
-        lines: [
-          if (types.length > 1 || levels.length > 1)
-            Text(
-              context.tr('aiGenerate.byTypeByDifficulty', {
-                'v': list(types, (t) => typeText(context, t)),
-                'v2': list(levels, (d) => difficultyText(context, d)),
-              }),
-            ),
-          if (outcomes.isNotEmpty) Text('${context.tr('aiGenerate.courseOutcomes')}: ${list(outcomes)}'),
-          if (bloom.isNotEmpty)
-            Text(context.tr('aiGenerate.byBloomsLevel', {'v': list(bloom, (b) => bloomText(context, b))})),
-          if (sources.isNotEmpty) Text(context.tr('aiGenerate.bySyllabusSection', {'v': list(sources)})),
-          Text(
-            joinParts(context, ['${context.tr('aiGenerate.provider')} ${job.provider}', ?job.model]),
-            style: mutedText(context),
-          ),
-        ],
-        action: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 8,
-          children: [
-            if (job.stored > 0)
-              FilledButton(
-                onPressed: () => _staff == null
-                    ? Navigator.pop(context)
-                    : context.go('/staff/questions?status=in_review&mine=true'),
-                child: Text(context.tr('aiGenerate.reviewNewCandidates')),
-              ),
-            OutlinedButton(
-              onPressed: () => setState(() => _job = null),
-              child: Text(context.tr('app.makeMore')),
-            ),
-          ],
-        ),
-      ),
-      FactsCard({
-        context.tr('aiGenerate.requested'): '${job.requested}',
-        context.tr('aiGenerate.stored'): '${job.stored}',
-        context.tr('aiGenerate.duplicates'): '${job.duplicates}',
-        context.tr('aiGenerate.rejected'): '${job.rejected}',
-      }),
-    ];
   }
 
   List<Widget> _budget(BuildContext context) =>

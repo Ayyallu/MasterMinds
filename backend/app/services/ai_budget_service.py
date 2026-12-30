@@ -602,6 +602,8 @@ async def release_stale_reservations(
                                 GenerationJob.created_at < cutoff,
                                 # Own-key jobs hold nothing but can be cut off the same way.
                                 GenerationJob.reserved_inr.is_not(None) | GenerationJob.own_key.is_(True),
+                                # Jobs of the queue have their own sign of life (generation_queue).
+                                GenerationJob.worker.is_(None),
                             ),
                             # Work in the background that a restart cut off (US-111, US-113):
                             # it has its own shorter time limit (ai_job_service).

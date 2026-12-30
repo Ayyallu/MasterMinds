@@ -69,10 +69,10 @@ async def test_idempotency_key_never_returns_another_colleges_job(client, factor
             "idempotency_key": "shared-key-123"}
     rb = await client.post(f"/institutions/{b.id}/ai/generate", json=body,
                            headers=await _login(client, "rvb_admin@example.com"))
-    assert rb.status_code == 201, rb.text
+    assert rb.status_code == 202, rb.text
     ha = await _login(client, "rva_admin@example.com")
     ra = await client.post(f"/institutions/{a.id}/ai/generate", json=body, headers=ha)
-    assert ra.status_code == 201, ra.text
+    assert ra.status_code == 202, ra.text
     assert ra.json()["id"] != rb.json()["id"]
     # The same user repeating the key still gets their own first job.
     again = await client.post(f"/institutions/{a.id}/ai/generate", json=body, headers=ha)

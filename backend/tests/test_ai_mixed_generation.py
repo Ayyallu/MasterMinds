@@ -4,10 +4,10 @@ from __future__ import annotations
 import pytest
 from sqlalchemy import select
 
+from app.services import generation_queue
 from app.ai.base import GenerationResult, GenerationSpec, ProviderError, QuestionProvider
 from app.ai.mock import MockProvider
 from app.models import GenerationJob, QuestionVersion, RoleName
-from app.routers import ai as ai_router
 from app.services.generation_mix import allocate, describe, difficulty_totals
 from tests.test_ai_budget_limits import MeteredProvider, _college
 
@@ -52,7 +52,7 @@ async def test_mixed_request_matches_counts_and_split(client, factory, sessionma
     h = await _login(client, "mix_fac@example.com")
     r = await client.post(f"/institutions/{inst.id}/ai/generate", headers=h,
                           json={**MIX, "subject": "Thermodynamics", "topics": ["Entropy"]})
-    assert r.status_code == 201, r.text
+    assert r.status_code == 202, r.text
     job = r.json()
     assert job["requested_count"] == 15 and job["stored_count"] == 15 and job["duplicate_count"] == 0
     assert {k: job["breakdown"][k] for k in ("by_type", "by_difficulty")} == {"by_type": {"single_mcq": 10, "numerical": 5},
@@ -75,7 +75,7 @@ async def test_split_on_a_single_type_and_plain_requests_are_unchanged(client, f
                                                 "difficulty_split": {"easy": 0, "medium": 60, "hard": 40}})
     assert r.json()["breakdown"]["by_difficulty"] == {"medium": 3, "hard": 2}
     r = await client.post(url, headers=h, json={"question_type": "single_mcq", "count": 3, "difficulty": "hard"})
-    assert r.status_code == 201 and {k: r.json()["breakdown"][k] for k in ("by_type", "by_difficulty")} == {
+    assert r.status_code == 202 and {k: r.json()["breakdown"][k] for k in ("by_type", "by_difficulty")} == {
         "by_type": {"single_mcq": 3}, "by_difficulty": {"hard": 3}}
 
 
@@ -103,7 +103,7 @@ async def test_estimate_covers_the_whole_mix_and_refusal_names_it(client, factor
     # Rs 30 a question is estimated with no history: 15 questions = Rs 450.
     inst, _ = await _college(factory, sessionmaker, "EST", "400")
     provider = MeteredProvider()
-    monkeypatch.setattr(ai_router, "get_provider", lambda: provider)
+    monkeypatch.setattr(generation_queue, "get_provider", lambda: provider)
     h = await _login(client, "est_fac@example.com")
     url = f"/institutions/{inst.id}/ai/generate"
     r = await client.post(url, headers=h, json=MIX)
@@ -113,7 +113,7 @@ async def test_estimate_covers_the_whole_mix_and_refusal_names_it(client, factor
     assert provider.calls == 0  # no part was generated
     # Each part alone (Rs 300 / Rs 150) would have fitted.
     r = await client.post(url, headers=h, json={"question_type": "single_mcq", "count": 10})
-    assert r.status_code == 201
+    assert r.status_code == 202
 
 
 class FlakyNumerical(QuestionProvider):
@@ -131,8 +131,8 @@ class FlakyNumerical(QuestionProvider):
 
 async def test_a_failed_part_keeps_the_others_and_says_what_is_missing(client, factory, sessionmaker, monkeypatch):
     inst, _ = await _college(factory, sessionmaker, "FLK", "100")
-    monkeypatch.setattr(ai_router, "get_provider", lambda: FlakyNumerical())
-    monkeypatch.setattr(ai_router.generation_service._settings, "ai_retry_max", 0)
+    monkeypatch.setattr(generation_queue, "get_provider", lambda: FlakyNumerical())
+    monkeypatch.setattr(generation_queue.generation_service._settings, "ai_retry_max", 0)
     h = await _login(client, "flk_fac@example.com")
     r = await client.post(f"/institutions/{inst.id}/ai/generate", headers=h, json=MIX)
     job = r.json()

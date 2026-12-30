@@ -15,6 +15,7 @@ typedef PlatformBoard = ({
   int active,
   int disabled,
   int requests,
+  int newIdeas,
   List<({String name, String code})> latestRequests,
   List<({int id, String name, num percent})> above80,
   List<PlatformEvent> events,
@@ -29,6 +30,7 @@ final platformBoardProvider = FutureProvider.autoDispose<PlatformBoard>(
       active: colleges['active'] as int? ?? 0,
       disabled: colleges['disabled'] as int? ?? 0,
       requests: j['pending_registrations']! as int,
+      newIdeas: j['new_suggestions'] as int? ?? 0,
       latestRequests: [
         for (final r in rowsOf(j['pending_requests']))
           (name: r['institution_name']! as String, code: r['requested_code']! as String),

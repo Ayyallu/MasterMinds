@@ -23,16 +23,19 @@ import 'features/platform/ai_cost.dart';
 import 'features/platform/colleges.dart';
 import 'features/platform/reports.dart';
 import 'features/platform/library.dart';
+import 'features/platform/suggestions.dart';
 import 'features/platform/platform_home.dart';
 import 'features/platform/requests.dart';
 import 'features/platform/users.dart';
 import 'features/platform/platform_settings.dart';
 import 'features/staff/academic_page.dart';
 import 'features/staff/ai_generate.dart';
+import 'features/staff/ai_jobs.dart';
 import 'features/staff/ai_keys.dart';
 import 'features/staff/ai_usage.dart';
 import 'features/staff/audit_log.dart';
 import 'features/staff/chat_reports.dart';
+import 'features/staff/suggestions.dart';
 import 'features/staff/chatbot_settings.dart';
 import 'features/staff/college_settings.dart';
 import 'features/staff/course_detail.dart';
@@ -163,6 +166,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: 'library',
             builder: (_, _) => _ForAdmin((s) => GlobalLibrary(session: s)),
           ),
+          GoRoute(path: 'suggestions', builder: (_, _) => _ForAdmin((_) => const PlatformSuggestions())),
           GoRoute(path: 'requests', builder: (_, _) => _ForAdmin((_) => const CollegeRequests())),
           GoRoute(
             path: 'settings',
@@ -268,6 +272,10 @@ final routerProvider = Provider<GoRouter>((ref) {
             builder: (_, _) => _ForStaff((s) => ChatReports(session: s)),
           ),
           GoRoute(
+            path: 'suggestions',
+            builder: (_, _) => _ForStaff((s) => Suggestions(session: s)),
+          ),
+          GoRoute(
             path: 'courses',
             builder: (_, _) => _ForStaff((s) => CourseList(session: s)),
             routes: [
@@ -290,6 +298,12 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: 'ai',
             builder: (_, _) => _ForStaff((s) => AiGenerate(userId: s.me.id, staff: s.staff)),
+            routes: [
+              GoRoute(
+                path: 'jobs',
+                builder: (_, _) => _ForStaff((s) => AiJobs(staff: s.staff)),
+              ),
+            ],
           ),
           GoRoute(
             path: 'library',
@@ -301,7 +315,9 @@ final routerProvider = Provider<GoRouter>((ref) {
               (s) => QuestionBank(
                 session: s,
                 status: state.uri.queryParameters['status'],
+                key: ValueKey(state.uri.queryParameters['job']),
                 mine: state.uri.queryParameters['mine'] == 'true',
+                jobId: int.tryParse(state.uri.queryParameters['job'] ?? ''),
               ),
             ),
           ),

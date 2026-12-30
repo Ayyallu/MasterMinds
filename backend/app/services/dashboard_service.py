@@ -38,7 +38,9 @@ from app.models import (
     UserStatus,
 )
 from app.schemas import CurrentUser
-from app.services import ai_budget_service, ai_usage_service, deletion_service, exam_service
+from app.services import (
+    ai_budget_service, ai_usage_service, deletion_service, exam_service, generation_queue, suggestion_service,
+)
 from app.services.auth_service import AuthError
 
 LIST_LIMIT = 10
@@ -169,6 +171,8 @@ async def college_dashboard(session: AsyncSession, institution_id: int, current:
         "draft_exams": pick(ExamStatus.draft.value),
         "questions_in_review": int(await session.scalar(review) or 0),
         "questions_to_review": int(await session.scalar(to_review) or 0) if to_review is not None else 0,
+        # US-119: this person's AI requests that finished since they last looked.
+        "ai_finished": int(await session.scalar(generation_queue.unseen(current.id, institution_id)) or 0),
         "offerings": offerings,
         "ai_usage": await _ai_for_courses(
             session, institution, sorted({o["course_id"] for o in offerings if o["course_id"]})
@@ -212,6 +216,7 @@ async def platform_dashboard(session: AsyncSession) -> dict:
     return {
         "colleges_by_status": {s: int(by_status.get(s, 0)) for s in ("active", "pending", "disabled")},
         "pending_registrations": len(pending),
+        "new_suggestions": await suggestion_service.count_new(session),
         "pending_requests": [
             {"id": r.id, "institution_name": r.institution_name, "requested_code": r.requested_code, "created_at": r.created_at}
             for r in pending[:5]

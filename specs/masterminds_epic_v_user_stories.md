@@ -1,6 +1,6 @@
 # Epic V: Suggestions from colleges
 
-Date: 2026-12-30. Status: US-116 to US-118 and US-121 written, not built. Owner answers of 2026-12-30 are included.
+Date: 2026-12-30. Status: US-116 to US-118 and US-121 built on 2026-12-30 (website and app). Owner answers of 2026-12-30 are included.
 
 **Problem:** a College Admin, Head of Department or faculty member who misses something in MasterMinds, or finds a page hard to use, has no place in the product to say so. Ideas get lost in calls and messages, and the college never hears what became of them.
 
@@ -95,7 +95,7 @@ Date: 2026-12-30. Status: US-116 to US-118 and US-121 written, not built. Owner 
 - Statuses: New, Under review, Planned, Done, Not planned. Any change between them is allowed; each is in the audit log with the old and new status.
 - Suggestions are kept until the Super Admin deletes them. Nothing deletes them by age. The audit log records the deletion (number and college), not the text.
 - Answer up to 1,000 characters, internal note up to 1,000.
-- The text comes from outside, so it is shown as plain text and exported cells are protected like the other CSV files.
+- The text comes from outside, so it is shown as plain text everywhere.
 - Page: Platform -> Suggestions. In the app: the same list with status and answer.
 
 ---

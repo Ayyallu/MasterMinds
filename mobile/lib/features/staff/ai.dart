@@ -80,6 +80,16 @@ class AiJob {
       rejected = j['rejected_count']! as int,
       duplicates = j['duplicate_count']! as int,
       error = j['error'] as String?,
+      done = j['done_count'] as int? ?? 0,
+      ahead = j['ahead'] as int?,
+      isPartial = j['partial'] as bool? ?? false,
+      isCancelling = j['cancelling'] as bool? ?? false,
+      canCancel = j['can_cancel'] as bool? ?? false,
+      canRetry = j['can_retry'] as bool? ?? false,
+      subject = j['subject'] as String?,
+      isMine = j['mine'] as bool? ?? true,
+      person = j['requested_by_name'] as String?,
+      at = readTime(j['created_at']),
       _breakdown = j['breakdown'] as Map<String, Object?>? ?? const {};
 
   final int id;
@@ -91,9 +101,34 @@ class AiJob {
   final int rejected;
   final int duplicates;
   final String? error;
+
+  /// How many questions the AI has written so far.
+  final int done;
+
+  /// Requests before this one, while it waits.
+  final int? ahead;
+  final bool isPartial;
+  final bool isCancelling;
+  final bool canCancel;
+  final bool canRetry;
+  final String? subject;
+  final bool isMine;
+
+  /// Who asked.
+  final String? person;
+  final DateTime? at;
   final Map<String, Object?> _breakdown;
 
-  bool get isRunning => status == 'running' || status == 'pending';
+  bool get isOpen => status == 'running' || status == 'pending';
+
+  /// The key of the text for where it is.
+  String get stateText => switch (status) {
+    'pending' => 'aiJobs.waiting',
+    'running' => isCancelling ? 'aiJobs.cancelling' : 'aiJobs.making',
+    'completed' => isPartial ? 'aiJobs.partlyReady' : 'aiJobs.ready',
+    'cancelled' => 'aiJobs.cancelled',
+    _ => 'aiJobs.failed',
+  };
 
   /// How many of each `type`, `difficulty`, `bloom`, `co` or `source`.
   Map<String, int> by(String what) =>
