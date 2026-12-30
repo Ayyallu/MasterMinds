@@ -2,10 +2,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_client.dart';
 import '../auth/session.dart';
+import '../exam/question_image.dart';
 import 'staff.dart';
 
 /// The question bank with its answers (US-86). Never kept on the phone.
-typedef QuestionOption = ({int id, String text, bool correct});
+typedef QuestionOption = ({int id, String text, bool correct, QuestionImageRef? image});
 
 class Question {
   Question.fromJson(Map<String, Object?> j)
@@ -33,9 +34,15 @@ class Question {
       byAi = j['ai_generated'] as bool? ?? false,
       canReview = j['can_review'] as bool? ?? false,
       retired = j['retired'] as bool? ?? false,
+      image = QuestionImageRef.fromJson(j['image']),
       options = [
         for (final o in (j['options'] as List<Object?>? ?? const []).cast<Map<String, Object?>>())
-          (id: o['id']! as int, text: o['text']! as String, correct: o['is_correct'] as bool? ?? false),
+          (
+            id: o['id']! as int,
+            text: o['text']! as String,
+            correct: o['is_correct'] as bool? ?? false,
+            image: QuestionImageRef.fromJson(o['image']),
+          ),
       ];
 
   final int id;
@@ -64,6 +71,9 @@ class Question {
   final bool byAi;
   final bool canReview;
   final bool retired;
+
+  /// US-12: an image shown with the question.
+  final QuestionImageRef? image;
   final List<QuestionOption> options;
 }
 

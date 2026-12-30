@@ -23,6 +23,7 @@ from app.models import (
 )
 from app.numbers import parse_bounded
 from app.schemas import CurrentUser
+from app.services import question_image_service
 from app.services.exam_audience import student_can_take
 from app.services.auth_service import AuthError, record_audit
 
@@ -318,19 +319,22 @@ async def build_output(session: AsyncSession, attempt) -> dict:
         )
         by_id = {o.id: o for o in opt_rows.scalars().all()}
         options = [
-            {"id": oid, "text": by_id[oid].text}
+            question_image_service.with_image({"id": oid, "text": by_id[oid].text}, by_id[oid])
             for oid in q["option_order"]
             if oid in by_id
         ]
         questions.append(
-            {
-                "question_version_id": q["version_id"],
-                "type": q["type"],
-                "text": v.text,
-                "marks": q["marks"],
-                "options": options,
-                "answer": saved.get(q["version_id"]),
-            }
+            question_image_service.with_image(
+                {
+                    "question_version_id": q["version_id"],
+                    "type": q["type"],
+                    "text": v.text,
+                    "marks": q["marks"],
+                    "options": options,
+                    "answer": saved.get(q["version_id"]),
+                },
+                v,
+            )
         )
 
     now = _utcnow()

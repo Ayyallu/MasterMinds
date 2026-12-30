@@ -1272,6 +1272,12 @@ class QuestionVersion(Base):
         DateTime(timezone=True), nullable=True
     )
 
+    # US-12: an image shown with the question (alt text is required with it).
+    image_id: Mapped[int | None] = mapped_column(
+        ForeignKey("question_images.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    image_alt: Mapped[str | None] = mapped_column(String(300), nullable=True)
+
     question: Mapped["Question"] = relationship(
         back_populates="versions", foreign_keys=[question_id]
     )
@@ -1328,8 +1334,38 @@ class QuestionOption(Base):
     # Answer key — never serialized to students.
     is_correct: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     order_index: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    # US-12: an optional image shown with the option.
+    image_id: Mapped[int | None] = mapped_column(
+        ForeignKey("question_images.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    image_alt: Mapped[str | None] = mapped_column(String(300), nullable=True)
 
     version: Mapped["QuestionVersion"] = relationship(back_populates="options")
+
+
+class QuestionImage(Base):
+    """US-12: an uploaded image for questions and options of one college. The
+    bytes live in private storage (``app.storage``) under an app-made key;
+    versions point at it, so an image never changes under a frozen exam."""
+
+    __tablename__ = "question_images"
+    __table_args__ = (
+        UniqueConstraint("storage_key", name="uq_question_images_storage_key"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    institution_id: Mapped[int] = mapped_column(
+        ForeignKey("institutions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    storage_key: Mapped[str] = mapped_column(String(255), nullable=False)
+    content_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    uploaded_by_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
+    )
 
 
 class ExamStatus(str, enum.Enum):

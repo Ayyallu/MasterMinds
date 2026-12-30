@@ -12,6 +12,7 @@ import '../student/exam.dart' show showMarks;
 import 'attempt.dart';
 import 'exam_controller.dart';
 import 'math_text.dart';
+import 'question_image.dart';
 
 String showTimeLeft(int seconds) {
   String two(int n) => '$n'.padLeft(2, '0');
@@ -302,6 +303,7 @@ class _QuestionView extends StatelessWidget {
           question.text,
           style: theme.textTheme.bodyLarge?.copyWith(fontSize: 17, height: 1.5, fontWeight: FontWeight.w500),
         ),
+        if (question.image case final image?) QuestionImageView(image),
         if (question.textLimit case final limit?)
           _WrittenField(
             value: answer?.text ?? '',
@@ -320,6 +322,7 @@ class _QuestionView extends StatelessWidget {
           for (final option in question.options)
             _OptionTile(
               text: option.text,
+              image: option.image,
               chosen: chosen.contains(option.id),
               several: question.allowsSeveral,
               onTap: !state.canEdit
@@ -351,8 +354,15 @@ class _QuestionView extends StatelessWidget {
 }
 
 class _OptionTile extends StatelessWidget {
-  const _OptionTile({required this.text, required this.chosen, required this.several, required this.onTap});
+  const _OptionTile({
+    required this.text,
+    required this.image,
+    required this.chosen,
+    required this.several,
+    required this.onTap,
+  });
   final String text;
+  final QuestionImageRef? image;
   final bool chosen;
   final bool several;
   final VoidCallback? onTap;
@@ -360,7 +370,7 @@ class _OptionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return MergeSemantics(
+    final tile = MergeSemantics(
       child: Semantics(
         checked: chosen,
         inMutuallyExclusiveGroup: !several,
@@ -387,7 +397,16 @@ class _OptionTile extends StatelessWidget {
                           : (chosen ? Icons.radio_button_checked : Icons.radio_button_unchecked),
                       color: chosen ? scheme.primary : scheme.onSurfaceVariant,
                     ),
-                    Expanded(child: MathText(text, style: Theme.of(context).textTheme.bodyLarge)),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 8,
+                        children: [
+                          MathText(text, style: Theme.of(context).textTheme.bodyLarge),
+                          if (image case final image?) QuestionImageView(image, maxHeight: 200, zoom: false),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -396,6 +415,8 @@ class _OptionTile extends StatelessWidget {
         ),
       ),
     );
+    // The tile is one button; its image is zoomed with a button beside it.
+    return withZoomButton(image, tile);
   }
 }
 

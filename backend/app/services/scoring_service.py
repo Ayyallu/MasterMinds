@@ -27,7 +27,7 @@ from app.models import (
     ScoreHistory,
     User,
 )
-from app.services import notification_service
+from app.services import notification_service, question_image_service
 from app.services.auth_service import AuthError, record_audit
 
 
@@ -547,19 +547,19 @@ async def student_result(
         row = answers.get(vid)
         given = (row.answer if row else None) or {}
         selected = set(given.get("selected_option_ids") or [])
-        texts = {
-            o.id: o.text
+        rows = {
+            o.id: o
             for o in (await session.scalars(
                 select(QuestionOption).where(QuestionOption.question_version_id == vid)
             )).all()
         }
-        order = sq.get("option_order") or sorted(texts)
+        order = sq.get("option_order") or sorted(rows)
         qtype = version.type if version else sq.get("type")
         if qtype in DESCRIPTIVE_TYPES:
             # US-11: their own words, the marks and the comment; never the
-            # model answer.
+            # model answer. US-12: the question's own image, if any.
             written = answer_text(given)
-            questions.append({
+            questions.append(question_image_service.with_image({
                 "version_id": vid,
                 "type": qtype,
                 "text": version.text if version else "",
@@ -570,22 +570,24 @@ async def student_result(
                 "awarded": b["awarded"],
                 "correct": b["correct"],
                 "comment": row.mark_comment if row else None,
-            })
+            }, version))
             continue
-        questions.append({
+        questions.append(question_image_service.with_image({
             "version_id": vid,
             "type": version.type if version else sq.get("type"),
             "text": version.text if version else "",
             "options": [
-                {"id": oid, "text": texts[oid], "selected": oid in selected}
-                for oid in order if oid in texts
+                question_image_service.with_image(
+                    {"id": oid, "text": rows[oid].text, "selected": oid in selected}, rows[oid]
+                )
+                for oid in order if oid in rows
             ],
             "your_answer": given.get("numerical_value") or None,
             "answered": bool(selected) or bool(given.get("numerical_value")),
             "marks": b["marks"],
             "awarded": b["awarded"],
             "correct": b["correct"],
-        })
+        }, version))
     return {
         "attempt_id": attempt_id,
         "exam_id": attempt.exam_id,

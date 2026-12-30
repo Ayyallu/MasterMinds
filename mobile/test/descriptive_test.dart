@@ -32,7 +32,7 @@ Map<String, Object?> _exam() => {
   ],
 };
 
-Map<String, Object?> _attempt(Map<String, Object?>? saved) => {
+Map<String, Object?> _attempt(Map<String, Object?>? saved, {Map<String, Object?>? image}) => {
   'id': 21,
   'exam_id': 1,
   'status': 'in_progress',
@@ -49,6 +49,7 @@ Map<String, Object?> _attempt(Map<String, Object?>? saved) => {
       'marks': 5,
       'options': <Object>[],
       'answer': saved,
+      'image': ?image,
     },
   ],
 };
@@ -200,5 +201,68 @@ void main() {
     expect(body['type'], 'essay');
     expect(body['options'], isEmpty);
     expect(body['model_answer'], 'Round robin, priorities');
+  });
+  testWidgets('US-12: a written question shows its image above the answer field', (tester) async {
+    final semantics = tester.ensureSemantics();
+    const image = {'id': 7, 'url': '/question-images/7', 'alt': 'Process state diagram'};
+    final app = TestApp(settings: MemorySettings(lastCollege: abcCollege))
+      ..tokens.value = const Tokens(access: 'a', refresh: 'r');
+    app.api
+      ..student()
+      ..on['GET /student/exams'] = ((_) => (200, [_exam()]))
+      ..on['GET /attempts/21'] = ((_) => (200, _attempt(null, image: image)))
+      ..on['GET /question-images/7'] = ((_) => (200, onePixelPng));
+    addTearDown(() => tester.pumpWidget(const SizedBox()));
+    await app.start(tester);
+    await tester.tap(find.text('Resume'));
+    await _wait(tester);
+    expect(find.bySemanticsLabel('Process state diagram'), findsWidgets);
+    expect(app.api.to('GET /question-images/7'), hasLength(1));
+    expect(find.byKey(const Key('written')), findsOneWidget);
+    expect(find.text('0 of 1000 characters'), findsOneWidget);
+    semantics.dispose();
+  });
+
+  testWidgets('US-12: the result of a written question shows its image', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final app = TestApp(settings: MemorySettings(lastCollege: abcCollege))
+      ..tokens.value = const Tokens(access: 'a', refresh: 'r');
+    app.api
+      ..on['GET /question-images/7'] = ((_) => (200, onePixelPng))
+      ..on['GET /attempts/21/result'] = (_) => (
+        200,
+        {
+          'attempt_id': 21,
+          'exam_id': 1,
+          'exam_title': 'Written test',
+          'attempt_no': 1,
+          'total_marks': 5,
+          'awarded_marks': 4,
+          'questions': [
+            {
+              'version_id': 105,
+              'type': 'essay',
+              'text': 'Explain the diagram',
+              'options': <Object>[],
+              'image': {'id': 7, 'url': '/question-images/7', 'alt': 'Process state diagram'},
+              'your_answer': 'Ready, running, waiting',
+              'answered': true,
+              'marks': 5,
+              'awarded': 4,
+              'correct': false,
+              'comment': null,
+            },
+          ],
+        },
+      );
+    await app.start(tester);
+    ProviderScope.containerOf(tester.element(find.byType(MasterMindsApp)))
+        .read(routerProvider)
+        .go('/student/results/21');
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Process state diagram'), findsWidgets);
+    expect(find.text('Ready, running, waiting'), findsOneWidget);
+    expect(find.text('Marked'), findsOneWidget);
+    semantics.dispose();
   });
 }

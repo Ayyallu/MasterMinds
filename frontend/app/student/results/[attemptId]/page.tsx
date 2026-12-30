@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import { StudentShell } from "@/components/StudentShell";
 import { Icon } from "@/components/icons";
 import { MathText } from "@/components/MathText";
+import { QuestionImage, type QuestionImageRef } from "@/components/QuestionImage";
 import { tr, useT } from "@/lib/i18n";
 import { Alert, Badge, Card, LoadingState } from "@/components/ui";
 
@@ -25,7 +26,9 @@ type ResultQuestion = {
   version_id: number;
   type?: string;
   text?: string;
-  options?: { id: number; text: string; selected: boolean }[];
+  options?: { id: number; text: string; selected: boolean; image?: QuestionImageRef }[];
+  /** US-12: an image shown with the question (and alt text). */
+  image?: QuestionImageRef;
   your_answer?: string | null;
   answered?: boolean;
   marks: number;
@@ -129,6 +132,7 @@ export default function StudentResultPage() {
                     <MathText text={question.text} />
                   </p>
                 )}
+                <QuestionImage image={question.image} />
                 {question.options && question.options.length > 0 && (
                   <ul className="stack gap-2" style={{ listStyle: "none", padding: 0, margin: 0 }}>
                     {question.options.map((option) => (
@@ -143,8 +147,9 @@ export default function StudentResultPage() {
                           background: option.selected ? "var(--bg-subtle)" : "transparent",
                         }}
                       >
-                        <span style={{ flex: 1, overflowWrap: "anywhere" }}>
+                        <span className="stack gap-2" style={{ flex: 1, overflowWrap: "anywhere" }}>
                           <MathText text={option.text} />
+                          <QuestionImage image={option.image} maxHeight={200} />
                         </span>
                         {option.selected && <Badge tone="neutral">{t("result.yourAnswer")}</Badge>}
                       </li>

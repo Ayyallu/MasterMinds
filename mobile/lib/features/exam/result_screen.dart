@@ -9,10 +9,12 @@ import '../student/exam.dart' show showMarks;
 import 'attempt.dart' show textLimits;
 import 'exam_controller.dart' show ExamKey;
 import 'math_text.dart';
+import 'question_image.dart';
 
 typedef ResultQuestion = ({
   String text,
-  List<({String text, bool chosen})> options,
+  QuestionImageRef? image,
+  List<({String text, bool chosen, QuestionImageRef? image})> options,
   bool isNumber,
   bool isWritten,
   String? number,
@@ -34,9 +36,14 @@ class Result {
         for (final q in (j['questions']! as List<Object?>).cast<Map<String, Object?>>())
           (
             text: q['text'] as String? ?? '',
+            image: QuestionImageRef.fromJson(q['image']),
             options: [
               for (final o in (q['options'] as List<Object?>? ?? const []).cast<Map<String, Object?>>())
-                (text: o['text']! as String, chosen: o['selected']! as bool),
+                (
+                  text: o['text']! as String,
+                  chosen: o['selected']! as bool,
+                  image: QuestionImageRef.fromJson(o['image']),
+                ),
             ],
             isNumber: q['type'] == 'numerical',
             isWritten: textLimits.containsKey(q['type']),
@@ -240,30 +247,36 @@ class _QuestionCard extends StatelessWidget {
               ],
             ),
             MathText(question.text, style: theme.textTheme.bodyLarge),
+            if (question.image case final image?) QuestionImageView(image),
             for (final option in question.options)
-              MergeSemantics(
-                child: Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: option.chosen ? scheme.primary : scheme.outlineVariant,
-                      width: option.chosen ? 2 : 1,
+              withZoomButton(
+                option.image,
+                MergeSemantics(
+                  child: Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: option.chosen ? scheme.primary : scheme.outlineVariant,
+                        width: option.chosen ? 2 : 1,
+                      ),
                     ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      MathText(option.text, style: theme.textTheme.bodyLarge),
-                      if (option.chosen)
-                        Text(
-                          context.tr('result.yourAnswer'),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: scheme.primary,
-                            fontWeight: FontWeight.w600,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        MathText(option.text, style: theme.textTheme.bodyLarge),
+                        if (option.image case final image?)
+                          QuestionImageView(image, maxHeight: 200, zoom: false),
+                        if (option.chosen)
+                          Text(
+                            context.tr('result.yourAnswer'),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.primary,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),

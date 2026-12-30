@@ -13,7 +13,7 @@ from app.models import (
     QuestionType,
     QuestionVersion,
 )
-from app.services import notification_service, outcome_service, tenant_refs
+from app.services import notification_service, outcome_service, question_image_service, tenant_refs
 from app.services.auth_service import AuthError, record_audit
 
 # Upper bound on rows returned by a single search call (hardening).
@@ -97,16 +97,31 @@ def _apply_version_fields(v: QuestionVersion, data) -> None:
     v.topics_key = topics_key(data.topics)
 
 
-def _add_options(session: AsyncSession, v: QuestionVersion, data) -> None:
+def _set_image(target, ref) -> None:
+    """US-12: point a version or option at an uploaded image (checked by
+    question_image_service.check_refs) with its alt text."""
+    target.image_id = ref.id if ref is not None else None
+    target.image_alt = question_image_service.clean_alt(ref.alt) if ref is not None else None
+
+
+def _add_options(
+    session: AsyncSession, v: QuestionVersion, data, previous: list[QuestionOption] | None = None
+) -> None:
+    # An option sent without an "image" field keeps the image of the previous
+    # version's option with the same text (clients that do not know images).
+    kept = {normalize_text(o.text): o for o in previous or [] if o.image_id is not None}
     for idx, opt in enumerate(data.options):
-        session.add(
-            QuestionOption(
-                version=v,
-                text=opt.text,
-                is_correct=opt.is_correct,
-                order_index=idx,
-            )
+        row = QuestionOption(
+            version=v,
+            text=opt.text,
+            is_correct=opt.is_correct,
+            order_index=idx,
         )
+        if "image" in opt.model_fields_set:
+            _set_image(row, opt.image)
+        elif (old := kept.get(normalize_text(opt.text))) is not None:
+            row.image_id, row.image_alt = old.image_id, old.image_alt
+        session.add(row)
 
 
 async def create_question(
@@ -114,6 +129,9 @@ async def create_question(
 ) -> QuestionVersion:
     await tenant_refs.check_same_college(session, institution_id, tenant_refs.question_refs(data))
     await outcome_service.check_tags(session, institution_id, data.course_id, data.co_id)
+    await question_image_service.check_refs(
+        session, institution_id, question_image_service.payload_refs(data)
+    )
     question = Question(
         institution_id=institution_id,
         is_global=False,
@@ -129,6 +147,7 @@ async def create_question(
         created_by_user_id=actor_id,
     )
     _apply_version_fields(version, data)
+    _set_image(version, data.image)
     session.add(version)
     await session.flush()
     _add_options(session, version, data)
@@ -183,6 +202,9 @@ async def add_version(
     if q.withdrawn:
         raise AuthError(RETIRED_LOCKED, 409)
     await tenant_refs.check_same_college(session, institution_id, tenant_refs.question_refs(data))
+    await question_image_service.check_refs(
+        session, institution_id, question_image_service.payload_refs(data)
+    )
     res = await session.execute(
         select(QuestionVersion)
         .where(QuestionVersion.question_id == question_id)
@@ -197,6 +219,11 @@ async def add_version(
         created_by_user_id=actor_id,
     )
     _apply_version_fields(version, data)
+    # US-12: a new image (or null) replaces the old one; left out, it is kept.
+    if "image" in data.model_fields_set:
+        _set_image(version, data.image)
+    elif previous is not None:
+        version.image_id, version.image_alt = previous.image_id, previous.image_alt
     # An edit form that only shows the question content must not silently drop
     # its curriculum links or library classification: inherit what was omitted.
     if previous is not None:
@@ -213,7 +240,8 @@ async def add_version(
         )
     session.add(version)
     await session.flush()
-    _add_options(session, version, data)
+    previous_options = await load_options(session, previous.id) if previous is not None else None
+    _add_options(session, version, data, previous_options)
     await record_audit(
         session,
         "question.version_added",
@@ -473,9 +501,16 @@ def serialize(
                 "text": o.text,
                 "order_index": o.order_index,
                 "is_correct": o.is_correct if include_keys else None,
+                "image": question_image_service.image_out(
+                    getattr(o, "image_id", None), getattr(o, "image_alt", None)
+                ),
             }
             for o in options
         ],
+        # US-12: the question's image (link and alt text), for staff and students.
+        "image": question_image_service.image_out(
+            getattr(version, "image_id", None), getattr(version, "image_alt", None)
+        ),
         "numerical_answer": version.numerical_answer if include_keys else None,
         "numerical_tolerance": version.numerical_tolerance if include_keys else None,
         # US-11: staff only, like the answer key.
