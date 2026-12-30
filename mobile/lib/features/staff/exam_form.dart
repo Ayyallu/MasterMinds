@@ -269,6 +269,7 @@ class _FormState extends ConsumerState<_Form> {
       if (e.offeringId == _offering &&
           _held.contains(e.status) &&
           e.type != supplementary &&
+          e.type != practiceType &&
           e.originalId == null)
         e,
   ];

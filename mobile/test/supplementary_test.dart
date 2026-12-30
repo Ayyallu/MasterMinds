@@ -47,6 +47,7 @@ void main() {
         _row(2, 'Unit 2', 'scheduled'), // not held yet
         _row(3, 'Unit 1 again', 'closed', type: 'Supplementary', original: 1), // not a regular exam
         _row(4, 'Networks unit 1', 'published', offering: 2), // another offering
+        _row(5, 'Practice round', 'published', type: 'Practice'), // US-106: never an original
       ],
     );
     await app.start(tester);
@@ -71,6 +72,7 @@ void main() {
     expect(find.descendant(of: dialog, matching: find.textContaining('Unit 1')), findsOneWidget);
     expect(find.descendant(of: dialog, matching: find.textContaining('Unit 2')), findsNothing);
     expect(find.descendant(of: dialog, matching: find.textContaining('Networks')), findsNothing);
+    expect(find.descendant(of: dialog, matching: find.textContaining('Practice round')), findsNothing);
     await tapOn(tester, find.descendant(of: dialog, matching: find.textContaining('Unit 1')));
     expect(find.text('In marks of the original exam (out of 20).'), findsOneWidget);
 
@@ -100,6 +102,26 @@ void main() {
     expect(body.containsKey('original_exam_id'), isFalse);
     expect(body.containsKey('pass_mark'), isFalse);
     expect(body['weightage'], 20);
+  });
+
+  testWidgets('US-106: switching to Practice sends weightage 0 and no original or pass mark', (tester) async {
+    await open(tester, '/staff/exams/new');
+    app.api.on['POST $path'] = (_) => (201, exam());
+    await type(tester, 'Exam title', 'Unit 1 practice');
+    await choose(tester, 'Course offering', 'CS301');
+    await choose(tester, 'Exam type', 'Supplementary');
+    await tapOn(tester, find.widgetWithText(PickField, 'Original exam'));
+    await tapOn(tester, find.descendant(of: find.byType(Dialog), matching: find.textContaining('Unit 1')));
+    await type(tester, 'Pass mark', '10');
+    await choose(tester, 'Exam type', 'Practice');
+    expect(find.widgetWithText(PickField, 'Original exam'), findsNothing);
+    expect(find.widgetWithText(TextField, 'Pass mark'), findsNothing);
+    await tapOn(tester, create);
+    final body = app.api.bodyOf('POST $path');
+    expect(body['exam_type'], 'Practice');
+    expect(body['weightage'], 0);
+    expect(body.containsKey('original_exam_id'), isFalse);
+    expect(body.containsKey('pass_mark'), isFalse);
   });
 
   testWidgets('the exam page says which exam it supplements and whom it reaches', (tester) async {

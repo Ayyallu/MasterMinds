@@ -446,8 +446,9 @@ _HELD = (ExamStatus.closed.value, ExamStatus.results_pending.value,
 
 
 async def _check_supplementary(session: AsyncSession, institution_id: int, exam: Exam) -> None:
-    """US-108: a supplementary exam's original is a held, regular exam of the
-    same college and course offering; the pass mark is within its total marks.
+    """US-108: a supplementary exam's original is a held, regular exam (not a
+    practice test, US-106) of the same college and course offering; the pass
+    mark is within its total marks.
     Other exam types carry no original or pass mark."""
     from app.schemas_exams import PASS_MARK_MSG, SUPPLEMENTARY
 
@@ -459,7 +460,9 @@ async def _check_supplementary(session: AsyncSession, institution_id: int, exam:
     original = await session.get(Exam, exam.original_exam_id)
     if original is None or original.institution_id != institution_id:
         raise AuthError("Original exam not found in this college", 404)
-    if original.exam_type == SUPPLEMENTARY or original.original_exam_id is not None:
+    if (original.exam_type in (SUPPLEMENTARY, PRACTICE)
+            or original.original_exam_id is not None):
+        # US-106: a practice test never counts, so it cannot be an original.
         raise AuthError(REGULAR_ORIGINAL_MSG, 422)
     if exam.course_offering_id is None or original.course_offering_id != exam.course_offering_id:
         raise AuthError("Choose an original exam of the same course offering", 422)

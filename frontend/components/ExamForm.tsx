@@ -138,7 +138,8 @@ export function ExamForm({
     return () => { active = false; };
   }, [institutionId]);
 
-  // US-108: the held, regular exams of the chosen offering can be supplemented.
+  // US-108: the held, regular exams of the chosen offering can be supplemented
+  // (never a practice test, US-106).
   useEffect(() => {
     if (!supplementary || exams) return;
     let active = true;
@@ -152,6 +153,7 @@ export function ExamForm({
       String(x.course_offering_id) === offeringId &&
       HELD.includes(x.status) &&
       x.exam_type !== SUPPLEMENTARY &&
+      x.exam_type !== PRACTICE &&
       x.original_exam_id == null,
   );
   const original = originals.find((x) => String(x.id) === originalId);

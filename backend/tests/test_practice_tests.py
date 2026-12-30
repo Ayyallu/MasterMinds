@@ -357,3 +357,65 @@ async def test_practice_result_never_includes_a_model_answer(client, factory, se
     r = await client.get(f"/attempts/{att['id']}/result", headers=sh)
     assert r.status_code == 200 and r.json()["practice"] is True
     assert "model_answer" not in r.text and "Secret model answer" not in r.text
+
+
+# US-106 with US-108 (supplementary exams).
+
+async def test_practice_test_is_never_a_supplementary_original(client, factory, sessionmaker):
+    from tests.test_internal_marks import _exam
+
+    c, oid, _ = await _setup(client, factory, sessionmaker)
+    async with sessionmaker() as s:
+        practice = await _exam(s, c["inst"].id, oid, "Unit 1 practice", "Practice", 0, 20)
+        cia1 = await _exam(s, c["inst"].id, oid, "Unit 1", "CIA-1", 20, 20)
+        await s.commit()
+        ids = (practice.id, cia1.id)
+    url = f"{c['base']}/exams"
+    supp = {"title": "Supp", "course_offering_id": oid, "exam_type": "Supplementary", "pass_mark": 10,
+            "duration_minutes": 30, "distribution": [{"type": "single_mcq", "count": 2}]}
+    r = await client.post(url, json={**supp, "original_exam_id": ids[0]}, headers=c["h"])
+    assert r.status_code == 422 and r.json()["detail"] == "Choose a regular exam as the original"
+    r = await client.post(url, json={**supp, "original_exam_id": ids[1]}, headers=c["h"])
+    assert r.status_code == 201, r.text
+    sid = r.json()["id"]
+    # A practice test is never supplementary itself: Practice drops any original
+    # and pass mark and keeps weightage 0, on create and when a draft is edited.
+    r = await client.post(url, json=_body(oid, original_exam_id=ids[1], pass_mark=10), headers=c["h"])
+    assert r.status_code == 201, r.text
+    ex = r.json()
+    assert (ex["exam_type"], ex["weightage"], ex["original_exam_id"], ex["pass_mark"]) == ("Practice", 0.0, None, None)
+    r = await client.put(f"{url}/{sid}", json=_body(oid, original_exam_id=ids[1], pass_mark=10, timezone="UTC"),
+                         headers=c["h"])
+    assert r.status_code == 200, r.text
+    ex = r.json()
+    assert (ex["exam_type"], ex["weightage"], ex["original_exam_id"], ex["pass_mark"]) == ("Practice", 0.0, None, None)
+
+
+async def test_internal_marks_practice_never_counts_supplementary_better_result_stays(client, factory, sessionmaker):
+    from tests.test_internal_marks import _attempt, _exam
+
+    c, oid, rolls = await _setup(client, factory, sessionmaker)
+    studs = await _students(client, c, "A")
+    u = [studs[r] for r in rolls]
+    async with sessionmaker() as s:
+        cia1 = await _exam(s, c["inst"].id, oid, "Unit 1", "CIA-1", 20, 20, day=0)
+        practice = await _exam(s, c["inst"].id, oid, "Unit 1 practice", "Practice", 0, 20, day=5)
+        supp = await _exam(s, c["inst"].id, oid, "Unit 1 supp", "Supplementary", None, 25, day=10)
+        supp.original_exam_id, supp.pass_mark = cia1.id, 10
+        await s.flush()
+        await _attempt(s, cia1, u[0], 8)
+        await _attempt(s, practice, u[0], 20)
+        await _attempt(s, supp, u[0], 14)   # 14/25 beats 8/20; the practice 20/20 never counts
+        await _attempt(s, cia1, u[1], 12)
+        await _attempt(s, practice, u[1], 20)  # practice result does not replace CIA-1
+        await _attempt(s, practice, u[2], 18)  # absent from CIA-1: practice does not fill the slot
+        await s.commit()
+        ids = (cia1.id, practice.id, supp.id)
+    sheet = (await client.get(f"{c['base']}/offerings/{oid}/internal-marks", headers=c["h"])).json()
+    assert [e["exam_id"] for e in sheet["exams"]] == [ids[0]]
+    assert [(n["exam_id"], n["reason"]) for n in sheet["not_counted"]] == [(ids[1], "Practice tests never count")]
+    rows = {r["roll_number"]: r for r in sheet["rows"]}
+    assert rows[rolls[0]]["exams"][0]["marks"] == 14 and rows[rolls[0]]["exams"][0]["weighted"] == "11.20"
+    assert rows[rolls[0]]["exams"][0]["supplementary"]["exam_id"] == ids[2]
+    assert rows[rolls[1]]["exams"][0]["weighted"] == "12.00" and "supplementary" not in rows[rolls[1]]["exams"][0]
+    assert rows[rolls[2]]["exams"][0]["state"] == "absent"
