@@ -185,10 +185,38 @@ def test_answer_refused_with_400_does_not_block_the_others(page: Page) -> None:
     # The refused answer is parked, not sent again and again.
     assert [qid for qid, _ in api.puts] == [701, 702]
 
-    page.get_by_role("button", name="Review & submit").click()
-    page.get_by_role("button", name="Submit exam", exact=True).last.click()
+    # Submitting now would lose the refused answer without a word.
+    _submit(page)
+    expect(page.get_by_text("Correct or clear your answer first. Question: 1")).to_be_visible()
+    expect(page.get_by_text("What is 2 + 2?")).to_be_visible()
+    assert api.submitted is False
+    with page.expect_response("**/attempts/601/answers/701"):
+        page.get_by_label("No", exact=True).check()
+    page.get_by_role("button", name="Next", exact=True).click()
+    _submit(page)
     expect(page.get_by_role("heading", name="Exam submitted")).to_be_visible()
     assert api.submitted is True
+
+
+def _submit(page: Page) -> None:
+    page.get_by_role("button", name="Review & submit").click()
+    page.get_by_role("button", name="Submit exam", exact=True).last.click()
+
+
+def test_half_typed_number_is_not_lost_on_submit(page: Page) -> None:
+    number = {"question_version_id": 702, "type": "numerical", "text": "What is 2 - 4?", "marks": 1,
+              "options": [], "answer": None}
+    api = TwoQuestionApi([_mcq(701, "What is 2 + 2?", 801), number], refuse=[])
+    _open_attempt(page, api)
+    page.get_by_role("button", name="Next", exact=True).click()
+    page.get_by_label("Numerical answer").fill("-")
+    _submit(page)
+    expect(page.get_by_text("Correct or clear your answer first. Question: 2")).to_be_visible()
+    assert api.submitted is False
+    page.get_by_label("Numerical answer").fill("-2")
+    _submit(page)
+    expect(page.get_by_role("heading", name="Exam submitted")).to_be_visible()
+    assert api.submitted is True and api.saved == {702: {"numerical_value": "-2"}}
 
 
 def test_number_check_matches_the_server_limits(page: Page) -> None:

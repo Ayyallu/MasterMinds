@@ -493,6 +493,13 @@ Multi-tenant online examination platform for schools and colleges.
 - `Table` and `ScrollBox` (`components/ui.tsx`) can be focused while they scroll sideways, and an empty column heading gets a spoken name; use them for every wide table.
 - Tests: `tests/test_qa_fixes.py`, `frontend/e2e/test_qa_fixes.py`, `test_dashboards.py`, `mobile/test/join_test.dart`. No migration.
 
+## Code review fixes (2026-12-31)
+- Findings: `docs/CODE_REVIEW_2026-12-31.md`. **Lock order: the exam first (`_load_exam(lock=True)`, `EXAM_LOCK` in `app/db.py`), then its attempts by id.** Every service that changes an exam's status, scores or marks follows it; work on several exams goes in order of id. Never lock an exam with a plain `FOR UPDATE`: that holds up students who are starting.
+- `question_service.load_questions` loads versions with options in two queries; use it instead of one query per question. `score_attempt(questions=)` takes them for a whole exam.
+- `publish_results` scores finished attempts that have no score yet. `/student/exams` reads only the student's exams (`student_exam_filter`) and adds `entry_closed`; `attempt_service.can_start` is the rule for offering Start.
+- The website refuses a manual submit while an answer is half typed or was refused (`exam.correctFirst`, as the app).
+- Tests: `tests/test_code_review_fixes.py`, `tests/test_code_review_races.py` (PostgreSQL). No migration.
+
 ## Absent students and mark sheet (gap #8, 2026-12-23)
 - `scoring_service.exam_report` adds `held` (closed / results_pending / published / archived), `expected`, `absentees` (students the exam is aimed at with no attempt, same rule as the scheduled-exam email `notification_service.exam_student_ids`, by roll number) and `marksheet` (college, course code/name, offering, exam type, start date and time zone, frozen total, one row per student: best scored attempt with ties to the latest, status present / not_scored / writing / absent). The report CSV adds absentees with status `absent` (or `not_started` before the exam is held).
 - UI: results screen shows an Absent / Not started tile and an "Absent students" card (`ReportView`), and a "Mark sheet" link to `/admin/results/marksheet?exam=ID`: printable sheet (S.No, roll number, name, marks or AB, remarks, signature lines; warns when results are unpublished). `@media print` in `globals.css` hides the sidebar, top bar and `.no-print`. Tests: `tests/test_absentees_marksheet.py`, `frontend/e2e/test_marksheet.py`. No migration.

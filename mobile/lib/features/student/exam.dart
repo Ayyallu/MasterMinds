@@ -20,6 +20,7 @@ class StudentExam {
     this.type,
     this.startAt,
     this.endAt,
+    this.entryClosed = false,
     this.practice = false,
     this.aiMarking = false,
   });
@@ -38,6 +39,9 @@ class StudentExam {
   final int attemptLimit;
   final bool published;
   final bool canStart;
+
+  /// The exam is open, but new attempts are no longer let in.
+  final bool entryClosed;
   final List<ExamAttempt> attempts;
 
   /// US-106: a practice test (unmarked, take it again, answers shown after submit).
@@ -66,6 +70,7 @@ class StudentExam {
     attemptLimit: j['attempt_limit']! as int,
     published: j['results_published']! as bool,
     canStart: j['can_start']! as bool,
+    entryClosed: j['entry_closed'] as bool? ?? false,
     practice: j['practice'] as bool? ?? false,
     aiMarking: j['ai_marking'] as bool? ?? false,
     attempts: [
@@ -86,6 +91,7 @@ class StudentExam {
     attemptLimit: attemptLimit,
     published: published,
     canStart: false,
+    entryClosed: entryClosed,
     practice: practice,
     aiMarking: aiMarking,
     attempts: [...attempts, attempt],
@@ -105,6 +111,7 @@ class StudentExam {
     'attempt_limit': attemptLimit,
     'results_published': published,
     'can_start': canStart,
+    'entry_closed': entryClosed,
     'practice': practice,
     'ai_marking': aiMarking,
     'attempts': [for (final a in attempts) a.toJson()],

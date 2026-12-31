@@ -92,7 +92,6 @@ def _split_long(label: str, text: str, page_from, page_to) -> list[dict]:
 
 def sections_from_pdf(data: bytes) -> tuple[list[dict], int]:
     from pypdf import PdfReader
-    from pypdf.errors import PdfReadError
 
     try:
         reader = PdfReader(io.BytesIO(data))
@@ -110,7 +109,7 @@ def sections_from_pdf(data: bytes) -> tuple[list[dict], int]:
         return out, count
     except AuthError:
         raise
-    except (PdfReadError, ValueError, KeyError, TypeError, AttributeError) as exc:
+    except Exception as exc:  # a damaged file fails in many ways, also with pypdf's own limits
         raise AuthError(UNREADABLE_PDF_MSG, 400) from exc
 
 

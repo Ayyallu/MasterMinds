@@ -70,6 +70,7 @@ void main() {
       _exam(1, 'Unit test B', {'course_code': 'MA101', 'course_name': 'Maths'}),
       _exam(2, 'Unit test A'),
       _exam(3, 'Second OS test', {'status': 'scheduled', 'can_start': false}),
+      _exam(6, 'Late test', {'can_start': false, 'entry_closed': true}),
       _exam(4, 'Another college', {'institution_id': 2}),
       _exam(5, 'No course', {'course_code': null}),
     ]).start(tester);
@@ -82,6 +83,7 @@ void main() {
     expect(_in('Unit test A', find.text('Live')), findsOneWidget);
     expect(_in('Second OS test', find.text('Not open yet')), findsOneWidget);
     expect(_in('Second OS test', find.text('Start')), findsNothing);
+    expect(_in('Late test', find.text('Late entry has closed')), findsOneWidget);
   });
 
   testWidgets('times are in the phone\'s zone, with its name', (tester) async {

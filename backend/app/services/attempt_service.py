@@ -18,8 +18,6 @@ from app.models import (
     ExamStatus,
     Institution,
     InstitutionMembership,
-    QuestionOption,
-    QuestionVersion,
     UserStatus,
 )
 from app.numbers import parse_bounded
@@ -28,6 +26,7 @@ from app.services import question_image_service
 from app.services.exam_audience import student_can_take
 from app.services.exam_service import is_practice
 from app.services.auth_service import AuthError, record_audit
+from app.services.question_service import load_questions
 
 
 def _utcnow() -> datetime:
@@ -58,6 +57,14 @@ async def _eligible(
         raise AuthError("You are not registered for this exam's course", 403)
 
 
+def entry_closed(exam: Exam, now: datetime) -> bool:
+    """US-03: a new attempt may start only within the late-entry limit after the
+    start (0 = any time in the window). Resuming an attempt is not affected."""
+    return bool(exam.late_entry_minutes and exam.start_at) and now > (
+        _aware(exam.start_at) + timedelta(minutes=exam.late_entry_minutes)
+    )
+
+
 def _available(exam: Exam, now: datetime) -> None:
     if exam.status not in (ExamStatus.scheduled.value, ExamStatus.live.value):
         raise AuthError("Exam is not open", 409)
@@ -65,14 +72,19 @@ def _available(exam: Exam, now: datetime) -> None:
         raise AuthError("Exam has not started", 409)
     if exam.end_at and now > _aware(exam.end_at):
         raise AuthError("Exam window has closed", 409)
-    # US-03: a new attempt may start only within the late-entry limit after the
-    # start (0 = any time in the window). Resuming an attempt is not affected.
-    if exam.late_entry_minutes and exam.start_at:
-        cutoff = _aware(exam.start_at) + timedelta(minutes=exam.late_entry_minutes)
-        if now > cutoff:
-            raise AuthError(
-                f"Late entry closed {exam.late_entry_minutes} minutes after the exam started", 409
-            )
+    if entry_closed(exam, now):
+        raise AuthError(
+            f"Late entry closed {exam.late_entry_minutes} minutes after the exam started", 409
+        )
+
+
+def can_start(exam: Exam, now: datetime, attempts_made: int) -> bool:
+    """What the student is offered; the same rules as ``start_or_resume``."""
+    try:
+        _available(exam, now)
+    except AuthError:
+        return False
+    return is_practice(exam) or attempts_made < exam.attempt_limit
 
 
 async def _build_snapshot(session: AsyncSession, exam: Exam) -> dict:
@@ -86,15 +98,11 @@ async def _build_snapshot(session: AsyncSession, exam: Exam) -> dict:
     if exam.randomize:
         rng.shuffle(eqs)
 
+    loaded = await load_questions(session, [eq.question_version_id for eq in eqs])
     questions = []
     for eq in eqs:
-        v = await session.get(QuestionVersion, eq.question_version_id)
-        opts = await session.execute(
-            select(QuestionOption.id)
-            .where(QuestionOption.question_version_id == v.id)
-            .order_by(QuestionOption.order_index)
-        )
-        option_ids = [o for (o,) in opts.all()]
+        v, options = loaded[eq.question_version_id]
+        option_ids = [o.id for o in options]
         if exam.randomize:
             rng.shuffle(option_ids)
         questions.append(
@@ -323,15 +331,11 @@ async def build_output(session: AsyncSession, attempt) -> dict:
     )
     saved = {a.question_version_id: a.answer for a in answers_res.scalars().all()}
 
+    loaded = await load_questions(session, [q["version_id"] for q in attempt.snapshot["questions"]])
     questions = []
     for q in attempt.snapshot["questions"]:
-        v = await session.get(QuestionVersion, q["version_id"])
-        opt_rows = await session.execute(
-            select(QuestionOption).where(
-                QuestionOption.question_version_id == q["version_id"]
-            )
-        )
-        by_id = {o.id: o for o in opt_rows.scalars().all()}
+        v, rows = loaded[q["version_id"]]
+        by_id = {o.id: o for o in rows}
         options = [
             question_image_service.with_image({"id": oid, "text": by_id[oid].text}, by_id[oid])
             for oid in q["option_order"]

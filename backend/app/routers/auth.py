@@ -41,7 +41,6 @@ from app.schemas import (
 )
 from app.security import (
     generate_totp_secret,
-    hash_password,
     totp_provisioning_uri,
     verify_totp,
 )

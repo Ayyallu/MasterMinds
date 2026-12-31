@@ -24,7 +24,6 @@ from app.models import (
     QuestionStatus,
     QuestionVersion,
     Role,
-    RoleName,
     TeacherAssignment,
     User,
     UserRole,

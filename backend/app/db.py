@@ -34,6 +34,11 @@ SessionLocal = async_sessionmaker(
 )
 
 
+# How a request locks an exam that it may change. Unlike a plain FOR UPDATE it
+# does not hold up students, whose new attempts only refer to the exam's id.
+EXAM_LOCK = {"key_share": True}
+
+
 async def get_session() -> AsyncGenerator[AsyncSession, None]:
     """FastAPI dependency yielding a scoped async session."""
     async with SessionLocal() as session:

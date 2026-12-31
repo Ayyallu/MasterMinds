@@ -17,7 +17,7 @@ from app.net import client_ip
 from app.schemas_attempts import AnswerIn, AnswerSaved, IntegrityEventsIn
 from app.services import attempt_service, integrity_service, live_exam_service, mark_suggestion_service, scoring_service
 from app.services.auth_service import AuthError
-from app.services.exam_audience import student_can_take
+from app.services.exam_audience import student_exam_filter
 from app.services.exam_service import is_practice
 
 router = APIRouter(tags=["attempts"])
@@ -141,6 +141,11 @@ async def submit_attempt(
     return out
 
 
+async def _by_id(session: AsyncSession, model, ids: set) -> dict:
+    rows = await session.scalars(select(model).where(model.id.in_(ids - {None})))
+    return {row.id: row for row in rows}
+
+
 @router.get("/student/exams")
 async def list_student_exams(
     current: CurrentUser = Depends(get_current_user),
@@ -183,49 +188,61 @@ async def list_student_exams(
                 ExamStatus.published.value,
                 ExamStatus.archived.value,
             ]),
+            student_exam_filter(current.id),
         )
         .order_by(Exam.start_at.desc(), Exam.id.desc())
     )
     exams = list(exam_rows.scalars().all())
-    output = []
     now = datetime.now(timezone.utc)
-    for exam in exams:
-        # Show the clock-derived status (live/closed) even if nobody on the
-        # staff side has opened the exam since its window started or ended.
-        # "after close" exams also publish their results here (US-01).
+    # Show the clock-derived status (live/closed) even if nobody on the staff
+    # side has opened the exam since its window started or ended. "after close"
+    # exams also publish their results here (US-01). In one order everywhere,
+    # because each may lock its exam.
+    for exam in sorted(exams, key=lambda e: e.id):
         await scoring_service.release_if_due(session, exam, now)
-        if not await student_can_take(session, exam, current.id):
-            continue
 
-        attempts_result = await session.execute(
-            select(ExamAttempt)
-            .where(
-                ExamAttempt.exam_id == exam.id,
-                ExamAttempt.student_user_id == current.id,
-            )
-            .order_by(ExamAttempt.attempt_no)
-        )
-        attempts = list(attempts_result.scalars().all())
+    attempts_by_exam: dict[int, list[ExamAttempt]] = {}
+    for attempt in await session.scalars(
+        select(ExamAttempt)
+        .where(ExamAttempt.exam_id.in_([e.id for e in exams]), ExamAttempt.student_user_id == current.id)
+        .order_by(ExamAttempt.attempt_no)
+    ):
+        attempts_by_exam.setdefault(attempt.exam_id, []).append(attempt)
+    for exam in exams:
+        if is_practice(exam):
+            await scoring_service.score_practice_attempts(session, exam, attempts_by_exam.get(exam.id, []))
+    # Released results only (US-52 dashboard); per-question detail stays on the
+    # result page. A practice attempt's own score is the student's as soon as
+    # it is done (US-106).
+    scores = {
+        sc.attempt_id: sc for sc in await session.scalars(select(AttemptScore).where(
+            AttemptScore.attempt_id.in_([
+                a.id for e in exams if e.results_published or is_practice(e)
+                for a in attempts_by_exam.get(e.id, [])
+            ])
+        ))
+    }
+    institutions = await _by_id(session, Institution, {e.institution_id for e in exams})
+    # US-52: the dashboard groups exams by course.
+    offerings = await _by_id(session, CourseOffering, {e.course_offering_id for e in exams})
+    courses = await _by_id(
+        session, Course, {o.course_id for o in offerings.values()} | {e.course_id for e in exams}
+    )
+    written = await mark_suggestion_service.with_written(
+        session, [e.id for e in exams if institutions[e.institution_id].ai_marking_enabled]
+    )
+
+    output = []
+    for exam in exams:
+        attempts = attempts_by_exam.get(exam.id, [])
         practice = is_practice(exam)
-        if practice:
-            await scoring_service.score_practice_attempts(session, exam, attempts)
-        scores: dict[int, AttemptScore] = {}
-        # A practice attempt's own score is the student's as soon as it is done (US-106).
-        if (exam.results_published or practice) and attempts:
-            # Released results only (US-52 dashboard); per-question detail stays on the result page.
-            score_rows = await session.execute(
-                select(AttemptScore).where(AttemptScore.attempt_id.in_([a.id for a in attempts]))
-            )
-            scores = {sc.attempt_id: sc for sc in score_rows.scalars().all()}
-        institution = await session.get(Institution, exam.institution_id)
-        # US-52: the dashboard groups exams by course.
-        offering = await session.get(CourseOffering, exam.course_offering_id) if exam.course_offering_id else None
-        course_id = (offering.course_id if offering else None) or exam.course_id
-        course = await session.get(Course, course_id) if course_id else None
+        institution = institutions[exam.institution_id]
+        offering = offerings.get(exam.course_offering_id)
+        course = courses.get((offering.course_id if offering else None) or exam.course_id)
         output.append({
             "id": exam.id,
             "institution_id": exam.institution_id,
-            "institution_name": institution.name if institution else "Institution",
+            "institution_name": institution.name,
             "title": exam.title,
             "course_code": course.code if course else None,
             "course_name": course.name if course else None,
@@ -239,16 +256,10 @@ async def list_student_exams(
             "results_published": exam.results_published,
             "practice": practice,
             # US-113: told before the exam starts.
-            "ai_marking": bool(
-                institution is not None and institution.ai_marking_enabled and not practice
-                and await mark_suggestion_service.has_written(session, exam.id)
-            ),
-            "can_start": (
-                exam.status in (ExamStatus.scheduled.value, ExamStatus.live.value)
-                and (exam.start_at is None or ((exam.start_at if exam.start_at.tzinfo else exam.start_at.replace(tzinfo=timezone.utc)) <= now))
-                and (exam.end_at is None or ((exam.end_at if exam.end_at.tzinfo else exam.end_at.replace(tzinfo=timezone.utc)) >= now))
-                and (practice or len(attempts) < exam.attempt_limit)
-            ),
+            "ai_marking": exam.id in written and not practice,
+            # Why Start is not offered while the exam is still open.
+            "entry_closed": attempt_service.entry_closed(exam, now),
+            "can_start": attempt_service.can_start(exam, now, len(attempts)),
             "attempts": [{
                 "id": attempt.id,
                 "attempt_no": attempt.attempt_no,

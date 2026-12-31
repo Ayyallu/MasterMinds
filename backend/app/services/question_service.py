@@ -1,7 +1,9 @@
 """Question-bank domain: immutable versions, review gates, answer-key secrecy."""
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import datetime, timezone
+from typing import NamedTuple
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,7 +13,6 @@ from app.models import (
     Question,
     QuestionOption,
     QuestionStatus,
-    QuestionType,
     QuestionVersion,
     RoleName,
 )
@@ -482,7 +483,8 @@ async def review_global_version(
     *, reason: str | None = None,
 ) -> QuestionVersion:
     """Central Academic Reviewer gate for the platform-global shared library."""
-    v = await session.get(QuestionVersion, version_id)
+    # Locked, so that two reviewers cannot both decide it.
+    v = await session.get(QuestionVersion, version_id, with_for_update=True, populate_existing=True)
     if v is None:
         raise AuthError("Version not found", 404)
     q = await session.get(Question, v.question_id)
@@ -599,6 +601,28 @@ async def search(
     # Bound result sets so a large question bank cannot be dumped in one call.
     res = await session.execute(stmt.order_by(QuestionVersion.id).limit(MAX_SEARCH_ROWS))
     return list(res.scalars().all())
+
+
+class Loaded(NamedTuple):
+    """A question version with its options in order."""
+    version: QuestionVersion
+    options: list[QuestionOption]
+
+
+async def load_questions(session: AsyncSession, version_ids: Iterable[int]) -> dict[int, Loaded]:
+    """Many versions in two queries, by id. With their keys, so never return
+    them to a student as they are."""
+    ids = set(version_ids)
+    if not ids:
+        return {}
+    versions = await session.scalars(select(QuestionVersion).where(QuestionVersion.id.in_(ids)))
+    found = {v.id: Loaded(v, []) for v in versions}
+    for option in await session.scalars(
+        select(QuestionOption).where(QuestionOption.question_version_id.in_(ids))
+        .order_by(QuestionOption.order_index, QuestionOption.id)
+    ):
+        found[option.question_version_id].options.append(option)
+    return found
 
 
 async def load_options(

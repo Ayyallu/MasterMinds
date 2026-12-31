@@ -458,16 +458,21 @@ void main() {
       await tapOn(tester, inDialog('Schedule'));
       expect(find.text('Choose a start and an end.'), findsOneWidget);
 
+      // The day and time offered: today in the college's zone, at 9.
+      final there = tz.getLocation('America/New_York');
+      final today = tz.TZDateTime.now(there);
+      final start = tz.TZDateTime(there, today.year, today.month, today.day, 9);
+      String utc(DateTime time) =>
+          DateTime.fromMillisecondsSinceEpoch(time.millisecondsSinceEpoch, isUtc: true).toIso8601String();
       await tapOn(tester, find.widgetWithText(PickField, 'Start'));
-      await tapOn(tester, find.text('30'));
       await tapOn(tester, find.text('OK'));
       await tapOn(tester, find.text('OK'));
       // 90 minutes later, the length of the exam.
       expect(find.textContaining('10:30'), findsOneWidget);
       await tapOn(tester, inDialog('Schedule'));
       expect(app.api.bodyOf('POST $path/schedule'), {
-        'start_at': '2026-12-30T14:00:00.000Z',
-        'end_at': '2026-12-30T15:30:00.000Z',
+        'start_at': utc(start),
+        'end_at': utc(start.add(const Duration(minutes: 90))),
         'timezone': 'America/New_York',
       });
       expect(find.text('Exam scheduled.'), findsOneWidget);

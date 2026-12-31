@@ -456,7 +456,7 @@ class ExamController extends Notifier<ExamState> {
         if (!(state.answers[q.id]?.isComplete ?? true) || state.refused.containsKey(q.id)) '${i + 1}',
     ];
     if (numbers.isEmpty) return false;
-    state = state.copy(message: () => tr('app.correctFirst', {'questions': numbers.join(', ')}));
+    state = state.copy(message: () => tr('exam.correctFirst', {'questions': numbers.join(', ')}));
     return true;
   }
 

@@ -9,6 +9,7 @@ from decimal import Decimal, DecimalException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db import EXAM_LOCK
 from app.models import (
     DESCRIPTIVE_TYPES,
     AttemptAnswer,
@@ -21,13 +22,13 @@ from app.models import (
     Institution,
     ExamStatus,
     InstitutionMembership,
-    QuestionOption,
     QuestionVersion,
     ResultReleaseRule,
     ScoreHistory,
     User,
 )
 from app.services import notification_service, question_image_service
+from app.services.question_service import Loaded, load_questions
 from app.services.auth_service import AuthError, record_audit
 
 
@@ -76,12 +77,10 @@ def _score_descriptive(snap_q: dict, row: AttemptAnswer | None) -> dict:
     }
 
 
-async def _score_question(
-    session: AsyncSession, snap_q: dict, answer: dict | None, negative: bool
-) -> dict:
+def _score_question(snap_q: dict, question: Loaded, answer: dict | None, negative: bool) -> dict:
     marks = snap_q["marks"]
     qtype = snap_q["type"]
-    version = await session.get(QuestionVersion, snap_q["version_id"])
+    version = question.version
 
     if qtype == "numerical":
         student_val = (answer or {}).get("numerical_value")
@@ -90,12 +89,7 @@ async def _score_question(
             student_val, version.numerical_answer or "", version.numerical_tolerance
         )
     else:
-        opt_res = await session.execute(
-            select(QuestionOption).where(
-                QuestionOption.question_version_id == snap_q["version_id"]
-            )
-        )
-        correct_ids = {o.id for o in opt_res.scalars().all() if o.is_correct}
+        correct_ids = {o.id for o in question.options if o.is_correct}
         selected = set((answer or {}).get("selected_option_ids", []))
         answered = bool(selected)
         # Single/true-false and multi-select all share exact-match semantics;
@@ -117,6 +111,13 @@ async def _score_question(
     }
 
 
+async def _questions_of(session: AsyncSession, attempts: list[ExamAttempt]) -> dict[int, Loaded]:
+    """The questions, with their keys, that these attempts were given."""
+    return await load_questions(
+        session, {q["version_id"] for a in attempts for q in a.snapshot["questions"]}
+    )
+
+
 async def score_attempt(
     session: AsyncSession,
     attempt: ExamAttempt,
@@ -124,7 +125,11 @@ async def score_attempt(
     actor_id: int | None,
     reason: str | None = None,
     kind: str | None = None,
+    questions: dict[int, Loaded] | None = None,
 ) -> AttemptScore:
+    """``questions`` saves loading them again for every attempt of an exam."""
+    if questions is None:
+        questions = await _questions_of(session, [attempt])
     negative = bool(attempt.snapshot.get("marking", {}).get("negative_marking"))
     answers_res = await session.execute(
         select(AttemptAnswer).where(AttemptAnswer.attempt_id == attempt.id)
@@ -139,8 +144,8 @@ async def score_attempt(
             # US-11: staff marks live on the answer, so re-scoring keeps them.
             line = _score_descriptive(snap_q, row)
         else:
-            line = await _score_question(
-                session, snap_q, row.answer if row else None, negative
+            line = _score_question(
+                snap_q, questions[snap_q["version_id"]], row.answer if row else None, negative
             )
         breakdown.append(line)
         total += line["marks"]
@@ -245,7 +250,7 @@ async def release_if_due(
     if time_transition_due(exam, now):
         # Lock the row and re-read it so that concurrent requests and
         # scheduler instances apply a transition (and its audit) exactly once.
-        await session.refresh(exam, with_for_update=True)
+        await _lock_exam(session, exam)
     before = exam.status
     sync_time_status(exam, now)
     if before in (ExamStatus.scheduled.value, ExamStatus.live.value) and exam.status in (
@@ -256,7 +261,7 @@ async def release_if_due(
             select(ExamAttempt).where(
                 ExamAttempt.exam_id == exam.id,
                 ExamAttempt.status == AttemptStatus.in_progress.value,
-            ).with_for_update()
+            ).order_by(ExamAttempt.id).with_for_update()
         )
         submitted = 0
         for attempt in res.scalars().all():
@@ -281,8 +286,15 @@ async def release_if_due(
         or exam.status != ExamStatus.closed.value
     ):
         return False
+    if await _must_wait(session, exam.id, now):
+        return False  # may take days (US-11), so nothing is locked to find out
+    # Once more under the lock: only one of several requests releases.
+    await _lock_exam(session, exam)
+    if exam.results_published or exam.status != ExamStatus.closed.value:
+        return False
     res = await session.execute(
-        select(ExamAttempt).where(ExamAttempt.exam_id == exam.id).with_for_update()
+        select(ExamAttempt).where(ExamAttempt.exam_id == exam.id)
+        .order_by(ExamAttempt.id).with_for_update()
     )
     attempts = list(res.scalars().all())
     for attempt in attempts:
@@ -299,13 +311,14 @@ async def release_if_due(
     if await unmarked_by_attempt(session, exam.id):
         return False  # US-11: wait until staff have marked every written answer
     corrected = await corrected_attempt_ids(session, [a.id for a in attempts])
+    questions = await _questions_of(session, attempts)
     scored = 0
     for attempt in attempts:
         if (
             attempt.status in (AttemptStatus.submitted.value, AttemptStatus.expired.value)
             and attempt.id not in corrected  # never undo a manual correction
         ):
-            await score_attempt(session, attempt, actor_id=None)
+            await score_attempt(session, attempt, actor_id=None, questions=questions)
             scored += 1
     exam.status = ExamStatus.published.value
     exam.results_published = True
@@ -321,14 +334,38 @@ async def release_if_due(
     return True
 
 
+async def _lock_exam(session: AsyncSession, exam: Exam) -> None:
+    """Lock and re-read the exam, keeping what this request has changed."""
+    await session.flush()
+    await session.refresh(exam, with_for_update=EXAM_LOCK)
+
+
+async def _must_wait(session: AsyncSession, exam_id: int, now: datetime) -> bool:
+    """Somebody is still writing, or a written answer still needs a mark."""
+    writing = await session.scalar(
+        select(ExamAttempt.id).where(
+            ExamAttempt.exam_id == exam_id,
+            ExamAttempt.status == AttemptStatus.in_progress.value,
+            ExamAttempt.deadline_at > now,
+        ).limit(1)
+    )
+    return writing is not None or bool(await unmarked_by_attempt(session, exam_id))
+
+
 async def _forget_suggestions(session: AsyncSession, exam_id: int) -> None:
     from app.services.mark_suggestion_service import forget  # imports this module
 
     await forget(session, exam_id)
 
 
-async def _load_exam(session: AsyncSession, institution_id: int, exam_id: int) -> Exam:
-    exam = await session.get(Exam, exam_id)
+async def _load_exam(
+    session: AsyncSession, institution_id: int, exam_id: int, *, lock: bool = False
+) -> Exam:
+    """``lock`` when the exam or its scores are about to change. Always lock
+    the exam before its attempts, or two requests can block each other."""
+    exam = await session.get(
+        Exam, exam_id, with_for_update=EXAM_LOCK if lock else None, populate_existing=lock
+    )
     if exam is None or exam.institution_id != institution_id:
         raise AuthError("Exam not in this institution", 404)
     await release_if_due(session, exam)
@@ -338,7 +375,7 @@ async def _load_exam(session: AsyncSession, institution_id: int, exam_id: int) -
 async def score_exam(
     session: AsyncSession, institution_id: int, exam_id: int, actor_id: int
 ) -> dict:
-    exam = await _load_exam(session, institution_id, exam_id)
+    exam = await _load_exam(session, institution_id, exam_id, lock=True)
     if exam.results_published:
         raise AuthError(
             "Results already published; use a correction instead of re-scoring", 409
@@ -349,14 +386,15 @@ async def score_exam(
             ExamAttempt.status.in_(
                 [AttemptStatus.submitted.value, AttemptStatus.expired.value]
             ),
-        )
+        ).order_by(ExamAttempt.id).with_for_update()
     )
     attempts = list(res.scalars().all())
     # Re-scoring must never silently undo a manual correction (US-09).
     corrected = await corrected_attempt_ids(session, [a.id for a in attempts])
+    questions = await _questions_of(session, attempts)
     for a in attempts:
         if a.id not in corrected:
-            await score_attempt(session, a, actor_id=actor_id)
+            await score_attempt(session, a, actor_id=actor_id, questions=questions)
     await record_audit(
         session, "exam.scored", actor_user_id=actor_id,
         institution_id=institution_id, target=str(exam_id),
@@ -378,16 +416,33 @@ async def extended_attempts_open(session: AsyncSession, exam: Exam) -> int:
     now = _utcnow()
     rows = (await session.scalars(select(ExamAttempt).where(
         ExamAttempt.exam_id == exam.id, ExamAttempt.status == AttemptStatus.in_progress.value,
-    ))).all()
+    ).order_by(ExamAttempt.id).with_for_update())).all()
     for a in rows:
         _finalize_if_expired(a, now)
     return sum(1 for a in rows if a.status == AttemptStatus.in_progress.value)
 
 
+async def _score_missing(session: AsyncSession, exam: Exam, actor_id: int) -> int:
+    """Score the finished attempts that have no score yet: nobody pressed
+    Score, or the attempt ended (extra time) after it was pressed. Without a
+    score the student could never see a published result."""
+    attempts = list((await session.scalars(
+        select(ExamAttempt).where(
+            ExamAttempt.exam_id == exam.id,
+            ExamAttempt.status.in_(_DONE),
+            ~select(AttemptScore.id).where(AttemptScore.attempt_id == ExamAttempt.id).exists(),
+        ).order_by(ExamAttempt.id).with_for_update()
+    )).all())
+    questions = await _questions_of(session, attempts)
+    for attempt in attempts:
+        await score_attempt(session, attempt, actor_id=actor_id, questions=questions)
+    return len(attempts)
+
+
 async def publish_results(
     session: AsyncSession, institution_id: int, exam_id: int, actor_id: int
 ) -> Exam:
-    exam = await _load_exam(session, institution_id, exam_id)
+    exam = await _load_exam(session, institution_id, exam_id, lock=True)
     if exam.results_published:
         return exam  # idempotent
     # Whatever the release rule, results are released only once the exam has
@@ -406,6 +461,7 @@ async def publish_results(
     unmarked = sum((await unmarked_by_attempt(session, exam.id)).values())
     if unmarked:
         raise AuthError(needs_marking_message(unmarked), 409)
+    scored = await _score_missing(session, exam, actor_id)
     exam.status = ExamStatus.published.value
     exam.results_published = True
     exam.results_published_by_user_id = actor_id
@@ -413,6 +469,7 @@ async def publish_results(
     await record_audit(
         session, "results.published", actor_user_id=actor_id,
         institution_id=institution_id, target=str(exam_id),
+        detail={"scored_attempts": scored},
     )
     await _forget_suggestions(session, exam.id)
     await notification_service.results_published(session, exam)
@@ -427,7 +484,8 @@ async def correct_score(
     awarded_marks: int,
     reason: str,
 ) -> AttemptScore:
-    attempt = await session.get(ExamAttempt, attempt_id)
+    # Locked, so that scoring at the same moment cannot undo the correction.
+    attempt = await session.get(ExamAttempt, attempt_id, with_for_update=True, populate_existing=True)
     if attempt is None or attempt.institution_id != institution_id:
         raise AuthError("Attempt not found", 404)
     res = await session.execute(
@@ -581,21 +639,18 @@ async def student_result(
     snap_qs = (attempt.snapshot or {}).get("questions") or [
         {"version_id": vid, "option_order": []} for vid in outcome
     ]
+    loaded = await load_questions(session, {sq["version_id"] for sq in snap_qs})
     for sq in snap_qs:
         vid = sq["version_id"]
         b = outcome.get(vid)
         if b is None:
             continue
-        version = await session.get(QuestionVersion, vid)
+        found = loaded.get(vid)
+        version = found.version if found else None
         row = answers.get(vid)
         given = (row.answer if row else None) or {}
         selected = set(given.get("selected_option_ids") or [])
-        rows = {
-            o.id: o
-            for o in (await session.scalars(
-                select(QuestionOption).where(QuestionOption.question_version_id == vid)
-            )).all()
-        }
+        rows = {o.id: o for o in found.options} if found else {}
         order = sq.get("option_order") or sorted(rows)
         qtype = version.type if version else sq.get("type")
         if qtype in DESCRIPTIVE_TYPES:
