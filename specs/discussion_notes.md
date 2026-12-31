@@ -57,3 +57,14 @@ Effect on note 4:
 - Each file is small, so the 10 MB limit is likely enough (depends on scan quality).
 - Scans still need text recognition.
 - A chapter of 15 to 20 pages is probably 30,000 to 60,000 characters (estimate), more than the 12,000 sent in one request today, so a chapter needs several requests or a higher limit.
+
+## 6. Send a chapter in parts, and add OCR (2026-12-31)
+
+Owner: do not raise the send limit. Send the chapter a little at a time, like a queue: the first part, and when it has succeeded the next one. Add OCR for the scans.
+
+Today: AI question requests already wait in a queue (US-119), and question paper import already sends a long text in parts (US-111). Both can be a base.
+
+Open points for the story:
+- If one part fails: retry it, then stop or continue, keeping the questions already made.
+- How the chosen number of questions is shared over the parts.
+- Which OCR service, its cost and languages.
