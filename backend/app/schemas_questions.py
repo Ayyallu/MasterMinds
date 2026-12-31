@@ -181,6 +181,8 @@ class QuestionSearch(BaseModel):
     no_course: bool = False
     # US-119: only the questions made by this AI request.
     job_id: int | None = None
+    # US-129: only this question (from Reported questions).
+    question_id: int | None = None
 
 
 class PracticeUpdate(BaseModel):

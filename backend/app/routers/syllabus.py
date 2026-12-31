@@ -14,6 +14,11 @@ from app.services import chat_switch, outcome_service, syllabus_service
 from app.services.auth_service import AuthError
 
 
+class ReadingIn(BaseModel):
+    readable: bool
+    no_exam_questions: bool = False
+
+
 class SharingIn(BaseModel):
     shared: bool
     # The person sharing confirms the file has no exam questions or answers.
@@ -28,6 +33,15 @@ router = APIRouter(
 
 def _err(exc: AuthError) -> HTTPException:
     return HTTPException(status_code=exc.status_code, detail=exc.message)
+
+
+def file_response(doc, data: bytes) -> RawResponse:
+    safe = doc.filename.encode("ascii", "replace").decode().replace('"', "_")
+    return RawResponse(
+        content=data,
+        media_type=doc.content_type,
+        headers={"Content-Disposition": f'attachment; filename="{safe}"', "Cache-Control": "private, no-store"},
+    )
 
 
 async def _doc_of_course(session, institution_id: int, course_id: int, document_id: int):
@@ -114,12 +128,30 @@ async def download_syllabus(
         data = await syllabus_service.read_file(doc)
     except AuthError as exc:
         raise _err(exc)
-    safe = doc.filename.encode("ascii", "replace").decode().replace('"', "_")
-    return RawResponse(
-        content=data,
-        media_type=doc.content_type,
-        headers={"Content-Disposition": f'attachment; filename="{safe}"', "Cache-Control": "private, no-store"},
-    )
+    return file_response(doc, data)
+
+
+@router.put("/{document_id}/reading")
+async def set_reading(
+    institution_id: int,
+    course_id: int,
+    document_id: int,
+    payload: ReadingIn,
+    current: CurrentUser = Depends(require_institution_staff()),
+    session: AsyncSession = Depends(get_session),
+):
+    """US-126: the same people as upload; also in colleges without the chatbot."""
+    try:
+        await _doc_of_course(session, institution_id, course_id, document_id)
+        doc = await syllabus_service.set_readable(
+            session, current, institution_id, document_id,
+            readable=payload.readable, no_exam_questions=payload.no_exam_questions,
+        )
+    except AuthError as exc:
+        await session.rollback()
+        raise _err(exc)
+    await session.commit()
+    return {"id": doc.id, "readable_by_students": doc.readable_by_students}
 
 
 @router.put("/{document_id}/sharing")

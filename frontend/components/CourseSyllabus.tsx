@@ -32,6 +32,8 @@ export function CourseSyllabus({ institutionId, courseId }: { institutionId: num
   const chat = useMe().chat_available ?? false;
   const [sharing, setSharing] = useState<Syllabus | null>(null);
   const [confirmed, setConfirmed] = useState(false);
+  // US-126: reading the file itself is a switch of its own, also without the chatbot.
+  const [reading, setReading] = useState<Syllabus | null>(null);
   const [shareError, setShareError] = useState<string | null>(null);
   const base = `/institutions/${institutionId}/courses/${courseId}/syllabus`;
 
@@ -86,6 +88,23 @@ export function CourseSyllabus({ institutionId, courseId }: { institutionId: num
     }
   }
 
+  async function setReadable(doc: Syllabus, readable: boolean) {
+    setBusy(true);
+    setShareError(null);
+    try {
+      await api(`${base}/${doc.id}/reading`, { method: "PUT", body: { readable, no_exam_questions: readable && confirmed } });
+      toast.push(tr(readable ? "courseSyllabus.readOn" : "courseSyllabus.readOff", { title: doc.title }), "success");
+      setReading(null);
+      reload();
+    } catch (err) {
+      const text = msg(err, tr("courseSyllabus.couldNotShare"));
+      if (readable) setShareError(text);
+      else toast.push(text, "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function setShared(doc: Syllabus, shared: boolean) {
     setBusy(true);
     setShareError(null);
@@ -127,6 +146,7 @@ export function CourseSyllabus({ institutionId, courseId }: { institutionId: num
                     {d.page_count ? ` · ${d.page_count} ${d.page_count === 1 ? "page" : "pages"}` : ""}
                   </div>
                   {chat && d.shared_with_students && <Badge tone="info">{tr("courseSyllabus.studentsCanAsk")}</Badge>}
+                  {d.readable_by_students && <Badge tone="success">{tr("courseSyllabus.readable")}</Badge>}
                 </td>
                 <td>
                   {d.text_status === "ready" ? (
@@ -139,10 +159,28 @@ export function CourseSyllabus({ institutionId, courseId }: { institutionId: num
                 </td>
                 <td>{d.questions}</td>
                 <td>
-                  <div className="row gap-2">
+                  <div className="row gap-2 wrap">
                     <Button size="sm" variant="ghost" onClick={() => void download(d)} aria-label={tr("courseSyllabus.download2", { title: d.title })}>
                       {tr("courseSyllabus.download")}
                     </Button>
+                    {canManage && (d.readable_by_students ? (
+                      <Button size="sm" variant="ghost" disabled={busy} onClick={() => void setReadable(d, false)} aria-label={tr("courseSyllabus.stopReadAria", { title: d.title })}>
+                        {tr("courseSyllabus.stopRead")}
+                      </Button>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          setConfirmed(false);
+                          setShareError(null);
+                          setReading(d);
+                        }}
+                        aria-label={tr("courseSyllabus.letReadAria", { title: d.title })}
+                      >
+                        {tr("courseSyllabus.letRead")}
+                      </Button>
+                    ))}
                     {chat && canManage && d.shared_with_students && (
                       <Button size="sm" variant="ghost" disabled={busy} onClick={() => void setShared(d, false)} aria-label={tr("courseSyllabus.stopSharing2", { title: d.title })}>
                         {tr("courseSyllabus.stopSharing")}
@@ -217,6 +255,30 @@ export function CourseSyllabus({ institutionId, courseId }: { institutionId: num
         >
           <div className="stack gap-3">
             <p style={{ margin: 0 }}>{tr("courseSyllabus.shareHelp")}</p>
+            <label className="row gap-2">
+              <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
+              <span>{tr("courseSyllabus.noExamQuestions")}</span>
+            </label>
+            {shareError && <Alert tone="error">{shareError}</Alert>}
+          </div>
+        </Dialog>
+      )}
+      {reading && (
+        <Dialog
+          open
+          onClose={() => setReading(null)}
+          title={tr("courseSyllabus.readTitle", { title: reading.title })}
+          actions={
+            <>
+              <Button variant="ghost" onClick={() => setReading(null)}>{tr("ui.cancel")}</Button>
+              <Button loading={busy} disabled={!confirmed} onClick={() => void setReadable(reading, true)}>
+                {tr("courseSyllabus.letRead")}
+              </Button>
+            </>
+          }
+        >
+          <div className="stack gap-3">
+            <p style={{ margin: 0 }}>{tr("courseSyllabus.readHelp")}</p>
             <label className="row gap-2">
               <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
               <span>{tr("courseSyllabus.noExamQuestions")}</span>

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import re
 
-from sqlalchemy import func, select
+from sqlalchemy import false, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
@@ -160,6 +160,22 @@ async def can_manage(
         .limit(1)
     )
     return teaches is not None
+
+
+def managed_filter(current: CurrentUser, institution_id: int, institution_column, course_column):
+    """``can_manage`` as a WHERE clause on rows that carry a course; keep the two
+    the same. Rows without a course are for College Admins only."""
+    if current.is_super_admin or RoleName.institution_admin.value in current.roles:
+        return institution_column == institution_id
+    teaches = select(CourseOffering.course_id).join(
+        OfferingFaculty, OfferingFaculty.offering_id == CourseOffering.id
+    ).where(OfferingFaculty.user_id == current.id, CourseOffering.institution_id == institution_id)
+    heads = select(Course.id).where(
+        Course.institution_id == institution_id, Course.department_id.in_(current.hod_department_ids)
+    ) if current.hod_department_ids else None
+    return (institution_column == institution_id) & or_(
+        course_column.in_(teaches), course_column.in_(heads) if heads is not None else false()
+    )
 
 
 async def _managed_course(

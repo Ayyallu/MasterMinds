@@ -159,7 +159,7 @@ Map<String, Object?> _detail({String mode = 'section', bool old = false}) => {
   ],
 };
 
-Map<String, Object?> _document({bool shared = false, bool readable = true}) => {
+Map<String, Object?> _document({bool shared = false, bool readable = true, bool open = false}) => {
   'id': 8,
   'title': 'Unit 3 notes',
   'filename': 'unit3.pdf',
@@ -168,6 +168,7 @@ Map<String, Object?> _document({bool shared = false, bool readable = true}) => {
   'text_status': readable ? 'ready' : 'no_text',
   'questions': 4,
   'shared_with_students': shared,
+  'readable_by_students': open,
   'total_chars': readable ? 900 : 0,
   'sections': [
     if (readable) {'id': 81, 'label': 'Page 1', 'char_count': 900, 'preview': 'Paging'},
@@ -739,6 +740,33 @@ void main() {
     await tapOn(tester, find.widgetWithText(SubmitButton, 'Ask'));
     await scrollTo(tester, find.text('From: Unit 3 notes, Page 1'));
     expect(app.api.bodyOf('POST $base/courses/1/chat/try'), {'question': 'What is a page fault?'});
+  });
+
+  testWidgets('students may read a file, also a scan and without the chatbot (US-126)', (tester) async {
+    var isOpen = false;
+    final app = await open(
+      tester,
+      '/staff/courses/5',
+      set: (api) => api
+        ..on['GET $_offering'] = ((_) => (200, _detail()))
+        ..on['GET $_syllabus'] = ((_) => (200, _documents([_document(readable: false, open: isOpen)])))
+        ..on['PUT $_syllabus/8/reading'] = ((_) {
+          isOpen = !isOpen;
+          return (200, _document(readable: false, open: isOpen));
+        }),
+    );
+    await tapOn(tester, find.widgetWithText(Tab, 'Syllabus'));
+    await more(tester, 'Let students read');
+    expect(find.textContaining('cannot be taken back'), findsOneWidget);
+    await tapOn(tester, inDialog('Let students read'));
+    expect(app.api.to('PUT $_syllabus/8/reading'), isEmpty);
+    await tapOn(tester, find.text('This file has no exam questions or answers'));
+    await tapOn(tester, inDialog('Let students read'));
+    expect(app.api.bodyOf('PUT $_syllabus/8/reading'), {'readable': true, 'no_exam_questions': true});
+    expect(find.text('Students can read this file'), findsOneWidget);
+    await more(tester, 'Stop reading');
+    expect(app.api.bodyOf('PUT $_syllabus/8/reading')['readable'], false);
+    expect(find.text('Students can read this file'), findsNothing);
   });
 
   Map<String, Object?> doubt({String? correction, bool added = false}) => {

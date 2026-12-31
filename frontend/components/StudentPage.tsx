@@ -25,7 +25,7 @@ export function StudentPage({
   subtitle?: string;
   back?: string;
   backLabel?: string;
-  children: (institutionId: number) => ReactNode;
+  children: (institutionId: number, userId: number) => ReactNode;
 }) {
   const { t } = useT();
   const [me, setMe] = useState<Me | null>(null);
@@ -67,7 +67,7 @@ export function StudentPage({
       ) : me?.active_institution_id === undefined ? (
         <LoadingState label={t("common.loading")} />
       ) : (
-        children(me.active_institution_id)
+        children(me.active_institution_id, me.id)
       )}
     </StudentShell>
   );

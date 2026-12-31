@@ -23,6 +23,7 @@ class StudentExam {
     this.entryClosed = false,
     this.practice = false,
     this.aiMarking = false,
+    this.timeZone,
   });
 
   final int id;
@@ -50,6 +51,9 @@ class StudentExam {
   /// US-113: AI may suggest marks for the written answers of this exam.
   final bool aiMarking;
 
+  /// The zone the college planned it in, such as "Asia/Kolkata".
+  final String? timeZone;
+
   ExamAttempt? get inProgress => attempts.where((a) => a.isOpen).firstOrNull;
   Iterable<ExamAttempt> get finished => attempts.where((a) => !a.isOpen);
   bool get isUpcoming => status == 'live' || status == 'scheduled';
@@ -73,6 +77,7 @@ class StudentExam {
     entryClosed: j['entry_closed'] as bool? ?? false,
     practice: j['practice'] as bool? ?? false,
     aiMarking: j['ai_marking'] as bool? ?? false,
+    timeZone: j['time_zone'] as String?,
     attempts: [
       for (final a in (j['attempts']! as List<Object?>).cast<Map<String, Object?>>()) ExamAttempt.fromJson(a),
     ],
@@ -94,6 +99,7 @@ class StudentExam {
     entryClosed: entryClosed,
     practice: practice,
     aiMarking: aiMarking,
+    timeZone: timeZone,
     attempts: [...attempts, attempt],
   );
 
@@ -114,6 +120,7 @@ class StudentExam {
     'entry_closed': entryClosed,
     'practice': practice,
     'ai_marking': aiMarking,
+    'time_zone': timeZone,
     'attempts': [for (final a in attempts) a.toJson()],
   };
 

@@ -213,7 +213,11 @@ export async function apiUpload<T = unknown>(path: string, form: FormData, metho
 /** Download an authenticated binary resource (e.g. an image) as a Blob. */
 export async function apiBlob(path: string): Promise<Blob> {
   const resp = await rawFetch(path, { method: "GET" });
-  if (!resp.ok) throw new ApiError(`Request failed (${resp.status})`, resp.status);
+  if (!resp.ok) {
+    const data = (await resp.json().catch(() => null)) as { detail?: unknown } | null;
+    const message = typeof data?.detail === "string" ? data.detail : `Request failed (${resp.status})`;
+    throw new ApiError(message, resp.status, data);
+  }
   return resp.blob();
 }
 

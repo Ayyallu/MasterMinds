@@ -21,7 +21,20 @@ Future<void> shareFile(
   required String name,
   String mimeType = 'text/csv',
   Map<String, String>? query,
-}) => openFileScreen(context, () async {
+}) async {
+  final error = await shareLoaded(context, ref, path: path, name: name, mimeType: mimeType, query: query);
+  if (error != null && context.mounted) showMessage(context, error, isError: true);
+}
+
+/// The same, and returns why it failed instead of saying it.
+Future<String?> shareLoaded(
+  BuildContext context,
+  WidgetRef ref, {
+  required String path,
+  required String name,
+  required String mimeType,
+  Map<String, String>? query,
+}) => _tryFile(() async {
   final screen = Offset.zero & MediaQuery.sizeOf(context);
   final files = ref.read(phoneFilesProvider);
   final bytes = await ref.read(sessionApiProvider).download(path, query: query);
@@ -30,11 +43,17 @@ Future<void> shareFile(
 
 /// Runs [open] and says why it failed.
 Future<void> openFileScreen(BuildContext context, Future<void> Function() open) async {
+  final error = await _tryFile(open);
+  if (error != null && context.mounted) showMessage(context, error, isError: true);
+}
+
+Future<String?> _tryFile(Future<void> Function() open) async {
   try {
     await open();
+    return null;
   } on ApiException catch (e) {
-    if (context.mounted) showMessage(context, e.message, isError: true);
+    return e.message;
   } on Exception {
-    if (context.mounted) showMessage(context, tr('app.fileFailed'), isError: true);
+    return tr('app.fileFailed');
   }
 }

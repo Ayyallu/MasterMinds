@@ -39,7 +39,7 @@ from app.models import (
     PasswordResetToken,
     PracticeItem,
     PracticeMistake,
-    PracticeSession,
+    PracticeSession, QuestionReport,
     RefreshToken,
     Role,
     RoleName,
@@ -303,6 +303,7 @@ async def _leave_college(session: AsyncSession, institution_id: int, user_id: in
         delete(PracticeItem).where(PracticeItem.session_id.in_(practices)),
         delete(PracticeSession).where(*here(PracticeSession, PracticeSession.user_id)),
         delete(PracticeMistake).where(*here(PracticeMistake, PracticeMistake.user_id)),
+        delete(QuestionReport).where(*here(QuestionReport, QuestionReport.user_id)),
         delete(PaperImport).where(*here(PaperImport, PaperImport.user_id)),
         update(Invitation).where(*here(Invitation, Invitation.accepted_user_id)).values(email=None),
     ):

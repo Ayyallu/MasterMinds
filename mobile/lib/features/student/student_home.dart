@@ -19,6 +19,7 @@ import 'exam.dart';
 import 'exams.dart';
 import 'reminder_choice.dart';
 import 'reminders.dart';
+import 'study_notes.dart';
 
 /// Exams by course and released results (US-73).
 class StudentHome extends ConsumerStatefulWidget {
@@ -123,6 +124,12 @@ class _StudentHomeState extends ConsumerState<StudentHome> {
     final tooOld = ref.watch(appUpdateProvider).value != null;
     final waiting = marked.where((e) => e.isWaiting && !e.isUpcoming && e.inProgress == null);
     final other = context.tr('student.otherExams');
+    final notes = ref.watch(studyNotesProvider(_student.userId));
+    final moved = list.exams.where((e) => wasMoved(e, notes)).length;
+    // US-127: until the first real exam or a finished demo.
+    final offerDemo = running.isEmpty && !notes.demoDone && marked.every((e) => e.finished.isEmpty);
+    // Exams come first.
+    final demoFirst = upcoming.isEmpty;
 
     return [
       if (list.offline)
@@ -134,11 +141,30 @@ class _StudentHomeState extends ConsumerState<StudentHome> {
           _ExamCard(exam, student: _student, offline: list.offline, showCourse: true),
       ],
       if (!tooOld) ...[
+        if (moved > 0) ...[
+          Notice(context.tr('calendar.movedList', {'n': '$moved'})),
+          OutlinedButton(
+            onPressed: () => context.go('/student/calendar'),
+            child: Text(context.tr('calendar.title')),
+          ),
+        ],
+        if (offerDemo && demoFirst) const _DemoCard(),
         if (widget.session.me.chatColleges.contains(_student.collegeId) &&
             (ref.watch(chatInfoProvider(_student)).value?.enabled ?? false))
           const _ChatCard(),
         if (widget.session.me.marksColleges.contains(_student.collegeId)) const _MarksCard(),
-        PageHeading(context.tr('student.upcomingTitle')),
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            PageHeading(context.tr('student.upcomingTitle')),
+            TextButton.icon(
+              icon: const Icon(Icons.calendar_month_outlined),
+              label: Text(context.tr('calendar.title')),
+              onPressed: () => context.go('/student/calendar'),
+            ),
+          ],
+        ),
         if (upcoming.isEmpty && running.isEmpty)
           _Empty(context.tr('student.noUpcoming'), context.tr('student.noUpcomingBody'))
         else
@@ -149,6 +175,7 @@ class _StudentHomeState extends ConsumerState<StudentHome> {
           Text(course.isEmpty ? other : course, style: Theme.of(context).textTheme.titleSmall),
           for (final exam in byCourse[course]!) _ExamCard(exam, student: _student, offline: list.offline),
         ],
+        if (offerDemo && !demoFirst) const _DemoCard(),
         if (practice.isNotEmpty) ...[
           PageHeading(context.tr('student.practiceTitle')),
           Text(context.tr('student.practiceNote'), style: mutedText(context)),
@@ -213,7 +240,23 @@ class _ChatCard extends StatelessWidget {
   );
 }
 
-/// US-123 to US-125.
+/// US-127: the real exam screen with easy questions.
+class _DemoCard extends StatelessWidget {
+  const _DemoCard();
+
+  @override
+  Widget build(BuildContext context) => InfoCard(
+    title: context.tr('demo.title'),
+    lines: [Text(context.tr('demo.card'), style: mutedText(context))],
+    action: OutlinedButton.icon(
+      icon: const Icon(Icons.play_circle_outline),
+      label: Text(context.tr('demo.title')),
+      onPressed: () => context.go('/student/try'),
+    ),
+  );
+}
+
+/// US-123 to US-126.
 class _StudyCard extends StatelessWidget {
   const _StudyCard();
 
@@ -221,18 +264,27 @@ class _StudyCard extends StatelessWidget {
   Widget build(BuildContext context) => InfoCard(
     title: context.tr('study.title'),
     lines: [Text(context.tr('study.card'), style: mutedText(context))],
-    action: ButtonRow([
-      OutlinedButton.icon(
-        icon: const Icon(Icons.trending_up),
-        label: Text(context.tr('study.progress')),
-        onPressed: () => context.go('/student/progress'),
-      ),
-      OutlinedButton.icon(
-        icon: const Icon(Icons.edit_outlined),
-        label: Text(context.tr('study.practice')),
-        onPressed: () => context.go('/student/practice'),
-      ),
-    ]),
+    action: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: [
+        OutlinedButton.icon(
+          icon: const Icon(Icons.trending_up),
+          label: Text(context.tr('study.progress')),
+          onPressed: () => context.go('/student/progress'),
+        ),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.edit_outlined),
+          label: Text(context.tr('study.practice')),
+          onPressed: () => context.go('/student/practice'),
+        ),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.menu_book_outlined),
+          label: Text(context.tr('material.title')),
+          onPressed: () => context.go('/student/material'),
+        ),
+      ],
+    ),
   );
 }
 

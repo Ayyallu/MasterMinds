@@ -168,7 +168,7 @@ void main() {
   testWidgets('nothing yet', (tester) async {
     await _app([]).start(tester);
     expect(find.text(tr('student.noUpcoming')), findsOneWidget);
-    expect(find.text(tr('student.noResults')), findsOneWidget);
+    await tester.scrollUntilVisible(find.text(tr('student.noResults')), 200);
   });
 
   testWidgets('pulling down loads the list again', (tester) async {

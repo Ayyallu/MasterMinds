@@ -68,6 +68,8 @@ export default function QuestionBankPage() {
   const [manyBusy, setManyBusy] = useState(false);
   // US-119: only the questions of one AI request ("?job=12").
   const [jobId, setJobId] = useState<number | null>(null);
+  // US-129: only one question ("?question=12"), from Reported questions.
+  const [onlyId, setOnlyId] = useState<number | null>(null);
   const [notDone, setNotDone] = useState<{ id: number; text: string; reason: string }[]>([]);
 
   const search = useCallback(
@@ -90,6 +92,7 @@ export default function QuestionBankPage() {
           ...(show === "retired" ? { retired: true } : {}),
           ...(practiceFilter ? { practice: practiceFilter === "yes" } : {}),
           ...(jobId ? { job_id: jobId } : {}),
+          ...(onlyId ? { question_id: onlyId } : {}),
         };
         setResults(await api<QuestionVersion[]>(`/institutions/${institutionId}/questions/search`, { method: "POST", body }));
       } catch (err) {
@@ -98,7 +101,7 @@ export default function QuestionBankPage() {
         setLoading(false);
       }
     },
-    [institutionId, type, difficulty, status, subjectFilter, courseFilter, coFilter, bloomFilter, show, practiceFilter, jobId],
+    [institutionId, type, difficulty, status, subjectFilter, courseFilter, coFilter, bloomFilter, show, practiceFilter, jobId, onlyId],
   );
 
   // "?status=draft" (from the import) opens the list with that filter.
@@ -107,6 +110,8 @@ export default function QuestionBankPage() {
     const params = new URLSearchParams(window.location.search);
     const job = Number(params.get("job"));
     if (Number.isInteger(job) && job > 0) setJobId(job);
+    const only = Number(params.get("question"));
+    if (Number.isInteger(only) && only > 0) setOnlyId(only);
     const wanted = params.get("status");
     if (wanted && ["draft", "in_review", "approved", "rejected"].includes(wanted)) {
       setStatus(wanted);
@@ -122,12 +127,13 @@ export default function QuestionBankPage() {
 
   const searchNow = useRef(search);
   searchNow.current = search;
-  const jobBefore = useRef<number | null>(null);
+  const before = useRef("");
   useEffect(() => {
-    if (jobId === jobBefore.current) return;
-    jobBefore.current = jobId;
+    const narrowed = jobId || onlyId ? `${jobId} ${onlyId}` : "";
+    if (narrowed === before.current) return;
+    before.current = narrowed;
     void searchNow.current();
-  }, [jobId]);
+  }, [jobId, onlyId]);
 
   const canApprove = (q: QuestionVersion) => !q.retired && q.status === "in_review" && (q.can_review ?? isAdmin);
   const canSubmit = (q: QuestionVersion) => !q.retired && q.status === "draft";
@@ -381,6 +387,14 @@ export default function QuestionBankPage() {
         </form>
       </Card>
 
+      {onlyId != null && (
+        <div style={{ marginBottom: "var(--s-4)" }}>
+          <Alert tone="info">
+            {tr("adminQuestions.onlyThis")}{" "}
+            <Button size="sm" variant="ghost" onClick={() => setOnlyId(null)}>{tr("aiJobs.showAll")}</Button>
+          </Alert>
+        </div>
+      )}
       {jobId != null && (
         <div style={{ marginBottom: "var(--s-4)" }}>
           <Alert tone="info">

@@ -123,8 +123,7 @@ void main() {
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     await _menu(tester);
-    await tester.tap(find.text('Sign out'));
-    await tester.pumpAndSettle();
+    await tapOn(tester, find.text('Sign out'));
     expect(app.tokens.value, isNull);
     expect(find.text('Welcome, Rao'), findsNothing);
   });

@@ -708,6 +708,9 @@ async def student_result(
             }, version))
             continue
         questions.append(answered_question(found, qtype, order, given, b, vid, with_key=practice))
+    from app.services.question_report_service import with_reports  # US-129
+
+    questions = await with_reports(session, student_id, attempt.institution_id, questions)
     return {
         "attempt_id": attempt_id,
         "exam_id": attempt.exam_id,

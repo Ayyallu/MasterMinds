@@ -28,6 +28,8 @@ export type Syllabus = {
   total_chars: number;
   /** US-61: the chatbot may answer students from this document. */
   shared_with_students?: boolean;
+  /** US-126: students of the course may open the file. */
+  readable_by_students?: boolean;
   sections: SyllabusSection[];
 };
 

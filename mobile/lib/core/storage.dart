@@ -77,6 +77,10 @@ abstract interface class LocalSettings {
   String? get chatConsent;
   Future<void> setChatConsent(String consent);
 
+  /// The demo exam and the own calendar of one person, as JSON (US-127).
+  String? get studyNotes;
+  Future<void> setStudyNotes(String json);
+
   /// True once per installation. iOS keeps Keychain items when an app is
   /// deleted, so a new installation must remove an old session.
   Future<bool> takeFirstRun();
@@ -92,12 +96,22 @@ class PrefsLocalSettings implements LocalSettings {
   static const _reminders = 'mm_reminders';
   static const _messages = 'mm_messages';
   static const _chatConsent = 'mm_chat_consent';
+  static const _studyNotes = 'mm_study_notes';
   final SharedPreferencesWithCache _prefs;
 
   static Future<PrefsLocalSettings> open() async => PrefsLocalSettings(
     await SharedPreferencesWithCache.create(
       cacheOptions: const SharedPreferencesWithCacheOptions(
-        allowList: {_college, _installed, _language, _theme, _reminders, _messages, _chatConsent},
+        allowList: {
+          _college,
+          _installed,
+          _language,
+          _theme,
+          _reminders,
+          _messages,
+          _chatConsent,
+          _studyNotes,
+        },
       ),
     ),
   );
@@ -148,6 +162,12 @@ class PrefsLocalSettings implements LocalSettings {
 
   @override
   Future<void> setChatConsent(String consent) => _prefs.setString(_chatConsent, consent);
+
+  @override
+  String? get studyNotes => _prefs.getString(_studyNotes);
+
+  @override
+  Future<void> setStudyNotes(String json) => _prefs.setString(_studyNotes, json);
 
   @override
   Future<bool> takeFirstRun() async {

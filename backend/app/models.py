@@ -999,6 +999,15 @@ class Document(Base):
     shared_by_user_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
+    # US-126: students of the course may open the file itself. A decision of its
+    # own: sharing with the chatbot never makes a file readable.
+    readable_by_students: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false(), nullable=False
+    )
+    readable_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    readable_by_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, nullable=False
     )
@@ -2242,3 +2251,33 @@ class PracticeMistake(Base):
     course_id: Mapped[int] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"), nullable=False)
     added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
     right_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+
+
+class QuestionReport(Base):
+    """US-129: a student says that a question looks wrong. Staff never learn
+    who (no endpoint returns ``user_id``). ``decided_at`` set means answered."""
+
+    __tablename__ = "question_reports"
+    __table_args__ = (
+        UniqueConstraint("user_id", "institution_id", "question_id", name="uq_question_report_student"),
+        Index("ix_question_reports_list", "institution_id", "decided_at", "question_id"),
+        Index("ix_question_reports_question", "question_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    institution_id: Mapped[int] = mapped_column(ForeignKey("institutions.id", ondelete="CASCADE"), nullable=False)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    question_id: Mapped[int] = mapped_column(ForeignKey("questions.id", ondelete="CASCADE"), nullable=False)
+    question_version_id: Mapped[int] = mapped_column(
+        ForeignKey("question_versions.id", ondelete="CASCADE"), nullable=False
+    )
+    course_id: Mapped[int | None] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"), nullable=True)
+    reason: Mapped[str] = mapped_column(String(16), nullable=False)
+    comment: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    outcome: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    reply: Mapped[str | None] = mapped_column(Text, nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    decided_by_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )

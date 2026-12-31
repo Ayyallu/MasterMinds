@@ -10,6 +10,7 @@ import 'attempt.dart' show textLimits;
 import 'exam_controller.dart' show ExamKey;
 import 'math_text.dart';
 import 'question_image.dart';
+import 'report_question.dart';
 
 typedef ResultQuestion = ({
   String text,
@@ -26,6 +27,9 @@ typedef ResultQuestion = ({
   String? correctNumber,
   String? tolerance,
   String? explanation,
+
+  /// Null when the server says nothing about reports (US-129).
+  ({int versionId, QuestionReport? report})? reporting,
 });
 
 ResultQuestion readAnswered(Map<String, Object?> q) => (
@@ -51,6 +55,9 @@ ResultQuestion readAnswered(Map<String, Object?> q) => (
   correctNumber: q['correct_answer'] as String?,
   tolerance: q['tolerance'] as String?,
   explanation: q['explanation'] as String?,
+  reporting: q.containsKey('report')
+      ? (versionId: q['version_id']! as int, report: readReport(q['report']))
+      : null,
 );
 
 /// `GET /attempts/{id}/result`: this student's own answers, never the key,
@@ -98,7 +105,8 @@ class ResultScreen extends ConsumerWidget {
         alignment: Alignment.topCenter,
         children: [
           _Total(result),
-          for (final (i, question) in result.questions.indexed) AnsweredQuestionCard(i + 1, question),
+          for (final (i, question) in result.questions.indexed)
+            AnsweredQuestionCard(i + 1, question, source: (field: 'attempt_id', id: examKey.attemptId)),
           const SizedBox(height: 16),
           Text(
             context.tr(result.practice ? 'result.practiceNote' : 'result.noKeyNote'),
@@ -212,7 +220,14 @@ class _Percent extends StatelessWidget {
 /// One question after it was answered: in a result, and in practice, where
 /// marks do not matter (US-124).
 class AnsweredQuestionCard extends StatelessWidget {
-  const AnsweredQuestionCard(this.number, this.question, {super.key, this.withMarks = true});
+  const AnsweredQuestionCard(
+    this.number,
+    this.question, {
+    super.key,
+    required this.source,
+    this.withMarks = true,
+  });
+  final ReportSource source;
   final bool withMarks;
   final int number;
   final ResultQuestion question;
@@ -349,6 +364,13 @@ class AnsweredQuestionCard extends StatelessWidget {
               ),
             if (question.comment case final comment?)
               Text('${context.tr('result.teacherComment')} $comment', key: const Key('comment')),
+            if (question.reporting case final reporting?)
+              ReportQuestion(
+                source: source,
+                versionId: reporting.versionId,
+                number: number,
+                report: reporting.report,
+              ),
           ],
         ),
       ),

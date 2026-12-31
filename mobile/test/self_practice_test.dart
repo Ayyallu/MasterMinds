@@ -186,6 +186,7 @@ Future<_Server> _open(WidgetTester tester) async {
 void main() {
   testWidgets('shows results over time, and a weak topic leads to practice', (tester) async {
     await _open(tester);
+    await scrollTo(tester, find.text('My progress'));
     await tapOn(tester, find.text('My progress'));
     expect(find.byKey(const Key('progress-chart')), findsOneWidget);
     expect(find.text('1. Unit 1'), findsOneWidget);
@@ -247,6 +248,7 @@ void main() {
 
   testWidgets('my mistakes are listed and practised', (tester) async {
     final server = await _open(tester);
+    await scrollTo(tester, find.text('Practise'));
     await tapOn(tester, find.text('Practise'));
     expect(find.textContaining('12 questions to try again'), findsOneWidget);
     await tapOn(tester, find.text('Show the questions'));

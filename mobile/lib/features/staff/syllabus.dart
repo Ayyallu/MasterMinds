@@ -17,6 +17,7 @@ class Syllabus {
       isReadable = j['text_status'] == 'ready',
       questions = j['questions'] as int? ?? 0,
       isShared = j['shared_with_students'] as bool? ?? false,
+      isOpen = j['readable_by_students'] as bool? ?? false,
       chars = j['total_chars'] as int? ?? 0,
       sections = [
         for (final s in (j['sections'] as List<Object?>? ?? const []).cast<Map<String, Object?>>())
@@ -39,6 +40,9 @@ class Syllabus {
   final bool isReadable;
   final int questions;
   final bool isShared;
+
+  /// US-126: students of the course may open the file.
+  final bool isOpen;
   final int chars;
   final List<SyllabusSection> sections;
 }

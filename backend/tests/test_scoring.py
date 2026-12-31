@@ -135,9 +135,10 @@ async def test_score_publish_and_student_result(client, scored_env):
     # The question and the student's own response, never the key (owner
     # decision 2026-12-22).
     allowed = {"version_id", "type", "text", "options", "your_answer", "answered",
-               "marks", "awarded", "correct"}
+               "marks", "awarded", "correct", "report"}
     for q in body["questions"]:
         assert set(q.keys()) == allowed
+        assert q["report"] is None  # US-129: only this student's own report
         assert q["text"]
         for o in q["options"]:
             assert set(o.keys()) == {"id", "text", "selected"}
