@@ -5,6 +5,7 @@ import { API_BASE_URL, api, getToken } from "@/lib/api";
 import { useMe } from "@/components/SessionProvider";
 import { Icon } from "@/components/icons";
 import { ReportView, type ExamReport, type ReportRow } from "@/components/ReportView";
+import { ExamCertificates } from "@/components/ExamCertificates";
 import { ANALYSABLE, ItemAnalysis } from "@/components/ItemAnalysis";
 import { CorrectScoreDialog, ScoreHistoryDialog } from "@/components/ScoreCorrection";
 import { IntegrityTimeline } from "@/components/IntegrityTimeline";
@@ -28,8 +29,9 @@ import {
 import { tr } from "@/lib/i18n";
 
 
-type ExamRow = { id: number; title: string; status: string; class_group_name: string | null; results_published: boolean };
+type ExamRow = { id: number; title: string; status: string; class_group_name: string | null; results_published: boolean; exam_type?: string | null };
 
+const SKILL_TEST = "Skill test";
 const CLOSABLE = ["scheduled", "live"];
 const PUBLISHABLE = ["closed", "results_pending"];
 
@@ -234,6 +236,10 @@ export default function ResultsPage() {
           onIntegrity={isAdmin ? setIntegrityFor : undefined}
         />
       ) : null}
+
+      {report && published && selected?.exam_type === SKILL_TEST && (
+        <ExamCertificates institutionId={institutionId} examId={Number(examId)} canWithdraw={isAdmin} version={report} />
+      )}
 
       {report && ANALYSABLE.includes(status) && (
         <ItemAnalysis base={base} title={selected?.title ?? report.exam_title ?? ""} />

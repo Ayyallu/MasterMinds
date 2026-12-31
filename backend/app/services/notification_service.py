@@ -27,6 +27,7 @@ from app.email.providers import EmailMessage
 from app.email.service import email_enabled
 from app.models import (
     AttemptScore,
+    Certificate,
     Course,
     CourseOffering,
     CourseRegistration,
@@ -64,6 +65,7 @@ QUESTION_REVIEWED = "question_reviewed"
 REGISTRATION_DECISION = "registration_decision"
 PASSWORD_RESET_BULK = "password_reset_bulk"
 SUGGESTION_ANSWERED = "suggestion_answered"
+CERTIFICATE_WITHDRAWN = "certificate_withdrawn"
 
 CLAIM_LIMIT = 200          # rows per tick; the next tick takes the rest
 MAX_ATTEMPTS = 5           # then the row is marked failed
@@ -295,6 +297,16 @@ async def suggestion_answered(session: AsyncSession, suggestion: Suggestion) -> 
     )
 
 
+async def certificate_withdrawn(session: AsyncSession, certificate: Certificate) -> int:
+    """US-131: tell the student, once."""
+    return await _queue(
+        session, kind=CERTIFICATE_WITHDRAWN, user_ids=[certificate.user_id],
+        institution_id=certificate.institution_id,
+        payload={"exam_id": certificate.exam_id, "certificate_id": certificate.id},
+        dedupe=f"{CERTIFICATE_WITHDRAWN}:{certificate.id}",
+    )
+
+
 async def _is_staff(session: AsyncSession, user_id: int, institution_id: int) -> bool:
     return await session.scalar(
         select(InstitutionMembership.id)
@@ -431,6 +443,15 @@ async def _build(session: AsyncSession, rows: list[Notification]) -> list[tuple[
             msg = email_templates.results_published(
                 user.email, institution_name=college.name, college_code=college.code,
                 exam_title=exam.title, course=course,
+            )
+        elif row.kind == CERTIFICATE_WITHDRAWN:
+            certificate = await session.get(Certificate, row.payload.get("certificate_id"))
+            if certificate is None or certificate.ended_reason != "withdrawn":
+                out.append(([row.id], None, "certificate no longer applies"))
+                continue
+            msg = email_templates.certificate_withdrawn(
+                user.email, institution_name=college.name, college_code=college.code,
+                skill=exam.skill_name or exam.title, reason=certificate.ended_note or "",
             )
         elif row.kind == EXAM_DECISION:
             msg = email_templates.exam_decision(

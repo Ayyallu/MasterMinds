@@ -331,6 +331,10 @@ class _ExamDetailScreenState extends ConsumerState<ExamDetailScreen> {
           context.tr('adminExamsExamId.weightage'): exam.weightage == null
               ? notSet
               : '${showNumber(exam.weightage!)}%',
+        if (exam.skill case final skill?) ...{
+          context.tr('examForm.skillName'): skill,
+          context.tr('adminExamsExamId.passMark'): '${exam.passPercent}%',
+        },
         context.tr('adminExamsExamId.questions'): '${exam.questions}',
         context.tr('adminExamsExamId.duration'): context.tr('common.minutes', {'n': '${exam.minutes}'}),
         context.tr('adminExamsExamId.attempts'): '${exam.attempts}',

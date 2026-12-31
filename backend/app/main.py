@@ -28,6 +28,7 @@ from app.routers import people as people_router
 from app.routers import suggestions as suggestions_router
 from app.routers import scheduler as scheduler_router
 from app.routers import app_version as app_version_router
+from app.routers import certificates as certificates_router
 from app.routers import colleges_public as colleges_public_router
 from app.routers import ai_budget as ai_budget_router
 from app.routers import ai_keys as ai_keys_router
@@ -283,5 +284,6 @@ app.include_router(papers_router.router)
 app.include_router(chat_router.router)
 app.include_router(practice_router.router)
 app.include_router(study_router.router)
+app.include_router(certificates_router.router)
 app.include_router(accommodations_router.router)
 app.include_router(deletion_router.router)

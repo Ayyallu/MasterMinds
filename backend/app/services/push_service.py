@@ -22,7 +22,7 @@ MAX_DEVICES = 10  # per person; the oldest goes
 # What people choose, and the events behind it.
 KINDS = {
     "exams": ("exam_scheduled",),
-    "results": ("results_published",),
+    "results": ("results_published", "certificate_withdrawn"),
     "approvals": ("exam_waiting", "exam_decision"),
 }
 
@@ -31,21 +31,25 @@ TEXTS = {
         "exam_scheduled": "Exam on {when}", "results_published": "Your result is ready.",
         "exam_waiting": "Waits for your approval.", "approved": "Your exam was approved.",
         "sent_back": "Your exam was sent back.",
+        "certificate_withdrawn": "Your certificate was withdrawn.",
     },
     "hi": {
         "exam_scheduled": "परीक्षा: {when}", "results_published": "आपका परिणाम तैयार है।",
         "exam_waiting": "आपकी स्वीकृति की प्रतीक्षा में है।", "approved": "आपकी परीक्षा स्वीकृत हो गई।",
         "sent_back": "आपकी परीक्षा वापस भेजी गई।",
+        "certificate_withdrawn": "आपका प्रमाणपत्र वापस ले लिया गया।",
     },
     "ur": {
         "exam_scheduled": "امتحان: {when}", "results_published": "آپ کا نتیجہ تیار ہے۔",
         "exam_waiting": "آپ کی منظوری کا منتظر ہے۔", "approved": "آپ کا امتحان منظور ہو گیا۔",
         "sent_back": "آپ کا امتحان واپس بھیج دیا گیا۔",
+        "certificate_withdrawn": "آپ کا سرٹیفکیٹ واپس لے لیا گیا۔",
     },
     "es": {
         "exam_scheduled": "Examen el {when}", "results_published": "Tu resultado está listo.",
         "exam_waiting": "Espera tu aprobación.", "approved": "Tu examen fue aprobado.",
         "sent_back": "Tu examen fue devuelto.",
+        "certificate_withdrawn": "Tu certificado fue retirado.",
     },
 }
 

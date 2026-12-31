@@ -24,7 +24,7 @@ from app.models import (
     Term,
 )
 from app.schemas import CurrentUser
-from app.schemas_exams import PRACTICE
+from app.schemas_exams import PRACTICE, SKILL_TEST
 from app.services.auth_service import AuthError, record_audit
 from app.services import exam_choice_service, notification_service, tenant_refs
 from app.services.exam_audience import faculty_exam_filter, faculty_teaches
@@ -432,6 +432,8 @@ def _apply(exam: Exam, data, offering: CourseOffering | None, class_group_id: in
     exam.weightage = data.weightage
     exam.original_exam_id = data.original_exam_id
     exam.pass_mark = data.pass_mark
+    exam.skill_name = data.skill_name
+    exam.pass_percent = data.pass_percent
     exam.duration_minutes = data.duration_minutes
     exam.attempt_limit = data.attempt_limit
     exam.distribution = [r.model_dump(mode="json") for r in data.distribution]
@@ -464,9 +466,9 @@ async def _check_supplementary(session: AsyncSession, institution_id: int, exam:
     original = await session.get(Exam, exam.original_exam_id)
     if original is None or original.institution_id != institution_id:
         raise AuthError("Original exam not found in this college", 404)
-    if (original.exam_type in (SUPPLEMENTARY, PRACTICE)
+    if (original.exam_type in (SUPPLEMENTARY, PRACTICE, SKILL_TEST)
             or original.original_exam_id is not None):
-        # US-106: a practice test never counts, so it cannot be an original.
+        # US-106, US-130: what never counts cannot be an original.
         raise AuthError(REGULAR_ORIGINAL_MSG, 422)
     if exam.course_offering_id is None or original.course_offering_id != exam.course_offering_id:
         raise AuthError("Choose an original exam of the same course offering", 422)

@@ -4,11 +4,13 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
+import type { Certificate } from "@/lib/certificate";
+import { CertificateDetails } from "@/components/CertificateDetails";
 import { StudentShell } from "@/components/StudentShell";
 import { Icon } from "@/components/icons";
 import { AnsweredQuestion, type AnsweredQuestionData } from "@/components/AnsweredQuestion";
 import { tr, useT } from "@/lib/i18n";
-import { Alert, Card, LoadingState } from "@/components/ui";
+import { Alert, Badge, Card, LoadingState } from "@/components/ui";
 
 type Result = {
   attempt_id: number;
@@ -19,6 +21,8 @@ type Result = {
   practice?: boolean;
   total_marks: number;
   awarded_marks: number;
+  /** US-130: only for a skill test. */
+  skill_test?: { skill: string; pass_percent: number; passed: boolean; certificate: Certificate | null } | null;
   questions: AnsweredQuestionData[];
 };
 
@@ -89,6 +93,20 @@ export default function StudentResultPage() {
               </div>
             )}
           </Card>
+
+          {result.skill_test && (
+            <Card className="stack gap-3">
+              <h2 className="card-title break-any" style={{ margin: 0 }}>{t("certificate.skillTest", { skill: result.skill_test.skill })}</h2>
+              <div className="row gap-2 wrap">
+                <Badge tone={result.skill_test.passed ? "success" : "neutral"}>{t(result.skill_test.passed ? "certificate.passed" : "certificate.notPassed")}</Badge>
+                <span className="muted text-sm">{t("certificate.needed", { percent: result.skill_test.pass_percent })}</span>
+              </div>
+              {result.skill_test.certificate && !result.skill_test.passed && result.skill_test.certificate.status === "valid" && (
+                <span className="text-sm">{t("certificate.otherAttempt")}</span>
+              )}
+              {result.skill_test.certificate && <CertificateDetails certificate={result.skill_test.certificate} />}
+            </Card>
+          )}
 
           <section className="stack gap-4" aria-label={t("result.yourAnswers")}>
             <h2 className="card-title" style={{ margin: 0 }}>{t("result.yourAnswers")}</h2>

@@ -238,6 +238,12 @@ export default function ExamDetailPage() {
             ) : (
               <Row label={tr("adminExamsExamId.weightage")} value={exam.weightage != null ? `${exam.weightage}%` : tr("adminExamsExamId.notSet")} />
             )}
+            {exam.skill_name && (
+              <>
+                <Row label={tr("examForm.skillName")} value={exam.skill_name} />
+                <Row label={tr("adminExamsExamId.passMark")} value={`${exam.pass_percent}%`} />
+              </>
+            )}
             {exam.chosen_question_ids && exam.chosen_question_ids.length > 0 && (
               <Row label={tr("examChoice.title")} value={String(exam.chosen_question_ids.length)} />
             )}

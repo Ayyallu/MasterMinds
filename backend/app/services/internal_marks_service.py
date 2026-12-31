@@ -51,7 +51,7 @@ from app.models import (
     User,
 )
 from app.schemas import CurrentUser
-from app.schemas_exams import PRACTICE
+from app.schemas_exams import PRACTICE, SKILL_TEST
 from app.services import offering_service, scoring_service
 from app.services.audit_service import _cell
 from app.services.auth_service import AuthError, record_audit
@@ -83,6 +83,8 @@ def _sort_exams(exams) -> tuple[list[Exam], list[dict], dict[int, list[Exam]]]:
         weight = Decimal(str(e.weightage)) if e.weightage is not None else Decimal(0)
         if e.exam_type == PRACTICE:
             reason = "Practice tests never count"
+        elif e.exam_type == SKILL_TEST:
+            reason = "Skill tests never count"
         elif not e.exam_type or weight <= 0:
             reason = "No exam type or weightage"
         elif e.status not in HELD:

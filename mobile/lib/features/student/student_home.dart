@@ -283,6 +283,11 @@ class _StudyCard extends StatelessWidget {
           label: Text(context.tr('material.title')),
           onPressed: () => context.go('/student/material'),
         ),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.workspace_premium_outlined),
+          label: Text(context.tr('certificate.title')),
+          onPressed: () => context.go('/student/certificates'),
+        ),
       ],
     ),
   );
@@ -393,6 +398,11 @@ class _ExamCard extends ConsumerWidget {
             context.tr('common.minutes', {'n': '${exam.durationMinutes}'}),
           ]),
         ),
+        if (exam.passPercent case final percent?)
+          IconLine(
+            Icons.workspace_premium_outlined,
+            context.tr('certificate.needed', {'percent': '$percent'}),
+          ),
         if (exam.aiMarking) IconLine(Icons.info_outline, context.tr('student.aiMarkingNotice')),
         if (exam.startAt case final start?)
           IconLine(

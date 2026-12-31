@@ -28,9 +28,11 @@ type Offering = {
   sections: { label: string }[];
 };
 
-export const EXAM_TYPES = ["CIA-1", "CIA-2", "Mid-semester", "End-semester", "Quiz", "Practical", "Practice", "Supplementary"];
+export const EXAM_TYPES = ["CIA-1", "CIA-2", "Mid-semester", "End-semester", "Quiz", "Practical", "Practice", "Supplementary", "Skill test"];
 /** US-106: practice tests never count, so their weightage is always 0. */
 export const PRACTICE = "Practice";
+/** US-130: gives a certificate to who passes, and never counts. */
+const SKILL_TEST = "Skill test";
 /** US-108: for students absent from, or below the pass mark in, a held exam. */
 export const SUPPLEMENTARY = "Supplementary";
 const HELD = ["closed", "results_pending", "published", "archived"];
@@ -54,6 +56,9 @@ export type EditableExam = {
   weightage: number | null;
   original_exam_id?: number | null;
   pass_mark?: number | null;
+  /** US-130: only for a skill test. */
+  skill_name?: string | null;
+  pass_percent?: number | null;
   duration_minutes: number;
   attempt_limit: number;
   late_entry_minutes?: number;
@@ -95,6 +100,10 @@ export function ExamForm({
   const [weightage, setWeightage] = useState(initial?.weightage != null ? String(initial.weightage) : "");
   const [originalId, setOriginalId] = useState(initial?.original_exam_id ? String(initial.original_exam_id) : "");
   const [passMark, setPassMark] = useState(initial?.pass_mark != null ? String(initial.pass_mark) : "");
+  const [skill, setSkill] = useState(initial?.skill_name ?? "");
+  const [passPercent, setPassPercent] = useState(initial?.pass_percent != null ? String(initial.pass_percent) : "");
+  const skillTest = examType === SKILL_TEST;
+  const neverCounts = examType === PRACTICE || skillTest;
   const [exams, setExams] = useState<ExamRow[] | null>(null);
   const supplementary = examType === SUPPLEMENTARY;
   const [duration, setDuration] = useState(initial?.duration_minutes ?? 60);
@@ -195,6 +204,7 @@ export function ExamForm({
       HELD.includes(x.status) &&
       x.exam_type !== SUPPLEMENTARY &&
       x.exam_type !== PRACTICE &&
+      x.exam_type !== SKILL_TEST &&
       x.original_exam_id == null,
   );
   const original = originals.find((x) => String(x.id) === originalId);
@@ -209,7 +219,7 @@ export function ExamForm({
       setError(tr("examForm.chooseAnExamType"));
       return;
     }
-    const w = examType === PRACTICE ? 0 : Number(weightage);
+    const w = neverCounts ? 0 : Number(weightage);
     const pm = Number(passMark);
     if (supplementary) {
       if (!original) {
@@ -221,8 +231,17 @@ export function ExamForm({
         setError(tr("examForm.enterAPassMarkBetween", { total }));
         return;
       }
-    } else if ((examType !== PRACTICE && weightage.trim() === "") || !Number.isFinite(w) || w < 0 || w > 100) {
+    } else if ((!neverCounts && weightage.trim() === "") || !Number.isFinite(w) || w < 0 || w > 100) {
       setError(tr("examForm.enterAWeightageBetween0"));
+      return;
+    }
+    const pp = Number(passPercent);
+    if (skillTest && !skill.trim()) {
+      setError(tr("examForm.nameTheSkill"));
+      return;
+    }
+    if (skillTest && (passPercent.trim() === "" || !Number.isInteger(pp) || pp < 1 || pp > 100)) {
+      setError(tr("examForm.enterAPassPercent"));
       return;
     }
     if (rules.length === 0 && chosen?.length === 0) {
@@ -248,6 +267,7 @@ export function ExamForm({
           exam_type: examType,
           weightage: supplementary ? null : w,
           ...(supplementary ? { original_exam_id: Number(originalId), pass_mark: pm } : {}),
+          ...(skillTest ? { skill_name: skill.trim(), pass_percent: pp } : {}),
           duration_minutes: duration,
           attempt_limit: attemptLimit,
           late_entry_minutes: lateEntry,
@@ -356,14 +376,14 @@ export function ExamForm({
             </Select>
           </Field>
           {!supplementary && (
-            <Field label={tr("examForm.weightage")} hint={practice ? tr("examForm.practiceNeverCounts") : tr("examForm.shareOfTheCoursesFinal")}>
+            <Field label={tr("examForm.weightage")} hint={practice ? tr("examForm.practiceNeverCounts") : skillTest ? tr("examForm.skillNeverCounts") : tr("examForm.shareOfTheCoursesFinal")}>
               <Input
                 type="number"
                 min={0}
                 max={100}
                 step={0.01}
-                value={practice ? "0" : weightage}
-                disabled={practice}
+                value={neverCounts ? "0" : weightage}
+                disabled={neverCounts}
                 onChange={(e) => setWeightage(e.target.value)}
                 aria-label={tr("examForm.weightage2")}
                 style={{ width: 120 }}
@@ -371,6 +391,17 @@ export function ExamForm({
             </Field>
           )}
         </div>
+
+        {skillTest && (
+          <div className="row gap-3 wrap">
+            <Field label={tr("examForm.skillName")} hint={tr("examForm.skillHint")}>
+              <Input required maxLength={120} value={skill} onChange={(e) => setSkill(e.target.value)} aria-label={tr("examForm.skillName")} />
+            </Field>
+            <Field label={tr("examForm.passPercent")}>
+              <Input type="number" min={1} max={100} step={1} value={passPercent} onChange={(e) => setPassPercent(e.target.value)} aria-label={tr("examForm.passPercent")} style={{ width: 120 }} />
+            </Field>
+          </div>
+        )}
 
         {supplementary && (
           <div className="row gap-3 wrap">

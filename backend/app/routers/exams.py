@@ -28,6 +28,8 @@ def _out(
         exam_type=exam.exam_type,
         weightage=float(exam.weightage) if exam.weightage is not None else None,
         original_exam_id=exam.original_exam_id,
+        skill_name=exam.skill_name,
+        pass_percent=exam.pass_percent,
         pass_mark=float(exam.pass_mark) if exam.pass_mark is not None else None,
         total_marks=(exam.frozen_snapshot or {}).get("total_marks") if exam.frozen else None,
         results_published=exam.results_published,

@@ -12,6 +12,7 @@ import '../../core/strings.dart';
 import '../../core/widgets.dart';
 import '../auth/session.dart';
 import 'exam_detail.dart' show FactsCard;
+import 'exam_form.dart' show skillTest;
 import 'exams.dart';
 import 'exports.dart';
 import 'labels.dart';
@@ -210,6 +211,11 @@ class _ExamResultsState extends ConsumerState<ExamResults> {
           onPressed: () => context.push('/staff/exams/${widget.examId}/analysis'),
           child: Text(context.tr('app.questionAnalysis')),
         ),
+        if (report.published && report.sheet?.examType == skillTest)
+          OutlinedButton(
+            onPressed: () => context.push('/staff/exams/${widget.examId}/certificates'),
+            child: Text(context.tr('certificates.title')),
+          ),
         if (report.sheet case final sheet?)
           OutlinedButton(
             onPressed: () => openFileScreen(context, () async {

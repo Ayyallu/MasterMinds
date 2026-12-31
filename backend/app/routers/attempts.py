@@ -272,6 +272,9 @@ async def list_student_exams(
             "course_name": course.name if course else None,
             "offering_name": offering.name if offering else None,
             "exam_type": exam.exam_type,
+            # US-130: what a skill test is about, and what is needed to pass.
+            "skill_name": exam.skill_name,
+            "pass_percent": exam.pass_percent,
             "status": exam.status,
             "start_at": exam.start_at,
             "end_at": exam.end_at,

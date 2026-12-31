@@ -25,6 +25,7 @@ const examTypes = [
   'Practical',
   practiceType,
   supplementary,
+  skillTest,
 ];
 
 /// US-106: practice tests never count, so their weightage is always 0.
@@ -32,6 +33,9 @@ const practiceType = 'Practice';
 
 /// US-108: for students absent from, or below the pass mark in, a held exam.
 const supplementary = 'Supplementary';
+
+/// US-130: gives a certificate to who passes, and never counts either.
+const skillTest = 'Skill test';
 const _held = {'closed', 'results_pending', 'published', 'archived'};
 
 /// A new exam, or a draft to change (US-84).
@@ -110,6 +114,8 @@ class _FormState extends ConsumerState<_Form> {
   final _attempts = TextEditingController();
   final _lateEntry = TextEditingController();
   final _passMark = TextEditingController();
+  final _skill = TextEditingController();
+  final _passPercent = TextEditingController();
   int? _offering;
   int? _original;
   String? _type;
@@ -158,6 +164,8 @@ class _FormState extends ConsumerState<_Form> {
       _attempts,
       _lateEntry,
       _passMark,
+      _skill,
+      _passPercent,
       ..._rules.map((r) => r.count),
     ]) {
       c.dispose();
@@ -172,6 +180,8 @@ class _FormState extends ConsumerState<_Form> {
     'weightage': e?.weightage == null ? '' : showNumber(e!.weightage!),
     'original': e?.originalId,
     'pass_mark': e?.passMark == null ? '' : showNumber(e!.passMark!),
+    'skill': e?.skill ?? '',
+    'pass_percent': '${e?.passPercent ?? ''}',
     'minutes': '${e?.minutes ?? 60}',
     'attempts': '${e?.attempts ?? 1}',
     'late': '${e?.lateEntry ?? 0}',
@@ -201,6 +211,9 @@ class _FormState extends ConsumerState<_Form> {
     _weightage.text = j['weightage']! as String;
     _original = j['original'] as int?;
     _passMark.text = j['pass_mark']! as String;
+    // Not in entries that an older version of the app kept.
+    _skill.text = j['skill'] as String? ?? '';
+    _passPercent.text = j['pass_percent'] as String? ?? '';
     _minutes.text = j['minutes']! as String;
     _attempts.text = j['attempts']! as String;
     _lateEntry.text = j['late']! as String;
@@ -217,6 +230,8 @@ class _FormState extends ConsumerState<_Form> {
     'weightage': _weightage.text,
     'original': _original,
     'pass_mark': _passMark.text,
+    'skill': _skill.text,
+    'pass_percent': _passPercent.text,
     'minutes': _minutes.text,
     'attempts': _attempts.text,
     'late': _lateEntry.text,
@@ -268,6 +283,8 @@ class _FormState extends ConsumerState<_Form> {
     return RegExp(r'^\d{1,3}(\.\d{1,2})?$').hasMatch(text) ? num.parse(text) : null;
   }
 
+  bool get _neverCounts => _type == practiceType || _type == skillTest;
+
   num? get _pass {
     final text = _passMark.text.trim().replaceAll(',', '.');
     return RegExp(r'^\d{1,5}(\.\d{1,2})?$').hasMatch(text) ? num.parse(text) : null;
@@ -280,6 +297,7 @@ class _FormState extends ConsumerState<_Form> {
           _held.contains(e.status) &&
           e.type != supplementary &&
           e.type != practiceType &&
+          e.type != skillTest &&
           e.originalId == null)
         e,
   ];
@@ -296,8 +314,13 @@ class _FormState extends ConsumerState<_Form> {
       final total = original.totalMarks ?? 0;
       if (pass == null || pass > total) return tr('examForm.enterAPassMarkBetween', {'total': '$total'});
     } else {
-      final weight = _type == practiceType ? 0 : _weight;
+      final weight = _neverCounts ? 0 : _weight;
       if (weight == null || weight > 100) return tr('examForm.enterAWeightageBetween0');
+      if (_type == skillTest) {
+        if (_skill.text.trim().isEmpty) return tr('examForm.nameTheSkill');
+        final percent = int.tryParse(_passPercent.text.trim());
+        if (percent == null || percent < 1 || percent > 100) return tr('examForm.enterAPassPercent');
+      }
     }
     if (_rules.isEmpty && !_keepsChosen(ref.read(offeringsProvider(widget.staff)).value ?? const [])) {
       return tr('examChoice.chooseOrAddRule');
@@ -316,7 +339,11 @@ class _FormState extends ConsumerState<_Form> {
       'title': _title.text.trim(),
       'course_offering_id': _offering,
       'exam_type': _type,
-      'weightage': _type == supplementary ? null : (_type == practiceType ? 0 : _weight),
+      'weightage': _type == supplementary ? null : (_neverCounts ? 0 : _weight),
+      if (_type == skillTest) ...{
+        'skill_name': _skill.text.trim(),
+        'pass_percent': int.parse(_passPercent.text.trim()),
+      },
       if (_type == supplementary) ...{'original_exam_id': _original, 'pass_mark': _pass},
       'duration_minutes': int.parse(_minutes.text),
       'attempt_limit': int.parse(_attempts.text),
@@ -436,6 +463,25 @@ class _FormState extends ConsumerState<_Form> {
         if (_type == practiceType) ...[
           Text(context.tr('examForm.practiceNeverCounts'), style: mutedText(context)),
           Notice(context.tr('examForm.practiceNote'), isError: false),
+        ] else if (_type == skillTest) ...[
+          Text(context.tr('examForm.skillNeverCounts'), style: mutedText(context)),
+          TextField(
+            controller: _skill,
+            onChanged: (_) => _change(),
+            maxLength: 120,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: InputDecoration(
+              labelText: context.tr('examForm.skillName'),
+              helperText: context.tr('examForm.skillHint'),
+              helperMaxLines: 3,
+              counterText: '',
+            ),
+          ),
+          NumberField(
+            label: context.tr('examForm.passPercent'),
+            controller: _passPercent,
+            onChanged: (_) => _change(),
+          ),
         ] else if (!isSupplementary)
           NumberField(
             label: context.tr('examForm.weightage'),

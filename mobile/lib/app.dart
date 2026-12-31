@@ -42,6 +42,7 @@ import 'features/staff/college_settings.dart';
 import 'features/staff/course_detail.dart';
 import 'features/staff/course_list.dart';
 import 'features/staff/exam_analysis.dart';
+import 'features/staff/exam_certificates.dart';
 import 'features/staff/offering_form.dart';
 import 'features/staff/exam_detail.dart';
 import 'features/staff/exam_form.dart';
@@ -55,6 +56,7 @@ import 'features/staff/staff_lists.dart';
 import 'features/staff/people_import.dart';
 import 'features/staff/students.dart';
 import 'features/student/calendar.dart';
+import 'features/student/certificates.dart';
 import 'features/student/marks.dart';
 import 'features/student/material.dart';
 import 'features/student/practice.dart';
@@ -229,6 +231,15 @@ final routerProvider = Provider<GoRouter>((ref) {
                     ),
                   ),
                   GoRoute(
+                    path: 'certificates',
+                    builder: (_, state) => _ForStaff(
+                      (s) => ExamCertificates(
+                        examKey: (staff: s.staff, id: int.parse(state.pathParameters['id']!)),
+                        canWithdraw: s.isAdmin,
+                      ),
+                    ),
+                  ),
+                  GoRoute(
                     path: 'analysis',
                     builder: (_, state) => _ForStaff(
                       (s) => ExamAnalysis(session: s, examId: int.parse(state.pathParameters['id']!)),
@@ -385,6 +396,11 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: 'progress',
             builder: (_, _) =>
                 _ForStudent((s) => MyProgress(student: (userId: s.me.id, collegeId: s.college.id))),
+          ),
+          GoRoute(
+            path: 'certificates',
+            builder: (_, _) =>
+                _ForStudent((s) => MyCertificates(student: (userId: s.me.id, collegeId: s.college.id))),
           ),
           GoRoute(
             path: 'material',

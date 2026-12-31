@@ -48,6 +48,9 @@ type StudentExam = {
   course_name?: string | null;
   offering_name?: string | null;
   exam_type?: string | null;
+  /** US-130: only for a skill test. */
+  skill_name?: string | null;
+  pass_percent?: number | null;
   status: string;
   start_at: string | null;
   end_at: string | null;
@@ -268,6 +271,7 @@ export default function StudentHome() {
                             <span className="muted text-sm row gap-2 wrap">
                               <StatusBadge status={exam.status} />
                               {exam.exam_type && <span>{exam.exam_type}</span>}
+                              {exam.pass_percent != null && <span>{t("certificate.needed", { percent: exam.pass_percent })}</span>}
                               <span className="row gap-1"><Icon.Clock size={14} /> {t("common.minutes", { n: exam.duration_minutes })}</span>
                               {exam.start_at && <span>{t("student.opens", { when: new Date(exam.start_at).toLocaleString(lang, { dateStyle: "medium", timeStyle: "short" }) })}</span>}
                             </span>
@@ -504,6 +508,9 @@ function StudyCard() {
         </Link>
         <Link href="/student/material" className="btn btn-secondary btn-sm">
           <Icon.Book size={16} /> {t("material.title")}
+        </Link>
+        <Link href="/student/certificates" className="btn btn-secondary btn-sm">
+          <Icon.GraduationCap size={16} /> {t("certificate.title")}
         </Link>
       </div>
     </Card>

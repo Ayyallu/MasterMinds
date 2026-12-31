@@ -1,6 +1,6 @@
 # MasterMinds user stories: Epic X, more for students between exams (2026-12-31)
 
-Owner request (2026-12-31): new features for students without AI. Status: US-122 to US-129 built on 2026-12-31 (website and app; a question of a practice can be reported as soon as it is answered); the others are proposed.
+Owner request (2026-12-31): new features for students without AI. Status: US-122 to US-129 built on 2026-12-31 (website and app; a question of a practice can be reported as soon as it is answered); US-130 and US-131 built on 2026-12-31 as well. All stories of this epic are built.
 
 **Problem:** a student opens MasterMinds on exam day and again for the result. In between there is little to do unless faculty
 set up a practice test. This is our own reading of the product; no student or college has confirmed it yet.
