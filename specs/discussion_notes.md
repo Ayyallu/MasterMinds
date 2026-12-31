@@ -48,3 +48,12 @@ Open points for the story:
 - Whole book or chosen chapters in one request, and how the AI budget covers it.
 - How "only from the book" is checked, beyond asking the AI and faculty review.
 - The college's right to upload the book and send its text to the AI provider.
+
+## 5. Upload chapter by chapter (2026-12-31)
+
+Owner: the college has the right to scan and use its books. Under a course keep chapters (Chapter 1, Chapter 2, ...) and upload each chapter as its own scan of about 15 to 20 pages. This is the way to do note 4, rather than one file for the whole book.
+
+Effect on note 4:
+- Each file is small, so the 10 MB limit is likely enough (depends on scan quality).
+- Scans still need text recognition.
+- A chapter of 15 to 20 pages is probably 30,000 to 60,000 characters (estimate), more than the 12,000 sent in one request today, so a chapter needs several requests or a higher limit.
