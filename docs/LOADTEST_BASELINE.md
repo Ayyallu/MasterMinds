@@ -83,3 +83,33 @@ only the difference counts, not the numbers themselves.
 
 In both runs every acknowledged answer was stored and every attempt submitted exactly once. The only errors were the
 connection resets of finding 3. An AI request was accepted within 0.15 seconds. Not tried with a real AI company.
+
+## Several API instances: rehearsal on one computer (US-55, 2026-12-31)
+
+`loadtest/cluster.py` with 3 API instances (one process each, 10 database connections) behind a round-robin balancer,
+100 students arriving 4 per second, an answer every 5 seconds for 30 seconds. API, PostgreSQL, balancer and Locust ran
+on one 4-core machine, so this shows that several instances work together, **not** how fast a server would be. It is not
+the 1,000-student run of the story.
+
+| Check | Result |
+|---|---|
+| Requests per instance | 367, 374, 363 |
+| Acknowledged answers | 600 saves, all stored; 100 attempts, each submitted exactly once |
+| Session renewed at one instance | Works at the others |
+| 15 wrong passwords at once, spread over the instances | 5 tried, 10 refused, as with one instance |
+| Exam ended on the clock with a student still writing | Closed once, attempt submitted |
+| Most database connections | 17 of 100 |
+
+| Endpoint | Requests | p50 ms | p95 ms | p99 ms | Errors |
+|---|---:|---:|---:|---:|---:|
+| Student sign-in | 100 | 240 | 290 | 810 | 0 |
+| Exam list | 100 | 29 | 64 | 306 | 0 |
+| Start the exam | 100 | 43 | 100 | 218 | 0 |
+| Save an answer | 600 | 19 | 43 | 62 | 0 |
+| Submit | 100 | 29 | 42 | 68 | 0 |
+
+No request failed, 1,104 in total. The connection resets of finding 3 did not appear; the instances ran with
+`--timeout-keep-alive 75`.
+
+**Still open, needs the owner's servers:** the run with 1,000 students against 2 or more instances behind the real load
+balancer with a database of its own, and from it the instance count, sizes and monthly cost for 1,000 and 5,000 students.

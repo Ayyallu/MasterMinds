@@ -49,6 +49,15 @@ void main() {
         (200, [offeringRow(1, 'CS301'), offeringRow(2, 'CS302', name: 'Networks')]);
     api.on['GET $base/courses/1/outcomes'] = (_) => (200, outcomeList({11: 'CO1', 12: 'CO2'}));
     api.on['GET $base/courses/2/outcomes'] = (_) => (200, outcomeList({21: 'CO7'}));
+    api.on['GET $path/topics'] = (r) => (
+      200,
+      r.url.queryParameters['course_offering_id'] == '1'
+          ? [
+              {'name': 'deadlock', 'questions': 4},
+              {'name': 'paging', 'questions': 1},
+            ]
+          : <Object>[],
+    );
     api.on['GET $path/9'] = (_) => (200, exam());
     api.on['GET $path/9/preview'] = (_) => (200, <Object>[]);
     api.on['GET $path/9/coverage'] = (_) =>
@@ -101,6 +110,7 @@ void main() {
     await tapOn(tester, find.widgetWithText(PickField, 'Course outcome'));
     expect(find.textContaining('CO7'), findsNothing);
     await tapOn(tester, find.textContaining('CO2'));
+    await choose(tester, 'Topic', 'deadlock (4)');
     await tapOn(tester, find.text('Add rule'));
     await type(tester, 'Number of questions', '3', at: 1);
     expect(find.text('Blueprint: 13 questions'), findsOneWidget);
@@ -119,7 +129,14 @@ void main() {
       'negative_marking': true,
       'result_release_rule': 'after_close',
       'distribution': [
-        {'count': 10, 'type': 'numerical', 'difficulty': 'hard', 'bloom_level': 'apply', 'co_id': 12},
+        {
+          'count': 10,
+          'type': 'numerical',
+          'difficulty': 'hard',
+          'topic': 'deadlock',
+          'bloom_level': 'apply',
+          'co_id': 12,
+        },
         {'count': 3},
       ],
     });

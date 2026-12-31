@@ -361,7 +361,10 @@ class _ExamDetailScreenState extends ConsumerState<ExamDetailScreen> {
                   ?difficultyText(context, rule.difficulty),
                   ?bloomText(context, rule.bloom),
                   ?rule.outcome,
-                  if (rule.topic) context.tr('questionForm.topic'),
+                  if (rule.topic case final topic?)
+                    topic
+                  else if (rule.topicId != null)
+                    context.tr('questionForm.topic'),
                 ]),
               ),
           ],

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_client.dart';
 import '../auth/session.dart';
+import '../auth/session_api.dart';
 
 /// What the staff screens load (US-82). Nothing of it is kept on the phone.
 
@@ -147,11 +148,32 @@ final dashboardProvider = FutureProvider.autoDispose.family<Dashboard, Staff>(
       Dashboard.parse(await ref.read(sessionApiProvider).get('/institutions/${staff.collegeId}/dashboard')),
 );
 
+/// Every row of a list that the server gives out in pages, at most 200 at a
+/// time (US-24). A server from before that answers with the whole list.
+Future<List<T>> getAll<T>(
+  SessionApi api,
+  String path,
+  T Function(Map<String, Object?>) parse, {
+  Map<String, String> query = const {},
+}) async {
+  final all = <T>[];
+  int? page = 1;
+  while (page != null) {
+    final answer = await api.get(path, query: {...query, 'page': '$page', 'page_size': '200'});
+    if (answer is List<Object?>) return readJsonList(answer, parse);
+    final got = readJson(
+      answer,
+      (j) => (rows: readJsonList(j['items'], parse), next: j['next_page'] as int?),
+    );
+    all.addAll(got.rows);
+    page = got.next;
+  }
+  return all;
+}
+
 final staffExamsProvider = FutureProvider.autoDispose.family<List<StaffExam>, Staff>(
-  (ref, staff) async => readJsonList(
-    await ref.read(sessionApiProvider).get('/institutions/${staff.collegeId}/exams'),
-    StaffExam.fromJson,
-  ),
+  (ref, staff) =>
+      getAll(ref.read(sessionApiProvider), '/institutions/${staff.collegeId}/exams', StaffExam.fromJson),
 );
 
 /// The answer has the answer keys too; they are not read.
@@ -160,10 +182,10 @@ final staffExamsProvider = FutureProvider.autoDispose.family<List<StaffExam>, St
 typedef WaitingStudent = ({int id, String name, String? email, String? rollNumber, DateTime? registeredAt});
 
 final studentsWaitingProvider = FutureProvider.autoDispose.family<List<WaitingStudent>, Staff>(
-  (ref, staff) async => readJsonList(
-    await ref
-        .read(sessionApiProvider)
-        .get('/institutions/${staff.collegeId}/members', query: {'status': 'pending'}),
+  (ref, staff) => getAll(
+    ref.read(sessionApiProvider),
+    '/institutions/${staff.collegeId}/members',
+    query: {'status': 'pending'},
     (j) => (
       id: j['user_id']! as int,
       name: j['full_name']! as String,

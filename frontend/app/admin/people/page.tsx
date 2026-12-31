@@ -2,11 +2,13 @@
 
 import { StudentRecords } from "@/components/Cohorts";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { api } from "@/lib/api";
+import { getAll, getPage, usePaged } from "@/lib/paging";
 import { tokenLink } from "@/lib/urlToken";
 import { useMe } from "@/components/SessionProvider";
 import { Icon } from "@/components/icons";
+import { Pager } from "@/components/Pager";
 import {
   Alert,
   AsyncView,
@@ -207,28 +209,16 @@ function StudentsTab({
   const toast = useToast();
   const [filter, setFilter] = useState<"pending" | "active" | "disabled" | "">("");
   const [query, setQuery] = useState("");
-  const members = useAsync<Member[]>(
-    () => api(`/institutions/${institutionId}/members?role=student${filter ? `&status=${filter}` : ""}`),
-    [institutionId, filter],
-  );
+  const members = usePaged<Member>(`/institutions/${institutionId}/members?role=student`, { status: filter, q: query.trim() });
   const groups = useAsync<ClassGroupRow[]>(() => api(`/institutions/${institutionId}/class-groups`), [institutionId]);
-  const pendingCount = useAsync<Member[]>(
-    () => api(`/institutions/${institutionId}/members?role=student&status=pending`),
+  const pendingCount = useAsync(
+    () => getPage<Member>(`/institutions/${institutionId}/members?role=student&status=pending`, 1, 1),
     [institutionId],
   );
   const access = useAccessLink(institutionId);
   const [busy, setBusy] = useState<number | null>(null);
   const [rejecting, setRejecting] = useState<Member | null>(null);
   const [enrolling, setEnrolling] = useState<Member | null>(null);
-
-  const visible = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const rows = members.data ?? [];
-    if (!q) return rows;
-    return rows.filter((m) =>
-      [m.full_name, m.register_number ?? "", m.email ?? ""].some((v) => v.toLowerCase().includes(q)),
-    );
-  }, [members.data, query]);
 
   async function refresh() {
     await Promise.all([members.reload(), pendingCount.reload()]);
@@ -262,7 +252,7 @@ function StudentsTab({
     }
   }
 
-  const pending = pendingCount.data?.length ?? 0;
+  const pending = pendingCount.data?.total ?? 0;
 
   return (
     <div className="stack gap-4">
@@ -295,12 +285,13 @@ function StudentsTab({
         />
         <AsyncView
           state={members}
-          isEmpty={() => visible.length === 0}
+          isEmpty={(d) => d.items.length === 0}
           empty={<EmptyState title={tr("adminPeople.noStudentsFound")}>{tr("adminPeople.inviteStudentsLetThemSelf")}</EmptyState>}
         >
-          {() => (
+          {(d) => (
+            <>
             <Table columns={[tr("adminPeople.name"), tr("adminPeople.registerNo"), tr("adminPeople.status"), tr("adminPeople.section"), tr("adminPeople.actions")]}>
-              {visible.map((m) => (
+              {d.items.map((m) => (
                 <tr key={m.user_id}>
                   <td>
                     <div className="strong">{m.full_name}</div>
@@ -347,6 +338,8 @@ function StudentsTab({
                 </tr>
               ))}
             </Table>
+            <Pager page={d} busy={members.loading} onPage={members.setPage} />
+            </>
           )}
         </AsyncView>
       </Card>
@@ -454,7 +447,7 @@ function EnrollDialog({
 
 function StaffTab({ institutionId, myId }: { institutionId: number; myId: number }) {
   const toast = useToast();
-  const teachers = useAsync<Member[]>(() => api(`/institutions/${institutionId}/members?role=teacher`), [institutionId]);
+  const teachers = useAsync<Member[]>(() => getAll(`/institutions/${institutionId}/members?role=teacher`), [institutionId]);
   const assignments = useAsync<Assignment[]>(() => api(`/institutions/${institutionId}/teacher-assignments`), [institutionId]);
   const groups = useAsync<ClassGroupRow[]>(() => api(`/institutions/${institutionId}/class-groups`), [institutionId]);
   const access = useAccessLink(institutionId);

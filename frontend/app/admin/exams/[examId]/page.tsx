@@ -478,7 +478,7 @@ function ruleText(r: Exam["distribution"][number]): string {
     r.difficulty ? tr(LEVEL_KEYS[r.difficulty as keyof typeof LEVEL_KEYS]) : null,
     bloomLabel(r.bloom_level) || null,
     r.co_code ?? null,
-    r.topic_id ? tr("questionForm.topic") : null,
+    r.topic || (r.topic_id ? tr("questionForm.topic") : null),
   ].filter(Boolean).join(" · ");
 }
 

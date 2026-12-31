@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
+import { getAll } from "@/lib/paging";
 import { Icon } from "./icons";
 import { Alert, Badge, Button, Dialog, Field, Input, Select } from "./ui";
 import { BLOOM_LEVELS, useOutcomes } from "@/lib/outcomes";
@@ -14,6 +15,8 @@ type Rule = {
   type: string;
   difficulty: string;
   topic_id?: number | null;
+  /** US-15: as written on the questions. */
+  topic?: string;
   bloom_level?: string;
   co_id?: number | null;
 };
@@ -71,6 +74,7 @@ export type EditableExam = {
     type?: string | null;
     difficulty?: string | null;
     topic_id?: number | null;
+    topic?: string | null;
     bloom_level?: string | null;
     co_id?: number | null;
     /** The outcome's code, kept with the rule by the server. */
@@ -119,6 +123,7 @@ export function ExamForm({
           type: r.type ?? "",
           difficulty: r.difficulty ?? "",
           topic_id: r.topic_id ?? null,
+          topic: r.topic ?? "",
           bloom_level: r.bloom_level ?? "",
           co_id: r.co_id ?? null,
         }))
@@ -140,6 +145,18 @@ export function ExamForm({
     const ids = new Set(outcomeList.data.outcomes.map((o) => o.id));
     setRules((p) => (p.some((r) => r.co_id && !ids.has(r.co_id)) ? p.map((r) => (r.co_id && !ids.has(r.co_id) ? { ...r, co_id: null } : r)) : p));
   }, [outcomeList.data]);
+  // US-15: only suggestions, so the form works without them.
+  const [topics, setTopics] = useState<{ name: string; questions: number }[]>([]);
+  const forPractice = examType === PRACTICE;
+  useEffect(() => {
+    setTopics([]);
+    if (!offeringId) return;
+    let active = true;
+    api<{ name: string; questions: number }[]>(`/institutions/${institutionId}/exams/topics?course_offering_id=${offeringId}&practice=${forPractice}`)
+      .then((rows) => { if (active && Array.isArray(rows)) setTopics(rows); })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, [institutionId, offeringId, forPractice]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -193,7 +210,7 @@ export function ExamForm({
   useEffect(() => {
     if (!supplementary || exams) return;
     let active = true;
-    api<ExamRow[]>(`/institutions/${institutionId}/exams`)
+    getAll<ExamRow>(`/institutions/${institutionId}/exams`)
       .then((rows) => { if (active) setExams(rows); })
       .catch((err) => { if (active) setError(err instanceof Error ? err.message : tr("examForm.couldNotSaveTheExam")); });
     return () => { active = false; };
@@ -256,6 +273,7 @@ export function ExamForm({
         ...(r.type ? { type: r.type } : {}),
         ...(r.difficulty ? { difficulty: r.difficulty } : {}),
         ...(r.topic_id ? { topic_id: r.topic_id } : {}),
+        ...(r.topic?.trim() ? { topic: r.topic.trim() } : {}),
         ...(r.bloom_level ? { bloom_level: r.bloom_level } : {}),
         ...(r.co_id ? { co_id: r.co_id } : {}),
       }));
@@ -515,6 +533,11 @@ export function ExamForm({
 
         <Field label={tr("examForm.blueprintQuestion", { totalQuestions: byRule })} hint={tr("examForm.eachRuleDrawsApprovedQuestions")}>
           <div className="stack gap-2">
+            <datalist id="exam-topics">
+              {topics.map((x) => (
+                <option key={x.name} value={x.name}>{tr("examForm.topicQuestions", { n: x.questions })}</option>
+              ))}
+            </datalist>
             {rules.map((r, i) => (
               <div key={i} className="row gap-2 wrap">
                 <Input
@@ -550,6 +573,15 @@ export function ExamForm({
                   <option value="medium">{tr("examForm.medium")}</option>
                   {!practice && <option value="hard">{tr("examForm.hard")}</option>}
                 </Select>
+                <Input
+                  value={r.topic ?? ""}
+                  maxLength={120}
+                  list="exam-topics"
+                  placeholder={tr("examForm.anyTopic")}
+                  onChange={(e) => changeRules((p) => p.map((x, idx) => (idx === i ? { ...x, topic: e.target.value } : x)))}
+                  aria-label={tr("examForm.ruleTopic", { v: i + 1 })}
+                  style={{ width: 170 }}
+                />
                 <Select
                   value={r.bloom_level ?? ""}
                   onChange={(e) => changeRules((p) => p.map((x, idx) => (idx === i ? { ...x, bloom_level: e.target.value } : x)))}

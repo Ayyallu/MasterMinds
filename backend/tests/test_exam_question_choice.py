@@ -363,3 +363,48 @@ def test_share_out():
     many = list(range(2000))
     held, short = share_out([many, many[:200]], [200, 200])
     assert not short and len(set(held[0]) | set(held[1])) == 400
+
+
+async def test_a_rule_can_ask_for_a_topic(client, sessionmaker, world):
+    """US-15."""
+    c, inst = world, world["inst"].id
+    async with sessionmaker() as s:
+        await _add(s, inst, "Fractions 1", c["cs301"], topics_key=",fractions,")
+        await _add(s, inst, "Fractions 2", c["cs301"], topics_key=",decimals,fractions,")
+        await _add(s, inst, "Fractions hard", c["cs301"], topics_key=",fractions,", difficulty="hard")
+        await _add(s, inst, "Mixed fractions", c["cs301"], topics_key=",mixed fractions,")
+        await _add(s, inst, "Decimals", c["cs301"], topics_key=",decimals,")
+        await _add(s, inst, "Kept for practice", c["cs301"], topics_key=",secret,", practice=True)
+        await _add(s, inst, "Other course", c["cs351"], topics_key=",networks,")
+        await _add(s, inst, "Draft", c["cs301"], topics_key=",drafts,", status="draft")
+        await s.commit()
+    topics = f"{c['base']}/exams/topics?course_offering_id={c['off']}"
+    r = await client.get(topics, headers=c["rao_h"])
+    assert r.json() == [{"name": "decimals", "questions": 2}, {"name": "fractions", "questions": 3},
+                        {"name": "mixed fractions", "questions": 1}]
+    r = await client.get(f"{topics}&practice=true", headers=c["rao_h"])
+    assert r.json() == [{"name": "secret", "questions": 1}]
+
+    rule = {"count": 2, "topic": "  Fractions ", "type": "single_mcq", "difficulty": "easy"}
+    exam = await _create(client, c, _body(c, distribution=[rule, {"count": 1, "topic": "Decimals"}]))
+    assert exam["distribution"][0]["topic"] == "Fractions"
+    assert (await _approve(client, c, exam["id"])).status_code == 200
+    assert sorted((await _pinned(sessionmaker, exam["id"]))[:2]) == ["Fractions 1", "Fractions 2"]
+    assert (await _pinned(sessionmaker, exam["id"]))[2:] == ["Decimals"]
+
+    short = await _create(client, c, _body(c, distribution=[{**rule, "count": 3}]))
+    r = await _approve(client, c, short["id"])
+    assert r.status_code == 400
+    assert 'Easy single-choice questions on "Fractions": needs 3, only 2 approved' in r.json()["detail"]
+    # What a search pattern would mean is only text here.
+    wild = await _create(client, c, _body(c, distribution=[{"count": 1, "topic": "%"}]))
+    assert "only 0 approved" in (await _approve(client, c, wild["id"])).json()["detail"]
+
+
+async def test_topics_only_for_people_who_write_these_exams(client, world):
+    c = world
+    r = await client.get(f"{c['base']}/exams/topics?course_offering_id=999999", headers=c["h"])
+    assert r.status_code == 404
+    iyer = await _headers(client, "iyer@COL1.edu")
+    r = await client.get(f"{c['base']}/exams/topics?course_offering_id={c['off']}", headers=iyer)
+    assert r.status_code == 403

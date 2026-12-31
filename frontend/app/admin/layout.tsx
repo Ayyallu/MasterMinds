@@ -61,6 +61,7 @@ function buildNav(me: Me): NavGroup[] {
           ? [{ href: "/admin/chatbot", label: tr("adminLayout.chatbot"), icon: <Icon.Sparkles size={18} /> }]
           : []),
         { href: "/admin/student-marks", label: tr("studentMarks.title"), icon: <Icon.GraduationCap size={18} /> },
+        { href: "/admin/sign-in", label: tr("ssoAdmin.title"), icon: <Icon.Shield size={18} /> },
         { href: "/admin/languages", label: tr("adminLayout.languages"), icon: <Icon.Globe size={18} /> },
         { href: "/admin/audit", label: tr("adminLayout.auditLog"), icon: <Icon.Shield size={18} /> },
       ],
@@ -73,6 +74,10 @@ function buildNav(me: Me): NavGroup[] {
       items: [
         { href: "/admin/courses", label: tr("adminLayout.courses"), icon: <Icon.Book size={18} /> },
         { href: "/admin/questions", label: tr("adminLayout.questionBank"), icon: <Icon.FileText size={18} /> },
+        // US-26. A reviewer has the same page in a group of its own.
+        ...(hasRole(me, "central_academic_reviewer")
+          ? []
+          : [{ href: "/admin/global", label: tr("adminLayout.globalLibrary"), icon: <Icon.Globe size={18} /> }]),
         { href: "/admin/ai", label: tr("adminLayout.aiGeneration"), icon: <Icon.Sparkles size={18} /> },
         { href: "/admin/exams", label: tr("adminLayout.exams"), icon: <Icon.ClipboardCheck size={18} /> },
         { href: "/admin/results", label: tr("adminLayout.resultsReports"), icon: <Icon.Chart size={18} /> },

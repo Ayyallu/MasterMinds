@@ -5,7 +5,7 @@ Runs against a deterministic API test double, so no demo data is touched.
 from __future__ import annotations
 
 import os
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from playwright.sync_api import Page, expect
 
@@ -53,7 +53,12 @@ class FakeApi:
                 "institution_ids": [INSTITUTION_ID],
             })
         elif path == base and method == "GET":
-            self._ok(route, list(self.exams.values()))
+            # Which exams are shown is decided on the server (US-24).
+            query = parse_qs(urlparse(request.url).query)
+            wanted = query.get("status", [None])[0]
+            self._ok(route, [e for e in self.exams.values() if (
+                e["status"] == wanted if wanted else
+                e["status"] != "archived" or query.get("archived") != ["false"])])
         elif path.startswith(base + "/") and method == "GET":
             exam_id = int(path.rsplit("/", 1)[1])
             self._ok(route, self.exams[exam_id])

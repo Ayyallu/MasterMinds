@@ -12,10 +12,31 @@ typedef QuestionRule = ({
   String? difficulty,
   String? bloom,
   String? outcome,
-  bool topic,
+  String? topic,
   int? topicId,
   int? outcomeId,
 });
+
+typedef ExamTopic = ({String name, int questions});
+
+/// US-15: the topics of the approved questions that an exam of this offering
+/// may use. Empty when the server cannot say: a rule works without one.
+final examTopicsProvider = FutureProvider.autoDispose
+    .family<List<ExamTopic>, ({Staff staff, int offeringId, bool practice})>((ref, key) async {
+      try {
+        return readJsonList(
+          await ref
+              .read(sessionApiProvider)
+              .get(
+                '/institutions/${key.staff.collegeId}/exams/topics',
+                query: {'course_offering_id': '${key.offeringId}', 'practice': '${key.practice}'},
+              ),
+          (j) => (name: j['name']! as String, questions: j['questions']! as int),
+        );
+      } on ApiException {
+        return const [];
+      }
+    });
 
 class ExamDetail extends StaffExam {
   ExamDetail.fromJson(this.json)
@@ -62,7 +83,7 @@ class ExamDetail extends StaffExam {
         difficulty: r['difficulty'] as String?,
         bloom: r['bloom_level'] as String?,
         outcome: r['co_code'] as String?,
-        topic: r['topic_id'] != null,
+        topic: r['topic'] as String?,
         topicId: r['topic_id'] as int?,
         outcomeId: r['co_id'] as int?,
       ),

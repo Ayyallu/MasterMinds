@@ -32,7 +32,7 @@ Multi-tenant online examination platform for schools and colleges.
 
 - **Phase 11 (cross-institution question reuse):** implemented — reduces AI usage by reusing approved questions across institutions. Question versions carry an institution-independent classification (`subject`, `grade_label`, `topics_key`, normalized lower-case). Institution Admin may **opt in per question** to share an **approved, AI-generated** private question: an **anonymous, detached copy** goes to the global library as `in_review` and needs **Central Academic Reviewer** approval (blocked while the question is in an approved/scheduled/live exam; identical text not duplicated). Before generating, staff get a **library-first** check (`/library/matches`) and can **adopt** matching approved global questions so only the shortfall is generated. **Only adopted global questions are eligible for an institution's exam pools** (previously any approved global question could fill a pool regardless of subject); adoptions may map onto the adopter's own topic. Migration `0010_library_reuse`.
 
-- **Latest migration:** `0056_read_scans` (US-135; follows `0055_practice_and_chapters`).
+- **Latest migration:** `0057_sso` (US-53; follows `0056_read_scans`).
 
 **All phases (1 → 11) are implemented and verified.**
 
@@ -242,6 +242,25 @@ Multi-tenant online examination platform for schools and colleges.
 - Each question names chapter and page in `source_section`; the question bank shows it to staff. Jobs return `parts_done`, `parts_total`.
 - UI: "Make questions from whole chapters" in `AiGenerate.tsx`, app `ai_generate.dart`; texts `chapterAi.*`. **Not tried with a real model yet.** No migration. Tests: `tests/test_chapter_questions.py` (one Postgres test; the tests' SQLite has one connection, so no sign of life may run while questions are stored), `frontend/e2e/test_syllabus.py`, `test_ai_queue.py`, `mobile/test/ai_generate_test.dart`.
 
+## Sign-in with Google and Microsoft (US-53, ADR-0009, 2026-12-31)
+- `app/sso.py` (talks to the companies: fixed addresses, PKCE, nonce, signature check), `app/services/sso_service.py` (whose account), `routers/sso.py`, tables `institution_sso`, `external_identities` (migration `0057_sso`). Off without `GOOGLE_CLIENT_ID/SECRET` or `MICROSOFT_CLIENT_ID/SECRET`.
+- **Never creates an account and never trusts an email alone:** Google needs the Workspace domain (`hd`), Microsoft the college's own tenant and `preferred_username` (its `email` claim is never read). The person must be an active member of a college that turned it on for the domain, or a Super Admin / reviewer.
+- The first sign-in connects the company's id of the person; another id with the same address is refused. Every password reset by an administrator calls `sso_service.disconnect`; new ways to take over or empty an account must too.
+- A Super Admin still gives the authenticator code (`POST /auth/sso/second-factor`); `must_change_password` is refused. Tickets are JWTs of their own types, never access tokens.
+- College Admin: `GET /institutions/{id}/sso`, `PUT .../sso/{google|microsoft}` `{domains, tenant_id}`; empty domains = off. Audit `sso.settings_changed`, `auth.login_*` with `method`.
+- UI: buttons in `LoginForm.tsx` (`GET /public/sso?college=`), `/login/sso` (return page), `/admin/sign-in`; `components/SecondFactor.tsx` is shared with the sign-in form; texts `sso.*`, `ssoAdmin.*`. Website only. **Not tried with a real Google or Microsoft account yet.** Tests: `tests/test_sso.py` (faked at the HTTP level, real signatures), `frontend/e2e/test_sso.py`.
+
+## Lists in pages (US-24, 2026-12-31)
+- `app/paging.py`: `page`, `page_size` (50, at most `MAX_ROWS` 200) give `{items, total, page, page_size, next_page}`. `GET /members` (`role` and `status` repeatable, `q`) and `GET /exams` (`q`, `status`, `archived=false`, `course_offering_id`). **Without `page` they return the first 200 rows as a plain list, for app builds from before.** `exam_service.all_exams` is for the server's own counts.
+- Website: `lib/paging.ts` (`usePaged` for a list with search, `getAll` for something to choose from) and `components/Pager.tsx`; app: `getAll` in `staff.dart`. Use them, not a plain request, for every list of people or exams.
+- Tests: `tests/test_paging.py`, `frontend/e2e/test_paging.py`.
+
+## Smaller stories (US-10, US-15, US-26, US-27, 2026-12-31)
+- US-10: `by_topic` in the item analysis, weakest topic first; discrimination from 5 students (thirds below 10, where only a negative value is flagged).
+- US-15: blueprint rules take `topic` (text, compared with `topics_key`); `GET .../exams/topics?course_offering_id=&practice=` suggests topics of questions that may be used.
+- US-26: "Global library" (`/admin/global`) is in the menu of all staff.
+- US-27: every new password uses `NewPassword` (`app/passwords.py`), which refuses the offline list `app/data/common_passwords.txt`; signing in with an old one still works. Tests: `tests/test_common_passwords.py`.
+
 ## Course material for students (US-126, 2026-12-31)
 - `documents.readable_by_students` (default off, migration `0053_material_and_reports`) lets students open the file itself. It is **never** the chatbot's `shared_with_students`: faculty agreed there to answers, not to handing the file out. Works without the chatbot and for scans. `PUT /institutions/{id}/courses/{cid}/syllabus/{did}/reading` `{readable, no_exam_questions}`: same people as upload, 422 without the confirmation, audit `syllabus.opened_to_students` / `syllabus.closed_to_students`.
 - `app/services/material_service.py`, `routers/study.py`: `GET /student/material?institution_id=`, `GET /student/material/{document_id}` (404 for anything the student may not open; 409 with `locked`, `locked_until` during an exam of the course, the rule of the chatbot's exam lock). Every download checks again.
@@ -404,6 +423,7 @@ Multi-tenant online examination platform for schools and colleges.
 - `loadtest/` (Locust 2.48.0, `loadtest/requirements.txt`): `locustfile.py` (students: roll-number login, exam list, start, autosave every `LT_AUTOSAVE_SECONDS` for `LT_AUTOSAVE_MINUTES`, submit once; `LT_STAFF` College Admins load the exam report and dashboard; status-0 requests retried like the browser queue), `report.py` (markdown latency table from `*_stats.csv`). Run logs go to git-ignored `loadtest/out/`.
 - `backend/scripts/seed_loadtest.py`: synthetic college, N students, offering, 40 approved questions, live exam; refuses production and databases without `perf`/`load` in the name; password only in the seed file (mode 600).
 - `backend/scripts/verify_loadtest.py`: proves every acknowledged answer is stored and every started attempt submitted exactly once (counts only; exit 1 on problems).
+- US-55: `loadtest/cluster.py` rehearses several API instances behind a balancer on one computer (requests reach each one, shared sessions and sign-in limit, one close per exam); `report.py --check` compares a run with the pass criteria. The run with 1,000 students on real servers is open.
 - How to run: `loadtest/README.md`. Results and findings (sign-in burst exhausts the pool, argon2 on the event loop, N+1 in attempt output and the student exam list, keep-alive resets): `docs/LOADTEST_BASELINE.md`. No migration.
 
 ## Observability (US-56)

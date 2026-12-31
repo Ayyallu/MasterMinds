@@ -5,6 +5,7 @@
    after saving. */
 import { useState } from "react";
 import { api } from "@/lib/api";
+import { getAll } from "@/lib/paging";
 import { Alert, Button, Dialog, Field, Input, Select, Table, useAsync, useToast } from "./ui";
 import { tr } from "@/lib/i18n";
 
@@ -24,7 +25,7 @@ export function ExtraTimeDialog({
   const base = `/institutions/${institutionId}`;
   const toast = useToast();
   const rows = useAsync<Row[]>(() => api(`${base}/accommodations?student_user_id=${student.user_id}`), [base, student.user_id]);
-  const exams = useAsync<ExamRow[]>(() => api(`${base}/exams`), [base]);
+  const exams = useAsync<ExamRow[]>(() => getAll(`${base}/exams`), [base]);
   const [examId, setExamId] = useState("");
   const [percent, setPercent] = useState("25");
   const [busy, setBusy] = useState(false);

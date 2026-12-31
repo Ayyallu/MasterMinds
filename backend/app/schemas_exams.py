@@ -53,9 +53,17 @@ class DistributionRule(BaseModel):
     type: QuestionType | None = None
     difficulty: Difficulty | None = None
     topic_id: int | None = None
+    # US-15: a topic as it is written on the questions; capitals do not matter.
+    topic: str | None = Field(default=None, max_length=120)
     # US-42: build papers by Bloom's level and Course Outcome.
     bloom_level: BloomLevel | None = None
     co_id: int | None = None
+
+    @field_validator("topic")
+    @classmethod
+    def _topic(cls, value: str | None) -> str | None:
+        # A comma separates topics, so one name never holds any.
+        return " ".join((value or "").replace(",", " ").split()) or None
 
 
 class ExamCreate(BaseModel):
@@ -289,3 +297,13 @@ class ExamOut(BaseModel):
     negative_marking: bool = False
     distribution: list[dict] = Field(default_factory=list)
     chosen_question_ids: list[int] = Field(default_factory=list)
+
+
+class ExamPage(BaseModel):
+    """US-24"""
+
+    items: list[ExamOut]
+    total: int
+    page: int
+    page_size: int
+    next_page: int | None

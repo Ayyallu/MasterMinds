@@ -109,6 +109,17 @@ Map<String, Object?> _analysis({int students = 12}) => {
       'attainment_percent': 25,
     },
   ],
+  'by_topic': [
+    {
+      'topic': 'deadlock',
+      'questions': 1,
+      'marks': 2,
+      'students': 12,
+      'average_percent': 40,
+      'students_at_target': 3,
+      'attainment_percent': 25,
+    },
+  ],
 };
 
 Map<String, Object?> _report(int students) => {
@@ -221,7 +232,9 @@ void main() {
     expect(find.text('Attainment by course outcome (target 60%)'), findsOneWidget);
     expect(find.text('25%'), findsNWidgets(2));
     await scrollTo(tester, find.text('Very hard'));
-    expect(find.text('Check the key'), findsOneWidget);
+    expect(find.text('Check this question'), findsOneWidget);
+    expect(find.text('Score by topic, weakest first', skipOffstage: false), findsOneWidget);
+    expect(find.text('deadlock', skipOffstage: false), findsOneWidget);
     await tapOn(tester, find.text('Show options'));
     await scrollTo(tester, find.text('chosen by 8 (66.7%)'));
     expect(find.bySemanticsLabel(RegExp('Correct answer')), findsWidgets);

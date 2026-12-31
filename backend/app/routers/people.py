@@ -12,6 +12,7 @@ from app.dependencies import require_institution_admin
 from app.schemas import CurrentUser
 from app.email import send_email, templates as email_templates
 from app.models import Institution, User
+from app.paging import PAGE_SIZE
 from app.services import people_service
 from app.services.auth_service import AuthError
 
@@ -34,11 +35,16 @@ async def list_members(
     institution_id: int,
     _: AdminDep,
     session: DbDep,
-    role: Literal["student", "teacher", "institution_admin"] | None = Query(None),
+    role: list[Literal["student", "teacher", "institution_admin"]] | None = Query(None),
     member_status: Literal["pending", "active", "disabled"] | None = Query(None, alias="status"),
-) -> list[dict]:
+    q: str | None = Query(None, max_length=100),
+    page: int | None = Query(None, ge=1, le=100_000),
+    page_size: int = Query(PAGE_SIZE, ge=1),
+) -> list[dict] | dict:
+    """With ``page``: `{items, total, page, page_size, next_page}` (US-24);
+    without it, for older apps, a list of the first 200."""
     return await people_service.list_members(
-        session, institution_id, role=role, status=member_status
+        session, institution_id, roles=role, status=member_status, q=q, page=page, page_size=page_size
     )
 
 

@@ -17,7 +17,7 @@ def _analysis(target: int) -> dict:
     co1 = 50.0 if target <= 60 else 25.0
     return {
         "exam_id": EXAM, "exam_title": "OS CIA-1", "students": 12, "target_percent": target,
-        "average_percent": 62.5, "discrimination_available": True, "min_students_for_discrimination": 10,
+        "average_percent": 62.5, "discrimination_available": True, "min_students_for_discrimination": 5,
         "thresholds": {}, "items": [
             {"no": 1, "version_id": 301, "question_id": 30, "type": "single_mcq", "text": "Which scheduler is preemptive?",
              "marks": 10, "co_id": 1, "co_code": "CO1", "bloom_level": "apply", "students": 12, "answered": 12,
@@ -40,6 +40,12 @@ def _analysis(target: int) -> dict:
         ],
         "by_bloom": [
             {"level": "apply", "label": "Apply", "questions": 1, "marks": 10, "students": 12, "average_percent": 50.0,
+             "students_at_target": 6, "attainment_percent": 50.0},
+        ],
+        "by_topic": [
+            {"topic": "paging", "questions": 1, "marks": 1, "students": 12, "average_percent": 40.0,
+             "students_at_target": 5, "attainment_percent": 41.7},
+            {"topic": "scheduling", "questions": 1, "marks": 10, "students": 12, "average_percent": 50.0,
              "students_at_target": 6, "attainment_percent": 50.0},
         ],
     }
@@ -91,8 +97,14 @@ def test_item_analysis_shows_attainment_and_flags(page: Page) -> None:
     expect(co_row).to_contain_text("6 / 12")
     expect(co_row).to_contain_text("50%")
     q2 = card.get_by_role("row").filter(has_text="What is a page fault?")
-    expect(q2).to_contain_text("Check the key")
+    expect(q2).to_contain_text("Check this question")
     expect(q2).to_contain_text("2 left blank")
+
+    # US-10: the weakest topic comes first.
+    expect(card.get_by_text("Score by topic, weakest first")).to_be_visible()
+    topics = card.get_by_role("table").filter(has_text="scheduling").get_by_role("row")
+    expect(topics.nth(1)).to_contain_text("paging")
+    expect(topics.nth(1)).to_contain_text("40%")
 
     q1 = card.get_by_role("row").filter(has_text="Which scheduler is preemptive?")
     expect(q1.get_by_text("Unused option")).to_be_visible()

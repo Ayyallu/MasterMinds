@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { api } from "@/lib/api";
+import { getAll } from "@/lib/paging";
 import { useMe } from "@/components/SessionProvider";
 import { Icon } from "@/components/icons";
 import { CrudSection, type CrudRow } from "@/components/CrudSection";
@@ -591,7 +592,7 @@ function HodPanel({ institutionId }: { institutionId: number }) {
   const base = `/institutions/${institutionId}`;
   const toast = useToast();
   const depts = useAsync<CrudRow[]>(() => api(`${base}/departments`), [base]);
-  const faculty = useAsync<Member[]>(() => api(`${base}/members?role=teacher&status=active`), [base]);
+  const faculty = useAsync<Member[]>(() => getAll(`${base}/members?role=teacher&status=active`), [base]);
   const [saving, setSaving] = useState<number | null>(null);
 
   async function save(dept: CrudRow, value: string) {

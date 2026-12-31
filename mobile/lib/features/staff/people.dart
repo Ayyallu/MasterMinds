@@ -159,10 +159,14 @@ final invitationsProvider = FutureProvider.autoDispose
 
 typedef StaffMember = ({int id, String name, String? email, List<String> roles, String status});
 
-final staffMembersProvider = FutureProvider.autoDispose.family<List<StaffMember>, Staff>(
-  (ref, staff) async => [
-    for (final m in readJsonList(
-      await ref.read(sessionApiProvider).get('/institutions/${staff.collegeId}/members'),
+final staffMembersProvider = FutureProvider.autoDispose.family<List<StaffMember>, Staff>((ref, staff) async {
+  // By role, so that thousands of students are not loaded to find the staff.
+  final found = <int, StaffMember>{};
+  for (final role in const ['institution_admin', 'teacher']) {
+    final rows = await getAll(
+      ref.read(sessionApiProvider),
+      '/institutions/${staff.collegeId}/members',
+      query: {'role': role},
       (j) => (
         id: j['user_id']! as int,
         name: j['full_name']! as String,
@@ -170,7 +174,10 @@ final staffMembersProvider = FutureProvider.autoDispose.family<List<StaffMember>
         roles: [...(j['roles']! as List<Object?>).cast<String>()],
         status: j['status']! as String,
       ),
-    ))
-      if (m.roles.any((r) => r != 'student')) m,
-  ],
-);
+    );
+    for (final m in rows) {
+      if (m.roles.any((r) => r != 'student')) found[m.id] = m;
+    }
+  }
+  return found.values.toList()..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+});

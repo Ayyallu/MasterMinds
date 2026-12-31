@@ -5,6 +5,7 @@
 
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
+import { getAll } from "@/lib/paging";
 import { hasRole } from "@/lib/session";
 import { useMe } from "@/components/SessionProvider";
 import { Icon } from "@/components/icons";
@@ -131,7 +132,7 @@ function useStaffOptions(institutionId: number) {
   const courses = useAsync<Option[]>(() => api(`${base}/courses`), [base]);
   const terms = useAsync<Option[]>(() => api(`${base}/terms`), [base]);
   const batches = useAsync<BatchRow[]>(() => api(`${base}/batches`), [base]);
-  const members = useAsync<Member[]>(() => api(`${base}/members`), [base]);
+  const members = useAsync<Member[]>(() => getAll(`${base}/members?role=teacher&role=institution_admin&status=active`), [base]);
   const faculty = (members.data ?? []).filter(
     (m) => m.status === "active" && (m.roles.includes("teacher") || m.roles.includes("institution_admin")),
   );

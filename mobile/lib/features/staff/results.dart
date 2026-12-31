@@ -147,6 +147,7 @@ typedef Analysis = ({
   List<AnalysedQuestion> questions,
   List<Attainment> outcomes,
   List<Attainment> bloom,
+  List<Attainment> topics,
 });
 
 /// Only for staff: it shows the right answers.
@@ -156,7 +157,7 @@ final analysisProvider = FutureProvider.autoDispose.family<Analysis, ({ExamKey e
 ) async {
   Iterable<Map<String, Object?>> rows(Object? list) => (list! as List<Object?>).cast();
   Attainment attainment(Map<String, Object?> r) => (
-    name: r['code'] as String? ?? (r['level'] == null ? null : r['level']! as String),
+    name: (r['code'] ?? r['level'] ?? r['topic']) as String?,
     about: r['description'] as String?,
     questions: r['questions']! as int,
     average: r['average_percent'] as num?,
@@ -200,6 +201,8 @@ final analysisProvider = FutureProvider.autoDispose.family<Analysis, ({ExamKey e
       ],
       outcomes: [for (final r in rows(j['by_co'])) attainment(r)],
       bloom: [for (final r in rows(j['by_bloom'])) attainment(r)],
+      // US-10; an older server does not send them.
+      topics: [for (final r in rows(j['by_topic'] ?? const <Object?>[])) attainment(r)],
     ),
   );
 });

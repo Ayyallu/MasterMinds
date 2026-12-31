@@ -7,6 +7,7 @@ because they look at each one.
 from __future__ import annotations
 
 import random
+from collections import Counter
 
 from sqlalchemy import Select, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -26,6 +27,7 @@ from app.models import (
     QuestionVersion,
 )
 from app.services.auth_service import AuthError
+from app.services.question_service import normalize_label, topics_from_key
 
 PAGE_SIZE = 20
 
@@ -107,6 +109,9 @@ def matching(stmt: Select, rule: dict) -> Select:
             (QuestionVersion.topic_id == rule["topic_id"])
             | (GlobalAdoption.topic_id == rule["topic_id"])
         )
+    if rule.get("topic"):
+        stmt = stmt.where(QuestionVersion.topics_key.contains(
+            f",{normalize_label(rule['topic'])},", autoescape=True))
     return stmt
 
 
@@ -256,6 +261,24 @@ async def check(session: AsyncSession, exam: Exam) -> None:
         )
     if len(usable) != len(ids):
         raise AuthError("Choose questions of this college", 422)
+
+
+async def topics(session: AsyncSession, institution_id: int, current, offering_id: int, *, practice: bool) -> list[dict]:
+    """US-15: the topics on the questions that this offering's exams may draw."""
+    from app.services import exam_service
+
+    off = await session.get(CourseOffering, offering_id)
+    if off is None or off.institution_id != institution_id:
+        raise AuthError("Course offering not found in this college", 404)
+    await exam_service._check_author_scope(
+        session, current, institution_id, off.id, off.legacy_class_group_id)
+    keys = (await session.scalars(
+        pool(institution_id, course_id=off.course_id, practice=practice)
+        .where(QuestionVersion.topics_key.is_not(None))
+        .with_only_columns(QuestionVersion.topics_key)
+    )).all()
+    found = Counter(t for key in keys for t in topics_from_key(key))
+    return [{"name": t, "questions": n} for t, n in sorted(found.items())]
 
 
 def _short(text: str) -> str:

@@ -13,6 +13,7 @@ from pydantic import EmailStr, TypeAdapter, ValidationError
 
 from app.db import SessionLocal
 from app.models import Role, RoleName, User, UserRole, UserStatus
+from app.passwords import TOO_COMMON, is_common
 from app.security import hash_password
 
 
@@ -75,6 +76,8 @@ def main() -> None:
         raise SystemExit("Email and full name are required.")
     if len(password) < 12:
         raise SystemExit("Use a password with at least 12 characters.")
+    if is_common(password):
+        raise SystemExit(TOO_COMMON + ".")
     if password != confirmation:
         raise SystemExit("Passwords do not match.")
     asyncio.run(create_super_admin(email, full_name, password))

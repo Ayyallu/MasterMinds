@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from typing import NamedTuple
 
-from sqlalchemy import and_, delete, or_, select
+from sqlalchemy import Select, and_, delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import EXAM_LOCK
@@ -20,9 +21,11 @@ from app.models import (
     GradeLevel,
     Institution,
     QuestionVersion,
+    ResultReleaseRule,
     RoleName,
     Term,
 )
+from app.paging import PAGE_SIZE, page_of
 from app.schemas import CurrentUser
 from app.schemas_exams import PRACTICE, SKILL_TEST
 from app.services.auth_service import AuthError, record_audit
@@ -74,6 +77,13 @@ def _is_admin(current: CurrentUser) -> bool:
 
 
 HOD_OUTSIDE_DEPARTMENT = "You can only approve or reject exams of the department you head"
+
+
+class ExamRow(NamedTuple):
+    exam: Exam
+    class_group: str | None
+    offering: str | None
+    department_id: int | None
 
 
 async def exam_department_id(session: AsyncSession, exam: Exam) -> int | None:
@@ -189,6 +199,8 @@ def _describe_rule(rule: dict) -> str:
     if rule.get("topic_id"):
         text += " on the chosen topic"
     text = text.capitalize()
+    if rule.get("topic"):
+        text += f' on "{rule["topic"]}"'
     if rule.get("bloom_level"):
         text += f" at Bloom's level {str(rule['bloom_level']).capitalize()}"
     if rule.get("co_code"):
@@ -285,14 +297,17 @@ async def _load_exam(
     return exam
 
 
-async def list_exams(
-    session: AsyncSession, institution_id: int, current: CurrentUser
-) -> list[tuple[Exam, str | None, str | None]]:
-    """Admins see every exam; faculty see their own and those of offerings they teach."""
+async def _visible_exams(
+    session: AsyncSession, institution_id: int, current: CurrentUser, course_offering_id: int | None = None
+) -> Select:
+    """`ExamRow`s of the exams this person sees, newest first: admins every
+    exam, faculty their own and those of offerings they teach."""
     stmt = (
-        select(Exam, ClassGroup.name, CourseOffering.name)
+        select(Exam, ClassGroup.name, CourseOffering.name, Course.department_id)
         .outerjoin(ClassGroup, ClassGroup.id == Exam.class_group_id)
         .outerjoin(CourseOffering, CourseOffering.id == Exam.course_offering_id)
+        # The offering's course first, as in exam_department_id.
+        .outerjoin(Course, Course.id == func.coalesce(CourseOffering.course_id, Exam.course_id))
         .where(Exam.institution_id == institution_id)
         .order_by(Exam.id.desc())
     )
@@ -301,11 +316,52 @@ async def list_exams(
         if current.hod_department_ids:
             scope = or_(scope, hod_exam_filter(current))
         stmt = stmt.where(scope)
-    rows = (await session.execute(stmt)).all()
-    # In one order everywhere, because each may lock its exam.
-    for exam in sorted((e for e, _, _ in rows), key=lambda e: e.id):
+    if course_offering_id is not None:
+        stmt = stmt.where(Exam.course_offering_id == course_offering_id)
+    # The clock may have moved exams on since they were last read, and the
+    # filter below goes by status. In one order everywhere, because each may
+    # lock its exam.
+    now = _utcnow()
+    for exam in (await session.scalars(
+        stmt.with_only_columns(Exam).order_by(None).order_by(Exam.id).where(or_(
+            and_(Exam.status == ExamStatus.scheduled.value, Exam.start_at <= now),
+            and_(Exam.status == ExamStatus.live.value, Exam.end_at <= now),
+            and_(Exam.status == ExamStatus.closed.value, or_(
+                Exam.result_release_rule == ResultReleaseRule.after_close.value,
+                Exam.results_published.is_(True))),
+        ))
+    )).all():
         await _sync_and_release(session, exam)
-    return [(exam, cg_name, off_name) for exam, cg_name, off_name in rows]
+    await session.flush()
+    return stmt
+
+
+async def all_exams(session: AsyncSession, institution_id: int, current: CurrentUser) -> list[ExamRow]:
+    """For counting; a list for a person goes in pages (`list_exams`)."""
+    stmt = await _visible_exams(session, institution_id, current)
+    return [ExamRow(*row) for row in (await session.execute(stmt)).all()]
+
+
+async def list_exams(
+    session: AsyncSession, institution_id: int, current: CurrentUser, *,
+    q: str | None = None, status: str | None = None, archived: bool = True,
+    course_offering_id: int | None = None, page: int | None = None, page_size: int = PAGE_SIZE,
+) -> tuple[list[ExamRow], dict | None]:
+    """``q`` looks in the title and the names of the offering and section;
+    ``archived`` False leaves archived exams out unless ``status`` asks for them."""
+    stmt = await _visible_exams(session, institution_id, current, course_offering_id)
+    if status:
+        stmt = stmt.where(Exam.status == status)
+    elif not archived:
+        stmt = stmt.where(Exam.status != ExamStatus.archived.value)
+    words = " ".join((q or "").split()).lower()
+    if words:
+        stmt = stmt.where(or_(*[
+            func.lower(column).contains(words, autoescape=True)
+            for column in (Exam.title, CourseOffering.name, ClassGroup.name)
+        ]))
+    stmt, pages = await page_of(session, stmt, page, page_size)
+    return [ExamRow(*row) for row in (await session.execute(stmt)).all()], pages
 
 
 async def ensure_can_view(

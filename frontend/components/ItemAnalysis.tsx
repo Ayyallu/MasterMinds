@@ -23,10 +23,13 @@ type Attainment = {
 };
 type CoRow = Attainment & { co_id: number | null; code: string | null; description: string };
 type BloomRow = Attainment & { level: string | null; label: string };
+type TopicRow = Attainment & { topic: string | null };
 export type Analysis = {
   exam_id: number; students: number; target_percent: number; average_percent: number | null;
   discrimination_available: boolean; min_students_for_discrimination: number;
   items: Item[]; by_co: CoRow[]; by_bloom: BloomRow[];
+  /** US-10: weakest first; an older API does not send it. */
+  by_topic?: TopicRow[];
 };
 
 export const ANALYSABLE = ["closed", "results_pending", "published", "archived"];
@@ -40,11 +43,11 @@ function pct(v: number | null) {
   return v === null ? "-" : `${v}%`;
 }
 
-function AttainmentTable({ first, rows }: { first: string; rows: Array<CoRow | BloomRow> }) {
+function AttainmentTable({ first, rows }: { first: string; rows: Array<CoRow | BloomRow | TopicRow> }) {
   return (
     <Table columns={[first, tr("itemAnalysis.questions"), tr("itemAnalysis.average"), tr("itemAnalysis.reachedTarget"), tr("itemAnalysis.attainment")]}>
       {rows.map((r, i) => {
-        const name = "code" in r ? r.code : r.level ? r.label : null;
+        const name = "topic" in r ? r.topic : "code" in r ? r.code : r.level ? r.label : null;
         return (
           <tr key={i}>
             <td title={"description" in r ? r.description : undefined}>
@@ -154,6 +157,12 @@ export function ItemAnalysis({ base, title }: { base: string; title: string }) {
                 <h3 style={{ margin: 0, fontSize: "0.95rem" }}>{tr("itemAnalysis.byBloom")}</h3>
                 <AttainmentTable first={tr("itemAnalysis.level")} rows={data.by_bloom} />
               </div>
+              {(data.by_topic ?? []).some((r) => r.topic) && (
+                <div className="stack gap-2">
+                  <h3 style={{ margin: 0, fontSize: "0.95rem" }}>{tr("itemAnalysis.byTopic")}</h3>
+                  <AttainmentTable first={tr("itemAnalysis.topic")} rows={data.by_topic!} />
+                </div>
+              )}
             </div>
             <h3 style={{ margin: 0, fontSize: "0.95rem" }}>{tr("itemAnalysis.questionsHeading")}</h3>
             <Table columns={["#", tr("itemAnalysis.question"), tr("itemAnalysis.tags"), tr("itemAnalysis.correct"),
