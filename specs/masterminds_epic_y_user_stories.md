@@ -13,6 +13,7 @@ Owner request (2026-12-31), collected in `specs/discussion_notes.md`. **Status: 
 Steps 1 and 2 need no OCR and can be released first.
 
 **For all stories**
+- Chapters and their approved questions belong to the college's course and are used again in later semesters for new students.
 - Questions made by AI still need review and approval before use.
 - The correct answers of a marked exam are never shown to students.
 - Lines marked "Proposed" were not said by the owner. They are defaults to change.

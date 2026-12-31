@@ -74,3 +74,11 @@ Open points for the story:
 Owner: when a chapter is uploaded and questions are generated, ask the user how many. If they want 100 or 200 questions for a chapter, generate that many.
 
 Added to US-136.
+
+## 8. Reuse for new students (2026-12-31)
+
+Owner: once these are kept for a college, they can be used again and again. New students come next semester and the same questions can be used for them.
+
+Today (checked in the code): questions belong to the college and course, not to a batch, so they can already be reused. A marked exam's rule always takes the first matching questions (oldest first), so with a large bank the same ones are picked every time and the rest are only used if chosen by hand.
+
+Open point: should rules pick at random, or prefer questions not used before?
