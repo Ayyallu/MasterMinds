@@ -17,3 +17,13 @@ Open points for the story:
 - Let AI generation make questions "for practice", marked automatically.
 - Whether the mark can be removed once set (students may have seen the answer).
 - What happens to marked exams that already hold such a question.
+
+## 2. Practice questions are easy or medium (2026-12-31)
+
+Owner: practice questions should be generated at low or medium level, never hard.
+
+Today: nothing limits the difficulty of practice questions.
+
+Open points for the story:
+- Does "never hard" also stop staff from marking an existing hard question "Allowed in practice", or from writing one for practice?
+- What happens to hard questions already marked for practice.
