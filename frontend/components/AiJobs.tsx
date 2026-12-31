@@ -136,7 +136,7 @@ export function JobList({
         onClose={() => setCancelling(null)}
         onConfirm={() => cancelling && void change(cancelling, "cancel")}
         title={tr("aiJobs.cancelTitle")}
-        message={tr(cancelling?.status === "running" ? "aiJobs.cancelRunning" : "aiJobs.cancelWaiting")}
+        message={tr(cancelling?.parts_total ? "chapterAi.cancel" : cancelling?.status === "running" ? "aiJobs.cancelRunning" : "aiJobs.cancelWaiting")}
         confirmLabel={tr("aiJobs.cancelConfirm")}
         tone="danger"
         loading={busy}
@@ -150,12 +150,15 @@ function JobRow({ job, open, busy, href, onCancel, onRetry }: {
 }) {
   const now = state(job);
   const done = Math.min(job.done_count ?? 0, job.requested_count);
+  const parts = job.parts_total
+    ? tr("chapterAi.parts", { done: job.parts_done ?? 0, total: job.parts_total })
+    : null;
   const line =
     job.status === "pending"
       ? job.ahead ? tr("aiJobs.ahead", { n: job.ahead }) : tr("aiJobs.next")
       : job.status === "running"
         ? tr("aiJobs.progress", { done, total: job.requested_count })
-        : job.status === "completed"
+        : job.status === "completed" || job.stored_count > 0
           ? tr("aiJobs.stored", { stored: job.stored_count, total: job.requested_count })
           : null;
   return (
@@ -171,6 +174,7 @@ function JobRow({ job, open, busy, href, onCancel, onRetry }: {
           job.created_at && new Date(job.created_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }),
           job.mine === false && job.requested_by_name,
           line,
+          job.status !== "pending" && parts,
         ].filter(Boolean).join(" · ")}
       </span>
       {job.status === "running" && (
@@ -189,7 +193,7 @@ function JobRow({ job, open, busy, href, onCancel, onRetry }: {
           </Link>
         )}
         {job.can_cancel && <Button size="sm" variant="secondary" onClick={onCancel}>{tr("aiJobs.cancel")}</Button>}
-        {job.can_retry && <Button size="sm" variant="secondary" disabled={busy} onClick={onRetry}>{tr("aiJobs.retry")}</Button>}
+        {job.can_retry && <Button size="sm" variant="secondary" disabled={busy} onClick={onRetry}>{tr(job.stored_count > 0 ? "chapterAi.rest" : "aiJobs.retry")}</Button>}
       </div>
       {job.status === "completed" && (
         <details open={open}>

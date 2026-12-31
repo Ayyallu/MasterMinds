@@ -25,6 +25,8 @@ type AiStatus = { provider: string; model: string; configured: boolean; source?:
 
 /** Max pool size per request — mirrors the backend's AI_MAX_POOL_SIZE default. */
 const MAX_COUNT = 50;
+/** US-136: for whole chapters, which are sent part by part. */
+const MAX_CHAPTER_COUNT = 200;
 
 export type Job = {
   id: number;
@@ -49,6 +51,9 @@ export type Job = {
   done_count?: number;
   ahead?: number | null;
   partial?: boolean;
+  /** US-136: a request for whole chapters; its finished parts are kept. */
+  parts_done?: number | null;
+  parts_total?: number | null;
   cancelling?: boolean;
   can_cancel?: boolean;
   can_retry?: boolean;
@@ -153,6 +158,8 @@ export function GenerateForm({
     setSyllabi(null);
     setDocId("");
     setSectionIds([]);
+    setChapterIds(null);
+    setCount((n) => Math.min(MAX_COUNT, n));
     if (!offeringsPath || !courseId) return;
     let live = true;
     api<SyllabusList>(offeringsPath.replace(/\/offerings$/, `/courses/${courseId}/syllabus`))
@@ -164,6 +171,16 @@ export function GenerateForm({
   }, [offeringsPath, courseId]);
   const readySyllabi = syllabi?.documents.filter((d) => d.text_status === "ready") ?? [];
   const doc = readySyllabi.find((d) => String(d.id) === docId) ?? null;
+  // US-136: whole chapters instead of chosen pages; null = off.
+  const [chapterIds, setChapterIds] = useState<number[] | null>(null);
+  const maxCount = chapterIds ? MAX_CHAPTER_COUNT : MAX_COUNT;
+  const partlyRead = readySyllabi.filter((d) => chapterIds?.includes(d.id) && (d.unread_pages?.length ?? 0) > 0);
+  function toggleChapters(on: boolean) {
+    setDocId("");
+    setSectionIds([]);
+    setChapterIds(on ? [] : null);
+    setCount((n) => (on ? 100 : Math.min(MAX_COUNT, n)));
+  }
   const maxChars = syllabi?.max_chars ?? 0;
   const chosenChars = doc ? doc.sections.filter((s) => sectionIds.includes(s.id)).reduce((a, s) => a + s.char_count, 0) : 0;
   function chooseDoc(id: string) {
@@ -200,12 +217,13 @@ export function GenerateForm({
 
   function requestProblem(): string | null {
     if (mixed && mixTotal === 0) return tr("aiGenerate.chooseAQuestionTypeAnd");
-    if (mixed && mixTotal > MAX_COUNT) return `A request can have up to ${MAX_COUNT} questions`;
+    if (mixed && mixTotal > maxCount) return tr("chapterAi.tooMany", { n: maxCount });
     if (useSplit) {
       const bad = levels.some((d) => !/^\d{1,3}$/.test(split[d].trim()) || Number(split[d]) > 100);
       if (bad || splitTotal !== 100) return tr("aiGenerate.theDifficultySplitMustAdd");
     }
     if (outcomes.length > 0 && coIds.length === 0) return tr("aiGenerate.tickAtLeastOneCourse");
+    if (chapterIds?.length === 0) return tr("chapterAi.tickOne");
     if (doc && sectionIds.length === 0) return tr("aiGenerate.tickThePagesOrSections");
     if (doc && chosenChars > maxChars)
       return tr("aiGenerate.choosePagesOrSectionsThat", { v: maxChars.toLocaleString("en-IN") });
@@ -237,7 +255,7 @@ export function GenerateForm({
   }, [institutionId]);
 
   // The library knows subjects, not mixes, pages or practice questions.
-  const libraryFirst = !!libraryBase && !!subject.trim() && !mixed && !doc && !forPractice;
+  const libraryFirst = !!libraryBase && !!subject.trim() && !mixed && !doc && !chapterIds && !forPractice;
 
   const unanswered = useRef<{ asked: string; key: string } | null>(null);
 
@@ -260,6 +278,7 @@ export function GenerateForm({
       ...(doc
         ? { document_id: doc.id, ...(sectionIds.length < doc.sections.length ? { section_ids: sectionIds } : {}) }
         : {}),
+      ...(chapterIds ? { document_ids: chapterIds } : {}),
     };
     // Whether a request arrived is unknown after a lost connection. The same
     // request then keeps its key, so the server makes and charges it once.
@@ -371,7 +390,7 @@ export function GenerateForm({
                     id={`mix-${t.value}`}
                     type="number"
                     min={0}
-                    max={MAX_COUNT}
+                    max={maxCount}
                     value={mixCounts[t.value]}
                     onChange={(e) => setMixCounts({ ...mixCounts, [t.value]: e.target.value })}
                     style={{ width: 100 }}
@@ -380,7 +399,7 @@ export function GenerateForm({
               ))}
             </div>
             <span className="muted text-sm" data-testid="mix-total">
-              {tr("aiGenerate.totalOfUpToQuestions", { mixTotal, MAX_COUNT })}
+              {tr("aiGenerate.totalOfUpToQuestions", { mixTotal, MAX_COUNT: maxCount })}
             </span>
           </fieldset>
         ) : (
@@ -394,8 +413,8 @@ export function GenerateForm({
                 ))}
               </Select>
             </Field>
-            <Field label={tr("aiGenerate.count")} hint={`1–${MAX_COUNT}`}>
-              <Input type="number" min={1} max={MAX_COUNT} value={count} onChange={(e) => setCount(Math.min(MAX_COUNT, Math.max(1, Number(e.target.value) || 1)))} aria-label={tr("aiGenerate.count")} style={{ width: 100 }} />
+            <Field label={tr("aiGenerate.count")} hint={`1–${maxCount}`}>
+              <Input type="number" min={1} max={maxCount} value={count} onChange={(e) => setCount(Math.min(maxCount, Math.max(1, Number(e.target.value) || 1)))} aria-label={tr("aiGenerate.count")} style={{ width: 100 }} />
             </Field>
             {!useSplit && (
               <Field label={tr("aiGenerate.difficulty")}>
@@ -475,6 +494,30 @@ export function GenerateForm({
           </fieldset>
         )}
         {courseId && readySyllabi.length > 0 && (
+          <label className="row gap-2 text-sm">
+            <input type="checkbox" checked={chapterIds !== null} onChange={(e) => toggleChapters(e.target.checked)} />{" "}{tr("chapterAi.use")}
+          </label>
+        )}
+        {chapterIds && (
+          <fieldset className="stack gap-2" style={{ border: 0, padding: 0, margin: 0 }}>
+            <legend className="text-sm strong">{tr("chapterAi.chapters")}</legend>
+            <p className="muted text-sm" style={{ margin: 0 }}>{tr("chapterAi.hint", { n: MAX_CHAPTER_COUNT })}</p>
+            {readySyllabi.map((d) => (
+              <label key={d.id} className="row gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={chapterIds.includes(d.id)}
+                  onChange={() => setChapterIds((ids) => (ids?.includes(d.id) ? ids.filter((i) => i !== d.id) : [...(ids ?? []), d.id]))}
+                />
+                <span className="break-any">{d.title}</span>
+              </label>
+            ))}
+            {partlyRead.length > 0 && (
+              <Alert tone="warning">{tr("chapterAi.unread", { titles: partlyRead.map((d) => d.title).join(", ") })}</Alert>
+            )}
+          </fieldset>
+        )}
+        {courseId && readySyllabi.length > 0 && !chapterIds && (
           <Field label={tr("aiGenerate.syllabusOptional")} hint={tr("aiGenerate.questionsAreWrittenOnlyFrom")}>
             <Select value={docId} onChange={(e) => chooseDoc(e.target.value)} aria-label={tr("aiGenerate.syllabus")}>
               <option value="">{tr("aiGenerate.doNotUseASyllabus")}</option>

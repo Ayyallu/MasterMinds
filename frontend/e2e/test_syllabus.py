@@ -152,6 +152,35 @@ def test_long_syllabus_needs_pages_picked_before_generating(page: Page) -> None:
     assert post["document_id"] == 61 and sorted(post["section_ids"]) == [1, 3] and post["course_id"] == COURSE
 
 
+def test_questions_from_whole_chapters(page: Page) -> None:
+    """US-136: up to 200 questions from ticked chapters."""
+    api = FakeApi()
+    part = {**CHAPTER, "text_status": "ready", "total_chars": 5000, "sections": [_section(9, 1, 5000)], "unread_pages": [2]}
+    api.docs = [part, LONG, {**CHAPTER, "id": 72, "title": "Chapter 2: Scan", "chapter_no": 2}]
+    page.set_viewport_size({"width": 375, "height": 900})
+    _open(page, api, "/admin/ai")
+    page.get_by_label("Course", exact=True).select_option(label="CS301 - Operating Systems")
+    count = page.get_by_label("Count", exact=True)
+    page.get_by_label("Make questions from whole chapters").check()
+    expect(count).to_have_value("100")
+    expect(page.get_by_label("Syllabus", exact=True)).to_have_count(0)
+    expect(page.get_by_text("Chapter 2: Scan")).to_have_count(0)  # its text is not read yet
+    page.get_by_role("button", name="Generate", exact=True).click()
+    expect(page.get_by_text("Tick at least one chapter")).to_be_visible()
+    page.get_by_label("Chapter 1: Processes").check()
+    expect(page.get_by_text("Some scanned pages are not read yet and are left out: Chapter 1: Processes")).to_be_visible()
+    page.get_by_label("CS301 syllabus").check()
+    count.fill("200")
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    assert_accessible(page, "questions from chapters")
+    page.get_by_role("button", name="Generate", exact=True).click()
+    expect(page.get_by_text("Your request is in the queue.")).to_be_visible()
+    post = next(b for _, p, b in api.calls if p.endswith("/ai/generate"))
+    assert (post["document_ids"], post["count"]) == ([71, 61], 200) and "document_id" not in post
+    page.get_by_label("Make questions from whole chapters").uncheck()
+    expect(count).to_have_value("50")
+
+
 def test_a_textbook_chapter_by_chapter(page: Page) -> None:
     """US-134"""
     api = FakeApi()

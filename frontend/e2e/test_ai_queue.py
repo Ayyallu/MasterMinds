@@ -139,6 +139,29 @@ def test_cancel_and_try_again(page: Page) -> None:
     assert [p for p, _ in api.sent] == [f"{BASE}/jobs/2/cancel", f"{BASE}/jobs/2/retry"]
 
 
+def test_parts_of_a_chapter(page: Page) -> None:
+    """US-136: finished parts are kept, and only the rest is made again."""
+    parts = {"requested_count": 100, "parts_total": 5}
+    api = FakeApi([
+        job(1, "running", stored_count=40, done_count=45, parts_done=2, **parts),
+        job(2, "completed", stored_count=60, partial=True, can_retry=True, parts_done=3,
+            error="Part 4 of 5 (Chapter 2, Page 3) could not be made", **parts)])
+    _open(page, api)
+    row = page.get_by_test_id("job-1")
+    expect(row).to_contain_text("45 of 100")
+    expect(row).to_contain_text("2 of 5 parts done")
+    row.get_by_role("button", name="Cancel request").click()
+    dialog = page.get_by_role("dialog")
+    expect(dialog).to_contain_text("Questions of finished parts are kept.")
+    dialog.get_by_role("button", name="Cancel", exact=True).click()
+    row = page.get_by_test_id("job-2")
+    expect(row).to_contain_text("60 of 100 stored")
+    expect(row).to_contain_text("Part 4 of 5")
+    row.get_by_role("button", name="Make the rest").click()
+    expect(page.get_by_test_id("job-60")).to_contain_text("Waiting")
+    assert [p for p, _ in api.sent] == [f"{BASE}/jobs/2/retry"]
+
+
 def test_question_bank_shows_one_request(page: Page) -> None:
     api = FakeApi([])
     _open(page, api, "/admin/questions?job=3")

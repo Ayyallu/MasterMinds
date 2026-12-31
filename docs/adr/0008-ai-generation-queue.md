@@ -78,3 +78,7 @@ Use the table `generation_jobs` as the queue, and let the API processes work it 
   30 minutes per job are constants in the code.
 - `seen_at` is for the note "AI requests finished" on the home screen; it goes when the person opens the list.
 - Not measured with a real AI company and its limits.
+
+## Addition (US-136, 2026-12-31)
+
+A request for whole chapters is worked on part by part and stores its questions after each part, in one transaction with how far it is (`params["parts"]`). A restart goes on with the next part, so the rule "a job never leaves its questions twice" still holds.

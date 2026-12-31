@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import math
 import re
+from collections import Counter
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 
@@ -30,6 +31,7 @@ from app.models import (
     QuestionStatus,
     QuestionVersion,
 )
+from app.schemas_ai import MAX_REQUEST_QUESTIONS
 from app.schemas_questions import QuestionCreate
 from app.services import ai_budget_service, outcome_service
 from app.services.auth_service import AuthError, record_audit
@@ -141,7 +143,7 @@ def _tag_source(raw: dict, sources: list[dict]) -> dict | None:
         if len(sources) != 1:
             return None
         match = sources[0]
-    out["_source_label"] = match["label"]
+    out["_source"] = match
     return out
 
 
@@ -199,25 +201,32 @@ async def ask(
     document_id: int | None = None,
     request: dict | None = None,
     for_practice: bool = False,
+    chapters=None,
 ) -> GenerationJob:
     """Hold the cost and save the job as waiting; nothing is sent to the AI.
     `spec` describes the whole request (its count is the total); `parts`
     (US-41) are its (type, difficulty, count) pieces. `mix` holds the request's
     mix and difficulty split for the job record, plus `label` for messages.
-    `request` is what a worker needs to do it later. The caller commits."""
-    if spec.count < 1 or spec.count > _settings.ai_max_pool_size:
-        raise AuthError(
-            f"Pool size must be between 1 and {_settings.ai_max_pool_size}", 400
-        )
+    `request` is what a worker needs to do it later. `chapters` (US-136) are
+    the parts of a request for whole chapters. The caller commits."""
+    most = MAX_REQUEST_QUESTIONS if chapters else _settings.ai_max_pool_size
+    if spec.count < 1 or spec.count > most:
+        raise AuthError(f"Pool size must be between 1 and {most}", 400)
 
     # US-37: hold the estimated cost against the college's month first. This
     # refuses (with no provider call) when the budget cannot cover it.
+    from app.services import chapter_service  # it uses this module
+
     reservation = None
     if not is_global and institution_id is not None:
         try:
             reservation = await ai_budget_service.reserve(
-                session, institution_id=institution_id, provider=provider, count=spec.count,
-                extra_input_tokens=source_tokens(parts or [spec]),
+                session, institution_id=institution_id, provider=provider,
+                # US-136: all parts, and the tries that replace duplicates.
+                count=chapters.state["limit"] if chapters else spec.count,
+                extra_input_tokens=(
+                    chapter_service.source_tokens(chapters) if chapters else source_tokens(parts or [spec])
+                ),
             )
         except AuthError as exc:
             # US-41: the estimate covers the whole mix, and so does the refusal.
@@ -250,6 +259,10 @@ async def ask(
             **({"document_id": document_id,
                 "sections": [s["label"] for s in spec.sources],
                 "source_chars": sum(len(s["text"]) for s in spec.sources)} if spec.sources else {}),
+            **({"document_ids": sorted({s.document_id for part in chapters.parts for s in part}),
+                "chapters": chapters.titles,
+                "source_chars": sum(s.chars for part in chapters.parts for s in part),
+                "parts": chapters.state} if chapters else {}),
             **({"mix": mix.get("mix"), "difficulty_split": mix.get("difficulty_split")} if mix else {}),
         },
         idempotency_key=idempotency_key,
@@ -351,6 +364,119 @@ async def end(
     await session.flush()
 
 
+async def store_replies(
+    session: AsyncSession,
+    job: GenerationJob,
+    results: list[tuple[GenerationSpec, GenerationResult]],
+    *,
+    spec: GenerationSpec,
+    outcome_ids: dict[str, int] | None = None,
+    document_id: int | None = None,
+    for_practice: bool = False,
+    same_type: bool = True,
+    same_difficulty: bool = True,
+    room: Counter | None = None,
+) -> Counter:
+    """Check the candidates and store the good ones for review; the counts are
+    added to the job. ``room`` is how many are still wanted per (type,
+    difficulty). Returns how many were stored of each."""
+    seen = await existing_texts(session, job.institution_id, job.is_global)
+    model = results[-1][1].model
+    kept: Counter = Counter()
+    by: dict[str, Counter] = {k: Counter() for k in ("type", "difficulty", "bloom", "co", "source")}
+    codes = {i: c for c, i in (outcome_ids or {}).items()}
+    for part, raw in ((part, raw) for part, res in results for raw in res.candidates):
+        if same_type:
+            # US-41: each part is held to the type (and difficulty) it asked for.
+            if not isinstance(raw, dict) or raw.get("type", part.question_type) != part.question_type:
+                job.rejected_count += 1
+                continue
+            if same_difficulty:
+                raw = {**raw, "difficulty": part.difficulty}
+        tagged = _tag_candidate(raw, outcome_ids or {})
+        if tagged is not None:
+            tagged = _tag_source(tagged, part.sources)
+        if tagged is None:
+            job.rejected_count += 1
+            continue
+        source = tagged.pop("_source", None)
+        try:
+            validated = QuestionCreate(**tagged)
+        except (ValidationError, TypeError):
+            job.rejected_count += 1
+            continue
+        if for_practice and validated.difficulty == Difficulty.hard:
+            job.rejected_count += 1  # US-133
+            continue
+        norm = _normalize(validated.text)
+        if norm in seen:
+            job.duplicate_count += 1
+            continue
+        kind = (validated.type.value, validated.difficulty.value)
+        if room is not None and kept[kind] >= room[kind]:
+            continue
+        seen.add(norm)
+        await _store_candidate(
+            session,
+            institution_id=job.institution_id,
+            is_global=job.is_global,
+            actor_id=job.requested_by_user_id,
+            data=validated,
+            provider_name=job.provider,
+            model=model,
+            job_id=job.id,
+            spec=spec,
+            course_id=job.course_id,
+            source_document_id=source.get("document_id", document_id) if source else None,
+            source_section=source["label"] if source else None,
+            for_practice=for_practice,
+        )
+        job.stored_count += 1
+        kept[kind] += 1
+        by["type"][kind[0]] += 1
+        by["difficulty"][kind[1]] += 1
+        if source:
+            by["source"][source.get("group") or source["label"]] += 1
+        if validated.bloom_level:
+            by["bloom"][validated.bloom_level.value] += 1
+        if validated.co_id:
+            by["co"][codes[validated.co_id]] += 1
+
+    before = job.params or {}
+    job.params = {**before, **{
+        f"stored_by_{k}": dict(Counter(before.get(f"stored_by_{k}", {})) + counts)
+        for k, counts in by.items() if counts or k in ("type", "difficulty")
+    }}
+    return kept
+
+
+async def complete(session: AsyncSession, job: GenerationJob, *, error: str | None, usage: dict) -> None:
+    """Finish a job that left questions, and charge it."""
+    job.error = (error or "")[:500] or None
+    job.status = GenerationStatus.completed.value
+    # Usage/cost metadata only — never secrets or full prompts.
+    job.usage = usage or None
+    job.finished_at = _utcnow()
+    # US-36: tokens and INR cost on the job; add the cost to the college's month.
+    # US-38: the router sends the 80% warning after the commit when this is set.
+    job.budget_warning_due = await ai_budget_service.charge_job(session, job, usage)
+    await record_audit(
+        session,
+        "ai.generation_completed",
+        actor_user_id=job.requested_by_user_id,
+        institution_id=job.institution_id,
+        detail={
+            "stored": job.stored_count,
+            "rejected": job.rejected_count,
+            "duplicate": job.duplicate_count,
+            "input_tokens": job.input_tokens,
+            "output_tokens": job.output_tokens,
+            "cost_inr": None if job.cost_inr is None else str(job.cost_inr),
+        },
+    )
+    await session.flush()
+
+
 async def settle(
     session: AsyncSession,
     job: GenerationJob,
@@ -367,7 +493,6 @@ async def settle(
     """Check and store what the AI sent, and charge it. The caller holds the
     job's row and commits, so a job leaves its questions once or not at all."""
     parts = parts or [spec]
-    institution_id, is_global, actor_id = job.institution_id, job.is_global, job.requested_by_user_id
     results, failed_parts = reply.results, reply.failed_parts
     job.done_count = progress.done
     if not results:
@@ -375,118 +500,29 @@ async def settle(
         await record_audit(
             session,
             "ai.generation_failed",
-            actor_user_id=actor_id,
-            institution_id=institution_id,
+            actor_user_id=job.requested_by_user_id,
+            institution_id=job.institution_id,
             detail={"provider": job.provider},
         )
         return job
 
-    seen = await existing_texts(session, institution_id, is_global)
-    stored = rejected = duplicate = 0
-    by_type: dict[str, int] = {}
-    by_difficulty: dict[str, int] = {}
-    by_bloom: dict[str, int] = {}
-    by_co: dict[str, int] = {}
-    by_source: dict[str, int] = {}
     split_given = bool(mix and mix.get("difficulty_split"))
-    candidates = [(part, raw) for part, res in results for raw in res.candidates]
-    model = results[-1][1].model
+    await store_replies(
+        session, job, results, spec=spec, outcome_ids=outcome_ids, document_id=document_id,
+        for_practice=for_practice, same_type=len(parts) > 1 or split_given, same_difficulty=split_given,
+    )
+    job.model = results[-1][1].model
+    received = sum(len(res.candidates) for _, res in results)
+    error = None
+    if failed_parts:
+        missing = ", ".join(f"{p.count} {p.question_type} ({p.difficulty})" for p in failed_parts)
+        error = f"Some parts could not be generated: {missing}"
+    elif received < job.requested_count:
+        error = f"The AI made {received} of {job.requested_count} questions."
     usage = _sum_usage([res.usage for _, res in results] + [
         {"prompt_tokens": progress.before[0], "completion_tokens": progress.before[1]} if any(progress.before) else None
     ])
-
-    for part, raw in candidates:
-        if len(parts) > 1 or split_given:
-            # US-41: each part is held to the type (and difficulty) it asked for.
-            if not isinstance(raw, dict) or raw.get("type", part.question_type) != part.question_type:
-                rejected += 1
-                continue
-            if split_given:
-                raw = {**raw, "difficulty": part.difficulty}
-        tagged = _tag_candidate(raw, outcome_ids or {})
-        if tagged is None:
-            rejected += 1
-            continue
-        tagged = _tag_source(tagged, part.sources)
-        if tagged is None:
-            rejected += 1
-            continue
-        source_label = tagged.pop("_source_label", None)
-        raw = tagged
-        try:
-            validated = QuestionCreate(**raw)
-        except (ValidationError, TypeError):
-            rejected += 1
-            continue
-        if for_practice and validated.difficulty == Difficulty.hard:
-            rejected += 1  # US-133
-            continue
-        norm = _normalize(validated.text)
-        if norm in seen:
-            duplicate += 1
-            continue
-        seen.add(norm)
-        await _store_candidate(
-            session,
-            institution_id=institution_id,
-            is_global=is_global,
-            actor_id=actor_id,
-            data=validated,
-            provider_name=job.provider,
-            model=model,
-            job_id=job.id,
-            spec=spec,
-            course_id=job.course_id,
-            source_document_id=document_id if source_label else None,
-            source_section=source_label,
-            for_practice=for_practice,
-        )
-        stored += 1
-        if source_label:
-            by_source[source_label] = by_source.get(source_label, 0) + 1
-        if validated.bloom_level:
-            by_bloom[validated.bloom_level.value] = by_bloom.get(validated.bloom_level.value, 0) + 1
-        if validated.co_id:
-            code = next(c for c, i in (outcome_ids or {}).items() if i == validated.co_id)
-            by_co[code] = by_co.get(code, 0) + 1
-        by_type[validated.type.value] = by_type.get(validated.type.value, 0) + 1
-        by_difficulty[validated.difficulty.value] = by_difficulty.get(validated.difficulty.value, 0) + 1
-
-    job.model = model
-    job.params = {**(job.params or {}), "stored_by_type": by_type, "stored_by_difficulty": by_difficulty,
-                  **({"stored_by_bloom": by_bloom} if by_bloom else {}),
-                  **({"stored_by_co": by_co} if by_co else {}),
-                  **({"stored_by_source": by_source} if by_source else {})}
-    if failed_parts:
-        missing = ", ".join(f"{p.count} {p.question_type} ({p.difficulty})" for p in failed_parts)
-        job.error = f"Some parts could not be generated: {missing}"[:500]
-    elif len(candidates) < job.requested_count:
-        job.error = f"The AI made {len(candidates)} of {job.requested_count} questions."
-    job.status = GenerationStatus.completed.value
-    job.stored_count = stored
-    job.rejected_count = rejected
-    job.duplicate_count = duplicate
-    # Usage/cost metadata only — never secrets or full prompts.
-    job.usage = usage or None
-    job.finished_at = _utcnow()
-    # US-36: tokens and INR cost on the job; add the cost to the college's month.
-    # US-38: the router sends the 80% warning after the commit when this is set.
-    job.budget_warning_due = await ai_budget_service.charge_job(session, job, usage)
-    await record_audit(
-        session,
-        "ai.generation_completed",
-        actor_user_id=actor_id,
-        institution_id=institution_id,
-        detail={
-            "stored": stored,
-            "rejected": rejected,
-            "duplicate": duplicate,
-            "input_tokens": job.input_tokens,
-            "output_tokens": job.output_tokens,
-            "cost_inr": None if job.cost_inr is None else str(job.cost_inr),
-        },
-    )
-    await session.flush()
+    await complete(session, job, error=error, usage=usage)
     return job
 
 

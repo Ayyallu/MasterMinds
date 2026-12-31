@@ -209,6 +209,63 @@ void main() {
     expect(app.api.bodyOf(_generate)['section_ids'], [51, 53]);
   });
 
+  testWidgets('US-136: whole chapters, up to 200 questions', (tester) async {
+    await open(tester);
+    await choose(tester, 'Course (optional)', 'CS301');
+    await tapOn(tester, find.text('Make questions from whole chapters'));
+    expect(find.text('Syllabus (optional)'), findsNothing);
+    expect(find.widgetWithText(CheckboxListTile, 'Scan'), findsNothing); // nothing to read in it
+    expect(find.widgetWithText(TextField, '100'), findsOneWidget);
+    await generate(tester);
+    expect(find.text('Tick at least one chapter'), findsOneWidget);
+    await tapOn(tester, find.widgetWithText(CheckboxListTile, 'Long book'));
+    await type(tester, 'Count', '201');
+    await generate(tester);
+    expect(find.text('Count: enter a whole number from 1 to 200'), findsOneWidget);
+    await type(tester, 'Count', '200');
+    await generate(tester);
+    final body = app.api.bodyOf(_generate);
+    expect(body['document_ids'], [5]);
+    expect(body['count'], 200);
+    expect(body.containsKey('document_id'), isFalse);
+  });
+
+  testWidgets('US-136: the limit is 50 again without whole chapters', (tester) async {
+    await open(tester);
+    await choose(tester, 'Course (optional)', 'CS301');
+    await tapOn(tester, find.text('Make questions from whole chapters'));
+    await tapOn(tester, find.text('Make questions from whole chapters'));
+    await generate(tester);
+    expect(app.api.bodyOf(_generate)['count'], 50);
+    expect(app.api.bodyOf(_generate).containsKey('document_ids'), isFalse);
+  });
+
+  testWidgets('US-136: parts of a chapter, and the rest after a failed part', (tester) async {
+    await open(tester, page: '/staff');
+    const parts = {'requested_count': 100, 'parts_total': 5};
+    var row = job(status: 'running', stored: 40, more: {...parts, 'parts_done': 2, 'done_count': 45});
+    app.api
+      ..on[_jobs] = ((_) => (200, [row]))
+      ..on['POST $base/ai/jobs/31/retry'] = ((_) =>
+          (202, row = job(id: 32, status: 'pending', stored: 0, more: {...parts, 'parts_done': 3})));
+    await app.go(tester, '/staff/ai/jobs');
+    expect(find.textContaining('2 of 5 parts done'), findsOneWidget);
+    await tapOn(tester, find.text('Cancel request'));
+    expect(find.textContaining('Questions of finished parts are kept.'), findsOneWidget);
+    await tapOn(tester, find.text('Cancel').last);
+    row = job(
+      stored: 60,
+      error: 'Part 4 of 5 could not be made',
+      more: {...parts, 'parts_done': 3, 'partial': true, 'can_retry': true},
+    );
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('60 of 100 stored'), findsOneWidget);
+    expect(find.text('Part 4 of 5 could not be made'), findsOneWidget);
+    await tapOn(tester, find.text('Make the rest'));
+    expect(find.text('Waiting'), findsOneWidget);
+  });
+
   testWidgets('the shared library is used first, and only the rest is made', (tester) async {
     await open(tester);
     app.api.on['POST $base/library/matches'] = (_) => (

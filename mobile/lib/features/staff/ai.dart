@@ -82,6 +82,8 @@ class AiJob {
       error = j['error'] as String?,
       done = j['done_count'] as int? ?? 0,
       ahead = j['ahead'] as int?,
+      partsDone = j['parts_done'] as int? ?? 0,
+      parts = j['parts_total'] as int?,
       isPartial = j['partial'] as bool? ?? false,
       isCancelling = j['cancelling'] as bool? ?? false,
       canCancel = j['can_cancel'] as bool? ?? false,
@@ -107,6 +109,11 @@ class AiJob {
 
   /// Requests before this one, while it waits.
   final int? ahead;
+
+  /// US-136: a request for whole chapters is made part by part; the
+  /// questions of finished parts stay. Null for other requests.
+  final int partsDone;
+  final int? parts;
   final bool isPartial;
   final bool isCancelling;
   final bool canCancel;

@@ -1,6 +1,6 @@
 # MasterMinds user stories: Epic Y, practice questions and questions from textbook chapters (2026-12-31)
 
-Owner request (2026-12-31), collected in `specs/discussion_notes.md`. **Status: US-132, US-133, US-134 (migration `0055_practice_and_chapters`), US-135 (migration `0056_read_scans`) and US-137 are built; US-136 is not.** The "Proposed" lines of the built stories were built as written.
+Owner request (2026-12-31), collected in `specs/discussion_notes.md`. **Status: US-132, US-133, US-134 (migration `0055_practice_and_chapters`), US-135 (migration `0056_read_scans`), US-136 and US-137 are built.** The "Proposed" lines of the built stories were built as written.
 
 | Step | Story | Effort | Builds on |
 |---|---|---|---|
@@ -95,6 +95,7 @@ Steps 1, 2 and 6 need no OCR and can be released first.
 - **Given** the AI is told to use only the chapter, **when** faculty review the questions, **then** they check this; the system cannot guarantee it.
 - **Given** a college's AI budget, **when** the request is made, **then** the cost of all parts is reserved first.
 - Proposed: a failed part can be tried again without repeating the finished ones.
+- As built: up to 20 chapters in one request; further tries ask for at most half more questions than requested, and their cost is held too. Cancelling keeps the questions of finished parts.
 
 ### User Story US-137: Exam rules pick questions at random
 

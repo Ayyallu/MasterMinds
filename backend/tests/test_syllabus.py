@@ -323,9 +323,9 @@ async def test_candidates_without_a_valid_source_are_rejected(client, factory, s
     assert r.json()["stored_count"] == 2
     from app.services.generation_service import _tag_source
     srcs = [{"code": "S1", "label": "Page 2", "text": "a"}, {"code": "S2", "label": "Page 3", "text": "b"}]
-    assert _tag_source({"source": "2"}, srcs)["_source_label"] == "Page 3"
-    assert _tag_source({"source": "page 2"}, srcs)["_source_label"] == "Page 2"
-    assert _tag_source({"source": "s 1"}, srcs)["_source_label"] == "Page 2"
+    assert _tag_source({"source": "2"}, srcs)["_source"]["label"] == "Page 3"
+    assert _tag_source({"source": "page 2"}, srcs)["_source"]["label"] == "Page 2"
+    assert _tag_source({"source": "s 1"}, srcs)["_source"]["label"] == "Page 2"
     assert _tag_source({}, srcs) is None
 
 

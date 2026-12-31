@@ -300,7 +300,7 @@ async def test_blueprint_by_co_and_bloom_and_coverage_on_preview(client, factory
     c = await _setup(client, factory, sessionmaker)
     cos = await _add_cos(client, c, n=3)
     inst_id = c["inst"].id
-    # Untagged first, so the "any" rule picks one of them.
+    # The first two rules take all tagged questions, so the "any" rule gets the untagged one.
     await _approved(sessionmaker, inst_id, c["cs301"], None, None, 1, 2, "U")
     await _approved(sessionmaker, inst_id, c["cs301"], cos[0]["id"], "remember", 1, 3, "R")
     await _approved(sessionmaker, inst_id, c["cs301"], cos[1]["id"], "apply", 2, 3, "A")
@@ -308,7 +308,7 @@ async def test_blueprint_by_co_and_bloom_and_coverage_on_preview(client, factory
 
     exam = {"title": "CIA-1", "course_offering_id": c["offering"], "exam_type": "CIA-1", "weightage": 20,
             "duration_minutes": 30, "distribution": [
-                {"count": 2, "co_id": cos[0]["id"], "bloom_level": "remember"},
+                {"count": 3, "co_id": cos[0]["id"], "bloom_level": "remember"},
                 {"count": 3, "co_id": cos[1]["id"]},
                 {"count": 1}]}
     bad = {**exam, "distribution": [{"count": 1, "co_id": db_cos[0]["id"]}]}
@@ -333,14 +333,14 @@ async def test_blueprint_by_co_and_bloom_and_coverage_on_preview(client, factory
     r = await client.get(f"{c['base']}/exams/{eid}/coverage", headers=c["fac"])
     assert r.status_code == 200
     cov = r.json()
-    assert cov["questions"] == 6
+    assert cov["questions"] == 7
     by_co = {row["code"]: (row["questions"], row["marks"]) for row in cov["by_co"]}
-    assert by_co == {"CO1": (2, 2), "CO2": (3, 6), "CO3": (0, 0), None: (1, 1)}
-    assert cov["total_marks"] == 9
+    assert by_co == {"CO1": (3, 3), "CO2": (3, 6), "CO3": (0, 0), None: (1, 1)}
+    assert cov["total_marks"] == 10
     assert [row["code"] for row in cov["by_co"]] == ["CO1", "CO2", "CO3", None]
     by_bloom = {row["level"]: (row["marks"], row["percent"]) for row in cov["by_bloom"]}
-    assert by_bloom["remember"] == (2, 22.2) and by_bloom["apply"] == (6, 66.7)
-    assert by_bloom["create"] == (0, 0.0) and by_bloom[None] == (1, 11.1)
+    assert by_bloom["remember"] == (3, 30.0) and by_bloom["apply"] == (6, 60.0)
+    assert by_bloom["create"] == (0, 0.0) and by_bloom[None] == (1, 10.0)
     assert [row["label"] for row in cov["by_bloom"]][:6] == [
         "Remember", "Understand", "Apply", "Analyze", "Evaluate", "Create"]
 

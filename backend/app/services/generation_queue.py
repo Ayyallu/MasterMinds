@@ -4,7 +4,9 @@ The queue is the table ``generation_jobs`` (kind "questions"). A request is
 checked and its cost held when it is asked for; workers in the API processes
 do it later and hold no database connection while the AI works. A worker that
 stops (every release does) leaves its job to another one; questions are stored
-all at once at the end, so a job never leaves them twice.
+all at once at the end, so a job never leaves them twice. A request for whole
+chapters (US-136, chapter_service) stores them after each part instead, together
+with how far it is.
 """
 from __future__ import annotations
 
@@ -27,7 +29,7 @@ from app.models import Course, Document, GenerationJob, GenerationStatus, Instit
 from app.schemas import CurrentUser
 from app.schemas_ai import GenerationRequest
 from app.services import (
-    ai_job_service, ai_key_service, generation_mix, generation_service, outcome_service, syllabus_service,
+    ai_job_service, ai_key_service, chapter_service, generation_mix, generation_service, outcome_service, syllabus_service,
 )
 from app.services.auth_service import AuthError, record_audit
 
@@ -61,6 +63,7 @@ class Plan:
     parts: list[GenerationSpec] | None
     mix: dict | None
     outcome_ids: dict[str, int]
+    chapters: chapter_service.Chapters | None = None
 
 
 def _parts(payload: GenerationRequest, whole: GenerationSpec) -> tuple[list[GenerationSpec] | None, dict | None]:
@@ -103,10 +106,12 @@ async def _outcomes(
 
 
 async def plan(
-    session: AsyncSession, institution_id: int | None, payload: GenerationRequest, course: Course | None
+    session: AsyncSession, institution_id: int | None, payload: GenerationRequest, course: Course | None,
+    rest: dict | None = None,
 ) -> Plan:
     """What to ask the AI, from the request and the catalogue as they are now.
-    Made when asking (to refuse and to hold the cost) and again when working."""
+    Made when asking (to refuse and to hold the cost) and again when working.
+    ``rest`` is what a stopped request for chapters left to do (US-136)."""
     parts = payload.parts()
     whole = GenerationSpec(
         question_type=parts[0][0],
@@ -130,7 +135,15 @@ async def plan(
     outcomes = await _outcomes(session, institution_id, course, payload.co_ids)
     whole.outcomes = [f"{o.code}: {o.description[:200]}" for o in outcomes]
     pieces, mix = _parts(payload, whole)
-    return Plan(whole, pieces, mix, {o.code: o.id for o in outcomes})
+    outcome_ids = {o.code: o.id for o in outcomes}
+    if payload.document_ids:
+        wanted = [(p.question_type, p.difficulty, p.count) for p in pieces or [whole]]
+        chapters = await chapter_service.prepare(
+            session, institution_id, payload.document_ids, course, wanted, rest
+        )
+        whole.count = sum(n for _, _, n in chapters.state["left"])
+        return Plan(whole, None, mix, outcome_ids, chapters)
+    return Plan(whole, pieces, mix, outcome_ids)
 
 
 async def choose_provider(session: AsyncSession, institution_id: int | None) -> QuestionProvider:
@@ -146,7 +159,7 @@ async def choose_provider(session: AsyncSession, institution_id: int | None) -> 
 
 async def ask(
     session: AsyncSession, current: CurrentUser, institution_id: int | None, payload: GenerationRequest,
-    *, count_use: Callable[[], Awaitable[None]],
+    *, count_use: Callable[[], Awaitable[None]], rest: dict | None = None,
 ) -> GenerationJob:
     """Check a request, hold its cost and put it in the queue. Commits.
     ``count_use`` applies the hourly limit, to new and valid requests only."""
@@ -156,15 +169,16 @@ async def ask(
         prior = await generation_service.find_prior(session, key, current.id, institution_id, is_global)
         if prior is not None:
             return prior
-    if payload.document_id is not None and payload.course_id is None:
+    document_id = payload.document_ids[0] if payload.document_ids else payload.document_id
+    if document_id is not None and payload.course_id is None:
         # US-43: the syllabus belongs to a course; the same course rules apply.
-        doc = await session.get(Document, payload.document_id)
+        doc = await session.get(Document, document_id)
         if doc is not None and doc.institution_id == institution_id and doc.course_id is not None:
             payload.course_id = doc.course_id
     course = None
     if not is_global and payload.course_id is not None:
         course = await outcome_service.teachable_course(session, current, institution_id, payload.course_id)
-    wanted = await plan(session, institution_id, payload, course)
+    wanted = await plan(session, institution_id, payload, course, rest)
     open_ = await session.scalar(
         select(func.count(GenerationJob.id)).where(
             GenerationJob.kind == "questions", GenerationJob.requested_by_user_id == current.id,
@@ -180,9 +194,12 @@ async def ask(
             session, provider=provider, institution_id=institution_id, is_global=is_global, actor_id=current.id,
             spec=wanted.spec, idempotency_key=key, course_id=payload.course_id, parts=wanted.parts, mix=wanted.mix,
             outcome_ids=wanted.outcome_ids, document_id=payload.document_id,
-            request=payload.model_dump(mode="json", exclude={"idempotency_key"}, exclude_none=True),
-            for_practice=payload.for_practice,
+            request={**payload.model_dump(mode="json", exclude={"idempotency_key"}, exclude_none=True),
+                     **({"rest": rest} if rest else {})},
+            for_practice=payload.for_practice, chapters=wanted.chapters,
         )
+        if rest:
+            await chapter_service.mark_continued(session, rest["of"])
         await session.commit()
     except IntegrityError:
         # The same request arrived twice at the same moment: the other one won.
@@ -244,7 +261,7 @@ async def _claim(maker: async_sessionmaker[AsyncSession], worker: str) -> int | 
                 job.status, job.worker = RUNNING, worker
                 job.started_at = job.started_at or now
                 job.heartbeat_at = now
-                job.done_count = 0
+                job.done_count = job.stored_count  # of finished parts (US-136), else 0
                 await session.commit()
                 return job.id
             waiting.remove(turn)  # cancelled this moment
@@ -281,7 +298,8 @@ async def _prepare(session: AsyncSession, job: GenerationJob) -> tuple[Generatio
         course = await session.get(Course, payload.course_id)
         if course is None or course.institution_id != job.institution_id:
             raise AuthError("The course of this request no longer exists", 409)
-    return payload, await plan(session, job.institution_id, payload, course), await _provider_for(session, job)
+    wanted = await plan(session, job.institution_id, payload, course, job.request.get("rest"))
+    return payload, wanted, await _provider_for(session, job)
 
 
 async def _watch(
@@ -338,7 +356,7 @@ async def _put_back(
     async with maker() as session:
         job = await _mine(session, job_id, worker)
         if job is not None:
-            job.status, job.worker, job.done_count = PENDING, None, 0
+            job.status, job.worker, job.done_count = PENDING, None, job.stored_count
             job.input_tokens, job.output_tokens = progress.input_tokens, progress.output_tokens
             await session.commit()
 
@@ -350,6 +368,8 @@ async def work(maker: async_sessionmaker[AsyncSession], job_id: int, worker: str
         async with maker() as session:
             job = await session.get(GenerationJob, job_id)
             progress = generation_service.Progress((job.input_tokens or 0, job.output_tokens or 0))
+            progress.done = job.stored_count
+            state = (job.params or {}).get("parts")
             try:
                 payload, wanted, provider = await _prepare(session, job)
             except (AuthError, ValidationError) as exc:
@@ -360,12 +380,18 @@ async def work(maker: async_sessionmaker[AsyncSession], job_id: int, worker: str
             return
 
         calling = asyncio.create_task(
-            generation_service.call(provider, wanted.parts or [wanted.spec], progress)
+            generation_service.call(provider, wanted.parts or [wanted.spec], progress) if wanted.chapters is None
+            else chapter_service.make(
+                maker, lambda session: _mine(session, job_id, worker), chapters=wanted.chapters, state=state,
+                spec=wanted.spec, provider=provider, outcome_ids=wanted.outcome_ids,
+                for_practice=payload.for_practice, progress=progress,
+            )
         )
         watching = asyncio.create_task(_watch(maker, job_id, worker, progress))
         try:
             await asyncio.wait({calling, watching}, return_when=asyncio.FIRST_COMPLETED)
-            reply = calling.result() if calling.done() else None
+            done = calling.done()
+            reply = calling.result() if done else None
         finally:
             calling.cancel()
             watching.cancel()
@@ -373,13 +399,16 @@ async def work(maker: async_sessionmaker[AsyncSession], job_id: int, worker: str
 
         async def store(session: AsyncSession, job: GenerationJob) -> None:
             job.provider, job.model = provider.name, provider.model
+            if wanted.chapters is not None:
+                await chapter_service.finish(session, job, reply, progress.usage)
+                return
             await generation_service.settle(
                 session, job, reply, progress, spec=wanted.spec, parts=wanted.parts, mix=wanted.mix,
                 outcome_ids=wanted.outcome_ids, document_id=payload.document_id,
                 for_practice=payload.for_practice,
             )
 
-        if reply is None:  # cancelled, or no longer this worker's job
+        if not done:  # cancelled, or no longer this worker's job
             await _finish(maker, job_id, worker, _nothing, progress.usage)
         else:
             await _finish(maker, job_id, worker, store, progress.usage)
@@ -406,6 +435,9 @@ async def _fail(
 
 
 async def _failed(session: AsyncSession, job: GenerationJob, reason: str, usage: dict) -> None:
+    if "parts" in (job.params or {}):  # US-136: the questions of finished parts stay
+        await chapter_service.finish(session, job, reason, usage)
+        return
     await generation_service.end(session, job, status=GenerationStatus.failed, error=reason, usage=usage)
     await record_audit(
         session, "ai.generation_failed", actor_user_id=job.requested_by_user_id,
@@ -428,7 +460,7 @@ async def take_back(maker: async_sessionmaker[AsyncSession], now: datetime | Non
             if job.cancel_requested:
                 await _cancelled(session, job, usage)
             elif job.restarts < RESTARTS:
-                job.status, job.worker, job.done_count = PENDING, None, 0
+                job.status, job.worker, job.done_count = PENDING, None, job.stored_count
                 job.restarts += 1
             else:
                 await _failed(session, job, "The server stopped twice while making the questions. Try again.", usage)
@@ -570,14 +602,23 @@ async def cancel(
     return job
 
 
+def can_retry(job: GenerationJob) -> bool:
+    return job.request is not None and (
+        chapter_service.can_continue(job)
+        or (job.status in (GenerationStatus.failed.value, GenerationStatus.cancelled.value) and not job.stored_count)
+    )
+
+
 async def again(
     session: AsyncSession, current: CurrentUser, institution_id: int | None, job_id: int
-) -> GenerationRequest:
-    """The same request once more, for ``ask``, which checks everything again."""
-    job = await find(session, current, institution_id, job_id)
-    if job.status not in (GenerationStatus.failed.value, GenerationStatus.cancelled.value):
+) -> tuple[GenerationRequest, dict | None]:
+    """The same request once more, for ``ask``, which checks everything again
+    and commits. Of whole chapters only what is left (US-136), and only once."""
+    job = await find(session, current, institution_id, job_id, lock=True)
+    rest = chapter_service.rest_of(job)
+    if not can_retry(job):
         raise AuthError("Only a failed or cancelled request can be tried again", 409)
     try:
-        return GenerationRequest(**(job.request or {}))
+        return GenerationRequest(**(job.request or {})), rest
     except ValidationError:
         raise AuthError("This request can no longer be used. Fill in the form again.", 409)
