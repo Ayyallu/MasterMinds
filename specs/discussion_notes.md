@@ -68,3 +68,9 @@ Open points for the story:
 - If one part fails: retry it, then stop or continue, keeping the questions already made.
 - How the chosen number of questions is shared over the parts.
 - Which OCR service, its cost and languages.
+
+## 7. Ask how many questions (2026-12-31)
+
+Owner: when a chapter is uploaded and questions are generated, ask the user how many. If they want 100 or 200 questions for a chapter, generate that many.
+
+Added to US-136.

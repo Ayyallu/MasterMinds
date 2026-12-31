@@ -80,7 +80,10 @@ Steps 1 and 2 need no OCR and can be released first.
 
 **Acceptance criteria**
 - **Given** a ready chapter, **when** I ask for questions, **then** the text is sent in parts within today's limit, one after another: the next part only after the last one succeeded.
+- **Given** a ready chapter, **when** I start a request, **then** I am asked how many questions to generate, for example 100 or 200.
+- **Given** I asked for that number, **when** the request ends, **then** that many questions are stored. Duplicates and invalid ones are replaced by further tries; if the chapter cannot give that many, I am told how many were made and why.
 - **Given** a number of questions, **when** the chapter has several parts, **then** the number is spread over the parts.
+- Today one request is limited to 50 questions (`AI_MAX_POOL_SIZE`); this must be raised for chapter requests. Proposed: at most 200 in one request.
 - **Given** the request is running, **when** I look at it, **then** I see how many parts are done.
 - **Given** a part fails after retries, **when** the request stops, **then** the questions already made are kept and I am told which part failed.
 - **Given** a generated question, **when** it is stored, **then** it names the chapter and page it came from, and one without a source is rejected.
