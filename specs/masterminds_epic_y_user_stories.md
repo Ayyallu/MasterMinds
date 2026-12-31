@@ -46,7 +46,8 @@ Steps 1 and 2 need no OCR and can be released first.
 - **Given** a request for practice, **when** the questions are stored, **then** each is already tagged for practice and still waits for review.
 - **Given** a request for practice, **when** I choose types, **then** only the four objective types are offered.
 - **Given** the AI returns a hard question for practice, **when** it is checked, **then** it is rejected.
-- Proposed: hard questions that faculty write themselves are not tagged for practice either. **Owner to confirm.**
+- **Given** a hard question, also one that faculty wrote or imported, **when** someone tries to tag it for practice, **then** it is refused (owner decision 2026-12-31).
+- Proposed: hard questions already tagged for practice are no longer used in practice; those a student has seen also stay out of marked exams.
 
 ### User Story US-134: Upload a textbook chapter by chapter
 

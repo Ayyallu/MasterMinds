@@ -82,3 +82,7 @@ Owner: once these are kept for a college, they can be used again and again. New 
 Today (checked in the code): questions belong to the college and course, not to a batch, so they can already be reused. A marked exam's rule always takes the first matching questions (oldest first), so with a large bank the same ones are picked every time and the rest are only used if chosen by hand.
 
 Open point: should rules pick at random, or prefer questions not used before?
+
+## 9. No hard questions in practice, also from faculty (2026-12-31)
+
+Owner: yes, block it. Added to US-133. This answers the open point of note 2.
