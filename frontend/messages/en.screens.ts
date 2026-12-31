@@ -2697,6 +2697,14 @@ const screens = {
   "ideas.previous": "Previous",
   "ideas.next": "Next",
   "ideas.page": "Page {page} of {pages}",
+  "studentMarks.title": "Marks for students",
+  "studentMarks.subtitle": "Decide whether students can see their own internal marks.",
+  "studentMarks.setting": "Students see their own internal marks",
+  "studentMarks.pointOwn": "A student sees only their own marks, for the courses they are registered in.",
+  "studentMarks.pointPublished": "Only exams with published results are shown with marks. The total is that of the internal marks sheet once all results are published.",
+  "studentMarks.pointResults": "Turning this off hides the page only. Students still see each published result.",
+  "studentMarks.shown": "Students can see their internal marks",
+  "studentMarks.hidden": "Internal marks are hidden from students",
 } as const;
 
 export default screens;

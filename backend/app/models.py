@@ -89,6 +89,10 @@ class Institution(Base):
     ai_marking_enabled: Mapped[bool] = mapped_column(
         Boolean, default=False, nullable=False, server_default=text("false")
     )
+    # US-122: students see their own internal marks (the college can hide them).
+    internal_marks_to_students: Mapped[bool] = mapped_column(
+        Boolean, default=True, nullable=False, server_default=text("true")
+    )
     enabled_languages: Mapped[list] = mapped_column(
         JSON, default=lambda: ["en"], server_default='["en"]', nullable=False
     )

@@ -205,6 +205,21 @@ const en = {
   "langSettings.save": "Save languages",
   "langSettings.saved": "Languages saved.",
   "langSettings.failed": "Could not save languages.",
+  "myMarks.title": "Internal marks",
+  "myMarks.subtitle": "Your marks so far in the exams that count, for each course.",
+  "myMarks.card": "See where you stand in each course.",
+  "myMarks.open": "Open internal marks",
+  "myMarks.none": "No marks yet",
+  "myMarks.noneBody": "Marks appear here after your college publishes the results of an exam that counts.",
+  "myMarks.hidden": "Your college does not show internal marks here. Please ask your faculty.",
+  "myMarks.notPublished": "Not published yet",
+  "myMarks.marks": "{marks} of {out_of} marks",
+  "myMarks.counts": "{weighted} of {weightage}",
+  "myMarks.weight": "Counts for up to {weightage}",
+  "myMarks.total": "Total so far",
+  "myMarks.supplementary": "Result of the supplementary exam {title}",
+  "myMarks.how": "Each exam counts as your marks ÷ its total × what it counts for. Exams that are not published yet are not in the total. If something looks wrong, ask your faculty.",
+  "myMarks.loadFailed": "Could not load your marks.",
 } as const;
 
 export type MessageKey = keyof typeof en;

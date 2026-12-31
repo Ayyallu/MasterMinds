@@ -380,6 +380,7 @@ export default function StudentHome() {
         </div>
 
         <aside className="stack gap-6">
+          {me.internal_marks && <MarksCard />}
           {me.chat_available && <ChatCard institutionId={me.active_institution_id} />}
           <StudentProfileCard institutionId={me.active_institution_id} />
           <PasswordCard />
@@ -452,6 +453,22 @@ function StudentProfileCard({ institutionId }: { institutionId: number | undefin
 }
 
 /** US-60: shown only when the student's college has the chatbot on. */
+/** US-122. Only a link: the marks are loaded when the page is opened. */
+function MarksCard() {
+  const { t } = useT();
+  return (
+    <Card pad={false}>
+      <CardHeader title={t("myMarks.title")} />
+      <div className="card-pad stack gap-3">
+        <span className="muted text-sm">{t("myMarks.card")}</span>
+        <Link href="/student/marks" className="btn btn-secondary btn-sm">
+          <Icon.Chart size={16} /> {t("myMarks.open")}
+        </Link>
+      </div>
+    </Card>
+  );
+}
+
 function ChatCard({ institutionId }: { institutionId: number | undefined }) {
   const { t } = useT();
   const { data } = useAsync<{ enabled: boolean } | null>(

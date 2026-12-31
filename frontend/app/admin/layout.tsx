@@ -60,6 +60,7 @@ function buildNav(me: Me): NavGroup[] {
         ...(me.chat_available
           ? [{ href: "/admin/chatbot", label: tr("adminLayout.chatbot"), icon: <Icon.Sparkles size={18} /> }]
           : []),
+        { href: "/admin/student-marks", label: tr("studentMarks.title"), icon: <Icon.GraduationCap size={18} /> },
         { href: "/admin/languages", label: tr("adminLayout.languages"), icon: <Icon.Globe size={18} /> },
         { href: "/admin/audit", label: tr("adminLayout.auditLog"), icon: <Icon.Shield size={18} /> },
       ],

@@ -60,8 +60,8 @@ export default function StudentResultPage() {
   }, [params.attemptId]);
 
   const right = (
-    <Link href="/student" className="btn btn-secondary btn-sm">
-      <Icon.ChevronLeft size={16} /> {t("common.dashboard")}
+    <Link href="/student" className="btn btn-secondary btn-sm" aria-label={t("common.dashboard")}>
+      <Icon.ChevronLeft size={16} /> <span className="btn-label">{t("common.dashboard")}</span>
     </Link>
   );
 

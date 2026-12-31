@@ -137,6 +137,7 @@ class _StudentHomeState extends ConsumerState<StudentHome> {
         if (widget.session.me.chatColleges.contains(_student.collegeId) &&
             (ref.watch(chatInfoProvider(_student)).value?.enabled ?? false))
           const _ChatCard(),
+        if (widget.session.me.marksColleges.contains(_student.collegeId)) const _MarksCard(),
         PageHeading(context.tr('student.upcomingTitle')),
         if (upcoming.isEmpty && running.isEmpty)
           _Empty(context.tr('student.noUpcoming'), context.tr('student.noUpcomingBody'))
@@ -206,6 +207,21 @@ class _ChatCard extends StatelessWidget {
       icon: const Icon(Icons.auto_awesome_outlined),
       label: Text(context.tr('chat.openLink')),
       onPressed: () => context.go('/student/chat'),
+    ),
+  );
+}
+
+class _MarksCard extends StatelessWidget {
+  const _MarksCard();
+
+  @override
+  Widget build(BuildContext context) => InfoCard(
+    title: context.tr('myMarks.title'),
+    lines: [Text(context.tr('myMarks.card'), style: mutedText(context))],
+    action: OutlinedButton.icon(
+      icon: const Icon(Icons.bar_chart_outlined),
+      label: Text(context.tr('myMarks.open')),
+      onPressed: () => context.go('/student/marks'),
     ),
   );
 }

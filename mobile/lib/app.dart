@@ -52,6 +52,7 @@ import 'features/staff/staff_home.dart';
 import 'features/staff/staff_lists.dart';
 import 'features/staff/people_import.dart';
 import 'features/staff/students.dart';
+import 'features/student/marks.dart';
 import 'features/student/profile_screen.dart';
 import 'features/student/reminders.dart';
 import 'features/student/student_home.dart';
@@ -245,6 +246,10 @@ final routerProvider = Provider<GoRouter>((ref) {
                 builder: (_, _) => _ForStaff((s) => CollegeLanguages(session: s)),
               ),
               GoRoute(
+                path: 'student-marks',
+                builder: (_, _) => _ForStaff((s) => StudentMarksSetting(session: s)),
+              ),
+              GoRoute(
                 path: 'chatbot',
                 builder: (_, _) => _ForStaff((s) => ChatbotSettings(session: s)),
               ),
@@ -358,6 +363,11 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: 'profile',
             builder: (_, _) => _ForStudent((s) => ProfileScreen(session: s)),
+          ),
+          GoRoute(
+            path: 'marks',
+            builder: (_, _) =>
+                _ForStudent((s) => MyMarks(student: (userId: s.me.id, collegeId: s.college.id))),
           ),
           GoRoute(
             path: 'chat',

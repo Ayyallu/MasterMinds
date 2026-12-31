@@ -1,6 +1,6 @@
 # MasterMinds user stories: Epic X, more for students between exams (2026-12-31)
 
-Owner request (2026-12-31): new features for students without AI. Status: proposed, nothing built.
+Owner request (2026-12-31): new features for students without AI. Status: US-122 built on 2026-12-31 (website and app); the others are proposed.
 
 **Problem:** a student opens MasterMinds on exam day and again for the result. In between there is little to do unless faculty
 set up a practice test. This is our own reading of the product; no student or college has confirmed it yet.
@@ -67,7 +67,7 @@ Build US-130 and US-131 in one release; a certificate that nobody can check has 
 - Once all counted exams are published, the total must equal the faculty's sheet (US-35). Use the same calculation, not a second one.
 - An exam that does not count (practice, no weightage) is not listed.
 - A held exam that is not published may be named, but nothing about the student's result in it, also not "Absent".
-- Proposed: the college can switch this page off. Default: on.
+- The college can switch this page off. Default: on (owner decision 2026-12-31).
 
 ---
 
@@ -156,7 +156,7 @@ Build US-130 and US-131 in one release; a certificate that nobody can check has 
 - Only approved, not retired questions of that course with "Allowed in practice", and only the four types that are scored at once.
 - The key may leave the server only after the student has answered that question, never with the question itself.
 - The lock is the rule of the chatbot (US-62): `chat_lock_service`. Check it for every question and answer, not only at the start.
-- **A question must not be practised and also come in a marked exam.** Today that is possible. Proposed: exam rules leave out questions that are allowed in practice; faculty can still choose one by hand and are warned.
+- **A question must not be practised and also come in a marked exam.** Today that is possible. Exam rules leave out questions that are allowed in practice (owner decision 2026-12-31); faculty can still choose one by hand and are warned.
 - Practice never counts, changes no report and sends no message.
 - Proposed: 5 to 20 questions, no time limit, at most 200 questions a day per student.
 
@@ -427,7 +427,7 @@ Build US-130 and US-131 in one release; a certificate that nobody can check has 
 
 ---
 
-## Questions for the owner
+## Owner answers (2026-12-31): yes to all four
 1. **US-124:** students see the correct answer and explanation when they practise by themselves. On 2026-12-29 this was allowed for practice tests only. Allow it here too? Written here: yes.
 2. **US-124:** should exam rules leave out questions that are allowed in practice? Written here: yes. It can leave a college with too few questions for an exam, and the refusal would then say so.
 3. **US-122:** may every college's students see internal marks from the start? Written here: yes, and the college can switch it off.

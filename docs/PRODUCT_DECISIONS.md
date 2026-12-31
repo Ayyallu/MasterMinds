@@ -30,3 +30,10 @@ Answers to the open questions from the product gap analysis. Later work must fol
 - Faculty and Heads of Department can send suggestions about MasterMinds too, not only College Admins: yes.
 - Colleges can see and vote for each other's suggestions, without names: yes. The Super Admin checks a text before it is shared.
 - Suggestions are kept until the Super Admin deletes them: yes.
+
+## Features for students (2026-12-31, `specs/masterminds_epic_x_user_stories.md`)
+
+- Students see their own internal marks from published exams; the college can turn it off: yes.
+- When students practise by themselves they see the correct answer and the explanation, as in practice tests: yes. Marked exams never show them.
+- Exam rules leave out questions that are allowed in practice: yes.
+- Anybody with the number of a certificate can see the student's name: yes.
