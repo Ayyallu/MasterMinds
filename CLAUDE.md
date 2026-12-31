@@ -32,7 +32,7 @@ Multi-tenant online examination platform for schools and colleges.
 
 - **Phase 11 (cross-institution question reuse):** implemented — reduces AI usage by reusing approved questions across institutions. Question versions carry an institution-independent classification (`subject`, `grade_label`, `topics_key`, normalized lower-case). Institution Admin may **opt in per question** to share an **approved, AI-generated** private question: an **anonymous, detached copy** goes to the global library as `in_review` and needs **Central Academic Reviewer** approval (blocked while the question is in an approved/scheduled/live exam; identical text not duplicated). Before generating, staff get a **library-first** check (`/library/matches`) and can **adopt** matching approved global questions so only the shortfall is generated. **Only adopted global questions are eligible for an institution's exam pools** (previously any approved global question could fill a pool regardless of subject); adoptions may map onto the adopter's own topic. Migration `0010_library_reuse`.
 
-- **Latest migration:** `0055_practice_and_chapters` (US-132, US-134; follows `0054_certificates`).
+- **Latest migration:** `0057_sso` (US-53; follows `0056_read_scans`).
 
 **All phases (1 → 11) are implemented and verified.**
 
@@ -217,10 +217,49 @@ Multi-tenant online examination platform for schools and colleges.
 - `for_practice` on `QuestionCreate`, `POST .../questions/import` (form field), `POST .../paper-imports/{pid}/save` and `POST /institutions/{id}/ai/generate`. AI requests refuse hard (422), leave out hard replies and store the rest tagged and `in_review`; the shared library is not asked first. The global library refuses it.
 - Tests: `tests/test_practice_only.py` (one Postgres test), `frontend/e2e/test_ai_queue.py`, `test_exam_question_choice.py`, `mobile/test/ai_generate_test.dart`, `question_form_test.dart`.
 
+## Exam rules pick at random (US-137, 2026-12-31)
+- `exam_choice_service.draw` fills the rules on approval: at random, first questions that no other exam of the course (cancelled ones aside) has used in any version, among equals the college's own before shared ones. `share_out` lets a wide rule give a question up to a narrow one, so approval never fails by chance. Reopening and approving again draws anew; all students of an exam still get the same questions. Never compare pinned questions with a fixed order in tests.
+- Tests: `tests/test_exam_question_choice.py`. No migration.
+
 ## Textbook chapters (US-134, 2026-12-31)
 - A chapter is a syllabus document with `documents.chapter_no` (1 to 100, one per course and number, 409), so generation, reading and sharing work as for other files. `POST .../courses/{cid}/syllabus` takes `chapter_no` and then needs `rights_confirmed` (422). Lists show chapters in order first (`syllabus_service.IN_ORDER`).
 - `PUT .../syllabus/{did}/file` (chapters only, `rights_confirmed`) puts a new file in the same document, so its questions keep their link; reading and chatbot sharing go off, because they were confirmed for the old file. The old file is removed after the commit. Audit `syllabus.replaced`.
-- Scans are stored with `no_text`: AI cannot use them until US-135 (OCR). UI: `components/CourseSyllabus.tsx`, app `course_syllabus.dart` with `UploadDialog`. Tests: `tests/test_syllabus.py`, `frontend/e2e/test_syllabus.py`, `mobile/test/courses_test.dart`.
+- Scans are read by the AI provider (US-135 below). UI: `components/CourseSyllabus.tsx`, app `course_syllabus.dart` with `UploadDialog`. Tests: `tests/test_syllabus.py`, `frontend/e2e/test_syllabus.py`, `mobile/test/courses_test.dart`.
+
+## Read scanned pages (US-135, 2026-12-31)
+- Owner decision: the AI provider reads scans, not a program on our server. `app/services/scan_service.py`: a grey picture (`pypdfium2`, `pillow`, long side 2000 px) of each scanned page goes to the provider, one page per request (`app/ai/scans.py`), at most 60 pages at once; an empty sheet is not sent. Job `kind='scan'` through `ai_job_service`: cost held first, charged at the end.
+- `documents.scan_pages` = pages still to read (NULL in files from before: all pages of a `no_text` PDF, see `syllabus_service.scanned_pages`), `documents.scan_job_id` = the last job. "reading" is never stored: `document_out` says it while that job runs, so a restart cannot leave a file in it. A page with under 100 characters and a picture counts as a scan (scanner's marks).
+- A chapter is read at once after the upload (the uploader confirms that its pages may go to the AI provider); when that is refused the file stays and `scan_error` says why. Other files, old scans and pages left over: `POST .../syllabus/{did}/scan` `{rights_confirmed}` (who manages the course). Lists add `unread_pages`, `scan_error`. Audit `syllabus.pages_sent_to_ai`.
+- `_store` keeps the ids of other sections, because waiting AI requests name them. A file replaced meanwhile never gets the old text.
+- `ai_provider_keys.scan_model` (NULL = same as `model`; must see pictures; works like `chat_model`); the key test sends it a picture. `ask_json(images=)` and `check(image)` of the providers. The mock cannot see and writes "[Demo] ...".
+- **Not tried with a real model and a real scan yet.** UI: `components/ScannedPages.tsx` ("Check text" page by page, "Read scanned pages") in `CourseSyllabus.tsx`; app `course_syllabus.dart`. Texts `scans.*`. Tests: `tests/test_read_scans.py`, `frontend/e2e/test_syllabus.py`, `mobile/test/courses_test.dart`.
+
+## Questions from whole chapters (US-136, 2026-12-31)
+- `document_ids` (1 to 20 ready syllabus documents of one course) on `POST .../ai/generate`, up to 200 questions (`MAX_REQUEST_QUESTIONS`; `AI_MAX_POOL_SIZE` limits only requests without chapters). Not together with `document_id`; refused for the global library.
+- `app/services/chapter_service.py`: the text is cut into parts within `AI_SOURCE_MAX_CHARS` (never two chapters in one), `share` spreads the number over the parts by their length, and `make` asks for one part after another. **Questions are stored after each part, together with `generation_jobs.params["parts"]` (how far it is); a restart goes on from there.** This is the exception to "stored at the end" of US-119.
+- What is missing after the last part is asked for again in further rounds, until a round brings nothing or the tries are used up (half more than asked for, at least 5). The cost of all parts and of these tries is held first. The AI is told the newest 40 questions already made from a part (`GenerationSpec.known`).
+- A part that fails ends the request: status completed with `partial`, `error` names the part. "Make the rest" (`retry`) makes a new job for what is left, from the failed part on, once per job (`continued`); also after a cancel, which keeps the finished parts. When the chapters' text changed meanwhile it is refused (409).
+- Each question names chapter and page in `source_section`; the question bank shows it to staff. Jobs return `parts_done`, `parts_total`.
+- UI: "Make questions from whole chapters" in `AiGenerate.tsx`, app `ai_generate.dart`; texts `chapterAi.*`. **Not tried with a real model yet.** No migration. Tests: `tests/test_chapter_questions.py` (one Postgres test; the tests' SQLite has one connection, so no sign of life may run while questions are stored), `frontend/e2e/test_syllabus.py`, `test_ai_queue.py`, `mobile/test/ai_generate_test.dart`.
+
+## Sign-in with Google and Microsoft (US-53, ADR-0009, 2026-12-31)
+- `app/sso.py` (talks to the companies: fixed addresses, PKCE, nonce, signature check), `app/services/sso_service.py` (whose account), `routers/sso.py`, tables `institution_sso`, `external_identities` (migration `0057_sso`). Off without `GOOGLE_CLIENT_ID/SECRET` or `MICROSOFT_CLIENT_ID/SECRET`.
+- **Never creates an account and never trusts an email alone:** Google needs the Workspace domain (`hd`), Microsoft the college's own tenant and `preferred_username` (its `email` claim is never read). The person must be an active member of a college that turned it on for the domain, or a Super Admin / reviewer.
+- The first sign-in connects the company's id of the person; another id with the same address is refused. Every password reset by an administrator calls `sso_service.disconnect`; new ways to take over or empty an account must too.
+- A Super Admin still gives the authenticator code (`POST /auth/sso/second-factor`); `must_change_password` is refused. Tickets are JWTs of their own types, never access tokens.
+- College Admin: `GET /institutions/{id}/sso`, `PUT .../sso/{google|microsoft}` `{domains, tenant_id}`; empty domains = off. Audit `sso.settings_changed`, `auth.login_*` with `method`.
+- UI: buttons in `LoginForm.tsx` (`GET /public/sso?college=`), `/login/sso` (return page), `/admin/sign-in`; `components/SecondFactor.tsx` is shared with the sign-in form; texts `sso.*`, `ssoAdmin.*`. Website only. **Not tried with a real Google or Microsoft account yet.** Tests: `tests/test_sso.py` (faked at the HTTP level, real signatures), `frontend/e2e/test_sso.py`.
+
+## Lists in pages (US-24, 2026-12-31)
+- `app/paging.py`: `page`, `page_size` (50, at most `MAX_ROWS` 200) give `{items, total, page, page_size, next_page}`. `GET /members` (`role` and `status` repeatable, `q`) and `GET /exams` (`q`, `status`, `archived=false`, `course_offering_id`). **Without `page` they return the first 200 rows as a plain list, for app builds from before.** `exam_service.all_exams` is for the server's own counts.
+- Website: `lib/paging.ts` (`usePaged` for a list with search, `getAll` for something to choose from) and `components/Pager.tsx`; app: `getAll` in `staff.dart`. Use them, not a plain request, for every list of people or exams.
+- Tests: `tests/test_paging.py`, `frontend/e2e/test_paging.py`.
+
+## Smaller stories (US-10, US-15, US-26, US-27, 2026-12-31)
+- US-10: `by_topic` in the item analysis, weakest topic first; discrimination from 5 students (thirds below 10, where only a negative value is flagged).
+- US-15: blueprint rules take `topic` (text, compared with `topics_key`); `GET .../exams/topics?course_offering_id=&practice=` suggests topics of questions that may be used.
+- US-26: "Global library" (`/admin/global`) is in the menu of all staff.
+- US-27: every new password uses `NewPassword` (`app/passwords.py`), which refuses the offline list `app/data/common_passwords.txt`; signing in with an old one still works. Tests: `tests/test_common_passwords.py`.
 
 ## Course material for students (US-126, 2026-12-31)
 - `documents.readable_by_students` (default off, migration `0053_material_and_reports`) lets students open the file itself. It is **never** the chatbot's `shared_with_students`: faculty agreed there to answers, not to handing the file out. Works without the chatbot and for scans. `PUT /institutions/{id}/courses/{cid}/syllabus/{did}/reading` `{readable, no_exam_questions}`: same people as upload, 422 without the confirmation, audit `syllabus.opened_to_students` / `syllabus.closed_to_students`.
@@ -384,6 +423,7 @@ Multi-tenant online examination platform for schools and colleges.
 - `loadtest/` (Locust 2.48.0, `loadtest/requirements.txt`): `locustfile.py` (students: roll-number login, exam list, start, autosave every `LT_AUTOSAVE_SECONDS` for `LT_AUTOSAVE_MINUTES`, submit once; `LT_STAFF` College Admins load the exam report and dashboard; status-0 requests retried like the browser queue), `report.py` (markdown latency table from `*_stats.csv`). Run logs go to git-ignored `loadtest/out/`.
 - `backend/scripts/seed_loadtest.py`: synthetic college, N students, offering, 40 approved questions, live exam; refuses production and databases without `perf`/`load` in the name; password only in the seed file (mode 600).
 - `backend/scripts/verify_loadtest.py`: proves every acknowledged answer is stored and every started attempt submitted exactly once (counts only; exit 1 on problems).
+- US-55: `loadtest/cluster.py` rehearses several API instances behind a balancer on one computer (requests reach each one, shared sessions and sign-in limit, one close per exam); `report.py --check` compares a run with the pass criteria. The run with 1,000 students on real servers is open.
 - How to run: `loadtest/README.md`. Results and findings (sign-in burst exhausts the pool, argon2 on the event loop, N+1 in attempt output and the student exam list, keep-alive resets): `docs/LOADTEST_BASELINE.md`. No migration.
 
 ## Observability (US-56)
@@ -520,7 +560,7 @@ Multi-tenant online examination platform for schools and colleges.
 
 ## AI questions in a queue (US-119, US-120, ADR-0008, 2026-12-30)
 - `POST .../ai/generate` (college and `/global`) checks the request, reserves its cost and answers **202** with a `pending` job; the questions come later. A refusal (rights, budget, limits) still comes at once and leaves no job. The same `idempotency_key` gives the same job.
-- `app/services/generation_queue.py`: the table `generation_jobs` (kind `questions`) is the queue. `run_forever` runs in every process (`AI_QUEUE_WORKERS`, 2; 0 = none), chooses the oldest job of the college with the fewest running ones (2 per college, under an advisory lock) and holds no database connection while the AI works. `request` keeps the checked request with ids only, never the prompt, syllabus text or a key; they are read again at the start. A sign of life every 5 seconds; silent for 2 minutes = back in the queue once, then failed. A normal shutdown puts its jobs back. Questions and cost are stored together at the end, so a job never leaves questions twice.
+- `app/services/generation_queue.py`: the table `generation_jobs` (kind `questions`) is the queue. `run_forever` runs in every process (`AI_QUEUE_WORKERS`, 2; 0 = none), chooses the oldest job of the college with the fewest running ones (2 per college, under an advisory lock) and holds no database connection while the AI works. `request` keeps the checked request with ids only, never the prompt, syllabus text or a key; they are read again at the start. A sign of life every 5 seconds; silent for 2 minutes = back in the queue once, then failed. A normal shutdown puts its jobs back. Questions and cost are stored together at the end, so a job never leaves questions twice (whole chapters: after each part, US-136).
 - `GET .../ai/jobs` (30 days, newest 50), `GET .../ai/jobs/{id}`, `POST .../cancel`, `POST .../retry` (a new job): faculty their own, College Admins all of the college, reviewers the global ones; others 404. 5 unfinished requests per person (429). Cancelling a waiting job costs nothing; a running one stops at the next check, keeps no questions and is charged what the AI used. Audit `ai.generation_failed`, `ai.generation_cancelled`.
 - `GET /dashboard` `ai_finished`: the person's own jobs that ended since they last opened the list (`seen_at`). No email or push. `QuestionSearch.job_id` finds the questions of one request.
 - Tests: calls of the mock provider are patched at `generation_queue.get_provider`; the test client runs the queue after a 202 unless `client.queue_runs = False`; `tests/generation_helpers.py`.

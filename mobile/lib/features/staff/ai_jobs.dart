@@ -83,7 +83,13 @@ class _AiJobsState extends ConsumerState<AiJobs> with PageActions {
     final yes = await askFirst(
       context,
       title: tr('aiJobs.cancelTitle'),
-      body: tr(job.status == 'running' ? 'aiJobs.cancelRunning' : 'aiJobs.cancelWaiting'),
+      body: tr(
+        job.parts != null
+            ? 'chapterAi.cancel'
+            : job.status == 'running'
+            ? 'aiJobs.cancelRunning'
+            : 'aiJobs.cancelWaiting',
+      ),
       confirm: tr('aiJobs.cancelConfirm'),
     );
     if (yes && mounted) await act(job.id, () => api.post('$_path/ai/jobs/${job.id}/cancel'));
@@ -125,12 +131,14 @@ class _AiJobsState extends ConsumerState<AiJobs> with PageActions {
                     ? context.tr('aiJobs.next')
                     : context.tr('aiJobs.ahead', {'n': '${job.ahead}'}),
               'running' => context.tr('aiJobs.progress', {'done': '$done', 'total': '${job.requested}'}),
-              'completed' => context.tr('aiJobs.stored', {
+              _ when job.status == 'completed' || job.stored > 0 => context.tr('aiJobs.stored', {
                 'stored': '${job.stored}',
                 'total': '${job.requested}',
               }),
               _ => null,
             },
+            if (job.parts case final parts? when job.status != 'pending')
+              context.tr('chapterAi.parts', {'done': '${job.partsDone}', 'total': '$parts'}),
           ]),
           style: mutedText(context),
         ),
@@ -184,7 +192,7 @@ class _AiJobsState extends ConsumerState<AiJobs> with PageActions {
                             done: 'aiJobs.inQueue',
                           )
                         : null,
-                    child: Text(context.tr('aiJobs.retry')),
+                    child: Text(context.tr(job.stored > 0 ? 'chapterAi.rest' : 'aiJobs.retry')),
                   ),
               ],
             ),

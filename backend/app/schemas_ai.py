@@ -19,6 +19,8 @@ MIX_TOTAL_MSG = "A request can have up to 200 questions"
 MIX_DUPLICATE_MSG = "Each question type can appear once in the mix"
 TYPE_COUNT_MSG = "Choose a question type and how many questions"
 SPLIT_MSG = "The difficulty split must add up to 100%"
+MAX_CHAPTERS = 20
+CHAPTERS_MSG = "Choose either whole chapters or pages of one document"
 # US-11: AI makes only the objective types; short-answer and essay are written by staff.
 OBJECTIVE_ONLY_MSG = "AI makes only single-answer, multi-select, true/false and numerical questions"
 AI_TYPE_COUNT = len(QuestionType) - len(DESCRIPTIVE_TYPES)
@@ -77,6 +79,8 @@ class GenerationRequest(BaseModel):
     # sections (pages/units) when its text is over the size limit.
     document_id: int | None = None
     section_ids: list[int] | None = Field(default=None, max_length=1000)
+    # US-136: whole chapters (syllabus documents of the course), sent part by part.
+    document_ids: list[int] | None = Field(default=None, min_length=1, max_length=MAX_CHAPTERS)
     # US-133: the questions are kept for practice: easy or medium, never hard.
     for_practice: bool = False
 
@@ -110,6 +114,8 @@ class GenerationRequest(BaseModel):
             self.difficulty_split.hard > 0 if self.difficulty_split else self.difficulty == Difficulty.hard
         ):
             raise ValueError(PRACTICE_LEVEL_MSG)
+        if self.document_ids and (self.document_id is not None or self.section_ids):
+            raise ValueError(CHAPTERS_MSG)
         return self
 
     def parts(self) -> list[tuple[str, int]]:
@@ -140,6 +146,10 @@ class GenerationJobOut(BaseModel):
     done_count: int = 0
     ahead: int | None = None
     partial: bool = False
+    # US-136: a request for whole chapters: how many parts are done. Its
+    # questions are stored part by part, so cancelling keeps them.
+    parts_done: int | None = None
+    parts_total: int | None = None
     cancelling: bool = False
     can_cancel: bool = False
     can_retry: bool = False
@@ -222,6 +232,8 @@ class AiKeyIn(BaseModel):
     model: str
     # US-63: the chatbot's model. None keeps the saved one, "" = same as model.
     chat_model: str | None = None
+    # US-135: the model that reads scanned pages; the same rule.
+    scan_model: str | None = None
     in_use: bool = True
 
 

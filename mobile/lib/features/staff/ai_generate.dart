@@ -25,6 +25,9 @@ import 'syllabus.dart';
 
 /// The most questions in one request, as on the website.
 const maxAiQuestions = 50;
+
+/// US-136: for whole chapters, which are sent part by part.
+const maxChapterQuestions = 200;
 const _maxInstructions = 500;
 
 /// Asks the AI for questions (US-88).
@@ -70,6 +73,10 @@ class _AiGenerateState extends ConsumerState<AiGenerate> {
   final Set<int> _without = {};
   Syllabus? _document;
   Set<int> _sections = {};
+
+  /// US-136: whole chapters instead of chosen pages; null when off.
+  Set<int>? _chapters;
+  int get _most => _chapters == null ? maxAiQuestions : maxChapterQuestions;
 
   LibraryOffer? _offer;
   String? _error;
@@ -136,7 +143,12 @@ class _AiGenerateState extends ConsumerState<AiGenerate> {
 
   /// The library knows subjects, not mixes, syllabus pages or practice questions.
   bool get _libraryFirst =>
-      _staff != null && _subject.text.trim().isNotEmpty && !_mixed && _document == null && !_forPractice;
+      _staff != null &&
+      _subject.text.trim().isNotEmpty &&
+      !_mixed &&
+      _document == null &&
+      _chapters == null &&
+      !_forPractice;
 
   void _keepForPractice(bool on) => setState(() {
     _forPractice = on;
@@ -148,18 +160,25 @@ class _AiGenerateState extends ConsumerState<AiGenerate> {
     }
   });
 
+  void _wholeChapters(bool on) => setState(() {
+    _document = null;
+    _sections = {};
+    _chapters = on ? {} : null;
+    if (on || _number(_count) > maxAiQuestions) _count.text = on ? '100' : '$maxAiQuestions';
+  });
+
   String? _check() {
     if (_mixed) {
       if (_mixTotal == 0) return tr('aiGenerate.chooseAQuestionTypeAnd');
-      if (_mixTotal > maxAiQuestions) {
+      if (_mixTotal > _most) {
         return tr('app.numberBetween', {
           'field': tr('aiGenerate.howManyOfEachType'),
           'min': '1',
-          'max': '$maxAiQuestions',
+          'max': '$_most',
         });
       }
     } else {
-      final wrong = wholeNumberProblem(tr('aiGenerate.count'), _count.text, max: maxAiQuestions);
+      final wrong = wholeNumberProblem(tr('aiGenerate.count'), _count.text, max: _most);
       if (wrong != null) return wrong;
     }
     if (_splits && _splitTotal != 100) return tr('aiGenerate.theDifficultySplitMustAdd');
@@ -167,6 +186,7 @@ class _AiGenerateState extends ConsumerState<AiGenerate> {
     if (outcomes.isNotEmpty && outcomes.every((o) => _without.contains(o.id))) {
       return tr('aiGenerate.tickAtLeastOneCourse');
     }
+    if (_chapters?.isEmpty ?? false) return tr('chapterAi.tickOne');
     if (_document != null) {
       if (_sections.isEmpty) return tr('aiGenerate.tickThePagesOrSections');
       if (_chars > _maxChars) return tr('aiGenerate.choosePagesOrSectionsThat', {'v': _grouped(_maxChars)});
@@ -204,6 +224,7 @@ class _AiGenerateState extends ConsumerState<AiGenerate> {
       'course_id': ?_course,
       if (ticked.length < outcomes.length) 'co_ids': ticked,
       'instructions': orNull(_instructions),
+      if (_chapters case final chapters?) 'document_ids': [...chapters],
       if (document != null) ...{
         'document_id': document.id,
         if (_sections.length < document.sections.length)
@@ -552,7 +573,7 @@ class _AiGenerateState extends ConsumerState<AiGenerate> {
             Text(
               context.tr('aiGenerate.totalOfUpToQuestions', {
                 'mixTotal': '$_mixTotal',
-                'MAX_COUNT': '$maxAiQuestions',
+                'MAX_COUNT': '$_most',
               }),
               style: mutedText(context),
             ),
@@ -576,7 +597,7 @@ class _AiGenerateState extends ConsumerState<AiGenerate> {
               child: NumberField(
                 label: context.tr('aiGenerate.count'),
                 controller: _count,
-                helper: '1–$maxAiQuestions',
+                helper: '1–$_most',
               ),
             ),
           ],
@@ -620,6 +641,8 @@ class _AiGenerateState extends ConsumerState<AiGenerate> {
             _without.clear();
             _document = null;
             _sections = {};
+            _chapters = null;
+            if (_number(_count) > maxAiQuestions) _count.text = '$maxAiQuestions';
           }),
         ),
         Text(context.tr('aiGenerate.questionsAreTaggedWithThis'), style: mutedText(context)),
@@ -639,7 +662,39 @@ class _AiGenerateState extends ConsumerState<AiGenerate> {
               ),
           ],
         ),
-      if (readable.isNotEmpty) ...[
+      if (readable.isNotEmpty)
+        Card(
+          child: SwitchListTile(
+            title: Text(context.tr('chapterAi.use')),
+            subtitle: _chapters == null
+                ? null
+                : Text(context.tr('chapterAi.hint', {'n': '$maxChapterQuestions'})),
+            value: _chapters != null,
+            onChanged: _wholeChapters,
+          ),
+        ),
+      if (_chapters case final chapters?) ...[
+        InfoCard(
+          title: context.tr('chapterAi.chapters'),
+          lines: [
+            for (final d in readable)
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                title: Text(d.title),
+                value: chapters.contains(d.id),
+                onChanged: (on) => setState(() => on! ? chapters.add(d.id) : chapters.remove(d.id)),
+              ),
+          ],
+        ),
+        if ([
+              for (final d in readable)
+                if (chapters.contains(d.id) && d.unread.isNotEmpty) d.title,
+            ]
+            case final titles when titles.isNotEmpty)
+          Notice(context.tr('chapterAi.unread', {'titles': titles.join(', ')}), isError: false),
+      ],
+      if (readable.isNotEmpty && _chapters == null) ...[
         ChoiceField<int>(
           label: context.tr('aiGenerate.syllabusOptional'),
           value: _document?.id,

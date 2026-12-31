@@ -30,7 +30,9 @@ def _job_out(
     job: GenerationJob, current: CurrentUser, *, ahead: int | None = None, name: str | None = None
 ) -> GenerationJobOut:
     params = job.params or {}
-    received = job.stored_count + job.rejected_count + job.duplicate_count
+    chapters = params.get("parts")
+    # Whole chapters replace what could not be used, so only stored ones count (US-136).
+    received = job.stored_count + (0 if chapters else job.rejected_count + job.duplicate_count)
     open_ = job.status in ("pending", "running")
     return GenerationJobOut(
         id=job.id,
@@ -65,7 +67,9 @@ def _job_out(
         partial=job.status == "completed" and received < job.requested_count,
         cancelling=job.status == "running" and job.cancel_requested,
         can_cancel=open_ and job.request is not None and not job.cancel_requested,
-        can_retry=job.status in ("failed", "cancelled") and job.request is not None,
+        can_retry=generation_queue.can_retry(job),
+        parts_done=chapters["done"] if chapters else None,
+        parts_total=chapters["total"] if chapters else None,
         subject=params.get("course") or params.get("subject"),
         for_practice=bool(params.get("for_practice")),
         mine=job.requested_by_user_id == current.id,
@@ -102,12 +106,13 @@ def _err(exc: AuthError) -> HTTPException:
 
 
 async def _ask(
-    session: AsyncSession, current: CurrentUser, institution_id: int | None, payload: GenerationRequest
+    session: AsyncSession, current: CurrentUser, institution_id: int | None, payload: GenerationRequest,
+    rest: dict | None = None,
 ) -> GenerationJobOut:
     """Put a request in the queue (US-119)."""
     try:
         job = await generation_queue.ask(
-            session, current, institution_id, payload, count_use=lambda: _rate_check(current.id)
+            session, current, institution_id, payload, count_use=lambda: _rate_check(current.id), rest=rest
         )
     except AuthError as exc:
         raise _err(exc)
@@ -239,10 +244,10 @@ async def college_job_retry(
     session: AsyncSession = Depends(get_session),
 ) -> GenerationJobOut:
     try:
-        payload = await generation_queue.again(session, current, institution_id, job_id)
+        payload, rest = await generation_queue.again(session, current, institution_id, job_id)
     except AuthError as exc:
         raise _err(exc)
-    return await _ask(session, current, institution_id, payload)
+    return await _ask(session, current, institution_id, payload, rest)
 
 
 # --- Global shared library ---
@@ -255,7 +260,7 @@ async def generate_global(
     current: CurrentUser = Depends(require_central_reviewer()),
     session: AsyncSession = Depends(get_session),
 ) -> GenerationJobOut:
-    if payload.document_id is not None:
+    if payload.document_id is not None or payload.document_ids:
         # US-43: a college's syllabus never feeds the shared library.
         raise HTTPException(status_code=422, detail="A syllabus can only be used for your college's own questions")
     if payload.for_practice:
@@ -307,10 +312,10 @@ async def library_job_retry(
     session: AsyncSession = Depends(get_session),
 ) -> GenerationJobOut:
     try:
-        payload = await generation_queue.again(session, current, None, job_id)
+        payload, rest = await generation_queue.again(session, current, None, job_id)
     except AuthError as exc:
         raise _err(exc)
-    return await _ask(session, current, None, payload)
+    return await _ask(session, current, None, payload, rest)
 
 
 @global_router.post("/questions/versions/{version_id}/review")

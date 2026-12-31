@@ -43,7 +43,7 @@ the college. The frontend also assumes one college per user
 - Positive:
   - One place to sign in.
   - The college logo shows on a college's link.
-  - Ready for Google/Microsoft sign-in later (US-53).
+  - Ready for Google/Microsoft sign-in (US-53, now ADR-0009).
 - Negative:
   - The "Find your college" search reveals which colleges use MasterMinds.
     This is acceptable: it is public information on registration anyway.

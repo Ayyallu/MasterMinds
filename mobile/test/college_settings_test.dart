@@ -205,6 +205,7 @@ void main() {
       'model': 'model-b',
       'in_use': true,
       'chat_model': '',
+      'scan_model': '',
     });
     expect(find.text('Claude test failed: The key was refused'), findsOneWidget);
     expect(find.text('Ends in wxyz'), findsOneWidget);

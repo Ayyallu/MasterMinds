@@ -122,6 +122,8 @@ class _ExamAnalysisState extends ConsumerState<ExamAnalysis> {
     if (_wrong case final wrong?) Notice(wrong),
     _attainment(context, context.tr('itemAnalysis.byCo', {'target': '${a.target}'}), a.outcomes, (n) => n),
     _attainment(context, context.tr('itemAnalysis.byBloom'), a.bloom, (n) => bloomText(context, n) ?? n),
+    if (a.topics.any((t) => t.name != null))
+      _attainment(context, context.tr('itemAnalysis.byTopic'), a.topics, (n) => n),
     PageHeading(context.tr('itemAnalysis.questionsHeading')),
     for (final q in a.questions) _question(context, q),
   ];

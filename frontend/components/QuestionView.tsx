@@ -47,6 +47,8 @@ export type QuestionVersion = {
   co_id?: number | null;
   co_code?: string | null;
   course_id?: number | null;
+  /** US-43, US-136: the chapter and page an AI question was written from (staff only). */
+  source_section?: string | null;
   /** Gap #3: the reviewer's reason when this version was sent back (staff only). */
   review_note?: string | null;
   /** US-106: the question may be used in practice tests (from question search). */
@@ -192,6 +194,9 @@ export function QuestionCard({
         </ul>
       )}
 
+      {showsKeys && q.source_section && (
+        <p className="muted text-sm break-any" style={{ margin: 0 }}>{tr("chapterAi.source", { source: q.source_section })}</p>
+      )}
       {showsKeys && q.explanation && (
         <p className="muted text-sm" style={{ margin: 0 }}>
           <strong className="strong">{tr("questionView.explanation")}</strong> <MathText text={q.explanation} />

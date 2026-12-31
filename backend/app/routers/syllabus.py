@@ -1,7 +1,7 @@
 """US-43: syllabus documents of a catalogue course, for grounded AI generation."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Response, UploadFile
 from fastapi.responses import Response as RawResponse
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,14 +9,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import get_settings
 from app.db import get_session
 from app.dependencies import require_institution_staff
+from app.routers.ai import _rate_check
 from app.schemas import CurrentUser
-from app.services import chat_switch, outcome_service, syllabus_service
+from app.services import ai_job_service, chat_switch, outcome_service, scan_service, syllabus_service
 from app.services.auth_service import AuthError
 
 
 class ReadingIn(BaseModel):
     readable: bool
     no_exam_questions: bool = False
+
+
+class ScanIn(BaseModel):
+    # The college may use this file and send pictures of its pages to the AI provider.
+    rights_confirmed: bool = False
 
 
 class SharingIn(BaseModel):
@@ -51,6 +57,41 @@ async def _doc_of_course(session, institution_id: int, course_id: int, document_
     return doc
 
 
+async def _read_scan(
+    session: AsyncSession, background: BackgroundTasks, current: CurrentUser, institution_id: int, document_id: int,
+    *, rights_confirmed: bool,
+):
+    """US-135: start reading the scanned pages; the job. Commits."""
+    await _rate_check(current.id)
+    try:
+        doc, job, provider = await scan_service.start(
+            session, current, institution_id, document_id, rights_confirmed=rights_confirmed
+        )
+    except AuthError:
+        await session.rollback()
+        raise
+    await session.commit()
+    background.add_task(scan_service.read, ai_job_service.maker_of(session), provider, doc.id, job.id)
+    return job
+
+
+async def _chapter_out(session, background, current, institution_id: int, document_id: int) -> dict:
+    """A chapter just stored. Its scanned pages are read at once; when that is
+    refused (no budget, no AI) the file stays and the reason is returned."""
+    doc = await syllabus_service.get_syllabus(session, institution_id, document_id)
+    job, refused = None, None
+    if doc.chapter_no is not None and syllabus_service.scanned_pages(doc):
+        try:
+            job = await _read_scan(session, background, current, institution_id, document_id, rights_confirmed=True)
+        except (AuthError, HTTPException) as exc:
+            refused = exc.message if isinstance(exc, AuthError) else str(exc.detail)
+            doc = await syllabus_service.get_syllabus(session, institution_id, document_id)
+    sections = (await syllabus_service.sections_of(session, [doc.id]))[doc.id]
+    used = await syllabus_service.question_counts(session, [doc.id])
+    out = syllabus_service.document_out(doc, sections, used.get(doc.id, 0), job)
+    return {**out, "scan_error": refused} if refused else out
+
+
 @router.get("")
 async def list_syllabi(
     institution_id: int,
@@ -78,6 +119,7 @@ async def list_syllabi(
 async def upload_syllabus(
     institution_id: int,
     course_id: int,
+    background: BackgroundTasks,
     file: UploadFile = File(...),
     title: str | None = Form(default=None),
     chapter_no: int | None = Form(default=None),
@@ -88,7 +130,7 @@ async def upload_syllabus(
     limit = get_settings().upload_max_bytes
     content = await file.read(limit + 1)
     try:
-        doc, sections = await syllabus_service.upload_syllabus(
+        doc, _ = await syllabus_service.upload_syllabus(
             session, current, institution_id, course_id,
             filename=file.filename or "syllabus", content=content, title=title,
             chapter_no=chapter_no, rights_confirmed=rights_confirmed,
@@ -97,7 +139,7 @@ async def upload_syllabus(
         await session.rollback()
         raise _err(exc)
     await session.commit()
-    return syllabus_service.document_out(doc, sections)
+    return await _chapter_out(session, background, current, institution_id, doc.id)
 
 
 @router.put("/{document_id}/file")
@@ -105,6 +147,7 @@ async def replace_file(
     institution_id: int,
     course_id: int,
     document_id: int,
+    background: BackgroundTasks,
     file: UploadFile = File(...),
     rights_confirmed: bool = Form(default=False),
     current: CurrentUser = Depends(require_institution_staff()),
@@ -114,7 +157,7 @@ async def replace_file(
     content = await file.read(get_settings().upload_max_bytes + 1)
     try:
         await _doc_of_course(session, institution_id, course_id, document_id)
-        doc, sections, old_key = await syllabus_service.replace_file(
+        doc, _, old_key = await syllabus_service.replace_file(
             session, current, institution_id, document_id,
             filename=file.filename or "chapter", content=content, rights_confirmed=rights_confirmed,
         )
@@ -123,8 +166,27 @@ async def replace_file(
         raise _err(exc)
     await session.commit()
     await syllabus_service.remove_file(old_key)
-    used = await syllabus_service.question_counts(session, [doc.id])
-    return syllabus_service.document_out(doc, sections, used.get(doc.id, 0))
+    return await _chapter_out(session, background, current, institution_id, doc.id)
+
+
+@router.post("/{document_id}/scan", status_code=202)
+async def read_scan(
+    institution_id: int,
+    course_id: int,
+    document_id: int,
+    payload: ScanIn,
+    background: BackgroundTasks,
+    current: CurrentUser = Depends(require_institution_staff()),
+    session: AsyncSession = Depends(get_session),
+):
+    """US-135: read the scanned pages that have not been read, also again."""
+    try:
+        await _doc_of_course(session, institution_id, course_id, document_id)
+        job = await _read_scan(session, background, current, institution_id, document_id,
+                               rights_confirmed=payload.rights_confirmed)
+    except AuthError as exc:
+        raise _err(exc)
+    return {"id": document_id, "text_status": "reading", "pages": job.requested_count}
 
 
 @router.get("/{document_id}/sections/{section_id}")

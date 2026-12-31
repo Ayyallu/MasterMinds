@@ -109,6 +109,17 @@ Map<String, Object?> _analysis({int students = 12}) => {
       'attainment_percent': 25,
     },
   ],
+  'by_topic': [
+    {
+      'topic': 'deadlock',
+      'questions': 1,
+      'marks': 2,
+      'students': 12,
+      'average_percent': 40,
+      'students_at_target': 3,
+      'attainment_percent': 25,
+    },
+  ],
 };
 
 Map<String, Object?> _report(int students) => {
@@ -221,7 +232,9 @@ void main() {
     expect(find.text('Attainment by course outcome (target 60%)'), findsOneWidget);
     expect(find.text('25%'), findsNWidgets(2));
     await scrollTo(tester, find.text('Very hard'));
-    expect(find.text('Check the key'), findsOneWidget);
+    expect(find.text('Check this question'), findsOneWidget);
+    expect(find.text('Score by topic, weakest first', skipOffstage: false), findsOneWidget);
+    expect(find.text('deadlock', skipOffstage: false), findsOneWidget);
     await tapOn(tester, find.text('Show options'));
     await scrollTo(tester, find.text('chosen by 8 (66.7%)'));
     expect(find.bySemanticsLabel(RegExp('Correct answer')), findsWidgets);
@@ -733,6 +746,52 @@ void main() {
     expect(app.api.to('PUT $_syllabus/8/file'), hasLength(1));
   });
 
+  testWidgets('US-135: scanned pages are read, and those left are read again', (tester) async {
+    final chapter = {..._document(readable: false), 'title': 'Chapter 1', 'chapter_no': 1};
+    final app = await open(
+      tester,
+      '/staff/courses/5',
+      set: (api) => api
+        ..on['GET $_offering'] = ((_) => (200, _detail()))
+        ..on['GET $_syllabus'] = ((_) => (
+          200,
+          _documents([
+            {...chapter, 'text_status': 'reading'},
+          ]),
+        ))
+        ..on['POST $_syllabus/8/scan'] = ((_) => (403, {'detail': 'The AI budget is used up'})),
+    );
+    await tapOn(tester, find.widgetWithText(Tab, 'Syllabus'));
+    expect(find.text('Reading'), findsOneWidget);
+    app.api.on['GET $_syllabus'] = (_) => (
+      200,
+      _documents([
+        {
+          ..._document(),
+          'title': 'Chapter 1',
+          'unread_pages': [2, 3, 4, 7],
+          'scan_error': 'These pages could not be read.',
+        },
+      ]),
+    );
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find.text('Reading'), findsNothing);
+    expect(find.text('Pages without text: 2-4, 7'), findsOneWidget);
+    expect(find.text('These pages could not be read.'), findsOneWidget);
+    await more(tester, 'Read scanned pages');
+    await tapOn(tester, inDialog(tr('scans.rights')));
+    await tapOn(tester, inDialog('Read scanned pages').last);
+    expect(find.text('The AI budget is used up'), findsOneWidget);
+    app.api.on['POST $_syllabus/8/scan'] = (_) => (202, {'pages': 4});
+    app.api.on['GET $_syllabus'] = (_) => (200, _documents([_document()]));
+    await more(tester, 'Read scanned pages');
+    await tapOn(tester, inDialog(tr('scans.rights')));
+    await tapOn(tester, inDialog('Read scanned pages').last);
+    expect(app.api.bodyOf('POST $_syllabus/8/scan'), {'rights_confirmed': true});
+    expect(find.textContaining('Pages without text'), findsNothing);
+  });
+
   testWidgets('sharing needs a confirmation, then the chatbot can be tried', (tester) async {
     final app = await open(
       tester,
@@ -760,7 +819,7 @@ void main() {
         )),
     );
     await tapOn(tester, find.widgetWithText(Tab, 'Syllabus'));
-    await more(tester, 'Read the text');
+    await more(tester, 'Check text');
     await tapOn(tester, find.text('Page 1'));
     expect(find.text('Paging is ...'), findsOneWidget);
     await tapOn(tester, inDialog('Close'));

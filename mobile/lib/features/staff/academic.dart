@@ -22,17 +22,15 @@ final academicProvider = FutureProvider.autoDispose.family<List<AcademicRow>, ({
 
 /// The people who can head a department.
 final headChoicesProvider = FutureProvider.autoDispose.family<Map<int, String>, Staff>(
-  (ref, staff) async => readJson(
-    {
-      'rows': await ref
-          .read(sessionApiProvider)
-          .get('/institutions/${staff.collegeId}/members', query: {'role': 'teacher', 'status': 'active'}),
-    },
-    (j) => {
-      for (final m in (j['rows']! as List<Object?>).cast<AcademicRow>())
-        m['user_id']! as int: m['full_name']! as String,
-    },
-  ),
+  (ref, staff) async => {
+    for (final (id, name) in await getAll(
+      ref.read(sessionApiProvider),
+      '/institutions/${staff.collegeId}/members',
+      query: {'role': 'teacher', 'status': 'active'},
+      (j) => (j['user_id']! as int, j['full_name']! as String),
+    ))
+      id: name,
+  },
 );
 
 /// A change here also shows in the lists of the course and student screens.

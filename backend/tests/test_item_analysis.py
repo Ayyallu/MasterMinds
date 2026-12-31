@@ -17,7 +17,7 @@ async def _headers(client, email):
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
 
 
-async def _env(factory, sessionmaker, status="closed", hours=-3):
+async def _env(factory, sessionmaker, status="closed", hours=-3, count=12):
     """12 students, 3 single-answer questions with options a (key), b, c.
 
     Q1 (CO1, apply, 10 marks): students 0-5 right, 6-11 pick b.
@@ -31,7 +31,7 @@ async def _env(factory, sessionmaker, status="closed", hours=-3):
     await factory.user(email="iastu@example.com", role=RoleName.student, institution=inst)
     students = [
         await factory.user(email=f"ias{i}@example.com", role=RoleName.student, institution=inst)
-        for i in range(12)
+        for i in range(count)
     ]
     async with sessionmaker() as s:
         course = Course(institution_id=inst.id, name="Operating Systems", code="CS301")
@@ -49,7 +49,8 @@ async def _env(factory, sessionmaker, status="closed", hours=-3):
             await s.flush()
             v = QuestionVersion(question_id=q.id, version_no=1, type="single_mcq", text=f"Question {i + 1}",
                                 difficulty="easy", marks=marks, status=QuestionStatus.approved.value,
-                                co_id=co_id, bloom_level=bloom, course_id=course.id)
+                                co_id=co_id, bloom_level=bloom, course_id=course.id,
+                                topics_key=(",deadlock,", ",deadlock,paging,", None)[i])
             s.add(v)
             await s.flush()
             opts = [QuestionOption(question_version_id=v.id, text=t, is_correct=(t == "a"), order_index=n)
@@ -68,7 +69,7 @@ async def _env(factory, sessionmaker, status="closed", hours=-3):
             s.add(ExamQuestion(exam_id=exam.id, question_version_id=v.id, order_index=n))
 
         def right(i, q):
-            return {0: i < 6, 1: True, 2: i >= 6}[q]
+            return {0: i < count // 2, 1: True, 2: i >= count // 2}[q]
 
         async def attempt(stu, no, rights):
             snap = {"questions": [{"version_id": v.id, "marks": v.marks, "type": "single_mcq"} for v in versions],
@@ -125,6 +126,38 @@ async def test_item_analysis_and_co_attainment(client, factory, sessionmaker):
     assert csv.status_code == 200
     assert csv.text.startswith("no,question,type,co,bloom_level")
     assert "CO1,Outcome CO1,1,10,12,50.0,6,50.0" in csv.text
+
+
+async def test_topics_weakest_first(client, factory, sessionmaker):
+    """US-10: a question with two topics counts in both."""
+    inst, eid = await _env(factory, sessionmaker)
+    admin = await _headers(client, "iaadmin@example.com")
+    base = f"/institutions/{inst.id}/exams/{eid}/analysis"
+    rows = (await client.get(base, headers=admin)).json()["by_topic"]
+    assert [(r["topic"], r["questions"], r["average_percent"]) for r in rows] == [
+        ("deadlock", 2, 54.5), ("paging", 1, 100.0), (None, 1, 50.0)]  # (6 x 100 + 6 x 1/11) / 12
+    csv = (await client.get(f"{base}.csv", headers=admin)).text
+    assert "topic,questions,marks" in csv and "deadlock,2,11,12,54.5,6,50.0" in csv
+
+
+async def test_a_class_of_six_is_compared_in_thirds(client, factory, sessionmaker):
+    inst, eid = await _env(factory, sessionmaker, count=6)
+    admin = await _headers(client, "iaadmin@example.com")
+    body = (await client.get(f"/institutions/{inst.id}/exams/{eid}/analysis", headers=admin)).json()
+    assert body["discrimination_available"] and body["min_students_for_discrimination"] == 5
+    q1, q2, q3 = body["items"]
+    assert (q1["discrimination"], q3["discrimination"]) == (1.0, -1.0)
+    assert "negative_discrimination" in q3["flags"]
+    # Everyone right: no difference, which says nothing in so small a class.
+    assert q2["discrimination"] == 0.0 and q2["flags"] == ["too_easy"]
+
+
+async def test_four_students_are_too_few(client, factory, sessionmaker):
+    inst, eid = await _env(factory, sessionmaker, count=4)
+    admin = await _headers(client, "iaadmin@example.com")
+    body = (await client.get(f"/institutions/{inst.id}/exams/{eid}/analysis", headers=admin)).json()
+    assert body["discrimination_available"] is False
+    assert all(i["discrimination"] is None for i in body["items"])
 
 
 async def test_item_analysis_access_and_timing(client, factory, sessionmaker):

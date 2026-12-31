@@ -288,7 +288,8 @@ def test_faculty_answer_reported_questions(page: Page) -> None:
     expect(dialog).to_contain_text("Do not give away the right answer")
     page.keyboard.press("Escape")
 
-    page.get_by_role("link", name="Open in the question bank").click()
+    with page.expect_request("**/questions/search"):
+        page.get_by_role("link", name="Open in the question bank").click()
     expect(page.get_by_text("Only one question is shown")).to_be_visible()
     assert api.sent("/institutions/7/questions/search")[-1] == {"question_id": 9}
 

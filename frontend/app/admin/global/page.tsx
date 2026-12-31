@@ -142,14 +142,16 @@ export default function GlobalLibraryPage() {
         }
       />
 
-      <Tabs
-        tabs={[
-          { id: "browse", label: tr("adminGlobal.browseReview") },
-          ...(canReview ? [{ id: "generate" as const, label: tr("adminGlobal.generate") }] : []),
-        ]}
-        value={tab}
-        onChange={setTab}
-      />
+      {canReview && (
+        <Tabs
+          tabs={[
+            { id: "browse", label: tr("adminGlobal.browseReview") },
+            { id: "generate", label: tr("adminGlobal.generate") },
+          ]}
+          value={tab}
+          onChange={setTab}
+        />
+      )}
 
       {tab === "browse" ? (
         <>

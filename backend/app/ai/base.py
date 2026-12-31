@@ -31,6 +31,8 @@ class GenerationSpec:
     # {"code": "S1", "label": "Page 3", "text": "..."}. Only text extracted
     # from the chosen document sections; never student data.
     sources: list[dict] = field(default_factory=list)
+    # US-136: questions that were already made from these sources (shortened).
+    known: list[str] = field(default_factory=list)
     # A seed makes mock/testable generation deterministic.
     seed: int | None = None
     # US-119: told after each request to the AI: (questions received, usage).

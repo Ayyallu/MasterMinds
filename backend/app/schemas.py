@@ -5,10 +5,11 @@ from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field, computed_field, model_validator
 
+from app.passwords import NewPassword
 
-# Bounds stop oversized values from being hashed. New passwords have a tighter
-# limit; the looser one still accepts any password set before it existed.
-NEW_PASSWORD_MAX = 128
+
+# Stops oversized values from being hashed. New passwords have a tighter limit
+# (app/passwords.py); this one still accepts any password set before it existed.
 PASSWORD_INPUT_MAX = 1024
 
 
@@ -69,12 +70,12 @@ class PasswordResetRequest(BaseModel):
 
 class PasswordResetConfirm(BaseModel):
     token: str = Field(min_length=1)
-    new_password: str = Field(min_length=8, max_length=NEW_PASSWORD_MAX)
+    new_password: NewPassword
 
 
 class PasswordChangeRequest(BaseModel):
     current_password: str = Field(min_length=1, max_length=PASSWORD_INPUT_MAX)
-    new_password: str = Field(min_length=8, max_length=NEW_PASSWORD_MAX)
+    new_password: NewPassword
 
 
 class CurrentUser(BaseModel):

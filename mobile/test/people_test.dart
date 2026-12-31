@@ -362,6 +362,38 @@ void main() {
     expect(find.text('https://mm.example/reset-password?token=xyz'), findsOneWidget);
   });
 
+  testWidgets('people that come in pages are all shown, once', (tester) async {
+    Map<String, Object?> person(int id, String name) => {
+      'user_id': id,
+      'full_name': name,
+      'email': null,
+      'roles': ['institution_admin', 'teacher'],
+      'status': 'active',
+    };
+    final app = await _open(
+      tester,
+      '/staff/members',
+      on: (api) => api.on['GET $base/members'] = (r) {
+        final query = r.url.queryParameters;
+        final first = query['page'] == '1';
+        return (
+          200,
+          {
+            'items': [
+              if (query['role'] == 'teacher') first ? person(1, 'Zoya Test') : person(2, 'Bala Test'),
+              if (query['role'] == 'institution_admin') person(2, 'Bala Test'),
+            ],
+            'total': 2,
+            'next_page': first && query['role'] == 'teacher' ? 2 : null,
+          },
+        );
+      },
+    );
+    expect(find.text('Bala Test'), findsOneWidget);
+    expect(find.text('Zoya Test'), findsOneWidget);
+    expect(app.api.to('GET $base/members'), hasLength(3));
+  });
+
   testWidgets('dialogs fit a small phone with large text', (tester) async {
     tester.view.physicalSize = const Size(360, 740);
     tester.view.devicePixelRatio = 1;

@@ -104,4 +104,30 @@ Latency table (markdown) for the baseline document:
 python loadtest/report.py loadtest/out/run-full/report_stats.csv
 ```
 
+With `--check` it also compares the run with the pass criteria of US-55 (p95
+under 300 ms for autosave, under 1 s for start and submit, fewer than 0.1%
+errors) and exits 1 when one is missed.
+
 Record results in `docs/LOADTEST_BASELINE.md`. Drop the perf database afterwards.
+
+## 6. Several API instances (US-55)
+
+`cluster.py` rehearses this on one computer. It upgrades and seeds the
+database, starts the instances and a small round-robin balancer, runs the
+scenario, and then checks that requests reached every instance, that a session
+and the sign-in limit are shared, that an exam which ends is closed once, and
+that database connections stayed under 80% of the limit:
+
+```bash
+DATABASE_URL=postgresql+asyncpg://USER:PASS@HOST/masterminds_perf backend/.venv/bin/python loadtest/cluster.py --locust .venv-load/bin/locust --instances 2 --students 100
+```
+
+It exits 1 when one of these checks fails. The speed of one computer that also
+runs the database and the students is only printed.
+
+The real run needs servers like production's: two or more API instances behind
+the platform's load balancer, a database of their own that is dropped
+afterwards, and Locust on another machine. Then sections 3 to 5 apply with
+`-H` set to the balancer's address, and `report.py --check` decides. The
+capacity plan (instances, sizes and monthly cost for 1,000 and 5,000 students)
+is written from such a run, never from the rehearsal.

@@ -1,14 +1,16 @@
 """Phase 6 endpoints: exam authoring, blueprint, approval and scheduling."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_session
 from app.dependencies import require_exam_approver, require_institution_admin, require_institution_staff
-from app.models import Exam
+from app.models import Exam, ExamStatus
+from app.paging import PAGE_SIZE
 from app.schemas import CurrentUser
-from app.schemas_exams import CancelIn, ChoiceSearch, ExamCreate, ExamOut, RejectIn, ScheduleIn
+from app.schemas_exams import CancelIn, ChoiceSearch, ExamCreate, ExamOut, ExamPage, RejectIn, ScheduleIn
 from app.services import exam_choice_service, exam_service, notification_service
 from app.services.auth_service import AuthError
 
@@ -85,21 +87,51 @@ async def _check_hod(
         raise HTTPException(status_code=403, detail=exam_service.HOD_OUTSIDE_DEPARTMENT)
 
 
-@router.get("", response_model=list[ExamOut])
+@router.get("", response_model=ExamPage | list[ExamOut])
 async def list_exams(
     institution_id: int,
+    q: str | None = Query(None, max_length=100),
+    exam_status: ExamStatus | None = Query(None, alias="status"),
+    archived: bool = True,
+    course_offering_id: int | None = None,
+    page: int | None = Query(None, ge=1, le=100_000),
+    page_size: int = Query(PAGE_SIZE, ge=1),
     current: CurrentUser = Depends(require_institution_staff()),
     session: AsyncSession = Depends(get_session),
-) -> list[ExamOut]:
-    rows = await exam_service.list_exams(session, institution_id, current)
+) -> ExamPage | list[ExamOut]:
+    """With ``page``: one page and the total (US-24); without it, for older
+    apps, a list of the newest 200."""
+    rows, pages = await exam_service.list_exams(
+        session, institution_id, current, q=q, status=exam_status.value if exam_status else None,
+        archived=archived, course_offering_id=course_offering_id, page=page, page_size=page_size,
+    )
     await session.commit()  # persist any clock-driven status changes
-    titles = {exam.id: exam.title for exam, _, _ in rows}
+    originals = {r.exam.original_exam_id for r in rows} - {None}
+    titles = dict((await session.execute(
+        select(Exam.id, Exam.title).where(Exam.id.in_(originals))
+    )).all()) if originals else {}
     out = []
-    for exam, cg, off in rows:
-        item = _out(exam, cg, off, await exam_service.exam_department_id(session, exam))
-        item.original_exam_title = titles.get(exam.original_exam_id) if exam.original_exam_id else None
+    for exam, cg, off, department_id in rows:
+        item = _out(exam, cg, off, department_id)
+        item.original_exam_title = titles.get(exam.original_exam_id)
         out.append(item)
-    return out
+    return out if pages is None else ExamPage(items=out, **pages)
+
+
+@router.get("/topics")
+async def topics(
+    institution_id: int,
+    course_offering_id: int,
+    practice: bool = False,
+    current: CurrentUser = Depends(require_institution_staff()),
+    session: AsyncSession = Depends(get_session),
+) -> list[dict]:
+    """US-15: topics for the rules of an exam, with how many questions have them."""
+    try:
+        return await exam_choice_service.topics(
+            session, institution_id, current, course_offering_id, practice=practice)
+    except AuthError as exc:
+        raise _err(exc)
 
 
 @router.post("/question-choices")

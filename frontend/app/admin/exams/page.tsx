@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
-import { api } from "@/lib/api";
+import { useState } from "react";
+import { usePaged } from "@/lib/paging";
 import { formatInZone } from "@/lib/zonedTime";
 import { useMe } from "@/components/SessionProvider";
 import { Icon } from "@/components/icons";
 import { ExamForm } from "@/components/ExamForm";
+import { Pager } from "@/components/Pager";
 import {
   AsyncView,
   Button,
@@ -19,7 +20,6 @@ import {
   Select,
   StatusBadge,
   Table,
-  useAsync,
   useToast,
 } from "@/components/ui";
 import { tr } from "@/lib/i18n";
@@ -47,20 +47,12 @@ export default function ExamsPage() {
   const [creating, setCreating] = useState(false);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
-  const exams = useAsync<ExamListRow[]>(
-    () => (institutionId ? api(`/institutions/${institutionId}/exams`) : Promise.resolve([])),
-    [institutionId],
-  );
-
-  const visible = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return (exams.data ?? []).filter(
-      (e) =>
-        // Archived exams are hidden unless asked for explicitly.
-        (status ? e.status === status : e.status !== "archived") &&
-        (!q || e.title.toLowerCase().includes(q) || (e.offering_name ?? e.class_group_name ?? "").toLowerCase().includes(q)),
-    );
-  }, [exams.data, query, status]);
+  // Archived exams are hidden unless asked for explicitly.
+  const exams = usePaged<ExamListRow>(institutionId ? `/institutions/${institutionId}/exams?archived=false` : null, {
+    status,
+    q: query.trim(),
+  });
+  const filtered = Boolean(status || query.trim());
 
   if (!institutionId) {
     return (
@@ -102,16 +94,17 @@ export default function ExamsPage() {
         />
         <AsyncView
           state={exams}
-          isEmpty={() => visible.length === 0}
+          isEmpty={(d) => d.items.length === 0}
           empty={
-            <EmptyState icon={<Icon.ClipboardCheck size={24} />} title={exams.data?.length ? tr("adminExams.noExamsMatch") : tr("adminExams.noExamsYet")}>
-              {exams.data?.length ? tr("adminExams.tryADifferentSearchOr") : tr("adminExams.createAnExamToGet")}
+            <EmptyState icon={<Icon.ClipboardCheck size={24} />} title={filtered ? tr("adminExams.noExamsMatch") : tr("adminExams.noExamsYet")}>
+              {filtered ? tr("adminExams.tryADifferentSearchOr") : tr("adminExams.createAnExamToGet")}
             </EmptyState>
           }
         >
-          {() => (
+          {(d) => (
+            <>
             <Table columns={[tr("adminExams.title"), tr("adminExams.courseOffering"), tr("adminExams.type"), tr("adminExams.status"), tr("adminExams.window"), ""]}>
-              {visible.map((ex) => (
+              {d.items.map((ex) => (
                 <tr key={ex.id}>
                   <td className="strong">{ex.title}</td>
                   <td>{ex.offering_name ?? ex.class_group_name ?? <span className="muted">{tr("adminExams.none")}</span>}</td>
@@ -130,6 +123,8 @@ export default function ExamsPage() {
                 </tr>
               ))}
             </Table>
+            <Pager page={d} busy={exams.loading} onPage={exams.setPage} />
+            </>
           )}
         </AsyncView>
       </Card>

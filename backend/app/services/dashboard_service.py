@@ -1,6 +1,6 @@
 """US-52: one summary per dashboard (student, faculty, College Admin, Super Admin).
 
-Every query reuses the existing scope rules: faculty see what `exam_service.list_exams`
+Every query reuses the existing scope rules: faculty see what `exam_service.all_exams`
 shows them, money comes from the AI budget/usage services, and the platform feed
 shows event types, colleges and actors only (never event detail).
 """
@@ -132,20 +132,20 @@ async def college_dashboard(session: AsyncSession, institution_id: int, current:
     if institution is None:
         raise AuthError("Institution not found", 404)
     is_admin = current.is_super_admin or RoleName.institution_admin.value in current.roles
-    rows = await exam_service.list_exams(session, institution_id, current)
-    by_status = Counter(exam.status for exam, _, _ in rows)
+    rows = await exam_service.all_exams(session, institution_id, current)
+    by_status = Counter(r.exam.status for r in rows)
 
     def brief(chosen) -> list[dict]:
-        return [_exam_brief(exam, off) for exam, _, off in sorted(chosen, key=lambda r: _when(r[0]))[:LIST_LIMIT]]
+        return [_exam_brief(r.exam, r.offering) for r in sorted(chosen, key=lambda r: _when(r.exam))[:LIST_LIMIT]]
 
     def pick(status: str) -> list[dict]:
-        return brief(r for r in rows if r[0].status == status)
+        return brief(r for r in rows if r.exam.status == status)
 
     # US-82: awaiting exams this person may approve or send back.
     to_decide = [
         r for r in rows
-        if r[0].status == ExamStatus.awaiting_approval.value
-        and (is_admin or await exam_service.exam_department_id(session, r[0]) in current.hod_department_ids)
+        if r.exam.status == ExamStatus.awaiting_approval.value
+        and (is_admin or r.department_id in current.hod_department_ids)
     ]
     review = select(func.count(QuestionVersion.id)).join(Question, Question.id == QuestionVersion.question_id).where(
         Question.institution_id == institution_id,

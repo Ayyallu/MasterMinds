@@ -101,7 +101,7 @@ def test_super_admin_adds_tests_and_removes_a_key(page: Page) -> None:
     field.fill(KEY)
     dialog.get_by_role("button", name="Load models").click()
     expect(dialog.get_by_text("2 models found", exact=False)).to_be_visible()
-    dialog.get_by_label("Model").fill("model-b")
+    dialog.get_by_label("Model", exact=True).fill("model-b")
     assert_accessible(page, "AI key dialog")
     dialog.get_by_role("button", name="Save and test").click()
 
@@ -112,15 +112,15 @@ def test_super_admin_adds_tests_and_removes_a_key(page: Page) -> None:
     expect(page.get_by_test_id("ai-active")).to_contain_text("model-b")
     expect(page.get_by_role("link", name="Add a price")).to_have_attribute("href", "/admin/ai-budgets")
     assert KEY not in page.content()
-    assert ("PUT", "/admin/ai/keys/openai", {"api_key": KEY, "model": "model-b", "in_use": True}) in api.calls
+    assert ("PUT", "/admin/ai/keys/openai", {"api_key": KEY, "model": "model-b", "in_use": True, "scan_model": ""}) in api.calls
 
     # Editing the model keeps the key; a failed test says why.
     api.test = {"ok": False, "message": "OpenAI model 'x' is not available (HTTP 404)."}
     page.get_by_role("button", name="Edit key for OpenAI").click()
-    page.get_by_role("dialog").get_by_label("Model").fill("x")
+    page.get_by_role("dialog").get_by_label("Model", exact=True).fill("x")
     page.get_by_role("dialog").get_by_role("button", name="Save and test").click()
     expect(page.get_by_text("is not available (HTTP 404)", exact=False)).to_be_visible()
-    assert ("PUT", "/admin/ai/keys/openai", {"api_key": None, "model": "x", "in_use": True}) in api.calls
+    assert ("PUT", "/admin/ai/keys/openai", {"api_key": None, "model": "x", "in_use": True, "scan_model": ""}) in api.calls
 
     page.get_by_role("button", name="Remove key for OpenAI").click()
     page.get_by_role("dialog").get_by_role("button", name="Remove").click()
@@ -141,7 +141,7 @@ def test_chatbot_can_use_a_cheaper_model(page: Page) -> None:
     dialog.get_by_role("button", name="Save and test").click()
     expect(page.get_by_text("Claude works with this key and model.")).to_be_visible()
     assert next(c[2] for c in api.calls if c[0] == "PUT") == {
-        "api_key": None, "model": "big-model", "chat_model": "small-model", "in_use": True}
+        "api_key": None, "model": "big-model", "chat_model": "small-model", "scan_model": "", "in_use": True}
 
 
 def test_super_admin_turns_off_a_colleges_own_key(page: Page) -> None:
@@ -161,7 +161,7 @@ def test_college_admin_uses_the_colleges_own_key(page: Page) -> None:
     expect(page.get_by_test_id("ai-active")).to_contain_text("Provided by the platform")
     page.get_by_role("button", name="Add key for Claude").click()
     dialog = page.get_by_role("dialog")
-    expect(dialog.get_by_label("Model")).to_have_value("claude-model")
+    expect(dialog.get_by_label("Model", exact=True)).to_have_value("claude-model")
     dialog.get_by_label("API key").fill(KEY)
     dialog.get_by_role("button", name="Save and test").click()
     expect(page.get_by_test_id("ai-active")).to_contain_text("Your college's key")

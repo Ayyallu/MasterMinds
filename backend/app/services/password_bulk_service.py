@@ -39,7 +39,7 @@ from app.models import (
     UserStatus,
 )
 from app.security import generate_opaque_token, hash_password_async, hash_token
-from app.services import auth_service, notification_service
+from app.services import auth_service, notification_service, sso_service
 from app.services.audit_service import _cell
 from app.services.auth_service import AuthError, record_audit
 
@@ -239,6 +239,7 @@ async def reset_college(
         await session.execute(
             PushDevice.__table__.delete().where(PushDevice.user_id.in_(part))
         )
+        await sso_service.disconnect(session, part)
 
     run = PasswordReset(
         institution_id=institution_id, actor_user_id=actor_id, scope=scope, reason=reason,

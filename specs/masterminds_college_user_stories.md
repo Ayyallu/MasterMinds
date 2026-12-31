@@ -796,6 +796,8 @@ These were chosen on the product owner's instruction ("use your recommendations"
 ---
 
 ### User Story US-53 (Pri P3)
+> Status: built 2026-12-31 for the website. Off until the platform is registered with Google and Microsoft (`docs/PHASE10_DEPLOYMENT.md`) and a College Admin turns it on. Decision: `docs/adr/0009-google-microsoft-sign-in.md`. Not tried with a real Google or Microsoft account yet.
+
 - **Summary:** Sign in with the college's Google Workspace or Microsoft account.
 
 #### Use Case
@@ -846,6 +848,8 @@ These were chosen on the product owner's instruction ("use your recommendations"
 ---
 
 ### User Story US-55 (Pri P2)
+> Status: partly built 2026-12-31: a rehearsal with several API instances on one computer (`loadtest/cluster.py`) and a check of the pass criteria. Open, because it needs the owner's servers: the run with 1,000 students, the capacity plan and its monthly cost.
+
 - **Summary:** Test behind a load balancer with several API instances in a production-like environment and agree the pass criteria.
 
 #### Use Case

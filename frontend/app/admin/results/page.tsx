@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { API_BASE_URL, api, getToken } from "@/lib/api";
+import { getAll } from "@/lib/paging";
 import { useMe } from "@/components/SessionProvider";
 import { Icon } from "@/components/icons";
 import { ReportView, type ExamReport, type ReportRow } from "@/components/ReportView";
@@ -42,7 +43,7 @@ export default function ResultsPage() {
   const isAdmin = me.roles.includes("institution_admin") || me.is_super_admin;
 
   const exams = useAsync<ExamRow[]>(
-    () => (institutionId ? api(`/institutions/${institutionId}/exams`) : Promise.resolve([])),
+    () => (institutionId ? getAll(`/institutions/${institutionId}/exams`) : Promise.resolve([])),
     [institutionId],
   );
   const [examId, setExamId] = useState("");

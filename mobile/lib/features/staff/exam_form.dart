@@ -68,7 +68,7 @@ class ExamForm extends ConsumerWidget {
 }
 
 class _Rule {
-  _Rule({String count = '5', this.type, this.difficulty, this.bloom, this.outcome, this.topic})
+  _Rule({String count = '5', this.type, this.difficulty, this.bloom, this.outcome, this.topicId, this.topic})
     : count = TextEditingController(text: count);
 
   _Rule.fromJson(Map<String, Object?> j)
@@ -77,7 +77,8 @@ class _Rule {
       difficulty = j['difficulty'] as String?,
       bloom = j['bloom'] as String?,
       outcome = j['outcome'] as int?,
-      topic = j['topic'] as int?;
+      topicId = j['topic'] as int?,
+      topic = j['topic_name'] as String?;
 
   final TextEditingController count;
   String? type;
@@ -86,7 +87,10 @@ class _Rule {
   int? outcome;
 
   /// Set by other clients; kept as it is.
-  final int? topic;
+  final int? topicId;
+
+  /// US-15: as written on the questions.
+  String? topic;
 
   Map<String, Object?> toJson() => {
     'count': count.text,
@@ -94,7 +98,8 @@ class _Rule {
     'difficulty': difficulty,
     'bloom': bloom,
     'outcome': outcome,
-    'topic': topic,
+    'topic': topicId,
+    'topic_name': topic,
   };
 }
 
@@ -199,7 +204,8 @@ class _FormState extends ConsumerState<_Form> {
             difficulty: r.difficulty,
             bloom: r.bloom,
             outcome: r.outcomeId,
-            topic: r.topicId,
+            topicId: r.topicId,
+            topic: r.topic,
           ).toJson(),
     ],
   };
@@ -271,7 +277,9 @@ class _FormState extends ConsumerState<_Form> {
       // Outcomes belong to one course.
       if (_chosen(offerings)?.courseId != before) {
         for (final rule in _rules) {
-          rule.outcome = null;
+          rule
+            ..outcome = null
+            ..topic = null;
         }
       }
     });
@@ -359,7 +367,8 @@ class _FormState extends ConsumerState<_Form> {
             'count': int.parse(r.count.text),
             'type': ?r.type,
             'difficulty': ?r.difficulty,
-            'topic_id': ?r.topic,
+            'topic_id': ?r.topicId,
+            'topic': ?r.topic,
             'bloom_level': ?r.bloom,
             'co_id': ?r.outcome,
           },
@@ -392,6 +401,18 @@ class _FormState extends ConsumerState<_Form> {
     final outcomes = courseId == null
         ? const <Outcome>[]
         : ref.watch(outcomesProvider((staff: widget.staff, courseId: courseId))).value ?? const <Outcome>[];
+    final topics = courseId == null
+        ? const <ExamTopic>[]
+        : ref
+                  .watch(
+                    examTopicsProvider((
+                      staff: widget.staff,
+                      offeringId: _offering!,
+                      practice: _type == practiceType,
+                    )),
+                  )
+                  .value ??
+              const <ExamTopic>[];
     final total = _rules.fold(0, (n, r) => n + (int.tryParse(r.count.text) ?? 0));
     final isSupplementary = _type == supplementary;
     final exams = isSupplementary ? ref.watch(staffExamsProvider(widget.staff)) : null;
@@ -596,7 +617,7 @@ class _FormState extends ConsumerState<_Form> {
           ),
         PageHeading(context.tr('examForm.blueprintQuestion', {'totalQuestions': '$total'})),
         Text(context.tr('examForm.eachRuleDrawsApprovedQuestions'), style: mutedText(context)),
-        for (final (i, rule) in _rules.indexed) _ruleCard(context, i, rule, outcomes),
+        for (final (i, rule) in _rules.indexed) _ruleCard(context, i, rule, outcomes, topics),
         OutlinedButton.icon(
           onPressed: () => _change(() => _rules.add(_Rule())),
           icon: const Icon(Icons.add),
@@ -606,61 +627,76 @@ class _FormState extends ConsumerState<_Form> {
     );
   }
 
-  Widget _ruleCard(BuildContext context, int i, _Rule rule, List<Outcome> outcomes) => InfoCard(
-    key: ObjectKey(rule),
-    title: context.tr('app.rule', {'n': '${i + 1}'}),
-    menu: _rules.length < 2 && _chosenBefore == 0
-        ? null
-        : IconButton(
-            tooltip: context.tr('examForm.removeRule'),
-            icon: const Icon(Icons.close),
-            onPressed: () => _change(() => _rules.removeAt(i)),
+  Widget _ruleCard(BuildContext context, int i, _Rule rule, List<Outcome> outcomes, List<ExamTopic> topics) =>
+      InfoCard(
+        key: ObjectKey(rule),
+        title: context.tr('app.rule', {'n': '${i + 1}'}),
+        menu: _rules.length < 2 && _chosenBefore == 0
+            ? null
+            : IconButton(
+                tooltip: context.tr('examForm.removeRule'),
+                icon: const Icon(Icons.close),
+                onPressed: () => _change(() => _rules.removeAt(i)),
+              ),
+        lines: [
+          const SizedBox(height: 4),
+          NumberField(
+            label: context.tr('app.numberOfQuestions'),
+            controller: rule.count,
+            onChanged: (_) => _change(),
           ),
-    lines: [
-      const SizedBox(height: 4),
-      NumberField(
-        label: context.tr('app.numberOfQuestions'),
-        controller: rule.count,
-        onChanged: (_) => _change(),
-      ),
-      const SizedBox(height: 4),
-      ChoiceField<String>(
-        label: context.tr('questionForm.type'),
-        value: rule.type,
-        none: context.tr('examForm.anyType'),
-        options: choices(context, _type == practiceType ? typeTexts : allTypeTexts),
-        onChanged: (value) => _change(() => rule.type = value),
-      ),
-      const SizedBox(height: 4),
-      ChoiceField<String>(
-        label: context.tr('questionForm.difficulty'),
-        value: rule.difficulty,
-        none: context.tr('examForm.anyLevel'),
-        options: [
-          for (final c in choices(context, difficultyTexts))
-            if (c.$1 != 'hard' || _type != practiceType) c,
+          const SizedBox(height: 4),
+          ChoiceField<String>(
+            label: context.tr('questionForm.type'),
+            value: rule.type,
+            none: context.tr('examForm.anyType'),
+            options: choices(context, _type == practiceType ? typeTexts : allTypeTexts),
+            onChanged: (value) => _change(() => rule.type = value),
+          ),
+          const SizedBox(height: 4),
+          ChoiceField<String>(
+            label: context.tr('questionForm.difficulty'),
+            value: rule.difficulty,
+            none: context.tr('examForm.anyLevel'),
+            options: [
+              for (final c in choices(context, difficultyTexts))
+                if (c.$1 != 'hard' || _type != practiceType) c,
+            ],
+            onChanged: (value) => _change(() => rule.difficulty = value),
+          ),
+          const SizedBox(height: 4),
+          ChoiceField<String>(
+            label: context.tr('questionForm.bloomsLevel'),
+            value: rule.bloom,
+            none: context.tr('examForm.anyBloomsLevel'),
+            options: choices(context, bloomTexts),
+            onChanged: (value) => _change(() => rule.bloom = value),
+          ),
+          if (outcomes.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            ChoiceField<int>(
+              label: context.tr('questionForm.courseOutcome'),
+              value: rule.outcome,
+              none: context.tr('examForm.anyOutcome'),
+              options: [for (final o in outcomes) (o.id, '${o.code} ${o.description}')],
+              onChanged: (value) => _change(() => rule.outcome = value),
+            ),
+          ],
+          if (topics.isNotEmpty || rule.topic != null) ...[
+            const SizedBox(height: 4),
+            ChoiceField<String>(
+              label: context.tr('questionForm.topic'),
+              value: rule.topic,
+              none: context.tr('examForm.anyTopic'),
+              options: [
+                // One that no approved question has any more stays visible.
+                if (rule.topic case final chosen? when !topics.any((t) => t.name == chosen)) (chosen, chosen),
+                for (final t in topics) (t.name, '${t.name} (${t.questions})'),
+              ],
+              onChanged: (value) => _change(() => rule.topic = value),
+            ),
+          ],
+          if (rule.topicId != null) IconLine(Icons.label_outline, context.tr('questionForm.topic')),
         ],
-        onChanged: (value) => _change(() => rule.difficulty = value),
-      ),
-      const SizedBox(height: 4),
-      ChoiceField<String>(
-        label: context.tr('questionForm.bloomsLevel'),
-        value: rule.bloom,
-        none: context.tr('examForm.anyBloomsLevel'),
-        options: choices(context, bloomTexts),
-        onChanged: (value) => _change(() => rule.bloom = value),
-      ),
-      if (outcomes.isNotEmpty) ...[
-        const SizedBox(height: 4),
-        ChoiceField<int>(
-          label: context.tr('questionForm.courseOutcome'),
-          value: rule.outcome,
-          none: context.tr('examForm.anyOutcome'),
-          options: [for (final o in outcomes) (o.id, '${o.code} ${o.description}')],
-          onChanged: (value) => _change(() => rule.outcome = value),
-        ),
-      ],
-      if (rule.topic != null) IconLine(Icons.label_outline, context.tr('questionForm.topic')),
-    ],
-  );
+      );
 }

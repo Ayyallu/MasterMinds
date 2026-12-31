@@ -6,6 +6,9 @@ because they look at each one.
 """
 from __future__ import annotations
 
+import random
+from collections import Counter
+
 from sqlalchemy import Select, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -24,6 +27,7 @@ from app.models import (
     QuestionVersion,
 )
 from app.services.auth_service import AuthError
+from app.services.question_service import normalize_label, topics_from_key
 
 PAGE_SIZE = 20
 
@@ -105,15 +109,90 @@ def matching(stmt: Select, rule: dict) -> Select:
             (QuestionVersion.topic_id == rule["topic_id"])
             | (GlobalAdoption.topic_id == rule["topic_id"])
         )
+    if rule.get("topic"):
+        stmt = stmt.where(QuestionVersion.topics_key.contains(
+            f",{normalize_label(rule['topic'])},", autoescape=True))
     return stmt
 
 
-async def for_rule(
-    session: AsyncSession, institution_id: int, rule: dict, *, course_id: int | None, practice: bool
-) -> list[QuestionVersion]:
-    """The college's own questions first, then the shared ones."""
-    stmt = matching(pool(institution_id, course_id=course_id, practice=practice), rule)
-    return list((await session.scalars(stmt.order_by(Question.is_global, QuestionVersion.id))).all())
+async def draw(
+    session: AsyncSession, exam: Exam, *, chosen: set[int]
+) -> tuple[list[list[QuestionVersion]], list[dict]]:
+    """US-137: the questions of each rule, at random, and the rules that cannot
+    be filled. ``chosen`` holds the version ids chosen by hand. Questions that
+    no other exam of the course has used come first, so that repeats come only
+    when those run out; among equals the college's own before shared ones."""
+    rules = exam.distribution or []
+    course_id = await exam_course_id(session, exam)
+    used = set((await session.scalars(_used_questions(exam, course_id))).all()) if rules else set()
+    practice = exam.exam_type == "Practice"
+    found: dict[int, QuestionVersion] = {}
+    wanted: list[list[int]] = []
+    for rule in rules:
+        stmt = matching(pool(exam.institution_id, course_id=course_id, practice=practice), rule)
+        rows = [(v, shared) for v, shared in (await session.execute(
+            stmt.add_columns(Question.is_global))).all() if v.id not in chosen]
+        random.shuffle(rows)
+        rows.sort(key=lambda r: (r[0].question_id in used, r[1]))
+        found.update({v.id: v for v, _ in rows})
+        wanted.append([v.id for v, _ in rows])
+    held, short = share_out(wanted, [r["count"] for r in rules])
+    return (
+        [[found[i] for i in ids] for ids in held],
+        [{"rule": rules[n], "needed": rules[n]["count"], "available": got} for n, got in short],
+    )
+
+
+def share_out(wanted: list[list[int]], counts: list[int]) -> tuple[list[list[int]], list[tuple[int, int]]]:
+    """Give every rule its number of questions from its list, the first ones
+    first and each question once. A rule gives a question up to another rule
+    when it can take a different one: otherwise a wide rule ("any question")
+    could by chance take the only one that a narrow rule can use. Returns what
+    each rule got, and (rule, how many it could get) for those left short."""
+    holder: dict[int, int] = {}
+    held: list[list[int]] = [[] for _ in wanted]
+    short: list[tuple[int, int]] = []
+
+    def take(rule: int, asked: set[int]) -> bool:
+        asked.add(rule)
+        for q in wanted[rule]:
+            if q not in holder:
+                holder[q] = rule
+                held[rule].append(q)
+                return True
+        for q in wanted[rule]:
+            other = holder[q]
+            if other not in asked and take(other, asked):
+                held[other].remove(q)
+                holder[q] = rule
+                held[rule].append(q)
+                return True
+        return False
+
+    for rule, count in enumerate(counts):
+        while len(held[rule]) < count and take(rule, set()):
+            pass
+        if len(held[rule]) < count:
+            short.append((rule, len(held[rule])))
+            for q in held[rule]:
+                del holder[q]
+            held[rule] = []
+    return held, short
+
+
+def _used_questions(exam: Exam, course_id: int | None) -> Select:
+    """Questions, whichever version, of the other exams of this course."""
+    stmt = (
+        select(QuestionVersion.question_id)
+        .join(ExamQuestion, ExamQuestion.question_version_id == QuestionVersion.id)
+        .join(Exam, Exam.id == ExamQuestion.exam_id)
+        .where(Exam.institution_id == exam.institution_id, Exam.id != exam.id,
+               Exam.status != ExamStatus.cancelled.value)
+    )
+    if course_id is not None:
+        stmt = stmt.outerjoin(CourseOffering, CourseOffering.id == Exam.course_offering_id).where(
+            func.coalesce(CourseOffering.course_id, Exam.course_id) == course_id)
+    return stmt.distinct()
 
 
 async def without_course(
@@ -182,6 +261,24 @@ async def check(session: AsyncSession, exam: Exam) -> None:
         )
     if len(usable) != len(ids):
         raise AuthError("Choose questions of this college", 422)
+
+
+async def topics(session: AsyncSession, institution_id: int, current, offering_id: int, *, practice: bool) -> list[dict]:
+    """US-15: the topics on the questions that this offering's exams may draw."""
+    from app.services import exam_service
+
+    off = await session.get(CourseOffering, offering_id)
+    if off is None or off.institution_id != institution_id:
+        raise AuthError("Course offering not found in this college", 404)
+    await exam_service._check_author_scope(
+        session, current, institution_id, off.id, off.legacy_class_group_id)
+    keys = (await session.scalars(
+        pool(institution_id, course_id=off.course_id, practice=practice)
+        .where(QuestionVersion.topics_key.is_not(None))
+        .with_only_columns(QuestionVersion.topics_key)
+    )).all()
+    found = Counter(t for key in keys for t in topics_from_key(key))
+    return [{"name": t, "questions": n} for t, n in sorted(found.items())]
 
 
 def _short(text: str) -> str:

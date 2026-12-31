@@ -18,6 +18,7 @@ typedef ProviderKey = ({
   String? last4,
   String? model,
   String? chatModel,
+  String? scanModel,
   bool inUse,
   bool? works,
 });
@@ -28,6 +29,7 @@ typedef KeyState = ({
   bool chat,
   bool priced,
   bool chatPriced,
+  bool scanPriced,
   String active,
   String activeModel,
   String source,
@@ -45,6 +47,7 @@ final aiKeysProvider = FutureProvider.autoDispose.family<KeyState, String>(
       chat: j['chat_available'] as bool? ?? false,
       priced: j['active_priced'] as bool? ?? true,
       chatPriced: j['chat_priced'] as bool? ?? true,
+      scanPriced: j['scan_priced'] as bool? ?? true,
       active: active['provider']! as String,
       activeModel: active['model']! as String,
       source: active['source']! as String,
@@ -58,6 +61,7 @@ final aiKeysProvider = FutureProvider.autoDispose.family<KeyState, String>(
             last4: k['last4'] as String?,
             model: k['model'] as String?,
             chatModel: k['chat_model'] as String?,
+            scanModel: k['scan_model'] as String?,
             inUse: k['in_use']! as bool,
             works: k['test_ok'] as bool?,
           ),
@@ -193,6 +197,7 @@ class _AiKeysState extends ConsumerState<AiKeys> with PageActions {
             ),
             if (!s.priced) Notice(context.tr('aiKeys.noPrice')),
             if (s.chat && !s.chatPriced) Notice(context.tr('aiKeys.noChatPrice')),
+            if (s.priced && !s.scanPriced) Notice(context.tr('aiKeys.noScanPrice')),
             if (_tested case final tested?) Notice(tested.text, isError: !tested.ok),
             PageHeading(context.tr(widget.isPlatform ? 'aiKeys.platformKeys' : 'aiKeys.ownKeys')),
             for (final k in s.keys) _card(context, s, k),
@@ -237,6 +242,8 @@ class _AiKeysState extends ConsumerState<AiKeys> with PageActions {
       if (k.saved && k.model != null) Text(k.model!),
       if (s.chat && k.chatModel != null)
         Text(context.tr('aiKeys.chatUses', {'model': k.chatModel!}), style: mutedText(context)),
+      if (k.scanModel case final model?)
+        Text(context.tr('aiKeys.scanUses', {'model': model}), style: mutedText(context)),
       if (k.works case final works?)
         IconLine(
           works ? Icons.check_circle_outline : Icons.error_outline,
@@ -277,6 +284,7 @@ class _KeyDialogState extends State<_KeyDialog> {
   final _key = TextEditingController();
   late final _model = TextEditingController(text: widget.item.model ?? widget.item.defaultModel);
   late final _chatModel = TextEditingController(text: widget.item.chatModel ?? '');
+  late final _scanModel = TextEditingController(text: widget.item.scanModel ?? '');
   late bool _inUse = !widget.item.saved || widget.item.inUse;
   bool _loading = false;
   String? _error;
@@ -288,6 +296,7 @@ class _KeyDialogState extends State<_KeyDialog> {
       ..dispose();
     _model.dispose();
     _chatModel.dispose();
+    _scanModel.dispose();
     super.dispose();
   }
 
@@ -342,6 +351,7 @@ class _KeyDialogState extends State<_KeyDialog> {
         'model': _model.text.trim(),
         'in_use': _inUse,
         if (widget.chat) 'chat_model': _chatModel.text.trim(),
+        'scan_model': _scanModel.text.trim(),
       }),
       children: [
         // Not a password field: the phone must not offer to keep it.
@@ -363,6 +373,7 @@ class _KeyDialogState extends State<_KeyDialog> {
         ),
         model(_model, 'aiKeys.model', 'aiKeys.modelHint'),
         if (widget.chat) model(_chatModel, 'aiKeys.chatModel', 'aiKeys.chatModelHint'),
+        model(_scanModel, 'aiKeys.scanModel', 'aiKeys.scanModelHint'),
         if (_loading) const LinearProgressIndicator(),
         if (_error case final error?) Notice(error),
         SwitchListTile(

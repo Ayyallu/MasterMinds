@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
@@ -28,6 +28,7 @@ from app.models import (
     UserRole,
     UserStatus,
 )
+from app.paging import PAGE_SIZE, page_of
 from app.security import generate_opaque_token, hash_token
 from app.services import notification_service
 from app.services.auth_service import AuthError, record_audit
@@ -47,10 +48,14 @@ async def list_members(
     session: AsyncSession,
     institution_id: int,
     *,
-    role: str | None = None,
+    roles: list[str] | None = None,
     status: str | None = None,
-) -> list[dict]:
-    """Members of one institution with their roles and active class groups."""
+    q: str | None = None,
+    page: int | None = None,
+    page_size: int = PAGE_SIZE,
+) -> list[dict] | dict:
+    """Members of one institution with their roles and active class groups;
+    ``q`` looks for a part of the name, roll number or email (US-24)."""
     stmt = (
         select(InstitutionMembership, User)
         .join(User, User.id == InstitutionMembership.user_id)
@@ -59,9 +64,24 @@ async def list_members(
     )
     if status:
         stmt = stmt.where(InstitutionMembership.status == status)
+    if roles:
+        stmt = stmt.where(User.id.in_(
+            select(UserRole.user_id).join(Role, Role.id == UserRole.role_id)
+            .where(UserRole.institution_id == institution_id, Role.name.in_(roles))
+        ))
+    words = " ".join((q or "").split()).lower()
+    if words:
+        stmt = stmt.where(or_(*[
+            func.lower(column).contains(words, autoescape=True)
+            for column in (User.full_name, User.email, InstitutionMembership.register_number)
+        ]))
+    stmt, pages = await page_of(session, stmt, page, page_size)
     rows = (await session.execute(stmt)).all()
-    if not rows:
-        return []
+    items = await _member_rows(session, institution_id, rows) if rows else []
+    return items if pages is None else {"items": items, **pages}
+
+
+async def _member_rows(session: AsyncSession, institution_id: int, rows) -> list[dict]:
     user_ids = [u.id for _, u in rows]
 
     role_rows = await session.execute(
@@ -103,8 +123,6 @@ async def list_members(
     out = []
     for membership, user in rows:
         user_roles = sorted(roles.get(user.id, []))
-        if role and role not in user_roles:
-            continue
         out.append(
             {
                 "user_id": user.id,

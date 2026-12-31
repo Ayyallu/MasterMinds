@@ -1,6 +1,6 @@
 # MasterMinds user stories: Epic Y, practice questions and questions from textbook chapters (2026-12-31)
 
-Owner request (2026-12-31), collected in `specs/discussion_notes.md`. **Status: US-132, US-133 and US-134 are built (migration `0055_practice_and_chapters`); US-135, US-136 and US-137 are not.** The "Proposed" lines of the first three were built as written.
+Owner request (2026-12-31), collected in `specs/discussion_notes.md`. **Status: US-132, US-133, US-134 (migration `0055_practice_and_chapters`), US-135 (migration `0056_read_scans`), US-136 and US-137 are built.** The "Proposed" lines of the built stories were built as written.
 
 | Step | Story | Effort | Builds on |
 |---|---|---|---|
@@ -11,7 +11,7 @@ Owner request (2026-12-31), collected in `specs/discussion_notes.md`. **Status: 
 | 5 | US-136 Generate questions from a whole chapter, part by part | M | US-135, US-119, paper import (US-111) |
 | 6 | US-137 Exam rules pick questions at random | S | Exam approval (US-32), choosing by hand (US-115) |
 
-Steps 1, 2 and 6 need no OCR and can be released first. Until step 4, a scanned chapter is stored but the AI cannot use it; a PDF with text works.
+Steps 1, 2 and 6 need no OCR and can be released first.
 
 **For all stories**
 - Chapters and their approved questions belong to the college's course and are used again in later semesters for new students.
@@ -73,7 +73,9 @@ Steps 1, 2 and 6 need no OCR and can be released first. Until step 4, a scanned 
 - **Given** a scanned PDF, **when** it is uploaded, **then** its text is read in the background and I see "Reading", "Ready" or "Could not read".
 - **Given** the text is ready, **when** I open the chapter, **then** I can check it page by page.
 - **Given** a page cannot be read, **when** reading ends, **then** I am told which pages.
-- To decide before building: which OCR service, its cost, which languages, and whether pages leave our server.
+- Owner decision 2026-12-31: the college's AI provider reads the pages, so pictures of them leave our server and the cost comes from the AI budget. The text is copied in the language of the page.
+- As built: a chapter is read right after its upload; at most 60 pages at once; only pages that were not read are sent again. A wrongly read page cannot be corrected by hand: scan it again and replace the file.
+- Still to do before release: try it with real scans and a real model.
 
 ### User Story US-136: Generate questions from a whole chapter
 
@@ -93,6 +95,7 @@ Steps 1, 2 and 6 need no OCR and can be released first. Until step 4, a scanned 
 - **Given** the AI is told to use only the chapter, **when** faculty review the questions, **then** they check this; the system cannot guarantee it.
 - **Given** a college's AI budget, **when** the request is made, **then** the cost of all parts is reserved first.
 - Proposed: a failed part can be tried again without repeating the finished ones.
+- As built: up to 20 chapters in one request; further tries ask for at most half more questions than requested, and their cost is held too. Cancelling keeps the questions of finished parts.
 
 ### User Story US-137: Exam rules pick questions at random
 
@@ -105,4 +108,4 @@ Steps 1, 2 and 6 need no OCR and can be released first. Until step 4, a scanned 
 - **Given** questions chosen by hand, **when** the exam is approved, **then** they are kept as chosen and the rules fill the rest at random.
 - **Given** an approved exam, **when** students take it, **then** all have the same set of questions, as today.
 - Proposed: questions not used in an earlier exam of the course are picked first, at random among them, so repeats come only when the unused ones run out.
-- Proposed: the college's own questions are still picked before shared ones, as today.
+- Proposed: the college's own questions are still picked before shared ones, as today. As built: an unused shared question comes before an own one that was used already.

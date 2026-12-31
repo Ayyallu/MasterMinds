@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -34,6 +35,26 @@ class CourseSyllabus extends ConsumerStatefulWidget {
 class _CourseSyllabusState extends ConsumerState<CourseSyllabus> with PageActions {
   String get _path => '${coursePath(widget.course)}/syllabus';
   bool get _chat => widget.session.me.chatColleges.contains(widget.session.college.id);
+
+  /// US-135: scanned pages are read in the background.
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 5), (_) {
+      final inView = WidgetsBinding.instance.lifecycleState != AppLifecycleState.paused;
+      final state = ref.read(syllabusProvider(widget.course));
+      final waits = state.value?.documents.any((d) => d.isReading) ?? false;
+      if (inView && !state.isLoading && waits) reload();
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
 
   @override
   void reload() => ref.invalidate(syllabusProvider(widget.course));
@@ -90,7 +111,9 @@ class _CourseSyllabusState extends ConsumerState<CourseSyllabus> with PageAction
     );
     if (!done || !mounted || added == null) return;
     final document = added!;
-    if (document.isReadable) {
+    if (document.isReading) {
+      showMessage(context, tr('scans.uploaded', {'title': document.title}));
+    } else if (document.isReadable) {
       showMessage(
         context,
         tr('courseSyllabus.uploadedReadyForAiGeneration', {
@@ -100,10 +123,25 @@ class _CourseSyllabusState extends ConsumerState<CourseSyllabus> with PageAction
       );
     } else {
       await tell(context, tr('courseSyllabus.uploadedButNoTextCould', {'title': document.title}), [
-        tr('app.scanHint'),
+        document.scanError ?? tr('app.scanHint'),
       ]);
     }
   }
+
+  /// US-135: pictures of the pages go to the AI provider.
+  Future<void> _read(Syllabus d) async => sent(
+    await showDialog<Sent>(
+      context: context,
+      builder: (_) => ConfirmedDialog(
+        title: tr('scans.readAria', {'title': d.title}),
+        body: tr('scans.readHelp', {'pages': pageRanges(d.unread)}),
+        tick: tr('scans.rights'),
+        confirm: tr('scans.read'),
+        send: () => api.post('$_path/${d.id}/scan', body: {'rights_confirmed': true}),
+      ),
+    ),
+    done: 'scans.reading',
+  );
 
   Future<void> _share(Syllabus d) async => sent(
     await showDialog<Sent>(
@@ -188,14 +226,24 @@ class _CourseSyllabusState extends ConsumerState<CourseSyllabus> with PageAction
   Widget _document(BuildContext context, Syllabus d, SyllabusList list) => InfoCard(
     key: ValueKey(d.id),
     title: d.title,
-    pill: !d.isReadable
-        ? StatusPill(context.tr('courseSyllabus.noTextFound'))
+    pill: d.isReading
+        ? StatusPill(context.tr('scans.reading'))
+        : !d.isReadable
+        ? StatusPill(
+            context.tr(
+              d.scanError != null
+                  ? 'scans.couldNotRead'
+                  : d.unread.isNotEmpty
+                  ? 'scans.notRead'
+                  : 'courseSyllabus.noTextFound',
+            ),
+          )
         : _chat && d.isShared
         ? StatusPill(context.tr('courseSyllabus.studentsCanAsk'))
         : null,
     menu: MoreMenu({
-      if (d.isReadable)
-        'app.readText': () => Navigator.push<void>(
+      if (d.sections.isNotEmpty)
+        'scans.check': () => Navigator.push<void>(
           context,
           MaterialPageRoute(
             builder: (_) => _TextPage(course: widget.course, document: d),
@@ -208,6 +256,7 @@ class _CourseSyllabusState extends ConsumerState<CourseSyllabus> with PageAction
         name: d.filename.replaceAll(RegExp(r'[/\\]'), '-'),
         mimeType: d.type,
       ),
+      if (list.canManage && !d.isReading && d.unread.isNotEmpty) 'scans.read': () => _read(d),
       if (list.canManage && d.chapter != null) 'chapters.replace': () => _replace(d, list.maxBytes),
       if (list.canManage && d.isOpen)
         'courseSyllabus.stopRead': () => act(d.id, () => _setOpen(d, false), done: 'app.saved'),
@@ -225,8 +274,14 @@ class _CourseSyllabusState extends ConsumerState<CourseSyllabus> with PageAction
           '${context.tr('courseSyllabus.sectionCount', {'n': '${d.sections.length}'})} '
           '${context.tr('courseSyllabus.characters', {'total_chars': NumberFormat.decimalPattern('en_IN').format(d.chars)})}',
         )
-      else
+      else if (d.isReading)
+        Text(context.tr('scans.readingLong'))
+      else if (d.unread.isEmpty)
         Text(context.tr('app.scanHint')),
+      if (!d.isReading && d.unread.isNotEmpty) ...[
+        Text(context.tr('scans.unread', {'pages': pageRanges(d.unread)})),
+        if (d.scanError case final error?) Text(error, style: mutedText(context)),
+      ],
       Text('${context.tr('courseSyllabus.questions')}: ${d.questions}', style: mutedText(context)),
     ],
   );
@@ -243,9 +298,15 @@ class _TextPage extends StatelessWidget {
     appBar: AppBar(title: Text(document.title)),
     body: SafeArea(
       child: ListView.builder(
-        itemCount: document.sections.length,
+        itemCount: document.sections.length + 1,
         itemBuilder: (context, i) {
-          final section = document.sections[i];
+          if (i == 0) {
+            return Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(context.tr('scans.checkHelp'), style: mutedText(context)),
+            );
+          }
+          final section = document.sections[i - 1];
           final key = (course: course, documentId: document.id, sectionId: section.id);
           return ListTile(
             title: Text(section.label),

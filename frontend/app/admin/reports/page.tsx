@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { api } from "@/lib/api";
+import { getAll } from "@/lib/paging";
 import { Icon } from "@/components/icons";
 import { ReportView, type ExamReport } from "@/components/ReportView";
 import { Alert, AsyncView, Button, Card, Field, PageHeader, Select, Spinner, useAsync } from "@/components/ui";
@@ -14,7 +15,7 @@ export default function PlatformReportsPage() {
   const institutions = useAsync<InstitutionRow[]>(() => api("/admin/institutions"), []);
   const [institutionId, setInstitutionId] = useState("");
   const exams = useAsync<ExamRow[]>(
-    () => (institutionId ? api(`/institutions/${Number(institutionId)}/exams`) : Promise.resolve([])),
+    () => (institutionId ? getAll(`/institutions/${Number(institutionId)}/exams`) : Promise.resolve([])),
     [institutionId],
   );
   const [examId, setExamId] = useState("");

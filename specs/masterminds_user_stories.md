@@ -412,6 +412,8 @@
 ---
 
 ### User Story US-27 (G-27, Sev L)
+> Status: built 2026-12-31 with an offline list, so no password or part of one is sent anywhere.
+
 - **Summary:** Refuse weak and breached passwords, so accounts are not opened by common guesses.
 
 #### Use Case
@@ -566,6 +568,8 @@
 ---
 
 ### User Story US-15 (G-15, Sev M)
+> Status: built 2026-12-31. The topic is compared with the topics written on the approved questions, ignoring case.
+
 - **Summary:** Add topic rules to the exam blueprint, so an exam covers the syllabus as intended.
 
 #### Use Case
@@ -590,6 +594,8 @@
 ---
 
 ### User Story US-23 (G-23, Sev L)
+> Status: covered by US-43 (syllabus-grounded generation) and US-136 (whole chapters), both built.
+
 - **Summary:** Generate questions from an uploaded syllabus or chapter, so AI questions stick to what was taught.
 
 #### Use Case
@@ -614,6 +620,8 @@
 ---
 
 ### User Story US-26 (G-26, Sev L)
+> Status: built 2026-12-31. The page itself existed since Phase 11.
+
 - **Summary:** Put the global library in the staff menu, so teachers can find shared questions without knowing the address.
 
 #### Use Case
@@ -636,6 +644,8 @@
 ## Epic F: Insight and scale
 
 ### User Story US-10 (G-10, Sev M)
+> Status: built 2026-12-31 (item analysis and outcome attainment were built on 2026-12-22). The index is shown from 5 students; below 10 students it compares the top and bottom third, and then only a negative value is flagged.
+
 - **Summary:** Show how each question and topic performed, so teachers know what to reteach and which questions to fix.
 
 #### Use Case
@@ -664,6 +674,8 @@
 ---
 
 ### User Story US-24 (G-24, Sev L)
+> Status: built 2026-12-31 for the lists of people and exams. Lists that stay small by nature (years, departments, courses, offerings, batches) and the invitations (newest 500) are not paged.
+
 - **Summary:** Page long lists, so screens stay fast for large institutions.
 
 #### Use Case
@@ -688,6 +700,8 @@
 ---
 
 ### User Story US-25 (G-25, Sev M)
+> Status: covered by US-119 (AI requests in a queue), built 2026-12-30.
+
 - **Summary:** Run AI generation in the background with progress, so teachers aren't stuck on a spinning screen and big batches don't time out.
 
 #### Use Case

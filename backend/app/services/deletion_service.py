@@ -40,6 +40,7 @@ from app.models import (
     PracticeItem,
     PracticeMistake,
     PracticeSession, QuestionReport,
+    ExternalIdentity,
     RefreshToken,
     Role,
     RoleName,
@@ -319,7 +320,7 @@ async def _empty_account(session: AsyncSession, user: User) -> None:
     user.status = UserStatus.disabled.value
     user.mfa_enabled, user.totp_secret, user.language, user.last_institution_id = False, None, None, None
     for model in (RefreshToken, PasswordResetToken, MfaRecoveryCode, UserRole, ChatCharge, Notification, PushDevice,
-                  SuggestionVote):
+                  SuggestionVote, ExternalIdentity):
         await session.execute(
             delete(model).where(model.user_id == user.id).execution_options(synchronize_session=False)
         )

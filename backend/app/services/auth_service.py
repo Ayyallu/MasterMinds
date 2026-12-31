@@ -260,14 +260,27 @@ async def authenticate(
     if not await verify_password_async(password, user.hashed_password):
         raise AuthError(LOGIN_FAILED)
 
+    check_active(user)
+    if await institution_access_blocked(session, user):
+        raise AuthError(COLLEGE_DISABLED, status_code=403)
+    await check_second_factor(session, user, totp_code=totp_code, recovery_code=recovery_code)
+    return user
+
+
+COLLEGE_DISABLED = "Your institution's access has been disabled"
+
+
+def check_active(user: User) -> None:
     if user.status == UserStatus.disabled.value:
         raise AuthError("Account is disabled", status_code=403)
     if user.status != UserStatus.active.value:
         raise AuthError("Account is not active", status_code=403)
 
-    if await institution_access_blocked(session, user):
-        raise AuthError("Your institution's access has been disabled", status_code=403)
 
+async def check_second_factor(
+    session: AsyncSession, user: User, *, totp_code: str | None, recovery_code: str | None
+) -> None:
+    """After the password, or after Google or Microsoft (US-53)."""
     if user.mfa_enabled:
         if recovery_code or totp_code:
             await reserve_mfa_attempt(user.id)
@@ -286,8 +299,6 @@ async def authenticate(
                     "This code has already been used. Wait for the next one.", status_code=401
                 )
         await clear_mfa_attempts(user.id)
-
-    return user
 
 
 def _mfa_key(user_id: int) -> str:

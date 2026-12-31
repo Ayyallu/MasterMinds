@@ -73,7 +73,11 @@ void main() {
     await tapOn(tester, _tile('Students waiting for approval', 4));
     expect(find.text('Meena Test'), findsOneWidget);
     expect(find.text('21CS042'), findsOneWidget);
-    expect(app.api.to('GET $base/members').single.url.queryParameters, {'status': 'pending'});
+    expect(app.api.to('GET $base/members').single.url.queryParameters, {
+      'status': 'pending',
+      'page': '1',
+      'page_size': '200',
+    });
   });
 
   testWidgets('questions in review: own ones for faculty', (tester) async {

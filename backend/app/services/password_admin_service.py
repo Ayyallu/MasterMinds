@@ -27,6 +27,7 @@ from app.models import (
     UserStatus,
 )
 from app.security import generate_opaque_token, hash_password_async, hash_token
+from app.services import sso_service
 from app.services.auth_service import AuthError, _revoke_all_user_tokens, record_audit
 
 LINK_TTL = timedelta(days=7)
@@ -75,6 +76,7 @@ async def _reset(
     # Also stops access tokens issued before the reset from working.
     user.must_change_password = True
     await _revoke_all_user_tokens(session, user.id)
+    await sso_service.disconnect(session, [user.id])
     if new_password is None:
         result.raw = generate_opaque_token()
         result.expires_at = now + LINK_TTL
