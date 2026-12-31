@@ -1456,6 +1456,9 @@ class Exam(Base):
         nullable=True, index=True,
     )
     pass_mark: Mapped[Decimal | None] = mapped_column(Numeric(7, 2), nullable=True)
+    # US-130: only for a skill test.
+    skill_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    pass_percent: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     # Blueprint
     num_questions: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
@@ -2251,6 +2254,27 @@ class PracticeMistake(Base):
     course_id: Mapped[int] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"), nullable=False)
     added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
     right_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+
+
+class Certificate(Base):
+    """US-130: a student passed a skill test. ``ended_reason`` set means that
+    it is not valid: score (corrected below the pass mark), withdrawn, account."""
+
+    __tablename__ = "certificates"
+    __table_args__ = (
+        UniqueConstraint("exam_id", "user_id", name="uq_certificate_exam_student"),
+        Index("ix_certificates_student", "user_id", "institution_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    number: Mapped[str] = mapped_column(String(16), unique=True, nullable=False)
+    institution_id: Mapped[int] = mapped_column(ForeignKey("institutions.id", ondelete="CASCADE"), nullable=False)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    exam_id: Mapped[int] = mapped_column(ForeignKey("exams.id", ondelete="CASCADE"), nullable=False)
+    issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    ended_reason: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ended_note: Mapped[str | None] = mapped_column(String(500), nullable=True)
 
 
 class QuestionReport(Base):

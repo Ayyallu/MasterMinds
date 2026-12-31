@@ -184,6 +184,7 @@ class Messages extends Notifier<MessagesState> {
         collegeId: college,
         page: switch (data['kind']) {
           'results_published' when id('attempt') != null => '/student/results/${id('attempt')}',
+          'certificate_withdrawn' => '/student/certificates',
           'exam_waiting' || 'exam_decision' when id('exam') != null => '/staff/exams/${id('exam')}',
           _ => '/student',
         },

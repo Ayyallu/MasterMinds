@@ -40,6 +40,10 @@ class ExamDetail extends StaffExam {
   /// US-108: a supplementary exam's original, pass mark and students it reaches.
   late final String? originalTitle = json['original_exam_title'] as String?;
   late final num? passMark = json['pass_mark'] as num?;
+
+  /// US-130: only for a skill test.
+  late final String? skill = json['skill_name'] as String?;
+  late final int? passPercent = json['pass_percent'] as int?;
   late final int? reaches = json['audience_count'] as int?;
   late final int questions = json['num_questions']! as int;
   late final int minutes = json['duration_minutes']! as int;
@@ -75,6 +79,8 @@ class ExamDetail extends StaffExam {
       exam.weightage,
       exam.originalTitle,
       exam.passMark,
+      exam.skill,
+      exam.passPercent,
       exam.reaches,
       exam.questions,
       exam.minutes,

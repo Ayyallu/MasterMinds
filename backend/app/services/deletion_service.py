@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import (
     AttemptIntegrityEvent,
     AttemptStatus,
-    ChatCharge,
+    Certificate, ChatCharge,
     ChatReport,
     ChatThread,
     ChatTurn,
@@ -305,6 +305,9 @@ async def _leave_college(session: AsyncSession, institution_id: int, user_id: in
         delete(PracticeMistake).where(*here(PracticeMistake, PracticeMistake.user_id)),
         delete(QuestionReport).where(*here(QuestionReport, QuestionReport.user_id)),
         delete(PaperImport).where(*here(PaperImport, PaperImport.user_id)),
+        # US-131: a check says "Not valid", without a name.
+        update(Certificate).where(*here(Certificate, Certificate.user_id)).values(
+            ended_reason="account", ended_at=now),
         update(Invitation).where(*here(Invitation, Invitation.accepted_user_id)).values(email=None),
     ):
         await session.execute(statement.execution_options(synchronize_session=False))

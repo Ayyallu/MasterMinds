@@ -2,9 +2,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_client.dart';
+import '../../core/format.dart';
 import '../../core/strings.dart';
 import '../../core/widgets.dart';
 import '../auth/session.dart';
+import '../student/certificates.dart';
 import '../student/exam.dart' show showMarks;
 import 'attempt.dart' show textLimits;
 import 'exam_controller.dart' show ExamKey;
@@ -69,6 +71,18 @@ class Result {
       number = j['attempt_no'] as int?,
       total = j['total_marks']! as num,
       awarded = j['awarded_marks']! as num,
+      skillTest = switch (j['skill_test']) {
+        final Map<String, Object?> s => (
+          skill: s['skill']! as String,
+          percent: s['pass_percent']! as int,
+          passed: s['passed']! as bool,
+          certificate: switch (s['certificate']) {
+            final Map<String, Object?> c => readCertificate(c),
+            _ => null,
+          },
+        ),
+        _ => null,
+      },
       questions = [
         for (final q in (j['questions']! as List<Object?>).cast<Map<String, Object?>>()) readAnswered(q),
       ];
@@ -79,6 +93,9 @@ class Result {
   final num total;
   final num awarded;
   final List<ResultQuestion> questions;
+
+  /// US-130: only for a skill test.
+  final ({String skill, int percent, bool passed, Certificate? certificate})? skillTest;
 }
 
 /// Loaded each time it is opened, because a college can correct marks; it is
@@ -173,6 +190,7 @@ class _Total extends StatelessWidget {
             ),
           ),
         ),
+        if (result.skillTest case final test?) ...[const SizedBox(height: 12), _SkillTest(test)],
         const SizedBox(height: 24),
         Semantics(
           header: true,
@@ -180,6 +198,30 @@ class _Total extends StatelessWidget {
         ),
       ],
     );
+  }
+}
+
+/// US-130: whether the student passed, and the certificate.
+class _SkillTest extends StatelessWidget {
+  const _SkillTest(this.test);
+  final ({String skill, int percent, bool passed, Certificate? certificate}) test;
+
+  @override
+  Widget build(BuildContext context) {
+    final title = context.tr('certificate.skillTest', {'skill': test.skill});
+    final lines = [
+      Text(
+        joinParts(context, [
+          context.tr(test.passed ? 'certificate.passed' : 'certificate.notPassed'),
+          context.tr('certificate.needed', {'percent': '${test.percent}'}),
+        ]),
+      ),
+      if (!test.passed && test.certificate?.valid != null) Text(context.tr('certificate.otherAttempt')),
+    ];
+    return switch (test.certificate) {
+      final certificate? => CertificateCard(certificate, title: title, lines: lines),
+      null => InfoCard(title: title, icon: Icons.workspace_premium_outlined, lines: lines),
+    };
   }
 }
 

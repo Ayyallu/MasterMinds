@@ -24,6 +24,7 @@ class StudentExam {
     this.practice = false,
     this.aiMarking = false,
     this.timeZone,
+    this.passPercent,
   });
 
   final int id;
@@ -54,6 +55,9 @@ class StudentExam {
   /// The zone the college planned it in, such as "Asia/Kolkata".
   final String? timeZone;
 
+  /// US-130: what a skill test needs to pass.
+  final int? passPercent;
+
   ExamAttempt? get inProgress => attempts.where((a) => a.isOpen).firstOrNull;
   Iterable<ExamAttempt> get finished => attempts.where((a) => !a.isOpen);
   bool get isUpcoming => status == 'live' || status == 'scheduled';
@@ -78,6 +82,7 @@ class StudentExam {
     practice: j['practice'] as bool? ?? false,
     aiMarking: j['ai_marking'] as bool? ?? false,
     timeZone: j['time_zone'] as String?,
+    passPercent: j['pass_percent'] as int?,
     attempts: [
       for (final a in (j['attempts']! as List<Object?>).cast<Map<String, Object?>>()) ExamAttempt.fromJson(a),
     ],
@@ -100,6 +105,7 @@ class StudentExam {
     practice: practice,
     aiMarking: aiMarking,
     timeZone: timeZone,
+    passPercent: passPercent,
     attempts: [...attempts, attempt],
   );
 
@@ -121,6 +127,7 @@ class StudentExam {
     'practice': practice,
     'ai_marking': aiMarking,
     'time_zone': timeZone,
+    'pass_percent': passPercent,
     'attempts': [for (final a in attempts) a.toJson()],
   };
 

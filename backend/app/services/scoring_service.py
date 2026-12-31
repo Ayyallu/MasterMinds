@@ -27,7 +27,7 @@ from app.models import (
     ScoreHistory,
     User,
 )
-from app.services import notification_service, question_image_service
+from app.services import certificate_service, notification_service, question_image_service
 from app.services.question_service import Loaded, load_questions
 from app.services.auth_service import AuthError, record_audit
 
@@ -334,6 +334,7 @@ async def release_if_due(
         detail={"automatic": True, "rule": "after_close", "scored_attempts": scored},
     )
     await _forget_suggestions(session, exam.id)
+    await certificate_service.sync(session, exam, actor_id=None)
     await notification_service.results_published(session, exam)
     return True
 
@@ -476,6 +477,7 @@ async def publish_results(
         detail={"scored_attempts": scored},
     )
     await _forget_suggestions(session, exam.id)
+    await certificate_service.sync(session, exam, actor_id=actor_id)
     await notification_service.results_published(session, exam)
     return exam
 
@@ -488,10 +490,13 @@ async def correct_score(
     awarded_marks: int,
     reason: str,
 ) -> AttemptScore:
-    # Locked, so that scoring at the same moment cannot undo the correction.
-    attempt = await session.get(ExamAttempt, attempt_id, with_for_update=True, populate_existing=True)
-    if attempt is None or attempt.institution_id != institution_id:
+    # Locked, the exam first, so that neither scoring nor publishing at the
+    # same moment misses the correction.
+    found = await session.get(ExamAttempt, attempt_id)
+    if found is None or found.institution_id != institution_id:
         raise AuthError("Attempt not found", 404)
+    exam = await session.get(Exam, found.exam_id, with_for_update=EXAM_LOCK, populate_existing=True)
+    attempt = await session.get(ExamAttempt, attempt_id, with_for_update=True, populate_existing=True)
     res = await session.execute(
         select(AttemptScore).where(AttemptScore.attempt_id == attempt_id)
     )
@@ -527,6 +532,7 @@ async def correct_score(
         detail={"previous": previous, "awarded": awarded_marks, "reason": reason},
     )
     await session.flush()
+    await certificate_service.sync(session, exam, actor_id=actor_id, student_id=attempt.student_user_id)
     return score
 
 
@@ -719,6 +725,8 @@ async def student_result(
         "attempt_no": attempt.attempt_no,
         "total_marks": score.total_marks,
         "awarded_marks": score.awarded_marks,
+        # US-130: only for a skill test.
+        "skill_test": await certificate_service.for_result(session, exam, score),
         "questions": questions,
     }
 

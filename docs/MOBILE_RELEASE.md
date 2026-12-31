@@ -85,10 +85,10 @@ Use a synthetic college, one Android phone (if possible with 3 GB of memory) and
 10. Tap the link of a password email: the app opens "Set your password" with the code filled in. In the app, "Open the website" on an exam opens the browser, not the app again.
 11. In Exam calendar, open an exam and choose "Add to my calendar": the phone's menu offers its calendar app, and the entry has the right time. Reschedule the exam, add it again, and check whether the old entry is replaced.
 12. In Course material, open a PDF of about 50 pages: the pages appear and scroll smoothly. "Save" puts the file where you choose.
-
-11. Messages: turn on "Results" on the profile screen, close the app and publish a result. The message comes within a minute or two, has no marks and opens the result. Publish another during an open attempt: it comes after submitting. Sign out: nothing comes any more.
-12. As a College Admin: export a result as CSV and share it, print a mark sheet (also with a name in Hindi or Urdu), upload a syllabus PDF and import a student CSV file.
-13. As a Super Admin without a second factor: "Open in the authenticator app" adds the account, and the code signs in.
+13. In My certificates, save a certificate whose name is in Tamil, Hindi or Urdu: the PDF shows the name correctly, and scanning its code opens the check page with "Valid".
+14. Messages: turn on "Results" on the profile screen, close the app and publish a result. The message comes within a minute or two, has no marks and opens the result. Publish another during an open attempt: it comes after submitting. Sign out: nothing comes any more.
+15. As a College Admin: export a result as CSV and share it, print a mark sheet (also with a name in Hindi or Urdu), upload a syllabus PDF and import a student CSV file.
+16. As a Super Admin without a second factor: "Open in the authenticator app" adds the account, and the code signs in.
 
 ## 5. What the stores ask
 

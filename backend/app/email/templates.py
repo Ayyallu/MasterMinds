@@ -194,6 +194,15 @@ def results_published(
                    _student_link(college_code), "See my result", _notice_outro(institution_name))
 
 
+def certificate_withdrawn(
+    to: str, *, institution_name: str, college_code: str | None, skill: str, reason: str,
+) -> EmailMessage:
+    return _render(to, f"Your certificate was withdrawn: {skill}",
+                   [f"{institution_name} withdrew your certificate for {skill}. It is not valid any more.",
+                    f"Reason: {reason}", "If you think this is a mistake, contact your college."],
+                   _student_link(college_code), "Sign in", _notice_outro(institution_name))
+
+
 def exam_decision(
     to: str, *, institution_name: str, exam_title: str, exam_id: int, approved: bool, reason: str | None = None,
 ) -> EmailMessage:
