@@ -178,11 +178,15 @@ void main() {
     testWidgets('says what will happen, then opens the questions in the server\'s order', (tester) async {
       final (app, _) = _make(tester);
       await app.start(tester);
+      expect(find.text(tr('app.recorded')), findsOneWidget);
       await _tap(tester, find.text('Start'));
       expect(app.api.to('POST /exams/1/attempts/start'), isEmpty);
       expect(find.textContaining('You have 60 minutes'), findsOneWidget);
       expect(find.text('Attempt 1 of 2.'), findsOneWidget);
-      expect(find.text(tr('app.recorded')), findsNWidgets(2)); // home and dialog
+      expect(
+        find.descendant(of: find.byType(AlertDialog), matching: find.text(tr('app.recorded'))),
+        findsOneWidget,
+      );
       await _tap(tester, find.widgetWithText(FilledButton, 'Start').last);
       expect(app.api.to('POST /exams/1/attempts/start'), hasLength(1));
       expect(app.api.to('GET /attempts/21'), isEmpty); // no second request in a busy minute

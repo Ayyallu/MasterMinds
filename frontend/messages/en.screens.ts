@@ -2705,6 +2705,18 @@ const screens = {
   "studentMarks.pointResults": "Turning this off hides the page only. Students still see each published result.",
   "studentMarks.shown": "Students can see their internal marks",
   "studentMarks.hidden": "Internal marks are hidden from students",
+  "practiceUse.title": "Practice by students",
+  "practiceUse.none": "No student of this course has practised yet.",
+  "practiceUse.noQuestions": "No question of this course is allowed in practice yet. Allow some in the question bank, so that students can practise by themselves.",
+  "practiceUse.available": "Practice questions",
+  "practiceUse.students": "Students who practised",
+  "practiceUse.answered": "Questions answered",
+  "practiceUse.right": "Answered right",
+  "practiceUse.mostWrong": "Answered wrong most often",
+  "practiceUse.wrongOf": "{wrong} of {answered} wrong",
+  "practiceUse.note": "Only numbers are shown, never who practised.",
+  "examChoice.inPractice": "Allowed in practice",
+  "examChoice.practiceWarning": "{n, plural, one {# chosen question is} other {# chosen questions are}} allowed in practice, so students may have seen the answer already. They cannot practise it from the approval until the results are published.",
 } as const;
 
 export default screens;

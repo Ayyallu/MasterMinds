@@ -8,6 +8,7 @@ import '../../core/strings.dart';
 import '../../core/tick_page.dart';
 import '../../core/widgets.dart';
 import '../auth/session.dart';
+import '../exam/math_text.dart';
 import 'actions.dart';
 import 'course_syllabus.dart';
 import 'courses.dart';
@@ -53,6 +54,7 @@ class CourseDetail extends ConsumerWidget {
         'courseOutcomes.courseOutcomes2': _Outcomes(course),
         'courseSyllabus.syllabus2': CourseSyllabus(session: session, course: course),
       },
+      'practiceUse.title': _Practice(key),
       'internalMarks.internalMarks': _Marks(key, offering.title),
     };
     return DefaultTabController(
@@ -399,6 +401,53 @@ class _OutcomeDialogState extends State<_OutcomeDialog> {
       ),
     ],
   );
+}
+
+/// US-124: how much the students practise by themselves; only numbers.
+class _Practice extends ConsumerWidget {
+  const _Practice(this.offering);
+  final OfferingKey offering;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final provider = practiceUseProvider(offering);
+    return LoadedList(
+      state: ref.watch(provider),
+      refresh: () => ref.refresh(provider.future),
+      content: (use) => [
+        if (use.available == 0) Notice(context.tr('practiceUse.noQuestions'), isError: false),
+        if (use.answered == 0) ...[
+          if (use.available > 0) Text(context.tr('practiceUse.none'), style: mutedText(context)),
+        ] else ...[
+          FactsCard({
+            context.tr('practiceUse.available'): '${use.available}',
+            context.tr('practiceUse.students'): '${use.students}',
+            context.tr('practiceUse.answered'): '${use.answered}',
+            context.tr('practiceUse.right'): '${(use.right * 100 / use.answered).round()}%',
+          }),
+          if (use.mostWrong.isNotEmpty) PageHeading(context.tr('practiceUse.mostWrong')),
+          for (final q in use.mostWrong)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 6,
+                  children: [
+                    MathText(q.text),
+                    Text(
+                      context.tr('practiceUse.wrongOf', {'wrong': '${q.wrong}', 'answered': '${q.answered}'}),
+                      style: mutedText(context),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          Text(context.tr('practiceUse.note'), style: mutedText(context)),
+        ],
+      ],
+    );
+  }
 }
 
 class _Marks extends ConsumerWidget {

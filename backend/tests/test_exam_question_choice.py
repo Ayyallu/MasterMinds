@@ -140,6 +140,7 @@ async def test_chosen_questions_come_first_and_rules_fill_the_rest(client, sessi
     preview = (await client.get(f"{c['base']}/exams/{exam['id']}/preview", headers=c["rao_h"])).json()
     assert [p["text"] for p in preview] == ["Q3", "No course", "Q0"]
     assert all(o["is_correct"] is None for p in preview for o in p["options"])
+    assert [p["allowed_in_practice"] for p in preview] == [False, False, False]
     r = await _approve(client, c, exam["id"])
     assert r.status_code == 200, r.text
     assert r.json()["num_questions"] == 5 and r.json()["total_marks"] == 13

@@ -37,6 +37,9 @@ from app.models import (
     OfferingFaculty,
     PaperImport,
     PasswordResetToken,
+    PracticeItem,
+    PracticeMistake,
+    PracticeSession,
     RefreshToken,
     Role,
     RoleName,
@@ -283,6 +286,7 @@ async def _leave_college(session: AsyncSession, institution_id: int, user_id: in
     ).values(hod_user_id=None))
     threads = select(ChatThread.id).where(*here(ChatThread, ChatThread.user_id))
     attempts = select(ExamAttempt.id).where(ExamAttempt.student_user_id == user_id)
+    practices = select(PracticeSession.id).where(*here(PracticeSession, PracticeSession.user_id))
     for statement in (
         delete(UserRole).where(*here(UserRole, UserRole.user_id)),
         delete(OfferingFaculty).where(*here(OfferingFaculty, OfferingFaculty.user_id)),
@@ -296,6 +300,9 @@ async def _leave_college(session: AsyncSession, institution_id: int, user_id: in
             AttemptIntegrityEvent.attempt_id.in_(attempts),
         ),
         delete(Notification).where(*here(Notification, Notification.user_id)),
+        delete(PracticeItem).where(PracticeItem.session_id.in_(practices)),
+        delete(PracticeSession).where(*here(PracticeSession, PracticeSession.user_id)),
+        delete(PracticeMistake).where(*here(PracticeMistake, PracticeMistake.user_id)),
         delete(PaperImport).where(*here(PaperImport, PaperImport.user_id)),
         update(Invitation).where(*here(Invitation, Invitation.accepted_user_id)).values(email=None),
     ):

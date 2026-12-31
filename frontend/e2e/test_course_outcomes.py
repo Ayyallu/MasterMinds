@@ -82,6 +82,9 @@ class FakeApi:
             return route.fulfill(json=[OFFERING])
         if path == f"{base}/offerings/4":
             return route.fulfill(json={**OFFERING, "students": []})
+        if path == f"{base}/offerings/4/practice":
+            return route.fulfill(json={"available": 3, "students": 2, "answered": 10, "right": 7, "most_wrong": [
+                {"question_id": 8, "text": "What is a page fault?", "answered": 4, "wrong": 3}]})
         if path == f"{base}/offerings/4/internal-marks":
             return route.fulfill(json={"offering_id": 4, "course_code": "CS301", "internal_max": "0",
                                        "exams": [], "not_counted": [], "rows": []})
@@ -128,6 +131,9 @@ def test_faculty_define_course_outcomes(page: Page) -> None:
     page.get_by_role("button", name="Open CS301").click()
     expect(page.get_by_text("Course outcomes: CS301")).to_be_visible()
     expect(page.get_by_role("cell", name="Explain processes")).to_be_visible()
+    # US-124: how much the students practise, never who.
+    expect(page.get_by_text("70%")).to_be_visible()
+    expect(page.get_by_text("3 of 4 wrong")).to_be_visible()
     page.get_by_role("button", name="Add outcome").click()
     page.get_by_label("Code").fill("co3")
     page.get_by_label("Description").fill("Analyse deadlock conditions")

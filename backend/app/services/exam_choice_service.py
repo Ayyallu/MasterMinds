@@ -100,11 +100,18 @@ def matching(stmt: Select, rule: dict) -> Select:
     return stmt
 
 
+def drawable(stmt: Select, *, practice: bool) -> Select:
+    """US-124: a rule of a marked exam leaves out what students may practise,
+    because they have seen its answer (owner decision 2026-12-31). A person may
+    still choose such a question by hand, after a warning."""
+    return stmt if practice else stmt.where(Question.allowed_in_practice.is_(False))
+
+
 async def for_rule(
     session: AsyncSession, institution_id: int, rule: dict, *, course_id: int | None, practice: bool
 ) -> list[QuestionVersion]:
     """The college's own questions first, then the shared ones."""
-    stmt = matching(pool(institution_id, course_id=course_id, practice=practice), rule)
+    stmt = drawable(matching(pool(institution_id, course_id=course_id, practice=practice), rule), practice=practice)
     return list((await session.scalars(stmt.order_by(Question.is_global, QuestionVersion.id))).all())
 
 
@@ -112,8 +119,18 @@ async def without_course(
     session: AsyncSession, institution_id: int, rule: dict, *, practice: bool
 ) -> int:
     """How many more would match a rule if their course were set."""
-    stmt = matching(pool(institution_id, course_id=None, practice=practice), rule).where(
+    stmt = drawable(matching(pool(institution_id, course_id=None, practice=practice), rule), practice=practice).where(
         QuestionVersion.course_id.is_(None), GlobalAdoption.course_id.is_(None)
+    )
+    return await session.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+
+
+async def left_for_practice(
+    session: AsyncSession, institution_id: int, rule: dict, *, course_id: int | None
+) -> int:
+    """How many more a marked exam's rule would match if students could not practise them."""
+    stmt = matching(pool(institution_id, course_id=course_id, practice=False), rule).where(
+        Question.allowed_in_practice.is_(True)
     )
     return await session.scalar(select(func.count()).select_from(stmt.subquery())) or 0
 
@@ -226,6 +243,7 @@ async def search(session: AsyncSession, institution_id: int, current, data) -> d
         )).all():
             used.setdefault(question_id, []).append(title)
     options = await options_by_version(session, [v.id for v in rows])
+    practised = await question_service.practice_flags(session, [v.question_id for v in rows])
     own = set((await session.scalars(select(Question.id).where(
         Question.id.in_([v.question_id for v in rows]),
         Question.institution_id == institution_id))).all()) if rows else set()
@@ -234,6 +252,7 @@ async def search(session: AsyncSession, institution_id: int, current, data) -> d
         item = question_service.serialize(v, options[v.id], include_keys=True)
         item["used_in"] = used.get(v.question_id, [])
         item["shared"] = v.question_id not in own
+        item["allowed_in_practice"] = practised.get(v.question_id, False)
         out.append(item)
     return {"total": total, "page_size": PAGE_SIZE,
             "questions": await outcome_service.attach_codes(session, out)}

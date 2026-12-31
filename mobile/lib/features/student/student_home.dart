@@ -191,6 +191,8 @@ class _StudentHomeState extends ConsumerState<StudentHome> {
               IconLine(Icons.hourglass_empty, context.tr('app.notReleased')),
             ],
           ),
+        // Below the exams and results: those must stay in view.
+        const _StudyCard(),
       ],
     ];
   }
@@ -208,6 +210,29 @@ class _ChatCard extends StatelessWidget {
       label: Text(context.tr('chat.openLink')),
       onPressed: () => context.go('/student/chat'),
     ),
+  );
+}
+
+/// US-123 to US-125.
+class _StudyCard extends StatelessWidget {
+  const _StudyCard();
+
+  @override
+  Widget build(BuildContext context) => InfoCard(
+    title: context.tr('study.title'),
+    lines: [Text(context.tr('study.card'), style: mutedText(context))],
+    action: ButtonRow([
+      OutlinedButton.icon(
+        icon: const Icon(Icons.trending_up),
+        label: Text(context.tr('study.progress')),
+        onPressed: () => context.go('/student/progress'),
+      ),
+      OutlinedButton.icon(
+        icon: const Icon(Icons.edit_outlined),
+        label: Text(context.tr('study.practice')),
+        onPressed: () => context.go('/student/practice'),
+      ),
+    ]),
   );
 }
 

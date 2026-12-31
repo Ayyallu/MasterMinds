@@ -53,6 +53,9 @@ import 'features/staff/staff_lists.dart';
 import 'features/staff/people_import.dart';
 import 'features/staff/students.dart';
 import 'features/student/marks.dart';
+import 'features/student/practice.dart';
+import 'features/student/practice_session.dart';
+import 'features/student/progress.dart';
 import 'features/student/profile_screen.dart';
 import 'features/student/reminders.dart';
 import 'features/student/student_home.dart';
@@ -368,6 +371,36 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: 'marks',
             builder: (_, _) =>
                 _ForStudent((s) => MyMarks(student: (userId: s.me.id, collegeId: s.college.id))),
+          ),
+          GoRoute(
+            path: 'progress',
+            builder: (_, _) =>
+                _ForStudent((s) => MyProgress(student: (userId: s.me.id, collegeId: s.college.id))),
+          ),
+          GoRoute(
+            path: 'practice',
+            builder: (_, state) => _ForStudent(
+              (s) => PracticeScreen(
+                student: (userId: s.me.id, collegeId: s.college.id),
+                course: int.tryParse(state.uri.queryParameters['course'] ?? ''),
+                topic: state.uri.queryParameters['topic'],
+                outcome: int.tryParse(state.uri.queryParameters['co'] ?? ''),
+              ),
+            ),
+            routes: [
+              GoRoute(
+                path: ':id',
+                redirect: (_, state) =>
+                    int.tryParse(state.pathParameters['id']!) == null ? '/student/practice' : null,
+                builder: (_, state) => _ForStudent(
+                  (s) => PracticeSession(
+                    key: ValueKey(state.pathParameters['id']),
+                    student: (userId: s.me.id, collegeId: s.college.id),
+                    id: int.parse(state.pathParameters['id']!),
+                  ),
+                ),
+              ),
+            ],
           ),
           GoRoute(
             path: 'chat',

@@ -28,6 +28,31 @@ typedef ResultQuestion = ({
   String? explanation,
 });
 
+ResultQuestion readAnswered(Map<String, Object?> q) => (
+  text: q['text'] as String? ?? '',
+  image: QuestionImageRef.fromJson(q['image']),
+  options: [
+    for (final o in (q['options'] as List<Object?>? ?? const []).cast<Map<String, Object?>>())
+      (
+        text: o['text']! as String,
+        chosen: o['selected']! as bool,
+        isCorrect: o['is_correct'] as bool? ?? false,
+        image: QuestionImageRef.fromJson(o['image']),
+      ),
+  ],
+  isNumber: q['type'] == 'numerical',
+  isWritten: textLimits.containsKey(q['type']),
+  number: q['your_answer'] as String?,
+  comment: q['comment'] as String?,
+  answered: q['answered']! as bool,
+  marks: q['marks']! as num,
+  awarded: q['awarded']! as num,
+  correct: q['correct'] as bool?,
+  correctNumber: q['correct_answer'] as String?,
+  tolerance: q['tolerance'] as String?,
+  explanation: q['explanation'] as String?,
+);
+
 /// `GET /attempts/{id}/result`: this student's own answers, never the key,
 /// except for a submitted practice test (US-106, owner decision 2026-12-29).
 class Result {
@@ -38,31 +63,7 @@ class Result {
       total = j['total_marks']! as num,
       awarded = j['awarded_marks']! as num,
       questions = [
-        for (final q in (j['questions']! as List<Object?>).cast<Map<String, Object?>>())
-          (
-            text: q['text'] as String? ?? '',
-            image: QuestionImageRef.fromJson(q['image']),
-            options: [
-              for (final o in (q['options'] as List<Object?>? ?? const []).cast<Map<String, Object?>>())
-                (
-                  text: o['text']! as String,
-                  chosen: o['selected']! as bool,
-                  isCorrect: o['is_correct'] as bool? ?? false,
-                  image: QuestionImageRef.fromJson(o['image']),
-                ),
-            ],
-            isNumber: q['type'] == 'numerical',
-            isWritten: textLimits.containsKey(q['type']),
-            number: q['your_answer'] as String?,
-            comment: q['comment'] as String?,
-            answered: q['answered']! as bool,
-            marks: q['marks']! as num,
-            awarded: q['awarded']! as num,
-            correct: q['correct'] as bool?,
-            correctNumber: q['correct_answer'] as String?,
-            tolerance: q['tolerance'] as String?,
-            explanation: q['explanation'] as String?,
-          ),
+        for (final q in (j['questions']! as List<Object?>).cast<Map<String, Object?>>()) readAnswered(q),
       ];
 
   final String title;
@@ -97,7 +98,7 @@ class ResultScreen extends ConsumerWidget {
         alignment: Alignment.topCenter,
         children: [
           _Total(result),
-          for (final (i, question) in result.questions.indexed) _QuestionCard(i + 1, question),
+          for (final (i, question) in result.questions.indexed) AnsweredQuestionCard(i + 1, question),
           const SizedBox(height: 16),
           Text(
             context.tr(result.practice ? 'result.practiceNote' : 'result.noKeyNote'),
@@ -208,8 +209,11 @@ class _Percent extends StatelessWidget {
   );
 }
 
-class _QuestionCard extends StatelessWidget {
-  const _QuestionCard(this.number, this.question);
+/// One question after it was answered: in a result, and in practice, where
+/// marks do not matter (US-124).
+class AnsweredQuestionCard extends StatelessWidget {
+  const AnsweredQuestionCard(this.number, this.question, {super.key, this.withMarks = true});
+  final bool withMarks;
   final int number;
   final ResultQuestion question;
 
@@ -250,11 +254,12 @@ class _QuestionCard extends StatelessWidget {
                       color: question.correct == false && !question.isWritten ? scheme.error : scheme.primary,
                     ),
                     Text(context.tr(label)),
-                    Text(
-                      '${showMarks(question.awarded)} / ${showMarks(question.marks)}',
-                      textDirection: TextDirection.ltr,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
+                    if (withMarks)
+                      Text(
+                        '${showMarks(question.awarded)} / ${showMarks(question.marks)}',
+                        textDirection: TextDirection.ltr,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
                   ],
                 ),
               ],

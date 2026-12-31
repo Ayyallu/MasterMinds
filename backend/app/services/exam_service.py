@@ -621,6 +621,14 @@ async def approve(
         " Some matching questions have no course, so no exam draws them: set their course in "
         "the question bank, or choose them by hand."
     ) if no_course else ""
+    if shortfalls and not practice and any([
+        await exam_choice_service.left_for_practice(session, institution_id, s["rule"], course_id=course_id)
+        for s in shortfalls
+    ]):
+        hint += (
+            " Some matching questions are allowed in practice, so students may have seen their answers "
+            "and no marked exam draws them: choose them by hand if you still want them."
+        )
     if shortfalls and practice:
         lines = "; ".join(
             f"{_describe_rule(s['rule'])}: needs {s['needed']}, "
@@ -759,9 +767,11 @@ async def preview_questions(
         # US-115: before approval, the questions chosen by hand so far.
         versions, lost = await exam_choice_service.resolve(session, exam)
     options = await exam_choice_service.options_by_version(session, [v.id for v in versions + lost])
+    practised = await question_service.practice_flags(session, [v.question_id for v in versions + lost])
     out = []
     for v in versions + lost:
         item = question_service.serialize(v, options[v.id], include_keys=False)
+        item["allowed_in_practice"] = practised.get(v.question_id, False)  # US-124: a warning
         # US-42: staff see the tags (never the answer key).
         item["bloom_level"] = v.bloom_level
         item["co_id"] = v.co_id

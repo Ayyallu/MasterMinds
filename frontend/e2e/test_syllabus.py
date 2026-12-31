@@ -58,6 +58,8 @@ class FakeApi:
             return route.fulfill(json=[OFFERING])
         if path == f"{base}/offerings/4":
             return route.fulfill(json={**OFFERING, "students": []})
+        if path == f"{base}/offerings/4/practice":
+            return route.fulfill(json={"available": 0, "students": 0, "answered": 0, "right": 0, "most_wrong": []})
         if path == f"{base}/offerings/4/internal-marks":
             return route.fulfill(json={"offering_id": 4, "course_code": "CS301", "internal_max": "0",
                                        "exams": [], "not_counted": [], "rows": []})

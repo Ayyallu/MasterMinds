@@ -32,8 +32,8 @@ _OPEN_ENDED = datetime.max.replace(tzinfo=timezone.utc)
 class ChatLocked(AuthError):
     """409; ``locked_until`` is UTC, or None when the exam has no end time."""
 
-    def __init__(self, locked_until: datetime | None) -> None:
-        super().__init__(LOCKED_MSG, 409)
+    def __init__(self, locked_until: datetime | None, message: str = LOCKED_MSG) -> None:
+        super().__init__(message, 409)
         self.locked_until = locked_until
 
 
@@ -103,10 +103,12 @@ async def current_lock(session: AsyncSession, current: CurrentUser) -> ChatLock:
     return lock
 
 
-async def require_open(session: AsyncSession, current: CurrentUser, course_id: int | None) -> None:
-    """Raise ChatLocked unless this student may use the chatbot for the course
-    now. Needed before a question, before showing its answer, and before
+async def require_open(
+    session: AsyncSession, current: CurrentUser, course_id: int | None, message: str = LOCKED_MSG
+) -> None:
+    """Raise ChatLocked unless this student may use the chatbot, or practise by
+    themselves (US-124), for the course now. Needed before a question, before showing its answer, and before
     returning an old chat."""
     locked, until = (await current_lock(session, current)).of(course_id)
     if locked:
-        raise ChatLocked(until)
+        raise ChatLocked(until, message)

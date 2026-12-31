@@ -7,7 +7,8 @@ new version and a frozen exam keeps the image of the version it pinned.
 
 Downloads go through ``GET /question-images/{id}``: staff of the image's
 college, or a student whose own attempt pinned a version that shows it (while
-the attempt is open, or once its result is released). Everyone else gets 404.
+the attempt is open, or once its result is released), or in a practice of their
+own (US-124). Everyone else gets 404.
 """
 from __future__ import annotations
 
@@ -21,12 +22,15 @@ from app.models import (
     AttemptStatus,
     Exam,
     ExamAttempt,
+    PracticeItem,
+    PracticeSession,
     QuestionImage,
     QuestionOption,
     QuestionVersion,
     RoleName,
 )
 from app.schemas import CurrentUser
+from app.schemas_exams import PRACTICE
 from app.services.auth_service import AuthError, record_audit
 from app.storage import StorageError, StorageNotConfigured, get_storage, new_key
 
@@ -172,7 +176,7 @@ async def _student_may_view(session: AsyncSession, current: CurrentUser, image: 
         return False
     now = datetime.now(timezone.utc)
     rows = (await session.execute(
-        select(ExamAttempt, Exam.results_published)
+        select(ExamAttempt, Exam.results_published, Exam.exam_type)
         .join(Exam, Exam.id == ExamAttempt.exam_id)
         .where(
             ExamAttempt.student_user_id == current.id,
@@ -180,19 +184,32 @@ async def _student_may_view(session: AsyncSession, current: CurrentUser, image: 
             or_(
                 ExamAttempt.status == AttemptStatus.in_progress.value,
                 Exam.results_published.is_(True),
+                Exam.exam_type == PRACTICE,  # its result opens after submitting (US-106)
             ),
         )
     )).all()
-    for attempt, published in rows:
+    for attempt, published, exam_type in rows:
         is_open = (
             attempt.status == AttemptStatus.in_progress.value
             and _aware(attempt.deadline_at) > now
         )
-        if not (is_open or published):
+        practised = exam_type == PRACTICE and attempt.status != AttemptStatus.in_progress.value
+        if not (is_open or published or practised):
             continue
         pinned = {q.get("version_id") for q in (attempt.snapshot or {}).get("questions") or []}
         if pinned & version_ids:
             return True
+    # US-124: in a practice of their own, while the course is not locked by an exam.
+    courses = set((await session.scalars(
+        select(PracticeSession.course_id)
+        .join(PracticeItem, PracticeItem.session_id == PracticeSession.id)
+        .where(PracticeSession.user_id == current.id, PracticeItem.question_version_id.in_(version_ids))
+    )).all())
+    if courses:
+        from app.services.chat_lock_service import current_lock
+
+        lock = await current_lock(session, current)
+        return any(not lock.of(c)[0] for c in courses)
     return False
 
 

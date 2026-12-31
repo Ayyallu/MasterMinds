@@ -22,6 +22,7 @@ from app.db import EXAM_LOCK
 from app.models import AttemptStatus, Exam, ExamAttempt, ExamStatus, ResultReleaseRule
 from app.services import (
     ai_budget_service, audit_service, chat_budget_service, chat_thread_service, notification_service, paper_import_service,
+    practice_service,
 )
 
 logger = logging.getLogger("masterminds.scheduler")
@@ -162,6 +163,10 @@ async def run_tick(
         await paper_import_service.sweep(maker, now)
     except Exception:
         logger.exception("scheduler: deleting old question papers failed")
+    try:
+        await practice_service.sweep(maker, now)
+    except Exception:
+        logger.exception("scheduler: deleting old practice failed")
     try:
         purged = await audit_service.purge_old_events(maker, now)
     except Exception:  # retention must never stop exam processing

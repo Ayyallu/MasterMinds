@@ -1,0 +1,95 @@
+/* US-123 to US-125: progress and practice. */
+.progress-chart {
+  position: relative;
+  height: 168px;
+  margin: 32px var(--s-6) 40px 60px;
+}
+.progress-chart svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.progress-chart .grid-line {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+.progress-chart .line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.progress-tick,
+.progress-number,
+.progress-value {
+  position: absolute;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.progress-tick {
+  left: -40px;
+  width: 32px;
+  text-align: right;
+  transform: translateY(-50%);
+}
+.progress-point {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  transform: translate(-50%, 50%);
+  display: grid;
+  place-items: center;
+}
+.progress-point::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--bg-surface);
+}
+.progress-value {
+  bottom: 100%;
+  color: var(--text);
+  font-weight: 650;
+  white-space: nowrap;
+}
+.progress-value.on-hover {
+  opacity: 0;
+}
+.progress-point:hover .progress-value {
+  opacity: 1;
+}
+.progress-number {
+  bottom: -24px;
+  transform: translateX(-50%);
+}
+.area-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--s-1) var(--s-3);
+  align-items: center;
+}
+.area-row + .area-row {
+  border-top: 1px solid var(--border);
+}
+.area-row > .badge,
+.area-row > .btn {
+  justify-self: end;
+}
+.area-meter {
+  grid-column: 1 / -1;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+.area-meter > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+}

@@ -164,12 +164,20 @@ async def test_practice_pool_uses_only_allowed_questions(client, factory, sessio
             select(QuestionVersion.question_id).join(ExamQuestion, ExamQuestion.question_version_id == QuestionVersion.id)
             .where(ExamQuestion.exam_id == eid))).all()
     assert set(pinned) == {qids[0], qids[1], qids[4]}
-    # A marked exam still draws from every approved question.
-    cia = (await client.post(f"{c['base']}/exams", json={**_body(oid), "exam_type": "CIA-1", "weightage": 20,
-                                                          "distribution": [{"type": "single_mcq", "count": 5}]},
-                             headers=c["h"])).json()["id"]
-    await client.post(f"{c['base']}/exams/{cia}/submit", headers=c["h"])
-    assert (await client.post(f"{c['base']}/exams/{cia}/approve", headers=c["h"])).status_code == 200
+    # US-124: the rules of a marked exam draw only from the others; by hand is still possible.
+    for body, status in (({"distribution": [{"type": "single_mcq", "count": 3}]}, 400),
+                         ({"distribution": [{"type": "single_mcq", "count": 2}]}, 200),
+                         ({"distribution": [], "chosen_question_ids": qids}, 200)):
+        cia = (await client.post(f"{c['base']}/exams", json={**_body(oid), "exam_type": "CIA-1", "weightage": 20, **body},
+                                 headers=c["h"])).json()["id"]
+        await client.post(f"{c['base']}/exams/{cia}/submit", headers=c["h"])
+        r = await client.post(f"{c['base']}/exams/{cia}/approve", headers=c["h"])
+        assert r.status_code == status, r.text
+        assert status == 200 or "allowed in practice, so students may have seen their answers" in r.json()["detail"]
+    async with sessionmaker() as s:
+        assert set((await s.scalars(
+            select(QuestionVersion.question_id).join(ExamQuestion, ExamQuestion.question_version_id == QuestionVersion.id)
+            .where(ExamQuestion.exam_id == cia - 1))).all()) == {qids[2], qids[3]}
 
 
 async def test_unlimited_retries_and_instant_result_with_key(client, factory, sessionmaker):
@@ -238,7 +246,7 @@ async def test_numerical_practice_result_and_expired_attempt(client, factory, se
 
 async def test_marked_exam_types_never_return_the_key(client, factory, sessionmaker):
     c, oid, rolls = await _setup(client, factory, sessionmaker)
-    await _questions(sessionmaker, c["inst"].id, 2, c["cs301"], practice=2)
+    await _questions(sessionmaker, c["inst"].id, 2, c["cs301"])
     sh = await _student_headers(client, "COL1", rolls[0])
     for exam_type in ("CIA-1", "CIA-2", "Mid-semester", "End-semester", "Quiz", "Practical"):
         eid = await _live(client, c, {**_body(oid), "exam_type": exam_type, "weightage": 10,
