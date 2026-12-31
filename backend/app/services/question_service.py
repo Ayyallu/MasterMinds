@@ -5,11 +5,15 @@ from collections.abc import Iterable
 from datetime import datetime, timezone
 from typing import NamedTuple
 
-from sqlalchemy import select
+from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
     DESCRIPTIVE_TYPES,
+    Difficulty,
+    Exam,
+    ExamQuestion,
+    ExamStatus,
     Question,
     QuestionOption,
     QuestionStatus,
@@ -17,11 +21,16 @@ from app.models import (
     RoleName,
 )
 from app.services import notification_service, outcome_service, question_image_service, tenant_refs
-from app.schemas_exams import PRACTICE_OBJECTIVE_MSG
+from app.schemas_exams import PRACTICE, PRACTICE_LEVEL_MSG, PRACTICE_OBJECTIVE_MSG
 from app.services.auth_service import AuthError, record_audit
 
 # Upper bound on rows returned by a single search call (hardening).
 MAX_SEARCH_ROWS = 2000
+
+# A marked exam in one of these is about to ask its questions, or has asked them
+# without publishing the results yet.
+EXAM_AHEAD = (ExamStatus.approved.value, ExamStatus.scheduled.value, ExamStatus.live.value,
+              ExamStatus.closed.value, ExamStatus.results_pending.value)
 
 
 def _utcnow() -> datetime:
@@ -140,6 +149,7 @@ async def create_question(
         institution_id=institution_id,
         is_global=False,
         created_by_user_id=actor_id,
+        allowed_in_practice=data.for_practice,
     )
     session.add(question)
     await session.flush()
@@ -192,10 +202,12 @@ async def set_retired(
 async def set_practice(
     session: AsyncSession, institution_id: int, question_id: int, actor_id: int, allowed: bool
 ) -> tuple[Question, bool]:
-    """US-106: allow a private question in practice tests (or stop). The flag is
-    on the logical question, so no new version is made; practice tests already
-    approved keep their pinned pool. Idempotent: returns (question, changed)."""
+    """US-106: keep a private question for practice (or stop). The flag is on the
+    logical question, so no new version is made. US-132: it is then never in a
+    marked exam, and stays that way once a student may have seen its answer.
+    Idempotent: returns (question, changed)."""
     q = await _load_question(session, institution_id, question_id)
+    await session.refresh(q, with_for_update=True)  # a student may be getting it right now
     if q.withdrawn:
         raise AuthError(RETIRED_LOCKED, 409)
     if q.allowed_in_practice == allowed:
@@ -203,14 +215,26 @@ async def set_practice(
     if allowed:
         # US-11: a short-answer or essay question needs marking, and a practice
         # result is instant, so it is never allowed (judged by its latest version).
-        latest = await session.scalar(
-            select(QuestionVersion.type)
+        latest = (await session.execute(
+            select(QuestionVersion.type, QuestionVersion.difficulty)
             .where(QuestionVersion.question_id == q.id)
             .order_by(QuestionVersion.version_no.desc())
             .limit(1)
-        )
-        if latest in DESCRIPTIVE_TYPES:
+        )).first()
+        if latest is not None and latest.type in DESCRIPTIVE_TYPES:
             raise AuthError(PRACTICE_OBJECTIVE_MSG, 409)
+        if latest is not None and latest.difficulty == Difficulty.hard.value:
+            raise AuthError(PRACTICE_LEVEL_MSG, 409)
+        if await _pinned(session, q.id, Exam.status.in_(EXAM_AHEAD),
+                         or_(Exam.exam_type.is_(None), Exam.exam_type != PRACTICE)):
+            raise AuthError(
+                "This question is in an exam whose results are not published yet. "
+                "Allow it in practice after that.", 409)
+    elif q.practice_shown:
+        raise AuthError("Students have already seen this question in practice, so it stays a practice question", 409)
+    elif await _pinned(session, q.id, Exam.exam_type == PRACTICE,
+                       Exam.status.not_in((ExamStatus.draft.value, ExamStatus.cancelled.value))):
+        raise AuthError("This question is in a practice test, so it stays a practice question", 409)
     q.allowed_in_practice = allowed
     await record_audit(
         session,
@@ -221,6 +245,30 @@ async def set_practice(
         detail={"allowed_in_practice": allowed},
     )
     return q, True
+
+
+async def _pinned(session: AsyncSession, question_id: int, *exams) -> bool:
+    """Whether an exam that meets the conditions has a version of the question."""
+    return await session.scalar(
+        select(ExamQuestion.id)
+        .join(QuestionVersion, QuestionVersion.id == ExamQuestion.question_version_id)
+        .join(Exam, Exam.id == ExamQuestion.exam_id)
+        .where(QuestionVersion.question_id == question_id, *exams).limit(1)
+    ) is not None
+
+
+async def mark_shown(session: AsyncSession, version_ids: Iterable[int]) -> None:
+    """US-132: a student gets these in practice, so they stay practice questions.
+    Only the first time writes. Locked in order of id, so that students who
+    start together never wait for each other in a circle."""
+    ids = list(await session.scalars(
+        select(Question.id).where(
+            Question.practice_shown.is_(False),
+            Question.id.in_(select(QuestionVersion.question_id).where(QuestionVersion.id.in_(list(version_ids)))),
+        ).order_by(Question.id).with_for_update(key_share=True)
+    ))
+    if ids:
+        await session.execute(update(Question).where(Question.id.in_(ids)).values(practice_shown=True, allowed_in_practice=True))
 
 
 async def practice_flags(session: AsyncSession, question_ids: list[int]) -> dict[int, bool]:
@@ -249,6 +297,10 @@ async def add_version(
     q = await _load_question(session, institution_id, question_id)
     if q.withdrawn:
         raise AuthError(RETIRED_LOCKED, 409)
+    if q.allowed_in_practice and data.type.value in DESCRIPTIVE_TYPES:
+        raise AuthError(PRACTICE_OBJECTIVE_MSG, 409)
+    if q.allowed_in_practice and data.difficulty == Difficulty.hard:
+        raise AuthError(PRACTICE_LEVEL_MSG, 409)
     await tenant_refs.check_same_college(session, institution_id, tenant_refs.question_refs(data))
     await question_image_service.check_refs(
         session, institution_id, question_image_service.payload_refs(data)

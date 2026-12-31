@@ -7,6 +7,7 @@ from decimal import Decimal
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.models import DESCRIPTIVE_TYPES, Difficulty, QuestionType
+from app.schemas_exams import PRACTICE_LEVEL_MSG
 
 
 INSTRUCTIONS_MAX = 500
@@ -76,6 +77,8 @@ class GenerationRequest(BaseModel):
     # sections (pages/units) when its text is over the size limit.
     document_id: int | None = None
     section_ids: list[int] | None = Field(default=None, max_length=1000)
+    # US-133: the questions are kept for practice: easy or medium, never hard.
+    for_practice: bool = False
 
     @field_validator("question_type")
     @classmethod
@@ -103,6 +106,10 @@ class GenerationRequest(BaseModel):
                 raise ValueError(MIX_TOTAL_MSG)
         elif self.question_type is None or self.count is None:
             raise ValueError(TYPE_COUNT_MSG)
+        if self.for_practice and (
+            self.difficulty_split.hard > 0 if self.difficulty_split else self.difficulty == Difficulty.hard
+        ):
+            raise ValueError(PRACTICE_LEVEL_MSG)
         return self
 
     def parts(self) -> list[tuple[str, int]]:
@@ -137,6 +144,7 @@ class GenerationJobOut(BaseModel):
     can_cancel: bool = False
     can_retry: bool = False
     subject: str | None = None
+    for_practice: bool = False
     mine: bool = True
     requested_by_name: str | None = None
     created_at: datetime | None = None

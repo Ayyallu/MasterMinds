@@ -291,7 +291,7 @@ export function ExamForm({
 
   const byRule = rules.reduce((n, r) => n + (r.count || 0), 0);
   const chosenCount = chosen ? chosen.length : chosenBefore;
-  const practised = (chosen ?? []).filter((q) => q.allowed_in_practice).length; // US-124
+  const practised = (chosen ?? []).filter((q) => q.allowed_in_practice).length; // US-132
   const totalQuestions = byRule + chosenCount;
   const practice = examType === PRACTICE;
 
@@ -362,8 +362,14 @@ export function ExamForm({
                 setExamType(e.target.value);
                 if (e.target.value === PRACTICE) {
                   setWeightage("0");
-                  // US-11: practice tests use only the four objective types.
-                  setRules((p) => p.map((r) => (r.type === "short_answer" || r.type === "essay" ? { ...r, type: "" } : r)));
+                  // US-11 and US-133: practice tests use only the four objective types, never hard ones.
+                  setRules((p) =>
+                    p.map((r) => ({
+                      ...r,
+                      type: r.type === "short_answer" || r.type === "essay" ? "" : r.type,
+                      difficulty: r.difficulty === "hard" ? "" : r.difficulty,
+                    })),
+                  );
                 }
               }}
               aria-label={tr("examForm.examType")}
@@ -476,7 +482,11 @@ export function ExamForm({
                       <li key={q.question_id}>
                         <span className="muted text-sm">{i + 1}</span>
                         <span className="chosen-text text-sm" title={q.text}><MathText text={q.text} /></span>
-                        {q.unavailable && <Badge tone="warning">{tr("examChoice.unavailable")}</Badge>}
+                        {!practice && q.allowed_in_practice ? (
+                          <Badge tone="danger">{tr("practice.allowedInPractice")}</Badge>
+                        ) : (
+                          q.unavailable && <Badge tone="warning">{tr("examChoice.unavailable")}</Badge>
+                        )}
                         <span className="muted text-sm">{tr("questionView.mark", { marks: q.marks })}</span>
                         <Button
                           type="button"
@@ -538,7 +548,7 @@ export function ExamForm({
                   <option value="">{tr("examForm.anyLevel")}</option>
                   <option value="easy">{tr("examForm.easy")}</option>
                   <option value="medium">{tr("examForm.medium")}</option>
-                  <option value="hard">{tr("examForm.hard")}</option>
+                  {!practice && <option value="hard">{tr("examForm.hard")}</option>}
                 </Select>
                 <Select
                   value={r.bloom_level ?? ""}
@@ -582,7 +592,7 @@ export function ExamForm({
             </div>
           </div>
         </Field>
-        {!practice && practised > 0 && <Alert tone="warning">{tr("examChoice.practiceWarning", { n: practised })}</Alert>}
+        {!practice && practised > 0 && <Alert tone="error">{tr("examChoice.practiceWarning", { n: practised })}</Alert>}
         {chosenCount > 0 && byRule > 0 && (
           <p className="text-sm" style={{ margin: 0 }} aria-live="polite">
             {tr("examChoice.total", { total: totalQuestions, chosen: chosenCount, rules: byRule })}

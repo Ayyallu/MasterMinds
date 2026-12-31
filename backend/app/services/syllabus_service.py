@@ -15,9 +15,11 @@ import hashlib
 import io
 import logging
 import re
+from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from sqlalchemy import delete, func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
@@ -40,6 +42,12 @@ WRONG_COURSE_MSG = "Choose a syllabus of this course"
 SECTIONS_MSG = "Choose pages or sections of this syllabus"
 NO_TEXT_MSG = "No text could be read from this syllabus (it may be a scanned image). Upload a text PDF or a text file."
 TITLE_MAX = 200
+#: US-134
+MAX_CHAPTER = 100
+CHAPTER_MSG = f"Enter a chapter number between 1 and {MAX_CHAPTER}"
+CHAPTER_TAKEN_MSG = "This course already has chapter {n}. Replace its file instead."
+NOT_A_CHAPTER_MSG = "Only the file of a chapter can be replaced"
+RIGHTS_MSG = "Confirm that your college may use this book and send its text to the AI provider"
 MAX_PAGES = 1000
 #: Sections longer than this are split so a part can still be picked.
 SECTION_SPLIT_CHARS = 6000
@@ -180,6 +188,7 @@ def document_out(doc: Document, sections: list[DocumentSection], used: int = 0) 
         "id": doc.id,
         "course_id": doc.course_id,
         "title": doc.title or doc.filename,
+        "chapter_no": doc.chapter_no,
         "filename": doc.filename,
         "content_type": doc.content_type,
         "size_bytes": doc.size_bytes,
@@ -230,12 +239,16 @@ async def question_counts(session: AsyncSession, document_ids: list[int]) -> dic
     return {d: n for d, n in rows.all()}
 
 
+# US-134: the chapters of the textbook in their order, then the other files.
+IN_ORDER = (Document.chapter_no.is_(None), Document.chapter_no)
+
+
 async def list_syllabi(session: AsyncSession, institution_id: int, course_id: int) -> list[dict]:
     await outcome_service.course_of(session, institution_id, course_id)
     docs = list((await session.execute(
         select(Document)
         .where(Document.institution_id == institution_id, Document.course_id == course_id)
-        .order_by(Document.created_at.desc(), Document.id.desc())
+        .order_by(*IN_ORDER, Document.created_at.desc(), Document.id.desc())
     )).scalars())
     ids = [d.id for d in docs]
     secs = await sections_of(session, ids)
@@ -252,12 +265,91 @@ async def upload_syllabus(
     filename: str,
     content: bytes,
     title: str | None,
+    chapter_no: int | None = None,
+    rights_confirmed: bool = False,
 ) -> tuple[Document, list[DocumentSection]]:
     """``course_id`` None: a document about the college itself; the caller has
-    checked that this is a College Admin."""
-    s = get_settings()
+    checked that this is a College Admin. ``chapter_no`` (US-134): a chapter of
+    the course's textbook, usually a scan."""
     if course_id is not None:
         await _managed(session, current, institution_id, course_id)
+    clean_title = _clean(title or "")[:TITLE_MAX] or None
+    if chapter_no is not None:
+        if not 1 <= chapter_no <= MAX_CHAPTER:
+            raise AuthError(CHAPTER_MSG, 422)
+        if not rights_confirmed:
+            raise AuthError(RIGHTS_MSG, 422)
+        if await session.scalar(select(Document.id).where(
+            Document.course_id == course_id, Document.chapter_no == chapter_no
+        )) is not None:
+            raise AuthError(CHAPTER_TAKEN_MSG.format(n=chapter_no), 409)
+        clean_title = f"Chapter {chapter_no}{f': {clean_title}' if clean_title else ''}"[:TITLE_MAX]
+    file = await _store(session, institution_id, course_id, filename, content)
+    doc = Document(
+        institution_id=institution_id,
+        uploaded_by_user_id=current.id,
+        course_id=course_id,
+        for_college=course_id is None,
+        title=clean_title,
+        chapter_no=chapter_no,
+        **file.columns,
+    )
+    session.add(doc)
+    try:
+        await session.flush()
+    except IntegrityError as exc:  # the same chapter was added at the same moment
+        await session.rollback()
+        await remove_file(file.columns["storage_key"])
+        raise AuthError(CHAPTER_TAKEN_MSG.format(n=chapter_no), 409) from exc
+    rows = await _add_sections(session, doc, file.parts)
+    await record_audit(
+        session, _event(doc, "uploaded"), actor_user_id=current.id, institution_id=institution_id,
+        target=str(doc.id), detail=_file_detail(doc, rows),
+    )
+    return doc, rows
+
+
+async def replace_file(
+    session: AsyncSession, current: CurrentUser, institution_id: int, document_id: int,
+    *, filename: str, content: bytes, rights_confirmed: bool,
+) -> tuple[Document, list[DocumentSection], str | None]:
+    """US-134: a new scan of a chapter. Its questions keep their link to it.
+    Students and the chatbot no longer get it, because what the person confirmed
+    was about the old file. Returns also the old file's storage key, for the
+    caller to remove after the commit."""
+    doc = await get_syllabus(session, institution_id, document_id)
+    await _managed(session, current, institution_id, doc.course_id)
+    await session.refresh(doc, with_for_update=True)
+    if doc.chapter_no is None:
+        raise AuthError(NOT_A_CHAPTER_MSG, 409)
+    if not rights_confirmed:
+        raise AuthError(RIGHTS_MSG, 422)
+    file = await _store(session, institution_id, doc.course_id, filename, content)
+    old_key = doc.storage_key
+    for name, value in file.columns.items():
+        setattr(doc, name, value)
+    doc.shared_with_students = doc.readable_by_students = False
+    doc.shared_at = doc.shared_by_user_id = doc.readable_at = doc.readable_by_user_id = None
+    await session.execute(delete(DocumentSection).where(DocumentSection.document_id == doc.id))
+    rows = await _add_sections(session, doc, file.parts)
+    await record_audit(
+        session, _event(doc, "replaced"), actor_user_id=current.id, institution_id=institution_id,
+        target=str(doc.id), detail=_file_detail(doc, rows),
+    )
+    return doc, rows, old_key
+
+
+@dataclass
+class _File:
+    columns: dict  # of the Document
+    parts: list[dict]
+
+
+async def _store(
+    session: AsyncSession, institution_id: int, course_id: int | None, filename: str, content: bytes
+) -> _File:
+    """Check an uploaded file, read its text and put it in the storage."""
+    s = get_settings()
     if not content:
         raise AuthError(EMPTY_MSG, 400)
     if len(content) > s.upload_max_bytes:
@@ -277,29 +369,18 @@ async def upload_syllabus(
     if exists is not None:
         raise AuthError(DUPLICATE_MSG if course_id is not None else COLLEGE_DUPLICATE_MSG, 409)
     ctype, parts, pages = await asyncio.to_thread(extract, content, filename)
-    name = _safe_name(filename)
-    clean_title = _clean(title or "")[:TITLE_MAX] or None
     key = new_key(institution_id)
     try:
         await storage.put(key, content, ctype)
     except StorageError as exc:
         raise AuthError(f"The file could not be stored: {exc}", 503) from exc
-    doc = Document(
-        institution_id=institution_id,
-        uploaded_by_user_id=current.id,
-        filename=name,
-        content_type=ctype,
-        size_bytes=len(content),
-        storage_key=key,
-        course_id=course_id,
-        for_college=course_id is None,
-        title=clean_title,
-        sha256=digest,
-        text_status="ready" if parts else "no_text",
-        page_count=pages,
-    )
-    session.add(doc)
-    await session.flush()
+    return _File({
+        "filename": _safe_name(filename), "content_type": ctype, "size_bytes": len(content), "storage_key": key,
+        "sha256": digest, "text_status": "ready" if parts else "no_text", "page_count": pages,
+    }, parts)
+
+
+async def _add_sections(session: AsyncSession, doc: Document, parts: list[dict]) -> list[DocumentSection]:
     rows = []
     for i, part in enumerate(parts, 1):
         row = DocumentSection(
@@ -310,13 +391,15 @@ async def upload_syllabus(
         session.add(row)
         rows.append(row)
     await session.flush()
-    await record_audit(
-        session, _event(doc, "uploaded"), actor_user_id=current.id, institution_id=institution_id,
-        target=str(doc.id),
-        detail={"course_id": course_id, "pages": pages, "sections": len(rows),
-                "chars": sum(r.char_count for r in rows), "storage": storage.name},
-    )
-    return doc, rows
+    return rows
+
+
+def _file_detail(doc: Document, rows: list[DocumentSection]) -> dict:
+    return {
+        "course_id": doc.course_id, "pages": doc.page_count, "sections": len(rows),
+        "chars": sum(r.char_count for r in rows), "storage": get_storage().name,
+        **({"chapter": doc.chapter_no} if doc.chapter_no is not None else {}),
+    }
 
 
 def _event(doc: Document, what: str) -> str:

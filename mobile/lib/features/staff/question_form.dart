@@ -85,7 +85,11 @@ class _QuestionFormState extends ConsumerState<QuestionForm> {
   late _ImageDraft? _image = _ImageDraft.of(_q?.image);
   bool _changed = false;
 
+  /// US-132: only for a new question; later the question bank changes it.
+  bool _forPractice = false;
+
   bool get _isChoice => _type == 'single_mcq' || _type == 'multi_mcq';
+  bool get _keepable => _q == null && !_isWritten && _difficulty != 'hard';
   bool get _isWritten => writtenTypeTexts.containsKey(_type);
 
   @override
@@ -157,6 +161,7 @@ class _QuestionFormState extends ConsumerState<QuestionForm> {
             'text': _text.text.trim(),
             'explanation': orNull(_explanation),
             'difficulty': _difficulty,
+            if (_keepable && _forPractice) 'for_practice': true,
             'marks': int.parse(_marks.text),
             // The classification of the version that is changed.
             'subject': ?_q?.subject,
@@ -260,7 +265,10 @@ class _QuestionFormState extends ConsumerState<QuestionForm> {
               child: ChoiceField<String>(
                 label: context.tr('questionForm.difficulty'),
                 value: _difficulty,
-                options: choices(context, difficultyTexts),
+                options: [
+                  for (final c in choices(context, difficultyTexts))
+                    if (c.$1 != 'hard' || !((_keepable && _forPractice) || (_q?.practice ?? false))) c,
+                ],
                 onChanged: (value) => _change(() => _difficulty = value!),
               ),
             ),
@@ -311,6 +319,14 @@ class _QuestionFormState extends ConsumerState<QuestionForm> {
             helperText: context.tr('questionForm.separateSeveralTopicsWithCommas'),
           ),
         ),
+        if (_keepable)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(context.tr('practice.keep')),
+            subtitle: Text(context.tr('practice.keepHint')),
+            value: _forPractice,
+            onChanged: (on) => _change(() => _forPractice = on),
+          ),
       ],
     );
   }

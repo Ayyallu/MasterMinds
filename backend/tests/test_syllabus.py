@@ -400,3 +400,72 @@ def test_syllabus_text_is_counted_in_the_budget_estimate():
     src = [{"code": "S1", "label": "Page 3", "text": "x" * 3994}]
     assert source_tokens([GenerationSpec(question_type="single_mcq", count=10, sources=src)]) == 1002 * 2
     assert source_tokens([GenerationSpec(question_type="single_mcq", count=10)]) == 0
+
+
+# --- US-134: a textbook, chapter by chapter ---
+async def _chapter(client, base, h, no, data=PDF, *, title=None, rights=True):
+    return await client.post(base, headers=h, files={"file": (f"ch{no}.pdf", data, "application/pdf")}, data={
+        "chapter_no": str(no), "rights_confirmed": str(rights).lower(), **({"title": title} if title else {})})
+
+
+async def test_chapters_are_listed_in_order(client, factory, sessionmaker, storage_root):
+    inst, _, course_id = await _setup(factory, sessionmaker, "CHP")
+    h, base = await _login(client, "chp_fac@example.com"), f"/institutions/{inst.id}/courses/{course_id}/syllabus"
+    r = await _chapter(client, base, h, 2, rights=False)
+    assert r.status_code == 422 and "may use this book" in r.json()["detail"]
+    for no in (0, 101):
+        assert (await _chapter(client, base, h, no)).status_code == 422
+    assert (await _upload(client, inst.id, course_id, h, make_pdf(["The syllabus"]))).status_code == 201
+    scan = make_pdf(["", ""])  # pages without text, as a scan
+    for no, data, title in ((10, make_pdf(["Ten"]), None), (2, scan, "Processes"), (1, make_pdf(["One"]), None)):
+        r = await _chapter(client, base, h, no, data, title=title)
+        assert r.status_code == 201, r.text
+    r = await _chapter(client, base, h, 2, make_pdf(["Other"]))
+    assert r.status_code == 409 and "already has chapter 2" in r.json()["detail"]
+    docs = (await client.get(base, headers=h)).json()["documents"]
+    assert [(d["chapter_no"], d["title"], d["text_status"]) for d in docs] == [
+        (1, "Chapter 1", "ready"), (2, "Chapter 2: Processes", "no_text"), (10, "Chapter 10", "ready"),
+        (None, "CS301 syllabus", "ready")]
+    assert not any(d["readable_by_students"] or d["shared_with_students"] for d in docs)
+
+
+async def test_a_new_scan_replaces_the_old_one_and_keeps_the_questions(client, factory, sessionmaker, storage_root):
+    inst, _, course_id = await _setup(factory, sessionmaker, "CHR")
+    h, base = await _login(client, "chr_fac@example.com"), f"/institutions/{inst.id}/courses/{course_id}/syllabus"
+    doc = (await _chapter(client, base, h, 1)).json()
+    other = (await _upload(client, inst.id, course_id, h, make_pdf(["The syllabus"]))).json()
+    r = await client.post(f"/institutions/{inst.id}/ai/generate", headers=h, json={
+        "question_type": "single_mcq", "count": 2, "course_id": course_id, "document_id": doc["id"],
+        "section_ids": [doc["sections"][2]["id"]]})
+    assert r.status_code == 202, r.text
+    r = await client.put(f"{base}/{doc['id']}/reading", headers=h, json={"readable": True, "no_exam_questions": True})
+    assert r.status_code == 200, r.text
+    async with sessionmaker() as s:
+        old = await s.get(Document, doc["id"])
+        old_file = storage_root / old.storage_key
+    assert old_file.exists()
+
+    async def replace(document_id, data, rights="true", headers=h):
+        return await client.put(f"{base}/{document_id}/file", headers=headers, data={"rights_confirmed": rights},
+                                files={"file": ("new.pdf", data, "application/pdf")})
+
+    new = make_pdf(["A clearer scan of semaphores"])
+    assert (await replace(doc["id"], new, "false")).status_code == 422
+    assert (await replace(other["id"], new)).status_code == 409  # not a chapter
+    assert (await replace(doc["id"], PDF)).status_code == 409  # the same file
+    assert (await replace(doc["id"], b"no pdf \x00")).status_code in (400, 422)
+    assert old_file.exists()
+    r = await replace(doc["id"], new)
+    assert r.status_code == 200, r.text
+    now = r.json()
+    assert (now["id"], now["chapter_no"], now["filename"], now["questions"]) == (doc["id"], 1, "new.pdf", 2)
+    assert now["readable_by_students"] is False and len(now["sections"]) == 1
+    assert not old_file.exists()
+    got = await client.get(f"{base}/{doc['id']}/download", headers=h)
+    assert got.content == new
+    async with sessionmaker() as s:
+        assert set((await s.scalars(select(QuestionVersion.source_document_id))).all()) == {doc["id"]}
+    foreign, _, _ = await _setup(factory, sessionmaker, "CHX")
+    hx = await _login(client, "chx_fac@example.com")
+    assert (await replace(doc["id"], PDF, headers=hx)).status_code == 403
+    assert foreign.id != inst.id

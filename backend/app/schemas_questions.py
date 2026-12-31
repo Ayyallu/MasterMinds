@@ -4,6 +4,7 @@ from __future__ import annotations
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.models import DESCRIPTIVE_TYPES, BloomLevel, Difficulty, QuestionType
+from app.schemas_exams import PRACTICE_LEVEL_MSG, PRACTICE_OBJECTIVE_MSG
 
 MODEL_ANSWER_MAX = 10000
 
@@ -70,6 +71,16 @@ class QuestionCreate(BaseModel):
     numerical_tolerance: str | None = None
     # US-11: staff-only model answer of a short-answer or essay question.
     model_answer: str | None = Field(default=None, max_length=MODEL_ANSWER_MAX)
+    # US-132: only for a new question; later PUT .../practice changes it.
+    for_practice: bool = False
+
+    @model_validator(mode="after")
+    def _practice(self) -> "QuestionCreate":
+        if self.for_practice and self.type.value in DESCRIPTIVE_TYPES:
+            raise ValueError(PRACTICE_OBJECTIVE_MSG)
+        if self.for_practice and self.difficulty == Difficulty.hard:
+            raise ValueError(PRACTICE_LEVEL_MSG)
+        return self
 
     @model_validator(mode="after")
     def _validate_by_type(self) -> "QuestionCreate":

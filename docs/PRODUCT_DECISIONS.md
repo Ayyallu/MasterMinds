@@ -35,5 +35,11 @@ Answers to the open questions from the product gap analysis. Later work must fol
 
 - Students see their own internal marks from published exams; the college can turn it off: yes.
 - When students practise by themselves they see the correct answer and the explanation, as in practice tests: yes. Marked exams never show them.
-- Exam rules leave out questions that are allowed in practice: yes.
+- Exam rules leave out questions that are allowed in practice: yes. Since US-132 such a question is for practice only and cannot be chosen by hand either.
 - Anybody with the number of a certificate can see the student's name: yes.
+
+## Practice questions and textbook chapters (2026-12-31, `specs/masterminds_epic_y_user_stories.md`)
+
+- A question kept for practice never comes in a marked exam: yes.
+- Practice questions are easy or medium; hard ones are refused, also those faculty write: yes.
+- A college uploads its own textbook chapter by chapter; it has the rights to the book: yes. The person who uploads confirms it each time.

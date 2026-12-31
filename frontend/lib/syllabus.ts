@@ -18,6 +18,8 @@ export type Syllabus = {
   id: number;
   course_id: number;
   title: string;
+  /** US-134: a chapter of the textbook; null for other files. */
+  chapter_no?: number | null;
   filename: string;
   content_type: string;
   size_bytes: number;

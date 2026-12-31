@@ -38,7 +38,7 @@ from app.schemas_exams import PRACTICE
 from app.services import chat_lock_service, exam_choice_service, outcome_service, question_image_service
 from app.services.attempt_service import _advisory_lock, _validate_answer
 from app.services.auth_service import AuthError
-from app.services.question_service import Loaded, load_questions, normalize_label, topics_from_key
+from app.services.question_service import EXAM_AHEAD, Loaded, load_questions, mark_shown, normalize_label, topics_from_key
 from app.services.scoring_service import _score_question, answered_question
 
 LOCKED_MSG = "Practice is closed while you have an exam"
@@ -51,8 +51,6 @@ LIST_SIZE = 10
 MOST_WRONG = 10
 KEEP_FOR = timedelta(days=90)  # after the registration for the course has ended
 # From approval until its results are out, a marked exam's questions cannot be practised.
-_EXAM_AHEAD = (ExamStatus.approved.value, ExamStatus.scheduled.value, ExamStatus.live.value,
-               ExamStatus.closed.value, ExamStatus.results_pending.value)
 
 
 def _now() -> datetime:
@@ -83,7 +81,7 @@ def practisable(institution_id: int, course_id: int) -> Select:
         select(pinned.c.question_id)
         .join(ExamQuestion, ExamQuestion.question_version_id == pinned.c.id)
         .join(Exam, Exam.id == ExamQuestion.exam_id)
-        .where(Exam.institution_id == institution_id, Exam.status.in_(_EXAM_AHEAD),
+        .where(Exam.institution_id == institution_id, Exam.status.in_(EXAM_AHEAD),
                or_(Exam.exam_type.is_(None), Exam.exam_type != PRACTICE))
     )
     return exam_choice_service.pool(institution_id, course_id=course_id, practice=True).where(
@@ -283,6 +281,7 @@ async def start(
     session.add(practice)
     await session.flush()
     loaded = await load_questions(session, version_ids)
+    await mark_shown(session, version_ids)
     for i, vid in enumerate(version_ids):
         options = [o.id for o in loaded[vid].options]
         random.shuffle(options)

@@ -57,6 +57,8 @@ export function QuestionForm({
   const [coId, setCoId] = useState<string>(initial?.co_id ? String(initial.co_id) : "");
   const [bloom, setBloom] = useState(initial?.bloom_level ?? "");
   const outcomes = useOutcomes(institutionId, courseId ? Number(courseId) : null);
+  // US-132: only for a new question; later the question bank changes it.
+  const [forPractice, setForPractice] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -110,6 +112,7 @@ export function QuestionForm({
         .split(",")
         .map((t) => t.trim())
         .filter(Boolean),
+      ...(forPractice && !isWritten ? { for_practice: true } : {}),
     };
 
     if (isWritten) {
@@ -177,10 +180,13 @@ export function QuestionForm({
             </Select>
           </Field>
           <Field label={tr("questionForm.difficulty")}>
-            <Select value={difficulty} onChange={(e) => setDifficulty(e.target.value)} aria-label={tr("questionForm.difficulty")}>
+            <Select value={difficulty} onChange={(e) => {
+                setDifficulty(e.target.value);
+                if (e.target.value === "hard") setForPractice(false);
+              }} aria-label={tr("questionForm.difficulty")}>
               <option value="easy">{tr("questionForm.easy")}</option>
               <option value="medium">{tr("questionForm.medium")}</option>
-              <option value="hard">{tr("questionForm.hard")}</option>
+              {!((forPractice && !isWritten) || initial?.allowed_in_practice) && <option value="hard">{tr("questionForm.hard")}</option>}
             </Select>
           </Field>
           <Field label={tr("questionForm.marks")}>
@@ -332,6 +338,16 @@ export function QuestionForm({
         <Field label={tr("questionForm.explanationOptional")} hint={tr("questionForm.shownToStaffOnlyNever")}>
           <Textarea value={explanation} onChange={(e) => setExplanation(e.target.value)} aria-label={tr("questionForm.explanation")} />
         </Field>
+
+        {!editId && !isWritten && difficulty !== "hard" && (
+          <div>
+            <label className="row gap-2">
+              <input type="checkbox" checked={forPractice} onChange={(e) => setForPractice(e.target.checked)} />
+              <span>{tr("practice.keep")}</span>
+            </label>
+            <p className="muted text-sm" style={{ margin: 0 }}>{tr("practice.keepHint")}</p>
+          </div>
+        )}
 
         {error && <Alert tone="error">{error}</Alert>}
       </form>

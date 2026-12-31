@@ -53,6 +53,7 @@ export type Job = {
   can_cancel?: boolean;
   can_retry?: boolean;
   subject?: string | null;
+  for_practice?: boolean;
   mine?: boolean;
   requested_by_name?: string | null;
   created_at?: string | null;
@@ -181,18 +182,27 @@ export function GenerateForm({
   });
   const [useSplit, setUseSplit] = useState(false);
   const [split, setSplit] = useState<Record<Difficulty, string>>({ easy: "40", medium: "40", hard: "20" });
+  // US-133: kept for practice, so never hard.
+  const [forPractice, setForPractice] = useState(false);
+  const levels = DIFFICULTIES.filter((d) => !forPractice || d !== "hard");
+  function changePractice(on: boolean) {
+    setForPractice(on);
+    if (!on) return;
+    if (difficulty === "hard") setDifficulty("medium");
+    if (Number(split.hard) !== 0) setSplit({ easy: "50", medium: "50", hard: "0" });
+  }
 
   const mixParts = TYPE_OPTIONS.map((t) => ({ question_type: t.value, count: Math.max(0, Math.floor(Number(mixCounts[t.value]) || 0)) })).filter(
     (p) => p.count > 0,
   );
   const mixTotal = mixParts.reduce((a, p) => a + p.count, 0);
-  const splitTotal = DIFFICULTIES.reduce((a, d) => a + (Number(split[d]) || 0), 0);
+  const splitTotal = levels.reduce((a, d) => a + (Number(split[d]) || 0), 0);
 
   function requestProblem(): string | null {
     if (mixed && mixTotal === 0) return tr("aiGenerate.chooseAQuestionTypeAnd");
     if (mixed && mixTotal > MAX_COUNT) return `A request can have up to ${MAX_COUNT} questions`;
     if (useSplit) {
-      const bad = DIFFICULTIES.some((d) => !/^\d{1,3}$/.test(split[d].trim()) || Number(split[d]) > 100);
+      const bad = levels.some((d) => !/^\d{1,3}$/.test(split[d].trim()) || Number(split[d]) > 100);
       if (bad || splitTotal !== 100) return tr("aiGenerate.theDifficultySplitMustAdd");
     }
     if (outcomes.length > 0 && coIds.length === 0) return tr("aiGenerate.tickAtLeastOneCourse");
@@ -226,6 +236,9 @@ export function GenerateForm({
       .catch(() => setStatus(null));
   }, [institutionId]);
 
+  // The library knows subjects, not mixes, pages or practice questions.
+  const libraryFirst = !!libraryBase && !!subject.trim() && !mixed && !doc && !forPractice;
+
   const unanswered = useRef<{ asked: string; key: string } | null>(null);
 
   function topicList(): string[] {
@@ -235,7 +248,8 @@ export function GenerateForm({
   async function generate(n: number) {
     const body = {
       ...(mixed ? { mix: mixParts } : { question_type: questionType, count: n }),
-      ...(useSplit ? { difficulty_split: Object.fromEntries(DIFFICULTIES.map((d) => [d, Number(split[d])])) } : {}),
+      ...(useSplit ? { difficulty_split: Object.fromEntries(DIFFICULTIES.map((d) => [d, levels.includes(d) ? Number(split[d]) : 0])) } : {}),
+      ...(forPractice ? { for_practice: true } : {}),
       difficulty,
       subject: subject.trim() || null,
       grade: grade.trim() || null,
@@ -286,8 +300,8 @@ export function GenerateForm({
       return;
     }
     await run(async () => {
-      if (libraryBase && subject.trim() && !mixed && !doc) {
-        // Library first: reuse approved shared questions before calling the AI.
+      if (libraryFirst) {
+        // Reuse approved shared questions before calling the AI.
         const found = await api<LibraryOffer>(`${libraryBase}/matches`, {
           method: "POST",
           body: {
@@ -340,7 +354,13 @@ export function GenerateForm({
           <label className="row gap-2 text-sm">
             <input type="checkbox" checked={useSplit} onChange={(e) => setUseSplit(e.target.checked)} />{" "}{tr("aiGenerate.splitByDifficulty")}
           </label>
+          {!global && (
+            <label className="row gap-2 text-sm">
+              <input type="checkbox" checked={forPractice} onChange={(e) => changePractice(e.target.checked)} />{" "}{tr("practice.keep")}
+            </label>
+          )}
         </div>
+        {forPractice && <Alert tone="info">{tr("practice.keepHint")}</Alert>}
         {mixed ? (
           <fieldset className="stack gap-2" style={{ border: 0, padding: 0, margin: 0 }}>
             <legend className="text-sm strong">{tr("aiGenerate.howManyOfEachType")}</legend>
@@ -382,7 +402,7 @@ export function GenerateForm({
                 <Select value={difficulty} onChange={(e) => setDifficulty(e.target.value)} aria-label={tr("aiGenerate.difficulty")}>
                   <option value="easy">{tr("aiGenerate.easy")}</option>
                   <option value="medium">{tr("aiGenerate.medium")}</option>
-                  <option value="hard">{tr("aiGenerate.hard")}</option>
+                  {!forPractice && <option value="hard">{tr("aiGenerate.hard")}</option>}
                 </Select>
               </Field>
             )}
@@ -392,7 +412,7 @@ export function GenerateForm({
           <fieldset className="stack gap-2" style={{ border: 0, padding: 0, margin: 0 }}>
             <legend className="text-sm strong">{tr("aiGenerate.difficultySplit")}</legend>
             <div className="row gap-3 wrap">
-              {DIFFICULTIES.map((d) => (
+              {levels.map((d) => (
                 <Field key={d} label={`${cap(d)} %`} htmlFor={`split-${d}`}>
                   <Input
                     id={`split-${d}`}
@@ -412,7 +432,7 @@ export function GenerateForm({
             <Select value={difficulty} onChange={(e) => setDifficulty(e.target.value)} aria-label={tr("aiGenerate.difficulty")}>
               <option value="easy">{tr("aiGenerate.easy")}</option>
               <option value="medium">{tr("aiGenerate.medium")}</option>
-              <option value="hard">{tr("aiGenerate.hard")}</option>
+              {!forPractice && <option value="hard">{tr("aiGenerate.hard")}</option>}
             </Select>
           </Field>
         )}
@@ -548,7 +568,7 @@ export function GenerateForm({
         {!offer && (
           <div>
             <Button type="submit" icon={<Icon.Sparkles size={16} />} loading={busy}>
-              {libraryBase && subject.trim() && !mixed && !doc ? tr("aiGenerate.checkLibraryGenerate") : tr("aiGenerate.generate")}
+              {libraryFirst ? tr("aiGenerate.checkLibraryGenerate") : tr("aiGenerate.generate")}
             </Button>
           </div>
         )}

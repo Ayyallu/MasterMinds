@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' show NumberFormat;
 import 'package:material_ui/material_ui.dart';
@@ -36,17 +38,53 @@ class _CourseSyllabusState extends ConsumerState<CourseSyllabus> with PageAction
   @override
   void reload() => ref.invalidate(syllabusProvider(widget.course));
 
-  Future<void> _upload(int maxBytes) async {
+  Future<void> _upload(int maxBytes) => _send(
+    maxBytes,
+    title: tr('courseSyllabus.uploadSyllabus'),
+    help: tr('courseSyllabus.pdfOrPlainTextUp', {'maxMb': '${maxBytes ~/ (1024 * 1024)}'}),
+  );
+
+  /// US-134: a new chapter of the textbook.
+  Future<void> _addChapter(SyllabusList list) => _send(
+    list.maxBytes,
+    title: tr('chapters.add'),
+    help: tr('chapters.help', {'maxMb': '${list.maxBytes ~/ (1024 * 1024)}'}),
+    nextChapter: min(100, list.documents.fold(0, (n, d) => max(n, d.chapter ?? 0)) + 1),
+  );
+
+  Future<void> _replace(Syllabus d, int maxBytes) => _send(
+    maxBytes,
+    title: tr('chapters.replaceAria', {'title': d.title}),
+    help: tr('chapters.replaceHelp'),
+    replaced: d,
+  );
+
+  Future<void> _send(
+    int maxBytes, {
+    required String title,
+    required String help,
+    int? nextChapter,
+    Syllabus? replaced,
+  }) async {
+    final isChapter = nextChapter != null || replaced != null;
     Syllabus? added;
     final done = sent(
       await showDialog<Sent>(
         context: context,
         builder: (_) => UploadDialog(
-          title: tr('courseSyllabus.uploadSyllabus'),
-          help: tr('courseSyllabus.pdfOrPlainTextUp', {'maxMb': '${maxBytes ~/ (1024 * 1024)}'}),
+          title: title,
+          help: help,
           maxBytes: maxBytes,
-          send: (file) async =>
-              added = Syllabus.fromJson((await api.upload(_path, file))! as Map<String, Object?>),
+          nextChapter: nextChapter,
+          asksTitle: replaced == null,
+          tick: isChapter ? tr('chapters.rights') : null,
+          tooLarge: isChapter ? tr('chapters.tooLarge', {'maxMb': '${maxBytes ~/ (1024 * 1024)}'}) : null,
+          send: (file) async => added = Syllabus.fromJson(
+            (await (replaced == null
+                    ? api.upload(_path, file)
+                    : api.upload('$_path/${replaced.id}/file', file, method: 'PUT')))!
+                as Map<String, Object?>,
+          ),
         ),
       ),
     );
@@ -128,20 +166,26 @@ class _CourseSyllabusState extends ConsumerState<CourseSyllabus> with PageAction
             ].join(' '),
             style: mutedText(context),
           ),
-        for (final d in list.documents) _document(context, d, canManage: list.canManage),
-        if (list.canManage)
+        for (final d in list.documents) _document(context, d, list),
+        if (list.canManage) ...[
+          OutlinedButton.icon(
+            icon: const Icon(Icons.menu_book_outlined),
+            onPressed: busy == null ? () => _addChapter(list) : null,
+            label: Text(context.tr('chapters.add')),
+          ),
           OutlinedButton.icon(
             icon: const Icon(Icons.upload_file_outlined),
             onPressed: busy == null ? () => _upload(list.maxBytes) : null,
             label: Text(context.tr('courseSyllabus.uploadSyllabus')),
           ),
+        ],
         if (_chat && list.canManage && list.documents.any((d) => d.isShared))
           TryChat(path: '${coursePath(widget.course)}/chat/try'),
       ],
     );
   }
 
-  Widget _document(BuildContext context, Syllabus d, {required bool canManage}) => InfoCard(
+  Widget _document(BuildContext context, Syllabus d, SyllabusList list) => InfoCard(
     key: ValueKey(d.id),
     title: d.title,
     pill: !d.isReadable
@@ -164,13 +208,14 @@ class _CourseSyllabusState extends ConsumerState<CourseSyllabus> with PageAction
         name: d.filename.replaceAll(RegExp(r'[/\\]'), '-'),
         mimeType: d.type,
       ),
-      if (canManage && d.isOpen)
+      if (list.canManage && d.chapter != null) 'chapters.replace': () => _replace(d, list.maxBytes),
+      if (list.canManage && d.isOpen)
         'courseSyllabus.stopRead': () => act(d.id, () => _setOpen(d, false), done: 'app.saved'),
-      if (canManage && !d.isOpen) 'courseSyllabus.letRead': () => _letRead(d),
-      if (_chat && canManage && d.isShared)
+      if (list.canManage && !d.isOpen) 'courseSyllabus.letRead': () => _letRead(d),
+      if (_chat && list.canManage && d.isShared)
         'courseSyllabus.stopSharing': () => act(d.id, () => _setShared(d, false), done: 'app.saved'),
-      if (_chat && canManage && !d.isShared && d.isReadable) 'courseSyllabus.share': () => _share(d),
-      if (canManage) 'courseSyllabus.delete': () => _delete(d),
+      if (_chat && list.canManage && !d.isShared && d.isReadable) 'courseSyllabus.share': () => _share(d),
+      if (list.canManage) 'courseSyllabus.delete': () => _delete(d),
     }, enabled: busy == null),
     lines: [
       if (d.isOpen) IconLine(Icons.visibility_outlined, context.tr('courseSyllabus.readable')),

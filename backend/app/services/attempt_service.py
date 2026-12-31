@@ -26,7 +26,7 @@ from app.services import question_image_service
 from app.services.exam_audience import student_can_take
 from app.services.exam_service import is_practice
 from app.services.auth_service import AuthError, record_audit
-from app.services.question_service import load_questions
+from app.services.question_service import load_questions, mark_shown
 
 
 def _utcnow() -> datetime:
@@ -167,6 +167,8 @@ async def start_or_resume(
         raise AuthError("Attempt limit reached", 403)
 
     snapshot = await _build_snapshot(session, exam)
+    if is_practice(exam):
+        await mark_shown(session, [q["version_id"] for q in snapshot["questions"]])
     # US-17: extra time lengthens this student's attempt and lets it run past
     # the exam's end time by the same number of minutes.
     from app.services.accommodation_service import effective_percent, extra_minutes

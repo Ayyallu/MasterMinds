@@ -295,7 +295,8 @@ async def change_question(
 
 
 async def save_questions(
-    session: AsyncSession, current: CurrentUser, institution_id: int, paper_id: int, numbers: list[int]
+    session: AsyncSession, current: CurrentUser, institution_id: int, paper_id: int, numbers: list[int],
+    *, for_practice: bool = False,
 ) -> dict:
     """Save the chosen questions as drafts; those with a problem are listed."""
     paper, job = await _load(session, current, institution_id, paper_id, lock=True)
@@ -313,6 +314,8 @@ async def save_questions(
             continue
         try:
             question = _build(item, course_id=paper.course_id, source=paper.filename)
+            if for_practice:
+                spreadsheet.keep_for_practice(question)
             text = question_service.normalize_text(question.text)
             if text in known:
                 raise spreadsheet.RowError(spreadsheet.IN_BANK_MSG)
@@ -328,6 +331,7 @@ async def save_questions(
             session, "questions.imported", actor_user_id=current.id, institution_id=institution_id,
             target=f"course:{paper.course_id}", detail={
                 "from": "paper", "paper_id": paper.id, "created": len(ready), "refused": len(refused),
+                "for_practice": for_practice,
                 "by_type": dict(Counter(q.type.value for _, q in ready)),
             },
         )

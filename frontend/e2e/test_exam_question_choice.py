@@ -27,7 +27,6 @@ class ChoiceApi(FakeApi):
         self.rows = [_row(i) for i in range(1, 26)]
         self.rows[1].update(used_in=["CIA-1 last year"])
         self.rows[2].update(course_id=None)
-        self.rows[3].update(allowed_in_practice=True)
         self.asked: list[dict] = []
         self.saved: list[dict] = []
         self.course_set: list[dict] = []
@@ -106,7 +105,6 @@ def test_choose_questions_for_a_new_exam(page: Page) -> None:
     expect(dialog.get_by_text("25 approved questions")).to_be_visible()
     expect(dialog.get_by_text("Used in: CIA-1 last year")).to_be_visible()
     expect(dialog.get_by_text("No course set")).to_be_visible()
-    expect(dialog.get_by_text("Allowed in practice", exact=True)).to_have_count(1)  # US-124
     assert_accessible(page, "choosing exam questions")
     _tick(page, 3).check()
     dialog.get_by_role("button", name="Next").click()
@@ -155,6 +153,22 @@ def test_edit_keeps_the_choice_and_shows_a_lost_question(page: Page) -> None:
     expect(page.get_by_text("Draft saved")).to_be_visible()
     assert api.saved[0]["chosen_question_ids"] == [api.rows[0]["question_id"]]
     assert api.saved[0]["distribution"] == []
+
+
+def test_a_practice_question_has_to_leave_a_marked_exam(page: Page) -> None:
+    """US-132: it was chosen before somebody kept it for practice."""
+    api = ChoiceApi()
+    api.rows[4].update(allowed_in_practice=True)
+    api.exam["chosen_question_ids"] = [api.rows[0]["question_id"], api.rows[4]["question_id"]]
+    _open(page, api, "/admin/exams/9")
+    page.get_by_role("button", name="Edit").first.click()
+    dialog = page.get_by_role("dialog")
+    warning = dialog.get_by_text("1 chosen question is kept for practice only.")
+    expect(warning).to_be_visible()
+    expect(dialog.get_by_role("listitem").nth(1)).to_contain_text("Practice only")
+    assert_accessible(page, "exam form with a practice question")
+    dialog.get_by_role("button", name="Remove question 2").click()
+    expect(warning).to_have_count(0)
 
 
 def test_another_course_clears_the_choice(page: Page) -> None:

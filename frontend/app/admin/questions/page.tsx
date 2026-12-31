@@ -490,8 +490,8 @@ export default function QuestionBankPage() {
                     )}
                   </>
                 ) : (<>
-                {/* US-11: short-answer and essay questions need marking, so they are never practice questions; an old flag can still be cleared. */}
-                {(q.allowed_in_practice || (q.type !== "short_answer" && q.type !== "essay")) && (
+                {/* US-11: short-answer and essay questions need marking, so they are never practice questions, and neither are hard ones (US-133); an old flag can still be cleared. */}
+                {(q.allowed_in_practice || (q.type !== "short_answer" && q.type !== "essay" && q.difficulty !== "hard")) && (
                 <label className="row gap-2 text-sm">
                   <input
                     type="checkbox"

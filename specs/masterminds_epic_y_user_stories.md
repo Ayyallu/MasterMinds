@@ -1,6 +1,6 @@
 # MasterMinds user stories: Epic Y, practice questions and questions from textbook chapters (2026-12-31)
 
-Owner request (2026-12-31), collected in `specs/discussion_notes.md`. **Status: none of these stories is built.**
+Owner request (2026-12-31), collected in `specs/discussion_notes.md`. **Status: US-132, US-133 and US-134 are built (migration `0055_practice_and_chapters`); US-135, US-136 and US-137 are not.** The "Proposed" lines of the first three were built as written.
 
 | Step | Story | Effort | Builds on |
 |---|---|---|---|
@@ -11,7 +11,7 @@ Owner request (2026-12-31), collected in `specs/discussion_notes.md`. **Status: 
 | 5 | US-136 Generate questions from a whole chapter, part by part | M | US-135, US-119, paper import (US-111) |
 | 6 | US-137 Exam rules pick questions at random | S | Exam approval (US-32), choosing by hand (US-115) |
 
-Steps 1, 2 and 6 need no OCR and can be released first.
+Steps 1, 2 and 6 need no OCR and can be released first. Until step 4, a scanned chapter is stored but the AI cannot use it; a PDF with text works.
 
 **For all stories**
 - Chapters and their approved questions belong to the college's course and are used again in later semesters for new students.
@@ -28,8 +28,8 @@ Steps 1, 2 and 6 need no OCR and can be released first.
 - **so that** students never meet a practice question, whose answer they may have seen, in an exam that counts
 
 **Acceptance criteria**
-- **Given** a question is tagged "Allowed in practice", **when** a marked exam is drawn by its rules, **then** that question is not picked (built today).
-- **Given** the same question, **when** someone tries to choose it by hand for a marked exam, **then** it cannot be chosen (today it is only warned).
+- **Given** a question is tagged "Allowed in practice", **when** a marked exam is drawn by its rules, **then** that question is not picked (built with US-124).
+- **Given** the same question, **when** someone tries to choose it by hand for a marked exam, **then** it cannot be chosen.
 - **Given** a draft or waiting exam already holds it, **when** it is approved, **then** approval is refused and names the question.
 - **Given** faculty write or import a question themselves, **when** they save it, **then** they can tag it for practice.
 - Proposed: exams already approved keep their frozen questions.

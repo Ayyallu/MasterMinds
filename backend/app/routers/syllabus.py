@@ -80,6 +80,8 @@ async def upload_syllabus(
     course_id: int,
     file: UploadFile = File(...),
     title: str | None = Form(default=None),
+    chapter_no: int | None = Form(default=None),
+    rights_confirmed: bool = Form(default=False),
     current: CurrentUser = Depends(require_institution_staff()),
     session: AsyncSession = Depends(get_session),
 ):
@@ -89,12 +91,40 @@ async def upload_syllabus(
         doc, sections = await syllabus_service.upload_syllabus(
             session, current, institution_id, course_id,
             filename=file.filename or "syllabus", content=content, title=title,
+            chapter_no=chapter_no, rights_confirmed=rights_confirmed,
         )
     except AuthError as exc:
         await session.rollback()
         raise _err(exc)
     await session.commit()
     return syllabus_service.document_out(doc, sections)
+
+
+@router.put("/{document_id}/file")
+async def replace_file(
+    institution_id: int,
+    course_id: int,
+    document_id: int,
+    file: UploadFile = File(...),
+    rights_confirmed: bool = Form(default=False),
+    current: CurrentUser = Depends(require_institution_staff()),
+    session: AsyncSession = Depends(get_session),
+):
+    """US-134: a new scan for a chapter of the textbook."""
+    content = await file.read(get_settings().upload_max_bytes + 1)
+    try:
+        await _doc_of_course(session, institution_id, course_id, document_id)
+        doc, sections, old_key = await syllabus_service.replace_file(
+            session, current, institution_id, document_id,
+            filename=file.filename or "chapter", content=content, rights_confirmed=rights_confirmed,
+        )
+    except AuthError as exc:
+        await session.rollback()
+        raise _err(exc)
+    await session.commit()
+    await syllabus_service.remove_file(old_key)
+    used = await syllabus_service.question_counts(session, [doc.id])
+    return syllabus_service.document_out(doc, sections, used.get(doc.id, 0))
 
 
 @router.get("/{document_id}/sections/{section_id}")

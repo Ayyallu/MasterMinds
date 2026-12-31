@@ -35,7 +35,7 @@ export function ExamQuestionPicker({
   onDone: (chosen: ChosenQuestion[]) => void;
 }) {
   const [picked, setPicked] = useState(chosen);
-  // US-124: students may have seen the answers of these.
+  // US-132: a marked exam cannot use these; they were chosen before that was said.
   const practised = practice ? 0 : picked.filter((q) => q.allowed_in_practice).length;
   const [text, setText] = useState("");
   const [filters, setFilters] = useState({ text: "", type: "", difficulty: "", bloom: "", co: "", unused: false });
@@ -130,7 +130,7 @@ export function ExamQuestionPicker({
               <option value="">{tr("examForm.anyLevel")}</option>
               <option value="easy">{tr("examForm.easy")}</option>
               <option value="medium">{tr("examForm.medium")}</option>
-              <option value="hard">{tr("examForm.hard")}</option>
+              {!practice && <option value="hard">{tr("examForm.hard")}</option>}
             </Select>
           </Field>
           <Field label={tr("adminQuestions.bloomsLevel")}>
@@ -158,7 +158,7 @@ export function ExamQuestionPicker({
         </form>
 
         {error && <Alert tone="error">{error}</Alert>}
-        {practised > 0 && <Alert tone="warning">{tr("examChoice.practiceWarning", { n: practised })}</Alert>}
+        {practised > 0 && <Alert tone="error">{tr("examChoice.practiceWarning", { n: practised })}</Alert>}
         {!found ? (
           loading && <LoadingState label={tr("adminQuestions.searchingQuestions")} />
         ) : found.total === 0 ? (
@@ -171,11 +171,10 @@ export function ExamQuestionPicker({
             {found.questions.map((q) => (
               <div key={q.version_id} className="stack gap-2">
                 <QuestionCard q={q} selectable selected={ids.has(q.question_id)} onToggle={() => toggle(q)} />
-                {(q.shared || !q.course_id || (q.used_in?.length ?? 0) > 0 || (!practice && q.allowed_in_practice)) && (
+                {(q.shared || !q.course_id || (q.used_in?.length ?? 0) > 0) && (
                   <div className="row gap-2 wrap">
                     {q.shared && <Badge tone="neutral">{tr("examChoice.shared")}</Badge>}
                     {!q.shared && !q.course_id && <Badge tone="warning">{tr("setCourse.none")}</Badge>}
-                    {!practice && q.allowed_in_practice && <Badge tone="warning">{tr("examChoice.inPractice")}</Badge>}
                     {q.used_in && q.used_in.length > 0 && (
                       <span className="muted text-sm">{tr("examChoice.usedIn", { titles: q.used_in.slice(0, 3).join(", ") })}{q.used_in.length > 3 ? ` +${q.used_in.length - 3}` : ""}</span>
                     )}

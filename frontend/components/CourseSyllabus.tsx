@@ -35,7 +35,22 @@ export function CourseSyllabus({ institutionId, courseId }: { institutionId: num
   // US-126: reading the file itself is a switch of its own, also without the chatbot.
   const [reading, setReading] = useState<Syllabus | null>(null);
   const [shareError, setShareError] = useState<string | null>(null);
+  // US-134: a new chapter of the textbook, or a new file for one.
+  const [chapter, setChapter] = useState<Syllabus | "new" | null>(null);
+  const [chapterNo, setChapterNo] = useState("");
+  const [chapterTitle, setChapterTitle] = useState("");
+  const [chapterFile, setChapterFile] = useState<File | null>(null);
   const base = `/institutions/${institutionId}/courses/${courseId}/syllabus`;
+
+  function uploaded(doc: Syllabus) {
+    toast.push(
+      doc.text_status === "ready"
+        ? tr("courseSyllabus.uploadedReadyForAiGeneration", { title: doc.title, length: doc.sections.length })
+        : tr("courseSyllabus.uploadedButNoTextCould", { title: doc.title }),
+      doc.text_status === "ready" ? "success" : "info",
+    );
+    reload();
+  }
 
   async function upload(file: File) {
     setBusy(true);
@@ -44,15 +59,8 @@ export function CourseSyllabus({ institutionId, courseId }: { institutionId: num
       const form = new FormData();
       form.append("file", file);
       if (title.trim()) form.append("title", title.trim());
-      const doc = await apiUpload<Syllabus>(base, form, "POST");
-      toast.push(
-        doc.text_status === "ready"
-          ? tr("courseSyllabus.uploadedReadyForAiGeneration", { title: doc.title, length: doc.sections.length })
-          : tr("courseSyllabus.uploadedButNoTextCould", { title: doc.title }),
-        doc.text_status === "ready" ? "success" : "info",
-      );
+      uploaded(await apiUpload<Syllabus>(base, form, "POST"));
       setTitle("");
-      reload();
     } catch (err) {
       setUploadError(msg(err, tr("courseSyllabus.couldNotUploadTheFile")));
     } finally {
@@ -122,6 +130,50 @@ export function CourseSyllabus({ institutionId, courseId }: { institutionId: num
     }
   }
 
+  function openChapter(target: Syllabus | "new") {
+    const last = Math.max(0, ...(data?.documents.map((d) => d.chapter_no ?? 0) ?? []));
+    setChapterNo(String(Math.min(100, last + 1)));
+    setChapterTitle("");
+    setChapterFile(null);
+    setConfirmed(false);
+    setShareError(null);
+    setChapter(target);
+  }
+
+  async function saveChapter() {
+    if (!chapter || !chapterFile) return;
+    const no = Number(chapterNo);
+    if (chapter === "new" && !(Number.isInteger(no) && no >= 1 && no <= 100)) {
+      setShareError(tr("chapters.numberProblem"));
+      return;
+    }
+    if (data && chapterFile.size > data.max_bytes) {
+      setShareError(tr("chapters.tooLarge", { maxMb }));
+      return;
+    }
+    setBusy(true);
+    setShareError(null);
+    try {
+      const form = new FormData();
+      form.append("file", chapterFile);
+      form.append("rights_confirmed", String(confirmed));
+      if (chapter === "new") {
+        form.append("chapter_no", String(no));
+        if (chapterTitle.trim()) form.append("title", chapterTitle.trim());
+      }
+      uploaded(
+        chapter === "new"
+          ? await apiUpload<Syllabus>(base, form, "POST")
+          : await apiUpload<Syllabus>(`${base}/${chapter.id}/file`, form, "PUT"),
+      );
+      setChapter(null);
+    } catch (err) {
+      setShareError(msg(err, tr("courseSyllabus.couldNotUploadTheFile")));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const canManage = data?.can_manage ?? false;
   const maxMb = data ? Math.floor(data.max_bytes / (1024 * 1024)) : 10;
   return (
@@ -163,6 +215,11 @@ export function CourseSyllabus({ institutionId, courseId }: { institutionId: num
                     <Button size="sm" variant="ghost" onClick={() => void download(d)} aria-label={tr("courseSyllabus.download2", { title: d.title })}>
                       {tr("courseSyllabus.download")}
                     </Button>
+                    {canManage && d.chapter_no != null && (
+                      <Button size="sm" variant="ghost" onClick={() => openChapter(d)} aria-label={tr("chapters.replaceAria", { title: d.title })}>
+                        {tr("chapters.replace")}
+                      </Button>
+                    )}
                     {canManage && (d.readable_by_students ? (
                       <Button size="sm" variant="ghost" disabled={busy} onClick={() => void setReadable(d, false)} aria-label={tr("courseSyllabus.stopReadAria", { title: d.title })}>
                         {tr("courseSyllabus.stopRead")}
@@ -227,9 +284,12 @@ export function CourseSyllabus({ institutionId, courseId }: { institutionId: num
                 if (f) void upload(f);
               }}
             />
-            <div>
+            <div className="row gap-2 wrap">
               <Button size="sm" variant="secondary" loading={busy} icon={<Icon.Upload size={14} />} onClick={() => fileRef.current?.click()}>
                 {tr("courseSyllabus.uploadSyllabus")}
+              </Button>
+              <Button size="sm" variant="secondary" disabled={busy} icon={<Icon.Plus size={14} />} onClick={() => openChapter("new")}>
+                {tr("chapters.add")}
               </Button>
             </div>
             {uploadError && <Alert tone="error">{uploadError}</Alert>}
@@ -282,6 +342,43 @@ export function CourseSyllabus({ institutionId, courseId }: { institutionId: num
             <label className="row gap-2">
               <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
               <span>{tr("courseSyllabus.noExamQuestions")}</span>
+            </label>
+            {shareError && <Alert tone="error">{shareError}</Alert>}
+          </div>
+        </Dialog>
+      )}
+      {chapter && (
+        <Dialog
+          open
+          onClose={() => setChapter(null)}
+          title={chapter === "new" ? tr("chapters.add") : tr("chapters.replaceAria", { title: chapter.title })}
+          actions={
+            <>
+              <Button variant="ghost" onClick={() => setChapter(null)}>{tr("ui.cancel")}</Button>
+              <Button loading={busy} disabled={!confirmed || !chapterFile} onClick={() => void saveChapter()}>
+                {tr(chapter === "new" ? "chapters.add" : "chapters.replace")}
+              </Button>
+            </>
+          }
+        >
+          <div className="stack gap-3">
+            <p style={{ margin: 0 }}>{chapter === "new" ? tr("chapters.help", { maxMb }) : tr("chapters.replaceHelp")}</p>
+            {chapter === "new" && (
+              <>
+                <Field label={tr("chapters.number")} htmlFor="chapter-no">
+                  <Input id="chapter-no" type="number" min={1} max={100} value={chapterNo} onChange={(e) => setChapterNo(e.target.value)} style={{ width: 120 }} />
+                </Field>
+                <Field label={tr("courseSyllabus.titleOptional")} htmlFor="chapter-title">
+                  <Input id="chapter-title" value={chapterTitle} maxLength={180} onChange={(e) => setChapterTitle(e.target.value)} />
+                </Field>
+              </>
+            )}
+            <Field label={tr("chapters.file")} htmlFor="chapter-file">
+              <input id="chapter-file" type="file" accept=".pdf,application/pdf" onChange={(e) => setChapterFile(e.target.files?.[0] ?? null)} />
+            </Field>
+            <label className="row gap-2">
+              <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
+              <span>{tr("chapters.rights")}</span>
             </label>
             {shareError && <Alert tone="error">{shareError}</Alert>}
           </div>

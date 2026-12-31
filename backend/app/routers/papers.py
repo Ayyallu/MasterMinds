@@ -41,6 +41,7 @@ class PaperQuestionIn(BaseModel):
 
 class SaveIn(BaseModel):
     numbers: list[int] = Field(min_length=1, max_length=papers.MAX_QUESTIONS)
+    for_practice: bool = False  # US-132
 
 
 def _err(exc: AuthError) -> HTTPException:
@@ -119,7 +120,8 @@ async def save_questions(
     session: AsyncSession = Depends(get_session),
 ):
     try:
-        out = await papers.save_questions(session, current, institution_id, paper_id, payload.numbers)
+        out = await papers.save_questions(session, current, institution_id, paper_id, payload.numbers,
+                                          for_practice=payload.for_practice)
     except AuthError as exc:
         raise _err(exc)
     await session.commit()

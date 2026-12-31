@@ -143,6 +143,20 @@ void main() {
     expect(body['numerical_tolerance'], '0.1');
   });
 
+  testWidgets('US-132: a new question can be kept for practice, unless it is hard', (tester) async {
+    await open(tester);
+    await write(tester);
+    await choose(tester, 'Type', 'True / False');
+    await type(tester, 'Question text', 'A semaphore is a counter.');
+    await choose(tester, 'Correct answer', 'True');
+    await choose(tester, 'Difficulty', 'Hard');
+    expect(find.text('For practice only'), findsNothing);
+    await choose(tester, 'Difficulty', 'Easy');
+    await tapOn(tester, find.text('For practice only'));
+    await save(tester);
+    expect(app.api.bodyOf(_create)['for_practice'], true);
+  });
+
   testWidgets('a formula is shown as it will look', (tester) async {
     await open(tester);
     await write(tester);
