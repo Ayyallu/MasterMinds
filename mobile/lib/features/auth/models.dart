@@ -63,6 +63,7 @@ class Me {
     this.mustChangePassword = false,
     this.language,
     this.chatColleges = const {},
+    this.marksColleges = const {},
     this.hodByCollege = const {},
     this.isSuperAdmin = false,
     this.isReviewer = false,
@@ -82,6 +83,9 @@ class Me {
 
   /// Where the Super Admin has made the chatbot available (US-80).
   final Set<int> chatColleges;
+
+  /// Where students may see their own internal marks (US-122).
+  final Set<int> marksColleges;
 
   /// The departments they head, by college.
   final Map<int, List<int>> hodByCollege;
@@ -129,6 +133,10 @@ class Me {
       for (final c in (json['colleges'] as List<Object?>? ?? const []).cast<Map<String, Object?>>())
         if (c['chat_available'] == true) c['id']! as int,
     },
+    marksColleges: {
+      for (final c in (json['colleges'] as List<Object?>? ?? const []).cast<Map<String, Object?>>())
+        if (c['internal_marks'] == true) c['id']! as int,
+    },
   );
 
   Map<String, Object?> toJson() => {
@@ -136,7 +144,13 @@ class Me {
     'full_name': fullName,
     'colleges': [
       for (final c in colleges)
-        {'id': c.id, 'code': c.code, 'name': c.name, 'chat_available': chatColleges.contains(c.id)},
+        {
+          'id': c.id,
+          'code': c.code,
+          'name': c.name,
+          'chat_available': chatColleges.contains(c.id),
+          'internal_marks': marksColleges.contains(c.id),
+        },
     ],
     'roles_by_institution': {for (final e in rolesByCollege.entries) '${e.key}': e.value},
     'hod_by_institution': {for (final e in hodByCollege.entries) '${e.key}': e.value},

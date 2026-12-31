@@ -410,7 +410,7 @@ A person who already has an account of another college joins with it on the webs
   - **When:** I open the app offline
   - **Then:** I see the last list with the time it was loaded, and Start is off
 
-**API:** `GET /student/exams`, `GET /student/profile`
+**API:** `GET /student/exams`, `GET /student/profile`, `GET /student/internal-marks` (US-122), `GET /student/progress` (US-123), `GET /student/practice`, `GET /student/practice/mistakes`, `POST /student/practice/sessions`, `GET /student/practice/sessions/{session_id}`, `POST /student/practice/sessions/{session_id}/answers` (US-124, US-125)
 
 ### User Story US-74 (Pri P1)
 - **Summary:** Start or resume an exam safely.
@@ -1174,7 +1174,7 @@ Rights are always decided by the server for the active college. The app hides wh
   - **When:** I choose a census date
   - **Then:** I see the enrolment report for that date
 
-**API:** `GET /institutions/{id}/exams/{exam_id}/analysis`, `GET /institutions/{id}/exams/{exam_id}/analysis.csv`, `GET /institutions/{id}/exams/{exam_id}/report.csv`, `GET /institutions/{id}/reports/enrollment`, `GET /institutions/{id}/offerings/{offering_id}/internal-marks`, `GET /institutions/{id}/offerings/{offering_id}/internal-marks.csv`
+**API:** `GET /institutions/{id}/exams/{exam_id}/analysis`, `GET /institutions/{id}/exams/{exam_id}/analysis.csv`, `GET /institutions/{id}/exams/{exam_id}/report.csv`, `GET /institutions/{id}/reports/enrollment`, `GET /institutions/{id}/offerings/{offering_id}/internal-marks`, `GET /institutions/{id}/offerings/{offering_id}/internal-marks.csv`, `GET /institutions/{id}/offerings/{offering_id}/practice` (US-124)
 
 ### User Story US-91 (Pri P3)
 - **Summary:** Look after my course.
@@ -1422,7 +1422,7 @@ Rights are always decided by the server for the active college. The app hides wh
   - **When:** I search
   - **Then:** I see the events in the college's time zone and can share them as CSV
 
-**API:** `PUT /institutions/{id}/languages`, `GET /institutions/{id}/ai/usage`, `GET /institutions/{id}/audit-events`, `GET /institutions/{id}/audit-events.csv`, `GET /institutions/{id}/audit-events/filters`, `GET /institutions/{id}/ai/keys`, `DELETE PUT /institutions/{id}/ai/keys/{provider}`, `POST /institutions/{id}/ai/keys/{provider}/test`, `POST /institutions/{id}/ai/keys/{provider}/models`, `GET PUT /institutions/{id}/chat/settings`, `PUT /institutions/{id}/chat/limits`, `POST /institutions/{id}/chat/try`, `GET POST /institutions/{id}/chat/documents`, `DELETE PUT /institutions/{id}/chat/documents/{document_id}`
+**API:** `PUT /institutions/{id}/languages`, `GET /institutions/{id}/ai/usage`, `GET /institutions/{id}/audit-events`, `GET /institutions/{id}/audit-events.csv`, `GET /institutions/{id}/audit-events/filters`, `GET /institutions/{id}/ai/keys`, `DELETE PUT /institutions/{id}/ai/keys/{provider}`, `POST /institutions/{id}/ai/keys/{provider}/test`, `POST /institutions/{id}/ai/keys/{provider}/models`, `GET PUT /institutions/{id}/chat/settings`, `PUT /institutions/{id}/chat/limits`, `POST /institutions/{id}/chat/try`, `GET POST /institutions/{id}/chat/documents`, `DELETE PUT /institutions/{id}/chat/documents/{document_id}`, `GET PUT /institutions/{id}/student-settings` (US-122)
 
 ---
 

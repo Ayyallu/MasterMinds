@@ -40,10 +40,81 @@ class CollegeSettings extends StatelessWidget {
                     item(Icons.forum_outlined, 'chatbot.title', 'chatbot'),
                   item(Icons.key_outlined, 'aiKeys.title', 'ai-keys'),
                   item(Icons.query_stats, 'adminLayout.aiUsage', 'ai-usage'),
+                  item(Icons.school_outlined, 'studentMarks.title', 'student-marks'),
                   item(Icons.history, 'adminAudit.auditLog', 'audit'),
                 ],
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+final _studentMarksProvider = FutureProvider.autoDispose.family<bool, int>(
+  (ref, college) async => readJson(
+    await ref.read(sessionApiProvider).get('/institutions/$college/student-settings'),
+    (j) => j['internal_marks']! as bool,
+  ),
+);
+
+/// Whether students see their own internal marks (US-122).
+class StudentMarksSetting extends ConsumerStatefulWidget {
+  const StudentMarksSetting({super.key, required this.session});
+  final SignedInStaff session;
+
+  @override
+  ConsumerState<StudentMarksSetting> createState() => _StudentMarksSettingState();
+}
+
+class _StudentMarksSettingState extends ConsumerState<StudentMarksSetting> {
+  bool _busy = false;
+  String? _error;
+
+  Future<void> _change(bool shown) async {
+    final college = widget.session.college.id;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ref
+          .read(sessionApiProvider)
+          .put('/institutions/$college/student-settings', body: {'internal_marks': shown});
+      final _ = await ref.refresh(_studentMarksProvider(college).future);
+      if (mounted) showMessage(context, tr(shown ? 'studentMarks.shown' : 'studentMarks.hidden'));
+    } on ApiException catch (e) {
+      _error = e.message;
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final provider = _studentMarksProvider(widget.session.college.id);
+    return Scaffold(
+      appBar: AppBar(title: Text(context.tr('studentMarks.title'))),
+      body: SafeArea(
+        child: LoadedList(
+          state: ref.watch(provider),
+          refresh: () => ref.refresh(provider.future),
+          content: (shown) => [
+            Card(
+              clipBehavior: Clip.antiAlias,
+              child: SwitchListTile(
+                title: Text(context.tr('studentMarks.setting')),
+                value: shown,
+                onChanged: _busy ? null : _change,
+              ),
+            ),
+            if (_error case final error?) Notice(error),
+            for (final point in [
+              'studentMarks.pointOwn',
+              'studentMarks.pointPublished',
+              'studentMarks.pointResults',
+            ])
+              Text(context.tr(point), style: mutedText(context)),
           ],
         ),
       ),

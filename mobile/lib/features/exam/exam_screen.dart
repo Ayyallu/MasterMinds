@@ -315,14 +315,14 @@ class _QuestionView extends StatelessWidget {
             onChanged: (text) => onAnswer(Answer.text(text)),
           )
         else if (question.isNumber)
-          _NumberField(
+          ExamNumberField(
             value: answer?.number ?? '',
             enabled: state.canEdit,
             onChanged: (text) => onAnswer(Answer.number(text)),
           )
         else
           for (final option in question.options)
-            _OptionTile(
+            OptionTile(
               text: option.text,
               image: option.image,
               chosen: chosen.contains(option.id),
@@ -355,8 +355,9 @@ class _QuestionView extends StatelessWidget {
   }
 }
 
-class _OptionTile extends StatelessWidget {
-  const _OptionTile({
+class OptionTile extends StatelessWidget {
+  const OptionTile({
+    super.key,
     required this.text,
     required this.image,
     required this.chosen,
@@ -422,21 +423,21 @@ class _OptionTile extends StatelessWidget {
   }
 }
 
-class _NumberField extends StatefulWidget {
-  const _NumberField({required this.value, required this.enabled, required this.onChanged});
+class ExamNumberField extends StatefulWidget {
+  const ExamNumberField({super.key, required this.value, required this.enabled, required this.onChanged});
   final String value;
   final bool enabled;
   final ValueChanged<String> onChanged;
 
   @override
-  State<_NumberField> createState() => _NumberFieldState();
+  State<ExamNumberField> createState() => _ExamNumberFieldState();
 }
 
-class _NumberFieldState extends State<_NumberField> {
+class _ExamNumberFieldState extends State<ExamNumberField> {
   late final _text = TextEditingController(text: widget.value);
 
   @override
-  void didUpdateWidget(_NumberField old) {
+  void didUpdateWidget(ExamNumberField old) {
     super.didUpdateWidget(old);
     // Loaded again from the server.
     if (widget.value != old.value && widget.value != _text.text) _text.text = widget.value;

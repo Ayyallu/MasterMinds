@@ -109,6 +109,8 @@ class CollegeRef(BaseModel):
     name: str
     # The Super Admin has made the chatbot available to this college.
     chat_available: bool = False
+    # US-122: its students may see their own internal marks.
+    internal_marks: bool = False
 
 
 class MeOut(CurrentUser):

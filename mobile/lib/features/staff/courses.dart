@@ -128,6 +128,30 @@ final internalMarksProvider = FutureProvider.autoDispose.family<InternalMarks, O
       readJson(await ref.read(sessionApiProvider).get('${offeringPath(key)}/internal-marks'), _internalMarks),
 );
 
+typedef PracticeUse = ({
+  int available,
+  int students,
+  int answered,
+  int right,
+  List<({String text, int answered, int wrong})> mostWrong,
+});
+
+final practiceUseProvider = FutureProvider.autoDispose.family<PracticeUse, OfferingKey>(
+  (ref, key) async => readJson(
+    await ref.read(sessionApiProvider).get('${offeringPath(key)}/practice'),
+    (j) => (
+      available: j['available']! as int,
+      students: j['students']! as int,
+      answered: j['answered']! as int,
+      right: j['right']! as int,
+      mostWrong: [
+        for (final q in _maps(j['most_wrong']))
+          (text: q['text']! as String, answered: q['answered']! as int, wrong: q['wrong']! as int),
+      ],
+    ),
+  ),
+);
+
 Iterable<Map<String, Object?>> _maps(Object? list) => (list! as List<Object?>).cast();
 
 InternalMarks _internalMarks(Map<String, Object?> j) => (
@@ -217,4 +241,5 @@ Future<Uint8List?> collegeLogo(SessionApi api, Staff staff) async {
 void reloadOfferings(WidgetRef ref, Staff staff) => ref
   ..invalidate(offeringsProvider(staff))
   ..invalidate(offeringProvider)
+  ..invalidate(practiceUseProvider)
   ..invalidate(internalMarksProvider);

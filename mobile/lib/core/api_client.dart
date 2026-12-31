@@ -10,9 +10,13 @@ import 'strings.dart';
 
 /// A failed request. [status] is 0 when there was no answer at all.
 class ApiException implements Exception {
-  const ApiException(this.status, this.message);
+  const ApiException(this.status, this.message, {this.examLock});
   final int status;
   final String message;
+
+  /// US-124: refused because the student has an exam, until this time if it is
+  /// known.
+  final ({DateTime? until})? examLock;
 
   bool get isNetwork => status == 0;
 
@@ -114,7 +118,14 @@ class ApiClient {
       throw ApiException(response.statusCode >= 400 ? response.statusCode : 0, tr('app.serverError'));
     }
     if (response.statusCode >= 200 && response.statusCode < 300) return data;
-    throw ApiException(response.statusCode, _detail(data) ?? tr('app.serverError'));
+    throw ApiException(
+      response.statusCode,
+      _detail(data) ?? tr('app.serverError'),
+      examLock: switch (data) {
+        {'locked': true, 'locked_until': final until} => (until: DateTime.tryParse('${until ?? ''}')),
+        _ => null,
+      },
+    );
   }
 
   /// FastAPI sends `detail` as a text, or as a list of field errors.

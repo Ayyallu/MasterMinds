@@ -271,6 +271,7 @@ export function ExamForm({
 
   const byRule = rules.reduce((n, r) => n + (r.count || 0), 0);
   const chosenCount = chosen ? chosen.length : chosenBefore;
+  const practised = (chosen ?? []).filter((q) => q.allowed_in_practice).length; // US-124
   const totalQuestions = byRule + chosenCount;
   const practice = examType === PRACTICE;
 
@@ -550,6 +551,7 @@ export function ExamForm({
             </div>
           </div>
         </Field>
+        {!practice && practised > 0 && <Alert tone="warning">{tr("examChoice.practiceWarning", { n: practised })}</Alert>}
         {chosenCount > 0 && byRule > 0 && (
           <p className="text-sm" style={{ margin: 0 }} aria-live="polite">
             {tr("examChoice.total", { total: totalQuestions, chosen: chosenCount, rules: byRule })}

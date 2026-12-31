@@ -8,7 +8,7 @@ import { QuestionCard, type QuestionVersion } from "./QuestionView";
 import { Alert, Badge, Button, Dialog, EmptyState, Field, Input, LoadingState, Select } from "./ui";
 import { Icon } from "./icons";
 
-export type ChosenQuestion = Pick<QuestionVersion, "question_id" | "text" | "marks" | "unavailable">;
+export type ChosenQuestion = Pick<QuestionVersion, "question_id" | "text" | "marks" | "unavailable" | "allowed_in_practice">;
 type Page = { total: number; page_size: number; questions: QuestionVersion[] };
 
 /** The server refuses more (backend MAX_CHOSEN). */
@@ -35,6 +35,8 @@ export function ExamQuestionPicker({
   onDone: (chosen: ChosenQuestion[]) => void;
 }) {
   const [picked, setPicked] = useState(chosen);
+  // US-124: students may have seen the answers of these.
+  const practised = practice ? 0 : picked.filter((q) => q.allowed_in_practice).length;
   const [text, setText] = useState("");
   const [filters, setFilters] = useState({ text: "", type: "", difficulty: "", bloom: "", co: "", unused: false });
   const [page, setPage] = useState(1);
@@ -156,6 +158,7 @@ export function ExamQuestionPicker({
         </form>
 
         {error && <Alert tone="error">{error}</Alert>}
+        {practised > 0 && <Alert tone="warning">{tr("examChoice.practiceWarning", { n: practised })}</Alert>}
         {!found ? (
           loading && <LoadingState label={tr("adminQuestions.searchingQuestions")} />
         ) : found.total === 0 ? (
@@ -168,10 +171,11 @@ export function ExamQuestionPicker({
             {found.questions.map((q) => (
               <div key={q.version_id} className="stack gap-2">
                 <QuestionCard q={q} selectable selected={ids.has(q.question_id)} onToggle={() => toggle(q)} />
-                {(q.shared || !q.course_id || (q.used_in?.length ?? 0) > 0) && (
+                {(q.shared || !q.course_id || (q.used_in?.length ?? 0) > 0 || (!practice && q.allowed_in_practice)) && (
                   <div className="row gap-2 wrap">
                     {q.shared && <Badge tone="neutral">{tr("examChoice.shared")}</Badge>}
                     {!q.shared && !q.course_id && <Badge tone="warning">{tr("setCourse.none")}</Badge>}
+                    {!practice && q.allowed_in_practice && <Badge tone="warning">{tr("examChoice.inPractice")}</Badge>}
                     {q.used_in && q.used_in.length > 0 && (
                       <span className="muted text-sm">{tr("examChoice.usedIn", { titles: q.used_in.slice(0, 3).join(", ") })}{q.used_in.length > 3 ? ` +${q.used_in.length - 3}` : ""}</span>
                     )}

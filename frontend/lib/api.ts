@@ -31,11 +31,20 @@ try {
 /** An API failure that keeps the HTTP status (0 = network/CORS failure). */
 export class ApiError extends Error {
   readonly status: number;
-  constructor(message: string, status: number) {
+  /** The rest of the refusal, such as `locked_until`. */
+  readonly data: unknown;
+  constructor(message: string, status: number, data: unknown = null) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    this.data = data;
   }
+}
+
+/** US-124: refused because of an exam; `until` is null when it has no end time. */
+export function examLock(err: unknown): { until: string | null } | null {
+  const data = err instanceof ApiError ? (err.data as { locked?: boolean; locked_until?: string | null } | null) : null;
+  return data?.locked ? { until: data.locked_until ?? null } : null;
 }
 
 /** True only when the server rejected the credentials (expired/revoked session). */
@@ -150,7 +159,7 @@ async function request<T>(
   } catch {
     data = text;
   }
-  if (!resp.ok) throw new ApiError(errorMessage(data, resp.status), resp.status);
+  if (!resp.ok) throw new ApiError(errorMessage(data, resp.status), resp.status, data);
   return data as T;
 }
 

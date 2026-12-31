@@ -9,6 +9,7 @@ import { hasRole } from "@/lib/session";
 import { useMe } from "@/components/SessionProvider";
 import { Icon } from "@/components/icons";
 import { InternalMarks } from "@/components/InternalMarks";
+import { PracticeUse } from "@/components/PracticeUse";
 import { CourseOutcomes } from "@/components/CourseOutcomes";
 import { CourseSyllabus } from "@/components/CourseSyllabus";
 import type { BatchRow } from "@/components/Cohorts";
@@ -104,6 +105,7 @@ export default function CoursesPage() {
           />
         )}
         {selected !== null && <OfferingOutcomes key={`co-${selected}`} institutionId={institutionId} offeringId={selected} />}
+        {selected !== null && <PracticeUse key={`practice-${selected}`} institutionId={institutionId} offeringId={selected} />}
         {selected !== null && <InternalMarks key={`marks-${selected}-${version}`} institutionId={institutionId} offeringId={selected} />}
       </div>
     </>

@@ -2,12 +2,18 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_session
-from app.dependencies import get_current_user, require_institution_staff, require_super_admin
+from app.dependencies import (
+    get_current_user,
+    require_institution_admin,
+    require_institution_staff,
+    require_super_admin,
+)
 from app.schemas import CurrentUser
-from app.services import dashboard_service
+from app.services import dashboard_service, internal_marks_service
 from app.services.auth_service import AuthError
 
 router = APIRouter(tags=["dashboard"])
@@ -51,3 +57,49 @@ async def student_profile(
         return await dashboard_service.student_profile(session, current, institution_id)
     except AuthError as exc:
         raise _err(exc)
+
+
+@router.get("/student/internal-marks")
+async def my_internal_marks(
+    institution_id: int = Query(...),
+    current: CurrentUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """US-122: the student's own marks in published exams, per course."""
+    try:
+        return await internal_marks_service.my_marks(session, current, institution_id)
+    except AuthError as exc:
+        raise _err(exc)
+
+
+class StudentSettingsIn(BaseModel):
+    internal_marks: bool
+
+
+@router.get("/institutions/{institution_id}/student-settings")
+async def student_settings(
+    institution_id: int,
+    _: CurrentUser = Depends(require_institution_admin()),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    try:
+        return await internal_marks_service.student_settings(session, institution_id)
+    except AuthError as exc:
+        raise _err(exc)
+
+
+@router.put("/institutions/{institution_id}/student-settings")
+async def set_student_settings(
+    institution_id: int,
+    payload: StudentSettingsIn,
+    current: CurrentUser = Depends(require_institution_admin()),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    try:
+        out = await internal_marks_service.set_student_settings(
+            session, institution_id, current.id, payload.internal_marks
+        )
+    except AuthError as exc:
+        raise _err(exc)
+    await session.commit()
+    return out

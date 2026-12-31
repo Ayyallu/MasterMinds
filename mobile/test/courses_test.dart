@@ -298,6 +298,31 @@ void main() {
     expect(fileName('परीक्षा', '.csv'), 'exam.csv');
   });
 
+  testWidgets('faculty see how much the students practise (US-124)', (tester) async {
+    await open(
+      tester,
+      '/staff/courses/5',
+      set: (api) => api
+        ..on['GET $_offering'] = ((_) => (200, _detail()))
+        ..on['GET $_offering/practice'] = ((_) => (
+          200,
+          {
+            'available': 6,
+            'students': 3,
+            'answered': 20,
+            'right': 15,
+            'most_wrong': [
+              {'question_id': 1, 'text': 'What is a page fault?', 'answered': 4, 'wrong': 3},
+            ],
+          },
+        )),
+    );
+    await tapOn(tester, find.text('Practice by students'));
+    expect(find.text('75%'), findsOneWidget);
+    expect(find.text('3 of 4 wrong'), findsOneWidget);
+    expect(find.textContaining('never who practised'), findsOneWidget);
+  });
+
   testWidgets('faculty see their courses, students and internal marks', (tester) async {
     final app = await open(
       tester,

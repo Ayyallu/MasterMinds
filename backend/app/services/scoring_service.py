@@ -170,6 +170,10 @@ async def score_attempt(
             scored_at=_utcnow(),
         )
         session.add(score)
+        # US-125: what went wrong in a practice test joins the student's mistakes.
+        from app.services import practice_service
+
+        await practice_service.remember_test(session, attempt, breakdown, questions)
     else:
         score.total_marks = total
         score.awarded_marks = awarded
@@ -597,6 +601,40 @@ async def score_practice_attempts(session: AsyncSession, exam: Exam, attempts: l
             await score_attempt(session, a, actor_id=None)
 
 
+def answered_question(
+    found: Loaded | None, qtype: str, order: list[int], given: dict, outcome: dict, version_id: int, *, with_key: bool,
+) -> dict:
+    """One question that is scored at once, as its student sees it afterwards.
+    ``with_key`` only for practice, once this student's answer is final."""
+    version = found.version if found else None
+    rows = {o.id: o for o in found.options} if found else {}
+    selected = set(given.get("selected_option_ids") or [])
+    options = []
+    for oid in order:
+        if oid not in rows:
+            continue
+        item = {"id": oid, "text": rows[oid].text, "selected": oid in selected}
+        if with_key:
+            item["is_correct"] = bool(rows[oid].is_correct)
+        options.append(question_image_service.with_image(item, rows[oid]))
+    line = {
+        "version_id": version_id,
+        "type": qtype,
+        "text": version.text if version else "",
+        "options": options,
+        "your_answer": given.get("numerical_value") or None,
+        "answered": bool(selected) or bool(given.get("numerical_value")),
+        "marks": outcome["marks"],
+        "awarded": outcome["awarded"],
+        "correct": outcome["correct"],
+    }
+    if with_key:
+        line["correct_answer"] = version.numerical_answer if version else None
+        line["tolerance"] = version.numerical_tolerance if version else None
+        line["explanation"] = version.explanation if version else None
+    return question_image_service.with_image(line, version)
+
+
 async def student_result(
     session: AsyncSession, student_id: int, attempt_id: int
 ) -> dict:
@@ -649,9 +687,7 @@ async def student_result(
         version = found.version if found else None
         row = answers.get(vid)
         given = (row.answer if row else None) or {}
-        selected = set(given.get("selected_option_ids") or [])
-        rows = {o.id: o for o in found.options} if found else {}
-        order = sq.get("option_order") or sorted(rows)
+        order = sq.get("option_order") or sorted(o.id for o in found.options) if found else []
         qtype = version.type if version else sq.get("type")
         if qtype in DESCRIPTIVE_TYPES:
             # US-11: their own words, the marks and the comment; never the
@@ -671,30 +707,7 @@ async def student_result(
                 "comment": row.mark_comment if row else None,
             }, version))
             continue
-        options = []
-        for oid in order:
-            if oid not in rows:
-                continue
-            item = {"id": oid, "text": rows[oid].text, "selected": oid in selected}
-            if practice:
-                item["is_correct"] = bool(rows[oid].is_correct)
-            options.append(question_image_service.with_image(item, rows[oid]))
-        line = {
-            "version_id": vid,
-            "type": version.type if version else sq.get("type"),
-            "text": version.text if version else "",
-            "options": options,
-            "your_answer": given.get("numerical_value") or None,
-            "answered": bool(selected) or bool(given.get("numerical_value")),
-            "marks": b["marks"],
-            "awarded": b["awarded"],
-            "correct": b["correct"],
-        }
-        if practice:
-            line["correct_answer"] = version.numerical_answer if version else None
-            line["tolerance"] = version.numerical_tolerance if version else None
-            line["explanation"] = version.explanation if version else None
-        questions.append(question_image_service.with_image(line, version))
+        questions.append(answered_question(found, qtype, order, given, b, vid, with_key=practice))
     return {
         "attempt_id": attempt_id,
         "exam_id": attempt.exam_id,

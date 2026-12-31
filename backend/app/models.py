@@ -89,6 +89,10 @@ class Institution(Base):
     ai_marking_enabled: Mapped[bool] = mapped_column(
         Boolean, default=False, nullable=False, server_default=text("false")
     )
+    # US-122: students see their own internal marks (the college can hide them).
+    internal_marks_to_students: Mapped[bool] = mapped_column(
+        Boolean, default=True, nullable=False, server_default=text("true")
+    )
     enabled_languages: Mapped[list] = mapped_column(
         JSON, default=lambda: ["en"], server_default='["en"]', nullable=False
     )
@@ -2173,3 +2177,68 @@ class SuggestionVote(Base):
     )
     institution_id: Mapped[int] = mapped_column(ForeignKey("institutions.id", ondelete="CASCADE"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class PracticeSession(Base):
+    """US-124: one practice a student started by themselves. Never an exam:
+    nothing here is in a report or counts for marks."""
+
+    __tablename__ = "practice_sessions"
+    __table_args__ = (
+        UniqueConstraint("user_id", "client_id", name="uq_practice_session_client"),
+        Index("ix_practice_sessions_owner", "user_id", "institution_id", "id"),
+        Index("ix_practice_sessions_course", "course_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    institution_id: Mapped[int] = mapped_column(ForeignKey("institutions.id", ondelete="CASCADE"), nullable=False)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    course_id: Mapped[int] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"), nullable=False)
+    client_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    mistakes: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)  # US-125
+    topic: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    co_id: Mapped[int | None] = mapped_column(ForeignKey("course_outcomes.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class PracticeItem(Base):
+    """One question of a practice. ``answered_at`` set means checked: the
+    student has seen the key and the answer is final."""
+
+    __tablename__ = "practice_items"
+    __table_args__ = (
+        Index("ix_practice_items_session", "session_id", "order_index"),
+        Index("ix_practice_items_version", "question_version_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    session_id: Mapped[int] = mapped_column(ForeignKey("practice_sessions.id", ondelete="CASCADE"), nullable=False)
+    question_id: Mapped[int] = mapped_column(ForeignKey("questions.id", ondelete="CASCADE"), nullable=False)
+    question_version_id: Mapped[int] = mapped_column(
+        ForeignKey("question_versions.id", ondelete="CASCADE"), nullable=False
+    )
+    order_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    option_order: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    answer: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    correct: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class PracticeMistake(Base):
+    """US-125: a practice question the student got wrong. It goes once they get
+    it right on two different days. Never a question from a marked exam."""
+
+    __tablename__ = "practice_mistakes"
+    __table_args__ = (Index("ix_practice_mistakes_course", "user_id", "course_id"),)
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, autoincrement=False
+    )
+    question_id: Mapped[int] = mapped_column(
+        ForeignKey("questions.id", ondelete="CASCADE"), primary_key=True, autoincrement=False
+    )
+    institution_id: Mapped[int] = mapped_column(ForeignKey("institutions.id", ondelete="CASCADE"), nullable=False)
+    course_id: Mapped[int] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"), nullable=False)
+    added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    right_on: Mapped[date | None] = mapped_column(Date, nullable=True)

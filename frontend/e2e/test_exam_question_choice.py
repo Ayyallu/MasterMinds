@@ -27,6 +27,7 @@ class ChoiceApi(FakeApi):
         self.rows = [_row(i) for i in range(1, 26)]
         self.rows[1].update(used_in=["CIA-1 last year"])
         self.rows[2].update(course_id=None)
+        self.rows[3].update(allowed_in_practice=True)
         self.asked: list[dict] = []
         self.saved: list[dict] = []
         self.course_set: list[dict] = []
@@ -105,6 +106,7 @@ def test_choose_questions_for_a_new_exam(page: Page) -> None:
     expect(dialog.get_by_text("25 approved questions")).to_be_visible()
     expect(dialog.get_by_text("Used in: CIA-1 last year")).to_be_visible()
     expect(dialog.get_by_text("No course set")).to_be_visible()
+    expect(dialog.get_by_text("Allowed in practice", exact=True)).to_have_count(1)  # US-124
     assert_accessible(page, "choosing exam questions")
     _tick(page, 3).check()
     dialog.get_by_role("button", name="Next").click()

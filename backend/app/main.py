@@ -37,6 +37,7 @@ from app.routers import outcomes as outcomes_router
 from app.routers import user_admin as user_admin_router
 from app.routers import dashboard as dashboard_router
 from app.routers import chat as chat_router
+from app.routers import practice as practice_router
 from app.routers import syllabus as syllabus_router
 from app.routers import accommodations as accommodations_router
 from app.routers import deletion as deletion_router
@@ -279,5 +280,6 @@ app.include_router(dashboard_router.router)
 app.include_router(syllabus_router.router)
 app.include_router(papers_router.router)
 app.include_router(chat_router.router)
+app.include_router(practice_router.router)
 app.include_router(accommodations_router.router)
 app.include_router(deletion_router.router)

@@ -137,6 +137,7 @@ class _StudentHomeState extends ConsumerState<StudentHome> {
         if (widget.session.me.chatColleges.contains(_student.collegeId) &&
             (ref.watch(chatInfoProvider(_student)).value?.enabled ?? false))
           const _ChatCard(),
+        if (widget.session.me.marksColleges.contains(_student.collegeId)) const _MarksCard(),
         PageHeading(context.tr('student.upcomingTitle')),
         if (upcoming.isEmpty && running.isEmpty)
           _Empty(context.tr('student.noUpcoming'), context.tr('student.noUpcomingBody'))
@@ -190,6 +191,8 @@ class _StudentHomeState extends ConsumerState<StudentHome> {
               IconLine(Icons.hourglass_empty, context.tr('app.notReleased')),
             ],
           ),
+        // Below the exams and results: those must stay in view.
+        const _StudyCard(),
       ],
     ];
   }
@@ -206,6 +209,44 @@ class _ChatCard extends StatelessWidget {
       icon: const Icon(Icons.auto_awesome_outlined),
       label: Text(context.tr('chat.openLink')),
       onPressed: () => context.go('/student/chat'),
+    ),
+  );
+}
+
+/// US-123 to US-125.
+class _StudyCard extends StatelessWidget {
+  const _StudyCard();
+
+  @override
+  Widget build(BuildContext context) => InfoCard(
+    title: context.tr('study.title'),
+    lines: [Text(context.tr('study.card'), style: mutedText(context))],
+    action: ButtonRow([
+      OutlinedButton.icon(
+        icon: const Icon(Icons.trending_up),
+        label: Text(context.tr('study.progress')),
+        onPressed: () => context.go('/student/progress'),
+      ),
+      OutlinedButton.icon(
+        icon: const Icon(Icons.edit_outlined),
+        label: Text(context.tr('study.practice')),
+        onPressed: () => context.go('/student/practice'),
+      ),
+    ]),
+  );
+}
+
+class _MarksCard extends StatelessWidget {
+  const _MarksCard();
+
+  @override
+  Widget build(BuildContext context) => InfoCard(
+    title: context.tr('myMarks.title'),
+    lines: [Text(context.tr('myMarks.card'), style: mutedText(context))],
+    action: OutlinedButton.icon(
+      icon: const Icon(Icons.bar_chart_outlined),
+      label: Text(context.tr('myMarks.open')),
+      onPressed: () => context.go('/student/marks'),
     ),
   );
 }
