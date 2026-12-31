@@ -164,16 +164,19 @@ async def test_practice_pool_uses_only_allowed_questions(client, factory, sessio
             select(QuestionVersion.question_id).join(ExamQuestion, ExamQuestion.question_version_id == QuestionVersion.id)
             .where(ExamQuestion.exam_id == eid))).all()
     assert set(pinned) == {qids[0], qids[1], qids[4]}
-    # US-124: the rules of a marked exam draw only from the others; by hand is still possible.
+    # US-132: a marked exam uses only the others, not even by hand.
     for body, status in (({"distribution": [{"type": "single_mcq", "count": 3}]}, 400),
                          ({"distribution": [{"type": "single_mcq", "count": 2}]}, 200),
-                         ({"distribution": [], "chosen_question_ids": qids}, 200)):
+                         ({"distribution": [], "chosen_question_ids": qids[2:4]}, 200)):
         cia = (await client.post(f"{c['base']}/exams", json={**_body(oid), "exam_type": "CIA-1", "weightage": 20, **body},
                                  headers=c["h"])).json()["id"]
         await client.post(f"{c['base']}/exams/{cia}/submit", headers=c["h"])
         r = await client.post(f"{c['base']}/exams/{cia}/approve", headers=c["h"])
         assert r.status_code == status, r.text
-        assert status == 200 or "allowed in practice, so students may have seen their answers" in r.json()["detail"]
+        assert status == 200 or "kept for practice, so students may have seen their answers" in r.json()["detail"]
+    r = await client.post(f"{c['base']}/exams", headers=c["h"], json={
+        **_body(oid), "exam_type": "CIA-1", "weightage": 20, "distribution": [], "chosen_question_ids": qids})
+    assert r.status_code == 422 and "are kept for practice" in r.json()["detail"]
     async with sessionmaker() as s:
         assert set((await s.scalars(
             select(QuestionVersion.question_id).join(ExamQuestion, ExamQuestion.question_version_id == QuestionVersion.id)

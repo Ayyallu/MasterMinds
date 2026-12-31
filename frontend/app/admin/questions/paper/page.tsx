@@ -244,6 +244,7 @@ function Check({ base, id, onBack }: { base: string; id: number; onBack: () => v
   const [unticked, setUnticked] = useState<Set<number>>(new Set());
   const [refused, setRefused] = useState<{ no: number; reason: string }[]>([]);
   const [editing, setEditing] = useState<Found | null>(null);
+  const [forPractice, setForPractice] = useState(false); // US-132
   const [busy, setBusy] = useState<number | "save" | null>(null);
 
   const load = useCallback(async () => {
@@ -310,7 +311,7 @@ function Check({ base, id, onBack }: { base: string; id: number; onBack: () => v
     try {
       const res = await api<{ saved: number[]; refused: { no: number; reason: string }[] }>(`${base}/${id}/save`, {
         method: "POST",
-        body: { numbers: ticked.map((q) => q.no) },
+        body: { numbers: ticked.map((q) => q.no), ...(forPractice ? { for_practice: true } : {}) },
       });
       setRefused(res.refused);
       if (res.saved.length) toast.push(tr("questionImport.saved", { n: res.saved.length }), "success");
@@ -335,6 +336,9 @@ function Check({ base, id, onBack }: { base: string; id: number; onBack: () => v
           <div className="many-bar">
             <Card className="row between gap-3 wrap">
               <span aria-live="polite">{tr("paper.progress", { ticked: ticked.length, left: left.length })}</span>
+              <label className="row gap-2 text-sm" title={tr("practice.keepHint")}>
+                <input type="checkbox" checked={forPractice} onChange={(e) => setForPractice(e.target.checked)} /> {tr("practice.keep")}
+              </label>
               <Button loading={busy === "save"} disabled={!ticked.length || busy !== null} onClick={() => void save()}>
                 {tr("paper.saveN", { n: ticked.length })}
               </Button>

@@ -60,7 +60,8 @@ class SessionApi {
   Future<Uint8List> download(String path, {Map<String, String>? query}) async =>
       (await send('GET', path, query: query, raw: true, timeout: _forFiles))! as Uint8List;
 
-  Future<Object?> upload(String path, Upload file) => send('POST', path, file: file, timeout: _forFiles);
+  Future<Object?> upload(String path, Upload file, {String method = 'POST'}) =>
+      send(method, path, file: file, timeout: _forFiles);
 
   static const _forFiles = Duration(minutes: 3);
 

@@ -181,6 +181,7 @@ async def ask(
             spec=wanted.spec, idempotency_key=key, course_id=payload.course_id, parts=wanted.parts, mix=wanted.mix,
             outcome_ids=wanted.outcome_ids, document_id=payload.document_id,
             request=payload.model_dump(mode="json", exclude={"idempotency_key"}, exclude_none=True),
+            for_practice=payload.for_practice,
         )
         await session.commit()
     except IntegrityError:
@@ -375,6 +376,7 @@ async def work(maker: async_sessionmaker[AsyncSession], job_id: int, worker: str
             await generation_service.settle(
                 session, job, reply, progress, spec=wanted.spec, parts=wanted.parts, mix=wanted.mix,
                 outcome_ids=wanted.outcome_ids, document_id=payload.document_id,
+                for_practice=payload.for_practice,
             )
 
         if reply is None:  # cancelled, or no longer this worker's job

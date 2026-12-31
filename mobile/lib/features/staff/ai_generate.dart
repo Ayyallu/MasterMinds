@@ -61,6 +61,9 @@ class _AiGenerateState extends ConsumerState<AiGenerate> {
   String _difficulty = 'medium';
   bool _mixed = false;
   bool _splits = false;
+
+  /// US-133: kept for practice, so never hard.
+  bool _forPractice = false;
   int? _course;
 
   /// Outcomes that were unticked; all others count.
@@ -115,7 +118,8 @@ class _AiGenerateState extends ConsumerState<AiGenerate> {
   String get _title => _staff == null ? 'aiGenerate.generateGlobalCandidates' : 'adminAi.aiGeneration';
   int _number(TextEditingController c) => int.tryParse(c.text) ?? 0;
   int get _mixTotal => _mix.values.fold(0, (n, c) => n + _number(c));
-  int get _splitTotal => _split.values.fold(0, (n, c) => n + _number(c));
+  int get _splitTotal => _levels.fold(0, (n, level) => n + _number(_split[level]!));
+  Iterable<String> get _levels => _split.keys.where((level) => !_forPractice || level != 'hard');
   List<String> get _topicList => [
     for (final topic in _topics.text.split(','))
       if (topic.trim().isNotEmpty) topic.trim(),
@@ -130,8 +134,19 @@ class _AiGenerateState extends ConsumerState<AiGenerate> {
       ? 0
       : ref.read(syllabusProvider((staff: _staff!, courseId: _course!))).value?.maxChars ?? 0;
 
-  /// The library knows subjects, not mixes or syllabus pages.
-  bool get _libraryFirst => _staff != null && _subject.text.trim().isNotEmpty && !_mixed && _document == null;
+  /// The library knows subjects, not mixes, syllabus pages or practice questions.
+  bool get _libraryFirst =>
+      _staff != null && _subject.text.trim().isNotEmpty && !_mixed && _document == null && !_forPractice;
+
+  void _keepForPractice(bool on) => setState(() {
+    _forPractice = on;
+    if (!on) return;
+    if (_difficulty == 'hard') _difficulty = 'medium';
+    if (_number(_split['hard']!) != 0) {
+      _split['easy']!.text = _split['medium']!.text = '50';
+      _split['hard']!.text = '0';
+    }
+  });
 
   String? _check() {
     if (_mixed) {
@@ -177,7 +192,11 @@ class _AiGenerateState extends ConsumerState<AiGenerate> {
         'question_type': _type,
         'count': count,
       },
-      if (_splits) 'difficulty_split': {for (final e in _split.entries) e.key: _number(e.value)},
+      if (_splits)
+        'difficulty_split': {
+          for (final e in _split.entries) e.key: _levels.contains(e.key) ? _number(e.value) : 0,
+        },
+      if (_forPractice) 'for_practice': true,
       'difficulty': _difficulty,
       'subject': orNull(_subject),
       'grade': orNull(_level),
@@ -512,6 +531,13 @@ class _AiGenerateState extends ConsumerState<AiGenerate> {
               value: _splits,
               onChanged: (on) => setState(() => _splits = on),
             ),
+            if (_staff != null)
+              SwitchListTile(
+                title: Text(context.tr('practice.keep')),
+                subtitle: _forPractice ? Text(context.tr('practice.keepHint')) : null,
+                value: _forPractice,
+                onChanged: _keepForPractice,
+              ),
           ],
         ),
       ),
@@ -559,11 +585,11 @@ class _AiGenerateState extends ConsumerState<AiGenerate> {
         InfoCard(
           title: context.tr('aiGenerate.difficultySplit'),
           lines: [
-            for (final MapEntry(:key, :value) in _split.entries) ...[
+            for (final key in _levels) ...[
               const SizedBox(height: 4),
               NumberField(
                 label: context.tr('app.percentOf', {'level': difficultyText(context, key)!}),
-                controller: value,
+                controller: _split[key]!,
                 onChanged: redraw,
               ),
             ],
@@ -577,7 +603,10 @@ class _AiGenerateState extends ConsumerState<AiGenerate> {
         ChoiceField<String>(
           label: context.tr('aiGenerate.difficulty'),
           value: _difficulty,
-          options: choices(context, difficultyTexts),
+          options: [
+            for (final c in choices(context, difficultyTexts))
+              if (_levels.contains(c.$1)) c,
+          ],
           onChanged: (level) => setState(() => _difficulty = level!),
         ),
       if (courses.isNotEmpty) ...[

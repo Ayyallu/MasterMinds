@@ -21,6 +21,7 @@ from app.ai.base import (
 )
 from app.config import get_settings
 from app.models import (
+    Difficulty,
     GenerationJob,
     GlobalAdoption,
     GenerationStatus,
@@ -197,6 +198,7 @@ async def ask(
     outcome_ids: dict[str, int] | None = None,
     document_id: int | None = None,
     request: dict | None = None,
+    for_practice: bool = False,
 ) -> GenerationJob:
     """Hold the cost and save the job as waiting; nothing is sent to the AI.
     `spec` describes the whole request (its count is the total); `parts`
@@ -242,6 +244,7 @@ async def ask(
             "grade": spec.grade,
             "course": spec.course,
             "instructions": spec.instructions,
+            **({"for_practice": True} if for_practice else {}),
             **({"outcomes": sorted(outcome_ids)} if outcome_ids else {}),
             # US-43: which syllabus sections were sent (labels and size, not text).
             **({"document_id": document_id,
@@ -359,6 +362,7 @@ async def settle(
     mix: dict | None = None,
     outcome_ids: dict[str, int] | None = None,
     document_id: int | None = None,
+    for_practice: bool = False,
 ) -> GenerationJob:
     """Check and store what the AI sent, and charge it. The caller holds the
     job's row and commits, so a job leaves its questions once or not at all."""
@@ -414,6 +418,9 @@ async def settle(
         except (ValidationError, TypeError):
             rejected += 1
             continue
+        if for_practice and validated.difficulty == Difficulty.hard:
+            rejected += 1  # US-133
+            continue
         norm = _normalize(validated.text)
         if norm in seen:
             duplicate += 1
@@ -432,6 +439,7 @@ async def settle(
             course_id=job.course_id,
             source_document_id=document_id if source_label else None,
             source_section=source_label,
+            for_practice=for_practice,
         )
         stored += 1
         if source_label:
@@ -496,11 +504,13 @@ async def _store_candidate(
     course_id: int | None = None,
     source_document_id: int | None = None,
     source_section: str | None = None,
+    for_practice: bool = False,
 ) -> None:
     question = Question(
         institution_id=None if is_global else institution_id,
         is_global=is_global,
         created_by_user_id=actor_id,
+        allowed_in_practice=for_practice,
     )
     session.add(question)
     await session.flush()

@@ -191,7 +191,7 @@ void main() {
         (200, {'question_id': 1, 'allowed_in_practice': true, 'changed': true});
     await app.start(tester);
     await app.go(tester, '/staff/questions');
-    expect(find.text('Allowed in practice'), findsNothing);
+    expect(find.text('Practice only'), findsNothing);
     app.api.on['POST $base/questions/search'] = (_) => (
       200,
       [
@@ -201,11 +201,11 @@ void main() {
     await tapOn(tester, find.byTooltip('More actions').first);
     await tapOn(
       tester,
-      find.widgetWithText(PopupMenuItem<Future<void> Function()>, 'Allow in practice tests'),
+      find.widgetWithText(PopupMenuItem<Future<void> Function()>, 'Keep for practice only'),
     );
     expect(app.api.bodyOf('PUT $base/questions/1/practice'), {'allowed': true});
-    expect(find.text('Question allowed in practice tests'), findsOneWidget);
-    expect(find.text('Allowed in practice'), findsOneWidget);
+    expect(find.text('Question kept for practice only'), findsOneWidget);
+    expect(find.text('Practice only'), findsOneWidget);
   });
 
   testWidgets('staff: a practice exam offers only the objective types', (tester) async {
@@ -256,7 +256,7 @@ void main() {
     await app.start(tester);
     await app.go(tester, '/staff/questions');
     await tapOn(tester, find.byTooltip('More actions').first);
-    expect(find.text('Allow in practice tests'), findsNothing);
+    expect(find.text('Keep for practice only'), findsNothing);
     expect(find.text('Edit'), findsOneWidget);
   });
 }

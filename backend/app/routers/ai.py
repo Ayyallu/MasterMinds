@@ -67,6 +67,7 @@ def _job_out(
         can_cancel=open_ and job.request is not None and not job.cancel_requested,
         can_retry=job.status in ("failed", "cancelled") and job.request is not None,
         subject=params.get("course") or params.get("subject"),
+        for_practice=bool(params.get("for_practice")),
         mine=job.requested_by_user_id == current.id,
         requested_by_name=name,
         created_at=job.created_at,
@@ -257,6 +258,8 @@ async def generate_global(
     if payload.document_id is not None:
         # US-43: a college's syllabus never feeds the shared library.
         raise HTTPException(status_code=422, detail="A syllabus can only be used for your college's own questions")
+    if payload.for_practice:
+        raise HTTPException(status_code=422, detail="Only a college's own questions can be kept for practice")
     payload.course_id = payload.co_ids = None  # a college's catalogue, as before
     return await _ask(session, current, None, payload)
 

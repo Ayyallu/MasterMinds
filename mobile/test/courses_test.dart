@@ -691,6 +691,48 @@ void main() {
     expect(find.text('Try the chatbot'), findsNothing);
   });
 
+  testWidgets('US-134: a chapter of the textbook is added and its file replaced', (tester) async {
+    final app = await open(
+      tester,
+      '/staff/courses/5',
+      set: (api) => api
+        ..on['GET $_offering'] = ((_) => (200, _detail()))
+        ..on['GET $_syllabus'] = ((_) => (200, _documents([_document()])))
+        ..on['POST $_syllabus'] = ((_) => (201, _document())),
+    );
+    Finder dialogButton(String text) => inDialog(text).last;
+    await tapOn(tester, find.widgetWithText(Tab, 'Syllabus'));
+    await more(tester, 'Download'); // a file that is no chapter cannot be replaced
+    expect(find.text('Replace file'), findsNothing);
+    await tapOn(tester, find.text('Add a chapter'));
+    app.files.chosen = (name: 'big.pdf', bytes: null);
+    await tapOn(tester, inDialog('Choose a file'));
+    expect(find.textContaining('or split the chapter'), findsWidgets);
+    app.files.chosen = (name: 'ch1.pdf', bytes: Uint8List.fromList(utf8.encode('%PDF-scan')));
+    await tapOn(tester, inDialog('Choose a file'));
+    await tapOn(tester, dialogButton('Upload'));
+    expect(find.text(tr('app.confirmFirst')), findsOneWidget);
+    await tapOn(tester, inDialog(tr('chapters.rights')));
+    await type(tester, 'Chapter number', '101');
+    await tapOn(tester, dialogButton('Upload'));
+    expect(find.text(tr('chapters.numberProblem')), findsOneWidget);
+    await type(tester, 'Chapter number', '1');
+    final chapter = {..._document(), 'title': 'Chapter 1', 'chapter_no': 1};
+    app.api.on['POST $_syllabus'] = (_) => (201, chapter);
+    app.api.on['GET $_syllabus'] = (_) => (200, _documents([chapter]));
+    await tapOn(tester, dialogButton('Upload'));
+    final sent = utf8.decode(app.api.to('POST $_syllabus').single.bodyBytes);
+    expect(sent, allOf(contains('name="chapter_no"'), contains('name="rights_confirmed"'), contains('true')));
+
+    app.api.on['PUT $_syllabus/8/file'] = (_) => (200, chapter);
+    await more(tester, 'Replace file');
+    expect(find.text('Chapter number'), findsNothing);
+    await tapOn(tester, inDialog('Choose a file'));
+    await tapOn(tester, inDialog(tr('chapters.rights')));
+    await tapOn(tester, dialogButton('Upload'));
+    expect(app.api.to('PUT $_syllabus/8/file'), hasLength(1));
+  });
+
   testWidgets('sharing needs a confirmation, then the chatbot can be tried', (tester) async {
     final app = await open(
       tester,

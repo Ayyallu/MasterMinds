@@ -10,6 +10,7 @@ class Syllabus {
   Syllabus.fromJson(Map<String, Object?> j)
     : id = j['id']! as int,
       title = j['title']! as String,
+      chapter = j['chapter_no'] as int?,
       filename = j['filename'] as String? ?? '',
       type = j['content_type'] as String? ?? 'application/octet-stream',
       bytes = j['size_bytes'] as int? ?? 0,
@@ -31,6 +32,9 @@ class Syllabus {
 
   final int id;
   final String title;
+
+  /// US-134: the number of a textbook chapter; null for other files.
+  final int? chapter;
   final String filename;
   final String type;
   final int bytes;

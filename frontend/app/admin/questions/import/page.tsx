@@ -68,6 +68,7 @@ export default function ImportQuestionsPage() {
   const institutionId = me.active_institution_id;
   const courses = useCourseOptions(institutionId ?? undefined);
   const [courseId, setCourseId] = useState("");
+  const [forPractice, setForPractice] = useState(false); // US-132
   const [file, setFile] = useState<File | null>(null);
   const [report, setReport] = useState<Report | null>(null);
   const [busy, setBusy] = useState<"check" | "import" | "template" | null>(null);
@@ -99,6 +100,7 @@ export default function ImportQuestionsPage() {
     form.append("file", file);
     form.append("course_id", courseId);
     form.append("commit", String(commit));
+    if (forPractice) form.append("for_practice", "true");
     try {
       const res = await apiUpload<Report>(`/institutions/${institutionId}/questions/import`, form, "POST");
       setReport(res);
@@ -163,6 +165,21 @@ export default function ImportQuestionsPage() {
               onChange={(e) => choose(e.target.files?.[0] ?? null)}
             />
           </Field>
+          <div>
+            <label className="row gap-2">
+              <input
+                type="checkbox"
+                checked={forPractice}
+                disabled={busy !== null}
+                onChange={(e) => {
+                  setForPractice(e.target.checked);
+                  setReport(null);
+                }}
+              />
+              <span>{tr("practice.keep")}</span>
+            </label>
+            <p className="muted text-sm" style={{ margin: 0 }}>{tr("practice.keepHint")}</p>
+          </div>
           {error && <Alert tone="error">{error}</Alert>}
           <div className="row gap-3 wrap">
             <Button variant="secondary" icon={<Icon.Search size={16} />} loading={busy === "check"} disabled={!file || !courseId || busy !== null} onClick={() => void run(false)}>

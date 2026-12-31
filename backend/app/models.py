@@ -965,6 +965,7 @@ class Document(Base):
     """A privately-stored syllabus/material upload. Content is never executed."""
 
     __tablename__ = "documents"
+    __table_args__ = (UniqueConstraint("course_id", "chapter_no", name="uq_document_chapter"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     institution_id: Mapped[int] = mapped_column(
@@ -987,6 +988,8 @@ class Document(Base):
     # US-65: about the college itself (exam rules, dates, contacts), not a course.
     for_college: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
     title: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    # US-134: a chapter of the course's textbook; one file per number.
+    chapter_no: Mapped[int | None] = mapped_column(Integer, nullable=True)
     sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
     # none (not a syllabus) | ready | no_text (e.g. a scanned PDF)
     text_status: Mapped[str] = mapped_column(String(16), default="none", nullable=False)
@@ -1190,6 +1193,10 @@ class Question(Base):
     # US-106: staff allow this question in practice tests (whose answers
     # students see after submitting). Practice pools use only these.
     allowed_in_practice: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false(), nullable=False
+    )
+    # US-132: a student has been given it in practice, so it stays there.
+    practice_shown: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=false(), nullable=False
     )
     # Provenance for a global question contributed by an institution: the

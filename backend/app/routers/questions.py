@@ -133,6 +133,7 @@ async def import_questions(
     file: UploadFile = File(...),
     course_id: int = Form(...),
     commit: bool = Form(False),
+    for_practice: bool = Form(False),
     current: CurrentUser = Depends(require_institution_staff()),
     session: AsyncSession = Depends(get_session),
 ):
@@ -143,6 +144,7 @@ async def import_questions(
         report = await question_import_service.import_questions(
             session, current, institution_id, course_id=course_id,
             filename=file.filename or "", content=content, commit=commit,
+            for_practice=for_practice,
         )
     except AuthError as exc:
         raise _err(exc)

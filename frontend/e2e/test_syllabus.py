@@ -35,6 +35,10 @@ LONG = {"id": 61, "course_id": COURSE, "title": "CS301 syllabus", "filename": "c
         "sections": [_section(1, 1, 5000), _section(2, 2, 6000), _section(3, 3, 4000)]}
 
 
+CHAPTER = {**LONG, "id": 71, "title": "Chapter 1: Processes", "chapter_no": 1, "filename": "ch1.pdf",
+           "text_status": "no_text", "total_chars": 0, "sections": []}
+
+
 class FakeApi:
     def __init__(self) -> None:
         self.docs: list[dict] = []
@@ -68,8 +72,14 @@ class FakeApi:
                                        "can_manage": True, "outcomes": []})
         syl = f"{base}/courses/{COURSE}/syllabus"
         if path == syl and req.method == "POST":
+            if b'name="chapter_no"' in body:
+                self.docs.insert(0, CHAPTER)
+                return route.fulfill(status=201, json=CHAPTER)
             self.docs.append(LONG)
             return route.fulfill(status=201, json=LONG)
+        if path == f"{syl}/71/file":
+            self.docs[0] = {**self.docs[0], "filename": "clearer.pdf"}
+            return route.fulfill(json=self.docs[0])
         if path == syl:
             return route.fulfill(json={"course_id": COURSE, "course_code": "CS301", "course_name": "Operating Systems",
                                        "can_manage": True, "max_chars": 12_000, "max_bytes": 10 * 1024 * 1024,
@@ -134,3 +144,44 @@ def test_long_syllabus_needs_pages_picked_before_generating(page: Page) -> None:
     expect(page.get_by_test_id("job-sources")).to_have_text("By syllabus section: 2 from Page 1, 2 from Page 3")
     post = next(b for _, p, b in api.calls if p.endswith("/ai/generate"))
     assert post["document_id"] == 61 and sorted(post["section_ids"]) == [1, 3] and post["course_id"] == COURSE
+
+
+def test_a_textbook_chapter_by_chapter(page: Page) -> None:
+    """US-134"""
+    api = FakeApi()
+    api.docs.append(LONG)
+    _open(page, api, "/admin/courses")
+    page.get_by_role("button", name="Open CS301").click()
+    page.get_by_role("button", name="Add a chapter").click()
+    dialog = page.get_by_role("dialog", name="Add a chapter")
+    save = dialog.get_by_role("button", name="Add a chapter")
+    expect(dialog.get_by_label("Chapter number")).to_have_value("1")
+    dialog.get_by_label("Title (optional)").fill("Processes")
+    pdf = {"name": "ch1.pdf", "mimeType": "application/pdf"}
+    dialog.get_by_label("Chapter file").set_input_files(files=[{**pdf, "buffer": b"0" * (10 * 1024 * 1024 + 1)}])
+    expect(save).to_be_disabled()
+    dialog.get_by_label("My college may use this book").check()
+    save.click()
+    expect(dialog.get_by_text("The file is larger than 10 MB.")).to_be_visible()
+    assert not any(p.endswith("/syllabus") for _, p, _ in api.calls)  # not sent
+    assert_accessible(page, "add a chapter")
+    dialog.get_by_label("Chapter file").set_input_files(files=[{**pdf, "buffer": b"%PDF-1.4 scan"}])
+    save.click()
+    expect(page.get_by_text("Chapter 1: Processes uploaded, but no text could be read from it.")).to_be_visible()
+    sent = next(b for m, p, b in api.calls if p.endswith("/syllabus"))
+    assert b'name="chapter_no"\r\n\r\n1\r\n' in sent and b'name="rights_confirmed"\r\n\r\ntrue\r\n' in sent
+
+    # Only a chapter can be replaced; the next chapter gets the next number.
+    page.get_by_role("button", name="Add a chapter").click()
+    expect(dialog.get_by_label("Chapter number")).to_have_value("2")
+    dialog.get_by_role("button", name="Cancel").click()
+    replace = page.get_by_role("button", name="Replace the file of")
+    expect(replace).to_have_count(1)
+    replace.click()
+    dialog = page.get_by_role("dialog", name="Replace the file of Chapter 1: Processes")
+    expect(dialog.get_by_text("Questions made from it are kept.")).to_be_visible()
+    dialog.get_by_label("Chapter file").set_input_files(files=[{**pdf, "buffer": b"%PDF-1.4 new"}])
+    dialog.get_by_label("My college may use this book").check()
+    dialog.get_by_role("button", name="Replace file").click()
+    expect(page.get_by_text("clearer.pdf")).to_be_visible()
+    assert api.calls[-1][:2] == ("PUT", f"/institutions/{INST}/courses/{COURSE}/syllabus/71/file")

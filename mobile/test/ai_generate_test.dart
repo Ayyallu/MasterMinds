@@ -167,6 +167,23 @@ void main() {
     expect(body.containsKey('question_type'), isFalse);
   });
 
+  testWidgets('US-133: questions for practice are easy or medium, and the library is not asked', (
+    tester,
+  ) async {
+    await open(tester);
+    await choose(tester, 'Difficulty', 'Hard');
+    await type(tester, 'Subject (optional)', 'Physics');
+    await tapOn(tester, find.text('For practice only'));
+    expect(find.text('Hard'), findsNothing);
+    await tapOn(tester, find.text('Split by difficulty'));
+    expect(find.text('Hard (%)'), findsNothing);
+    await generate(tester);
+    final body = app.api.bodyOf(_generate);
+    expect(body['for_practice'], true);
+    expect(body['difficulty'], 'medium');
+    expect(body['difficulty_split'], {'easy': 50, 'medium': 50, 'hard': 0});
+  });
+
   testWidgets('pages of the syllabus, up to the limit', (tester) async {
     await open(tester);
     await choose(tester, 'Course (optional)', 'CS301');

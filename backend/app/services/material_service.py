@@ -25,7 +25,7 @@ async def my_material(session: AsyncSession, current: CurrentUser, institution_i
     for doc in await session.scalars(
         select(Document).where(Document.institution_id == institution_id, Document.course_id.in_(courses),
                                Document.readable_by_students)
-        .order_by(Document.readable_at.desc(), Document.id.desc())
+        .order_by(*syllabus_service.IN_ORDER, Document.readable_at.desc(), Document.id.desc())
     ):
         files.setdefault(doc.course_id, []).append(doc)
     lock = await chat_lock_service.current_lock(session, current)

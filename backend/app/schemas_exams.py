@@ -34,6 +34,8 @@ PRACTICE_OBJECTIVE_MSG = (
     "Practice tests use only single-answer, multi-select, true/false and numerical "
     "questions, because short-answer and essay answers need marking"
 )
+# US-133
+PRACTICE_LEVEL_MSG = "Practice uses only easy and medium questions"
 # US-108: counts in its original exam's slot, so it has no weightage of its own.
 SUPPLEMENTARY = "Supplementary"
 PASS_MARK_MSG = "Enter a pass mark between 0 and the original exam's total marks"
@@ -136,6 +138,8 @@ class ExamCreate(BaseModel):
             self.weightage = Decimal("0.00")
             if any(r.type is not None and r.type.value in DESCRIPTIVE_TYPES for r in self.distribution):
                 raise ValueError(PRACTICE_OBJECTIVE_MSG)
+            if any(r.difficulty == Difficulty.hard for r in self.distribution):
+                raise ValueError(PRACTICE_LEVEL_MSG)
         if self.exam_type == SKILL_TEST:
             if self.weightage not in (None, Decimal(0)):
                 raise ValueError("A skill test never counts in internal marks, so its weightage is 0")

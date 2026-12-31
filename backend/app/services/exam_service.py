@@ -628,8 +628,8 @@ async def approve(
         for s in shortfalls
     ]):
         hint += (
-            " Some matching questions are allowed in practice, so students may have seen their answers "
-            "and no marked exam draws them: choose them by hand if you still want them."
+            " Some matching questions are kept for practice, so students may have seen their answers "
+            "and no marked exam can use them."
         )
     if shortfalls and practice:
         lines = "; ".join(
@@ -773,7 +773,7 @@ async def preview_questions(
     out = []
     for v in versions + lost:
         item = question_service.serialize(v, options[v.id], include_keys=False)
-        item["allowed_in_practice"] = practised.get(v.question_id, False)  # US-124: a warning
+        item["allowed_in_practice"] = practised.get(v.question_id, False)  # US-132: must be removed from a marked exam
         # US-42: staff see the tags (never the answer key).
         item["bloom_level"] = v.bloom_level
         item["co_id"] = v.co_id

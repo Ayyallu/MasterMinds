@@ -453,9 +453,10 @@ class _FormState extends ConsumerState<_Form> {
             _type = type;
             if (type == practiceType) {
               _weightage.text = '0';
-              // US-11: practice tests use only the four objective types.
+              // US-11 and US-133: practice tests use only the four objective types, never hard ones.
               for (final rule in _rules) {
                 if (writtenTypeTexts.containsKey(rule.type)) rule.type = null;
+                if (rule.difficulty == 'hard') rule.difficulty = null;
               }
             }
           }),
@@ -635,7 +636,10 @@ class _FormState extends ConsumerState<_Form> {
         label: context.tr('questionForm.difficulty'),
         value: rule.difficulty,
         none: context.tr('examForm.anyLevel'),
-        options: choices(context, difficultyTexts),
+        options: [
+          for (final c in choices(context, difficultyTexts))
+            if (c.$1 != 'hard' || _type != practiceType) c,
+        ],
         onChanged: (value) => _change(() => rule.difficulty = value),
       ),
       const SizedBox(height: 4),

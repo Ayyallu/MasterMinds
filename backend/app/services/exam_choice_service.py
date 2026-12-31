@@ -13,6 +13,7 @@ from sqlalchemy.orm import aliased
 from app.models import (
     DESCRIPTIVE_TYPES,
     CourseOffering,
+    Difficulty,
     Exam,
     ExamQuestion,
     ExamStatus,
@@ -40,7 +41,23 @@ def pool(
     institution_id: int, *, course_id: int | None, practice: bool, by_hand: bool = False,
 ) -> Select:
     """Approved versions this exam may use: the college's own and the shared
-    ones it adopted. ``course_id`` None (old exams without a course) means any."""
+    ones it adopted. ``course_id`` None (old exams without a course) means any.
+    US-132: practice questions are for practice only; a marked exam never gets
+    one, not even by hand (owner decision 2026-12-31)."""
+    stmt = _approved(institution_id, course_id=course_id, by_hand=by_hand)
+    if not practice:
+        return stmt.where(Question.allowed_in_practice.is_(False))
+    # US-106: students see a practice test's answers after submitting, so only
+    # questions staff allowed in practice are used, and never a short-answer or
+    # essay one (US-11), which would need marking, or a hard one (US-133).
+    return stmt.where(
+        Question.allowed_in_practice.is_(True),
+        QuestionVersion.type.not_in(DESCRIPTIVE_TYPES),
+        QuestionVersion.difficulty != Difficulty.hard.value,
+    )
+
+
+def _approved(institution_id: int, *, course_id: int | None, by_hand: bool = False) -> Select:
     newer = aliased(QuestionVersion)
     latest_approved = (
         select(func.max(newer.id))
@@ -62,7 +79,7 @@ def pool(
                    else own_course == course_id)
         adopted = and_(adopted, or_(shared_course == course_id, shared_course.is_(None)) if by_hand
                        else shared_course == course_id)
-    stmt = (
+    return (
         select(QuestionVersion)
         .join(Question, Question.id == QuestionVersion.question_id)
         .outerjoin(GlobalAdoption, and_(
@@ -75,15 +92,6 @@ def pool(
             or_(own, adopted),
         )
     )
-    if practice:
-        # US-106: students see a practice test's answers after submitting, so
-        # only questions staff allowed in practice are used, and never a
-        # short-answer or essay one (US-11), which would need marking.
-        stmt = stmt.where(
-            Question.allowed_in_practice.is_(True),
-            QuestionVersion.type.not_in(DESCRIPTIVE_TYPES),
-        )
-    return stmt
 
 
 def matching(stmt: Select, rule: dict) -> Select:
@@ -100,18 +108,11 @@ def matching(stmt: Select, rule: dict) -> Select:
     return stmt
 
 
-def drawable(stmt: Select, *, practice: bool) -> Select:
-    """US-124: a rule of a marked exam leaves out what students may practise,
-    because they have seen its answer (owner decision 2026-12-31). A person may
-    still choose such a question by hand, after a warning."""
-    return stmt if practice else stmt.where(Question.allowed_in_practice.is_(False))
-
-
 async def for_rule(
     session: AsyncSession, institution_id: int, rule: dict, *, course_id: int | None, practice: bool
 ) -> list[QuestionVersion]:
     """The college's own questions first, then the shared ones."""
-    stmt = drawable(matching(pool(institution_id, course_id=course_id, practice=practice), rule), practice=practice)
+    stmt = matching(pool(institution_id, course_id=course_id, practice=practice), rule)
     return list((await session.scalars(stmt.order_by(Question.is_global, QuestionVersion.id))).all())
 
 
@@ -119,7 +120,7 @@ async def without_course(
     session: AsyncSession, institution_id: int, rule: dict, *, practice: bool
 ) -> int:
     """How many more would match a rule if their course were set."""
-    stmt = drawable(matching(pool(institution_id, course_id=None, practice=practice), rule), practice=practice).where(
+    stmt = matching(pool(institution_id, course_id=None, practice=practice), rule).where(
         QuestionVersion.course_id.is_(None), GlobalAdoption.course_id.is_(None)
     )
     return await session.scalar(select(func.count()).select_from(stmt.subquery())) or 0
@@ -128,8 +129,8 @@ async def without_course(
 async def left_for_practice(
     session: AsyncSession, institution_id: int, rule: dict, *, course_id: int | None
 ) -> int:
-    """How many more a marked exam's rule would match if students could not practise them."""
-    stmt = matching(pool(institution_id, course_id=course_id, practice=False), rule).where(
+    """How many more a marked exam's rule would match if they were not kept for practice."""
+    stmt = matching(_approved(institution_id, course_id=course_id), rule).where(
         Question.allowed_in_practice.is_(True)
     )
     return await session.scalar(select(func.count()).select_from(stmt.subquery())) or 0
@@ -173,9 +174,10 @@ async def check(session: AsyncSession, exam: Exam) -> None:
     if lost:
         names = "; ".join(f'"{_short(v.text)}"' for v in lost[:3])
         more = f" and {len(lost) - 3} more" if len(lost) > 3 else ""
+        kind = "are not allowed in practice, or are hard" if exam.exam_type == "Practice" else "are kept for practice"
         raise AuthError(
             f"These chosen questions cannot be used in this exam: {names}{more}. They are not "
-            "approved, are retired, belong to another course, or are not allowed in practice. "
+            f"approved, are retired, belong to another course, or {kind}. "
             "Remove them and choose others.", 422,
         )
     if len(usable) != len(ids):

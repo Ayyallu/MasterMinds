@@ -147,3 +147,26 @@ def test_question_bank_shows_one_request(page: Page) -> None:
     expect(page.get_by_text("Only the questions of AI request")).to_have_count(0)
     searches = [b for p, b in api.sent if p.endswith("/search")]
     assert searches[0]["job_id"] == 3 and "job_id" not in searches[-1]
+
+
+def test_questions_for_practice_are_never_hard(page: Page) -> None:
+    """US-133"""
+    api = FakeApi([])
+    _open(page, api)
+    level = page.get_by_label("Difficulty", exact=True)
+    level.select_option("hard")
+    page.get_by_label("Subject").fill("Operating Systems")
+    page.get_by_label("For practice only").check()
+    expect(level).to_have_value("medium")
+    expect(level.locator("option")).to_have_text(["Easy", "Medium"])
+    expect(page.get_by_text("Marked exams never use them.")).to_be_visible()
+    page.get_by_label("Split by difficulty").check()
+    expect(page.get_by_label("Hard %")).to_have_count(0)
+    expect(page.get_by_text("Total: 100")).to_be_visible()
+    assert_accessible(page, "AI questions for practice")
+    # The shared library is not asked first: its questions are not for practice.
+    page.get_by_role("button", name="Generate", exact=True).click()
+    expect(page.get_by_test_id("job-50")).to_be_visible()
+    body = next(b for p, b in api.sent if p.endswith("/generate"))
+    assert body["for_practice"] is True
+    assert body["difficulty_split"] == {"easy": 50, "medium": 50, "hard": 0}

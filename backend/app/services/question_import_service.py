@@ -36,6 +36,7 @@ from app.models import (
 )
 from app.numbers import parse_bounded
 from app.schemas import CurrentUser
+from app.schemas_exams import PRACTICE_LEVEL_MSG, PRACTICE_OBJECTIVE_MSG
 from app.schemas_questions import QuestionCreate
 from app.services import generation_service, outcome_service, question_service
 from app.services.auth_service import AuthError, record_audit
@@ -382,7 +383,7 @@ def _answer_text(q: QuestionCreate) -> str:
 
 async def import_questions(
     session: AsyncSession, current: CurrentUser, institution_id: int, *,
-    course_id: int, filename: str, content: bytes, commit: bool,
+    course_id: int, filename: str, content: bytes, commit: bool, for_practice: bool = False,
 ) -> dict:
     """Check a file, and with ``commit`` save its good rows as drafts."""
     course = await outcome_service.teachable_course(session, current, institution_id, course_id)
@@ -407,6 +408,8 @@ async def import_questions(
         text = question_service.normalize_text(_cell_text(raw.get("question")))
         try:
             question = parse_row(raw, course_id=course.id, outcomes=outcomes, source=source)
+            if for_practice:
+                keep_for_practice(question)
             if text in known:
                 raise RowError(IN_BANK_MSG)
             if text in seen:
@@ -424,7 +427,7 @@ async def import_questions(
         await record_audit(
             session, "questions.imported", actor_user_id=current.id, institution_id=institution_id,
             target=f"course:{course.id}", detail={
-                "created": len(ready), "refused": len(rejected),
+                "created": len(ready), "refused": len(rejected), "for_practice": for_practice,
                 "by_type": dict(Counter(q.type.value for _, q in ready)),
             },
         )
@@ -440,11 +443,21 @@ async def import_questions(
     }
 
 
+def keep_for_practice(question: QuestionCreate) -> None:
+    """US-132: the whole file was imported for practice."""
+    if question.type.value in DESCRIPTIVE_TYPES:
+        raise RowError(PRACTICE_OBJECTIVE_MSG)
+    if question.difficulty == Difficulty.hard:
+        raise RowError(PRACTICE_LEVEL_MSG)
+    question.for_practice = True
+
+
 async def _save(session: AsyncSession, institution_id: int, actor_id: int, rows: list[QuestionCreate]) -> None:
     """All rows in a few statements instead of several per question. The
     course and its outcomes were checked once for the whole file."""
     questions = [
-        Question(institution_id=institution_id, is_global=False, created_by_user_id=actor_id) for _ in rows
+        Question(institution_id=institution_id, is_global=False, created_by_user_id=actor_id,
+                 allowed_in_practice=data.for_practice) for data in rows
     ]
     session.add_all(questions)
     await session.flush()
