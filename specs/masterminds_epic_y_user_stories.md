@@ -9,8 +9,9 @@ Owner request (2026-12-31), collected in `specs/discussion_notes.md`. **Status: 
 | 3 | US-134 Upload a course's textbook chapter by chapter | M | Syllabus files (US-43) |
 | 4 | US-135 Read scanned pages (OCR) | L | US-134 |
 | 5 | US-136 Generate questions from a whole chapter, part by part | M | US-135, US-119, paper import (US-111) |
+| 6 | US-137 Exam rules pick questions at random | S | Exam approval (US-32), choosing by hand (US-115) |
 
-Steps 1 and 2 need no OCR and can be released first.
+Steps 1, 2 and 6 need no OCR and can be released first.
 
 **For all stories**
 - Chapters and their approved questions belong to the college's course and are used again in later semesters for new students.
@@ -92,3 +93,16 @@ Steps 1 and 2 need no OCR and can be released first.
 - **Given** the AI is told to use only the chapter, **when** faculty review the questions, **then** they check this; the system cannot guarantee it.
 - **Given** a college's AI budget, **when** the request is made, **then** the cost of all parts is reserved first.
 - Proposed: a failed part can be tried again without repeating the finished ones.
+
+### User Story US-137: Exam rules pick questions at random
+
+- **As a** faculty member
+- **I want** an exam's rules to pick questions at random
+- **so that** new students do not get the same questions every semester
+
+**Acceptance criteria**
+- **Given** more matching questions than a rule needs, **when** the exam is approved, **then** they are picked at random, not oldest first (owner decision 2026-12-31).
+- **Given** questions chosen by hand, **when** the exam is approved, **then** they are kept as chosen and the rules fill the rest at random.
+- **Given** an approved exam, **when** students take it, **then** all have the same set of questions, as today.
+- Proposed: questions not used in an earlier exam of the course are picked first, at random among them, so repeats come only when the unused ones run out.
+- Proposed: the college's own questions are still picked before shared ones, as today.

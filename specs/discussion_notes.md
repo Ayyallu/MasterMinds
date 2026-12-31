@@ -86,3 +86,7 @@ Open point: should rules pick at random, or prefer questions not used before?
 ## 9. No hard questions in practice, also from faculty (2026-12-31)
 
 Owner: yes, block it. Added to US-133. This answers the open point of note 2.
+
+## 10. Rules pick at random (2026-12-31)
+
+Owner: the same questions must not come again and again; they must be picked at random. Written as US-137.
