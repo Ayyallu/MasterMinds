@@ -16,7 +16,6 @@ const appMessages = <String, Map<String, String>>{
     'app.oneMinuteLeft': '1 minute left',
     'app.timeUp': 'Time is up. Your exam is being submitted. Without a connection, the server submits the answers it has.',
     'app.clearAnswer': 'Clear answer',
-    'app.correctFirst': 'Correct or clear your answer first. Question: {questions}',
     'app.notNumber': 'This is not a complete number yet. It is kept on this phone and not sent.',
     'app.submittedBody': 'Your attempt has been submitted. The home screen shows when results are released.',
     'app.lateOne':
@@ -238,7 +237,6 @@ const appMessages = <String, Map<String, String>>{
     'app.oneMinuteLeft': '1 मिनट बचा है',
     'app.timeUp': 'समय समाप्त। आपकी परीक्षा जमा की जा रही है। कनेक्शन न होने पर सर्वर अपने पास मौजूद उत्तर जमा करता है।',
     'app.clearAnswer': 'उत्तर हटाएँ',
-    'app.correctFirst': 'पहले अपना उत्तर ठीक करें या हटाएँ। प्रश्न: {questions}',
     'app.notNumber': 'यह अभी पूरी संख्या नहीं है। इसे इस फ़ोन पर रखा गया है, भेजा नहीं गया।',
     'app.submittedBody': 'आपका प्रयास जमा हो गया है। परिणाम जारी होने पर होम स्क्रीन पर दिखेंगे।',
     'app.lateOne': 'इस फ़ोन का 1 उत्तर परीक्षा समाप्त होने से पहले सर्वर तक नहीं पहुँचा और गिना नहीं गया।',
@@ -459,7 +457,6 @@ const appMessages = <String, Map<String, String>>{
     'app.timeUp':
         'وقت ختم۔ آپ کا امتحان جمع کیا جا رہا ہے۔ کنکشن نہ ہونے پر سرور اپنے پاس موجود جوابات جمع کرتا ہے۔',
     'app.clearAnswer': 'جواب ہٹائیں',
-    'app.correctFirst': 'پہلے اپنا جواب درست کریں یا ہٹائیں۔ سوال: {questions}',
     'app.notNumber': 'یہ ابھی مکمل عدد نہیں ہے۔ اسے اس فون پر رکھا گیا ہے، بھیجا نہیں گیا۔',
     'app.submittedBody': 'آپ کی کوشش جمع ہو گئی ہے۔ نتائج جاری ہونے پر ہوم اسکرین پر نظر آئیں گے۔',
     'app.lateOne': 'اس فون کا 1 جواب امتحان ختم ہونے سے پہلے سرور تک نہیں پہنچا اور شمار نہیں ہوا۔',
@@ -682,7 +679,6 @@ const appMessages = <String, Map<String, String>>{
     'app.oneMinuteLeft': 'Queda 1 minuto',
     'app.timeUp': 'Se acabó el tiempo. Tu examen se está entregando. Sin conexión, el servidor entrega las respuestas que tiene.',
     'app.clearAnswer': 'Borrar respuesta',
-    'app.correctFirst': 'Primero corrige o borra tu respuesta. Pregunta: {questions}',
     'app.notNumber': 'Aún no es un número completo. Se guarda en este teléfono y no se envía.',
     'app.submittedBody':
         'Tu intento se ha entregado. La pantalla de inicio muestra cuándo se publican los resultados.',

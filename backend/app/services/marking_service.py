@@ -129,13 +129,18 @@ async def mark_answer(
 ) -> dict:
     from app.services.attempt_service import _finalize_if_expired
 
-    # Row lock: two markers on one attempt score it one after the other.
-    attempt = await session.get(ExamAttempt, attempt_id, with_for_update=True, populate_existing=True)
+    attempt = await session.get(ExamAttempt, attempt_id)
     if attempt is None or attempt.institution_id != institution_id:
         raise AuthError("Attempt not found", 404)
+    # The exam before the attempt, as releasing the results does. Publishing
+    # waits for this mark; other markers do not.
     exam = await scoring_service._load_exam(session, institution_id, attempt.exam_id)
+    await session.flush()
+    await session.refresh(exam, with_for_update={"read": True})
     if exam.results_published:
         raise AuthError(PUBLISHED, 409)
+    # Two markers on one attempt score it one after the other.
+    await session.refresh(attempt, with_for_update=True)
     _finalize_if_expired(attempt, datetime.now(timezone.utc))
     if attempt.status == AttemptStatus.in_progress.value:
         raise AuthError(STILL_OPEN, 409)

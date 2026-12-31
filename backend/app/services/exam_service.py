@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from sqlalchemy import and_, delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db import EXAM_LOCK
 from app.models import (
     AttemptStatus,
     ClassGroup,
@@ -270,8 +271,14 @@ async def _sync_and_release(session: AsyncSession, exam: Exam) -> None:
     await release_if_due(session, exam)
 
 
-async def _load_exam(session: AsyncSession, institution_id: int, exam_id: int) -> Exam:
-    exam = await session.get(Exam, exam_id)
+async def _load_exam(
+    session: AsyncSession, institution_id: int, exam_id: int, *, lock: bool = False
+) -> Exam:
+    """``lock`` when the exam is about to change, so that two people deciding
+    at once are taken one after the other."""
+    exam = await session.get(
+        Exam, exam_id, with_for_update=EXAM_LOCK if lock else None, populate_existing=lock
+    )
     if exam is None or exam.institution_id != institution_id:
         raise AuthError("Exam not in this institution", 404)
     await _sync_and_release(session, exam)
@@ -295,7 +302,8 @@ async def list_exams(
             scope = or_(scope, hod_exam_filter(current))
         stmt = stmt.where(scope)
     rows = (await session.execute(stmt)).all()
-    for exam, _, _ in rows:
+    # In one order everywhere, because each may lock its exam.
+    for exam in sorted((e for e, _, _ in rows), key=lambda e: e.id):
         await _sync_and_release(session, exam)
     return [(exam, cg_name, off_name) for exam, cg_name, off_name in rows]
 
@@ -330,7 +338,7 @@ async def close_now(
     session: AsyncSession, institution_id: int, exam_id: int, admin: CurrentUser
 ) -> Exam:
     """End the exam window early. In-progress attempts are submitted with what was saved."""
-    exam = await _load_exam(session, institution_id, exam_id)
+    exam = await _load_exam(session, institution_id, exam_id, lock=True)
     if exam.status == ExamStatus.closed.value:
         return exam  # idempotent
     if exam.status not in (ExamStatus.scheduled.value, ExamStatus.live.value):
@@ -345,7 +353,7 @@ async def close_now(
         select(ExamAttempt).where(
             ExamAttempt.exam_id == exam_id,
             ExamAttempt.status == AttemptStatus.in_progress.value,
-        ).with_for_update()
+        ).order_by(ExamAttempt.id).with_for_update()
     )
     finalized = 0
     for attempt in res.scalars().all():
@@ -374,7 +382,7 @@ async def cancel(
     session: AsyncSession, institution_id: int, exam_id: int, admin: CurrentUser, reason: str
 ) -> Exam:
     """Call off an exam before it goes live. Students never see a cancelled exam."""
-    exam = await _load_exam(session, institution_id, exam_id)
+    exam = await _load_exam(session, institution_id, exam_id, lock=True)
     if exam.status == ExamStatus.cancelled.value:
         return exam  # idempotent
     if exam.status == ExamStatus.live.value:
@@ -399,7 +407,7 @@ async def archive(
     session: AsyncSession, institution_id: int, exam_id: int, admin: CurrentUser
 ) -> Exam:
     """Retire an exam whose results are out. Students keep their released results."""
-    exam = await _load_exam(session, institution_id, exam_id)
+    exam = await _load_exam(session, institution_id, exam_id, lock=True)
     if exam.status == ExamStatus.archived.value:
         return exam  # idempotent
     if exam.status != ExamStatus.published.value or not exam.results_published:
@@ -510,7 +518,7 @@ async def create_exam(
 async def update_exam(
     session: AsyncSession, institution_id: int, exam_id: int, current: CurrentUser, data
 ) -> Exam:
-    exam = await _load_exam(session, institution_id, exam_id)
+    exam = await _load_exam(session, institution_id, exam_id, lock=True)
     if exam.status != ExamStatus.draft.value:
         raise AuthError("Only draft exams can be edited; reopen to change", 409)
     # Faculty must teach both the exam's current offering and the new one.
@@ -518,6 +526,8 @@ async def update_exam(
         await _check_author_scope(
             session, current, institution_id, exam.course_offering_id, exam.class_group_id
         )
+    elif not _is_admin(current) and exam.created_by_user_id != current.id:
+        raise AuthError("Exam not found", 404)  # a College Admin's exam for the whole college
     offering, class_group_id = await _resolve_target(session, institution_id, data)
     await _check_author_scope(
         session, current, institution_id, offering.id if offering else None, class_group_id
@@ -546,7 +556,7 @@ async def update_exam(
 async def submit_for_approval(
     session: AsyncSession, institution_id: int, exam_id: int, current: CurrentUser
 ) -> Exam:
-    exam = await _load_exam(session, institution_id, exam_id)
+    exam = await _load_exam(session, institution_id, exam_id, lock=True)
     await _check_author_scope(
         session, current, institution_id, exam.course_offering_id, exam.class_group_id
     )
@@ -572,7 +582,7 @@ def is_practice(exam: Exam) -> bool:
 async def approve(
     session: AsyncSession, institution_id: int, exam_id: int, admin: CurrentUser
 ) -> Exam:
-    exam = await _load_exam(session, institution_id, exam_id)
+    exam = await _load_exam(session, institution_id, exam_id, lock=True)
     _require_transition(exam, ExamStatus.approved.value)
 
     # Select an approved pool satisfying the blueprint; block on insufficiency.
@@ -673,7 +683,7 @@ async def approve(
 async def reject(
     session: AsyncSession, institution_id: int, exam_id: int, admin: CurrentUser, reason: str
 ) -> Exam:
-    exam = await _load_exam(session, institution_id, exam_id)
+    exam = await _load_exam(session, institution_id, exam_id, lock=True)
     _require_transition(exam, ExamStatus.draft.value)
     exam.status = ExamStatus.draft.value
     exam.rejection_reason = reason
@@ -689,7 +699,7 @@ async def reject(
 async def schedule(
     session: AsyncSession, institution_id: int, exam_id: int, admin: CurrentUser, data
 ) -> Exam:
-    exam = await _load_exam(session, institution_id, exam_id)
+    exam = await _load_exam(session, institution_id, exam_id, lock=True)
     _require_transition(exam, ExamStatus.scheduled.value)
     zone = data.timezone or await _institution_zone(session, institution_id)
     exam.start_at = data.start_at
@@ -708,7 +718,7 @@ async def reopen(
     session: AsyncSession, institution_id: int, exam_id: int, admin: CurrentUser
 ) -> Exam:
     """Material change after approval requires renewed approval."""
-    exam = await _load_exam(session, institution_id, exam_id)
+    exam = await _load_exam(session, institution_id, exam_id, lock=True)
     if exam.status not in (ExamStatus.approved.value, ExamStatus.scheduled.value):
         raise AuthError("Only approved/scheduled exams can be reopened", 409)
     await session.execute(delete(ExamQuestion).where(ExamQuestion.exam_id == exam_id))

@@ -245,7 +245,11 @@ class _PracticeCard extends StatelessWidget {
           ]),
           style: mutedText(context),
         ),
-        if (!exam.canStart && last == null) IconLine(Icons.info_outline, context.tr('student.notOpen')),
+        if (!exam.canStart && last == null)
+          IconLine(
+            Icons.info_outline,
+            context.tr(exam.entryClosed ? 'student.entryClosed' : 'student.notOpen'),
+          ),
       ],
       strong: last?.marks != null && last?.total != null
           ? context.tr('app.marks', {'marks': showMarks(last!.marks!), 'total': showMarks(last.total!)})
@@ -308,7 +312,10 @@ class _ExamCard extends ConsumerWidget {
         if (running == null && !left)
           IconLine(Icons.info_outline, context.tr('app.noAttempts'))
         else if (running == null && !exam.canStart)
-          IconLine(Icons.info_outline, context.tr('student.notOpen')),
+          IconLine(
+            Icons.info_outline,
+            context.tr(exam.entryClosed ? 'student.entryClosed' : 'student.notOpen'),
+          ),
       ],
       action: running != null
           ? FilledButton(

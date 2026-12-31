@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.db import EXAM_LOCK
 from app.models import AttemptStatus, Exam, ExamAttempt, ExamStatus, ResultReleaseRule
 from app.services import (
     ai_budget_service, audit_service, chat_budget_service, chat_thread_service, notification_service, paper_import_service,
@@ -91,7 +92,7 @@ async def _process_exam(maker, exam_id: int, now: datetime) -> bool:
 
     async with maker() as session:
         res = await session.execute(
-            select(Exam).where(Exam.id == exam_id).with_for_update(skip_locked=True)
+            select(Exam).where(Exam.id == exam_id).with_for_update(skip_locked=True, **EXAM_LOCK)
         )
         exam = res.scalar_one_or_none()
         if exam is None:

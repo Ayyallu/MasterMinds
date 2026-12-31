@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.ai import marking as ai
 from app.ai.base import ProviderError, ProviderTimeout
+from app.db import EXAM_LOCK
 from app.models import (
     DESCRIPTIVE_TYPES, AttemptAnswer, AttemptStatus, CourseOffering, Exam, ExamAttempt, ExamQuestion,
     GenerationJob, GenerationStatus, Institution, MarkSuggestion, QuestionVersion,
@@ -59,11 +60,14 @@ async def set_enabled(session: AsyncSession, institution_id: int, actor_id: int,
     return await settings(session, institution_id)
 
 
-async def has_written(session: AsyncSession, exam_id: int) -> bool:
-    return await session.scalar(
-        select(QuestionVersion.id).join(ExamQuestion, ExamQuestion.question_version_id == QuestionVersion.id)
-        .where(ExamQuestion.exam_id == exam_id, QuestionVersion.type.in_(DESCRIPTIVE_TYPES)).limit(1)
-    ) is not None
+async def with_written(session: AsyncSession, exam_ids: list[int]) -> set[int]:
+    """Those of the exams that have a short-answer or essay question."""
+    if not exam_ids:
+        return set()
+    return set(await session.scalars(
+        select(ExamQuestion.exam_id).join(QuestionVersion, ExamQuestion.question_version_id == QuestionVersion.id)
+        .where(ExamQuestion.exam_id.in_(exam_ids), QuestionVersion.type.in_(DESCRIPTIVE_TYPES)).distinct()
+    ))
 
 
 # --- The marking page ---------------------------------------------------------
@@ -238,7 +242,7 @@ async def suggest(maker: async_sessionmaker[AsyncSession], provider, job_id: int
 
 
 async def _store(session: AsyncSession, exam_id: int, found: list[tuple[int, dict]]) -> int | None:
-    exam = await session.get(Exam, exam_id, with_for_update=True)
+    exam = await session.get(Exam, exam_id, with_for_update=EXAM_LOCK)
     if exam is None or exam.results_published:
         return None
     if not (await _college(session, exam.institution_id)).ai_marking_enabled:

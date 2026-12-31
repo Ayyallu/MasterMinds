@@ -373,6 +373,19 @@ export default function StudentAttemptPage() {
   const submitAttempt = useCallback(
     async (automatic = false) => {
       if (submittedRef.current || submitting) return;
+      if (!automatic) {
+        // A half-typed number or an answer the server refused is never sent,
+        // so submitting now would lose it without a word.
+        const wrong = (attempt?.questions ?? []).flatMap((question, i) => {
+          const answer = answersRef.current[question.question_version_id];
+          return answer && !isReady(answer, question.question_version_id) ? [i + 1] : [];
+        });
+        if (wrong.length > 0) {
+          setCurrent(wrong[0] - 1);
+          setError(tr("exam.correctFirst", { questions: wrong.join(", ") }));
+          return;
+        }
+      }
       submittedRef.current = true;
       setSubmitting(true);
       setError(null);
@@ -416,7 +429,7 @@ export default function StudentAttemptPage() {
         setSubmitting(false);
       }
     },
-    [attemptId, flush, submitting],
+    [attempt, attemptId, flush, isReady, submitting],
   );
 
   useEffect(() => {

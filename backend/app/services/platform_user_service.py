@@ -15,7 +15,6 @@ from app.models import (
     Batch,
     Department,
     Institution,
-    InstitutionMembership,
     PasswordResetToken,
     Programme,
     RoleName,

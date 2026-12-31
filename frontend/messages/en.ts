@@ -92,6 +92,7 @@ const en = {
   "student.start": "Start",
   "student.startExam": "Start {title}",
   "student.notOpen": "Not open yet",
+  "student.entryClosed": "Late entry has closed",
   "student.practiceTitle": "Practice",
   "student.practiceNote": "Practice tests never count in your marks. Take them as often as you like and see the correct answers after you submit.",
   "student.practiceTries": "{n, plural, one {# try} other {# tries}}",
@@ -169,6 +170,7 @@ const en = {
   "exam.submitFailed": "Submission failed. Please try again.",
   "exam.notYetSavedOne": "1 answer not yet saved — retrying. Submit again once all changes are saved.",
   "exam.notYetSaved": "{n} answers not yet saved — retrying. Submit again once all changes are saved.",
+  "exam.correctFirst": "Correct or clear your answer first. Question: {questions}",
 
   // Student result
   "result.loading": "Loading result…",

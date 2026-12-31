@@ -57,6 +57,8 @@ type StudentExam = {
   /** US-113: AI may suggest marks for the written answers of this exam. */
   ai_marking?: boolean;
   can_start: boolean;
+  /** The exam is open, but new attempts are no longer let in (US-03). */
+  entry_closed?: boolean;
   attempts: Attempt[];
 };
 
@@ -268,7 +270,7 @@ export default function StudentHome() {
                           ) : submitted ? (
                             <Badge tone="success">{t("student.submitted")}</Badge>
                           ) : (
-                            <span className="muted text-sm">{t("student.notOpen")}</span>
+                            <span className="muted text-sm">{t(exam.entry_closed ? "student.entryClosed" : "student.notOpen")}</span>
                           )}
                         </li>
                       );
@@ -317,7 +319,7 @@ export default function StudentHome() {
                               {practiceLabel}
                             </Button>
                           ) : (
-                            !last && <span className="muted text-sm">{t("student.notOpen")}</span>
+                            !last && <span className="muted text-sm">{t(exam.entry_closed ? "student.entryClosed" : "student.notOpen")}</span>
                           )}
                         </div>
                       </li>

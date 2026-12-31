@@ -58,7 +58,8 @@ Not changed in US-54; each needs its own story and a re-run.
    workers x (pool + overflow) stays under the Postgres/Neon connection limit.
 2. **N+1 queries** in `attempt_service.build_output` (per question version and
    options) and in `/student/exams` (per exam). Batch-load them; start and the
-   exam list were the slowest student calls after sign-in.
+   exam list were the slowest student calls after sign-in. (Fixed 2026-12-31,
+   `docs/CODE_REVIEW_2026-12-31.md`; not measured again under load.)
 3. **Keep-alive resets.** About 3% of autosaves on reused connections were
    reset by the server. The browser queue (US-19) already retries these; check
    whether uvicorn's `--timeout-keep-alive` (default 5 s) or the platform proxy
