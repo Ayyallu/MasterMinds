@@ -93,7 +93,7 @@ export default function StudentResultPage() {
           <section className="stack gap-4" aria-label={t("result.yourAnswers")}>
             <h2 className="card-title" style={{ margin: 0 }}>{t("result.yourAnswers")}</h2>
             {result.questions.map((question, index) => (
-              <AnsweredQuestion key={question.version_id} question={question} number={index + 1} withKey={result.practice} />
+              <AnsweredQuestion key={question.version_id} question={question} number={index + 1} withKey={result.practice} source={{ attempt_id: result.attempt_id }} />
             ))}
           </section>
 

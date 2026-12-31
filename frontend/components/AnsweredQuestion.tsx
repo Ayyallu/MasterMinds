@@ -2,6 +2,7 @@
 
 import { MathText } from "@/components/MathText";
 import { QuestionImage, type QuestionImageRef } from "@/components/QuestionImage";
+import { ReportQuestion, type ReportSource, type ReportState } from "@/components/ReportQuestion";
 import { useT } from "@/lib/i18n";
 import { Badge, Card } from "@/components/ui";
 
@@ -23,6 +24,8 @@ export type AnsweredQuestionData = {
   correct: boolean | null;
   /** US-11: the staff comment on a short-answer or essay answer. */
   comment?: string | null;
+  /** US-129: what this student reported about it, if anything. */
+  report?: ReportState | null;
 };
 
 const WRITTEN = ["short_answer", "essay"];
@@ -33,11 +36,14 @@ export function AnsweredQuestion({
   number,
   withKey = false,
   showMarks = true,
+  source,
 }: {
   question: AnsweredQuestionData;
   number: number;
   withKey?: boolean;
   showMarks?: boolean;
+  /** Where the student sees it, for a report (US-129). */
+  source?: ReportSource;
 }) {
   const { t } = useT();
   return (
@@ -135,6 +141,9 @@ export function AnsweredQuestion({
             <MathText text={question.explanation} />
           </p>
         </div>
+      )}
+      {source && question.report !== undefined && (
+        <ReportQuestion source={source} versionId={question.version_id} number={number} report={question.report} />
       )}
     </Card>
   );

@@ -13,6 +13,8 @@ import { StudentShell } from "@/components/StudentShell";
 import { type Me, rolesIn, scopeMe } from "@/lib/session";
 import { InstitutionProfileCard, useInstitutionProfile } from "@/components/Institution";
 import { Icon } from "@/components/icons";
+import { demoDone } from "@/lib/demo";
+import { type CalendarExam, wasMoved } from "@/lib/examCalendar";
 import { LanguagePicker } from "@/components/LanguagePicker";
 import { tr, useT } from "@/lib/i18n";
 import {
@@ -199,6 +201,11 @@ export default function StudentHome() {
     (e) => !e.results_published && !open.includes(e) && e.attempts.some((a) => a.status !== "in_progress"),
   );
 
+  // US-127: offered at the top until the first real exam or a finished demo.
+  const examRunning = exams.some((e) => e.attempts.some((a) => a.status === "in_progress"));
+  const firstDone = demoDone(me.id) || marked.some((e) => e.attempts.some((a) => a.status !== "in_progress"));
+  const movedExams = exams.filter((e) => wasMoved(e as CalendarExam, me.id));
+
   return (
     <StudentShell
       userName={me.full_name}
@@ -222,8 +229,19 @@ export default function StudentHome() {
 
       <div className="dash-grid">
         <div className="stack gap-6">
+          {!examRunning && !firstDone && <DemoOffer />}
+          {movedExams.length > 0 && (
+            <Alert tone="warning">
+              {t("calendar.movedList", { n: movedExams.length })} <Link href="/student/calendar">{t("calendar.title")}</Link>
+            </Alert>
+          )}
           <section className="stack gap-3" aria-labelledby="upcoming-h">
-            <h2 id="upcoming-h" className="dash-h">{t("student.upcomingTitle")}</h2>
+            <div className="row between wrap gap-2">
+              <h2 id="upcoming-h" className="dash-h">{t("student.upcomingTitle")}</h2>
+              <Link href="/student/calendar" className="btn btn-secondary btn-sm">
+                <Icon.Calendar size={16} /> {t("calendar.title")}
+              </Link>
+            </div>
             {byCourse.length > 0 && (
               <p className="muted text-sm row gap-2" style={{ margin: 0 }} data-testid="integrity-notice">
                 <Icon.Info size={14} /> {t("student.integrityNotice")}
@@ -383,7 +401,7 @@ export default function StudentHome() {
           <StudyCard />
           {me.internal_marks && <MarksCard />}
           {me.chat_available && <ChatCard institutionId={me.active_institution_id} />}
-          <StudentProfileCard institutionId={me.active_institution_id} />
+          <StudentProfileCard institutionId={me.active_institution_id} offerDemo={!examRunning} />
           <PasswordCard />
           <DeleteAccountCard />
           <StudentInstitutionCard institutionId={me.active_institution_id} />
@@ -410,7 +428,7 @@ type StudentProfile = {
   current_semester: number | null;
 };
 
-function StudentProfileCard({ institutionId }: { institutionId: number | undefined }) {
+function StudentProfileCard({ institutionId, offerDemo }: { institutionId: number | undefined; offerDemo: boolean }) {
   const { t } = useT();
   const state = useAsync<StudentProfile | null>(
     () => (institutionId ? api<StudentProfile>(`/student/profile?institution_id=${institutionId}`) : Promise.resolve(null)),
@@ -448,14 +466,29 @@ function StudentProfileCard({ institutionId }: { institutionId: number | undefin
             </dl>
           </>
         )}
+        {offerDemo && <Link href="/student/try" className="text-sm">{t("demo.title")}</Link>}
       </div>
     </Card>
   );
 }
 
-/** US-60: shown only when the student's college has the chatbot on. */
-/** US-122. Only a link: the marks are loaded when the page is opened. */
-/** US-123 to US-125. */
+/** US-127: the real exam screen with easy questions. */
+function DemoOffer() {
+  const { t } = useT();
+  return (
+    <Card className="stack gap-3" data-testid="demo-offer">
+      <h2 className="card-title" style={{ margin: 0 }}>{t("demo.title")}</h2>
+      <span className="muted text-sm">{t("demo.card")}</span>
+      <div>
+        <Link href="/student/try" className="btn btn-primary btn-sm">
+          {t("demo.title")} <Icon.ArrowRight size={14} />
+        </Link>
+      </div>
+    </Card>
+  );
+}
+
+/** US-123 to US-126. */
 function StudyCard() {
   const { t } = useT();
   return (
@@ -469,11 +502,15 @@ function StudyCard() {
         <Link href="/student/practice" className="btn btn-secondary btn-sm">
           <Icon.Pencil size={16} /> {t("study.practice")}
         </Link>
+        <Link href="/student/material" className="btn btn-secondary btn-sm">
+          <Icon.Book size={16} /> {t("material.title")}
+        </Link>
       </div>
     </Card>
   );
 }
 
+/** US-122. Only a link: the marks are loaded when the page is opened. */
 function MarksCard() {
   const { t } = useT();
   return (
@@ -489,6 +526,7 @@ function MarksCard() {
   );
 }
 
+/** US-60: shown only when the student's college has the chatbot on. */
 function ChatCard({ institutionId }: { institutionId: number | undefined }) {
   const { t } = useT();
   const { data } = useAsync<{ enabled: boolean } | null>(

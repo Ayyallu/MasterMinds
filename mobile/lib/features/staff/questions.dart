@@ -94,6 +94,9 @@ typedef QuestionFilter = ({
 
   /// Only the questions of one AI request.
   int? jobId,
+
+  /// Only this question, all its versions (US-129).
+  int? questionId,
 });
 
 final questionsProvider = FutureProvider.autoDispose
@@ -114,6 +117,7 @@ final questionsProvider = FutureProvider.autoDispose
                 if (key.filter.retired) 'retired': true,
                 if (key.filter.mine) 'mine': true,
                 'job_id': ?key.filter.jobId,
+                'question_id': ?key.filter.questionId,
               },
             ),
         Question.fromJson,

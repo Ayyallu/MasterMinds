@@ -13,6 +13,7 @@ import '../student/exam.dart';
 import '../student/exams.dart';
 import '../student/user_store.dart';
 import 'attempt.dart';
+import 'demo.dart';
 import 'exam_clock.dart';
 import 'leave_log.dart';
 
@@ -96,7 +97,7 @@ class ExamState {
 }
 
 final examProvider = NotifierProvider.autoDispose.family<ExamController, ExamState, ExamKey>(
-  ExamController.new,
+  (key) => key.attemptId == demoAttemptId ? DemoController(key) : ExamController(key),
 );
 
 /// One attempt (US-74 to US-76): keeps every answer on the phone at once,
@@ -415,7 +416,7 @@ class ExamController extends Notifier<ExamState> {
   /// Submitting twice is harmless.
   Future<void> submit({bool automatic = false}) async {
     if (state.submitting || _ended || state.attempt == null) return;
-    if (!automatic && _mustCorrect()) return;
+    if (!automatic && mustCorrect()) return;
     state = state.copy(submitting: true, message: () => null);
     try {
       if (automatic && !_clockSure) {
@@ -427,7 +428,7 @@ class ExamController extends Notifier<ExamState> {
       final allSent = await _send();
       if (!ref.mounted || _ended) return;
       if (!automatic) {
-        if (_mustCorrect()) return;
+        if (mustCorrect()) return;
         if (!allSent || state.waiting > 0) {
           final n = state.waiting;
           state = state.copy(
@@ -450,7 +451,7 @@ class ExamController extends Notifier<ExamState> {
   }
 
   /// Half-typed numbers and refused answers would be lost without a word.
-  bool _mustCorrect() {
+  bool mustCorrect() {
     final numbers = [
       for (final (i, q) in state.attempt!.questions.indexed)
         if (!(state.answers[q.id]?.isComplete ?? true) || state.refused.containsKey(q.id)) '${i + 1}',

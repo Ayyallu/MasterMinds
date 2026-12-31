@@ -2,10 +2,11 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import get_settings
 from app.db import get_session
 from app.dependencies import get_current_user
 from app.models import (
@@ -15,9 +16,10 @@ from app.models import (
 from app.schemas import CurrentUser
 from app.net import client_ip
 from app.schemas_attempts import AnswerIn, AnswerSaved, IntegrityEventsIn
-from app.services import attempt_service, integrity_service, live_exam_service, mark_suggestion_service, scoring_service
+from app.services import attempt_service, exam_calendar, integrity_service, live_exam_service, mark_suggestion_service, scoring_service
 from app.services.auth_service import AuthError
 from app.services.exam_audience import student_exam_filter
+from app.services.exam_choice_service import exam_course_id
 from app.services.exam_service import is_practice
 
 router = APIRouter(tags=["attempts"])
@@ -146,6 +148,28 @@ async def _by_id(session: AsyncSession, model, ids: set) -> dict:
     return {row.id: row for row in rows}
 
 
+@router.get("/student/exams/{exam_id}/calendar.ics")
+async def exam_calendar_entry(
+    exam_id: int,
+    current: CurrentUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    """US-128: a coming exam of this student for their own calendar app."""
+    exam = await session.scalar(select(Exam).where(
+        Exam.id == exam_id, Exam.status.in_([ExamStatus.scheduled.value, ExamStatus.live.value]),
+        Exam.start_at.is_not(None), Exam.end_at.is_not(None), student_exam_filter(current.id),
+    ))
+    if exam is None or RoleName.student.value not in current.roles_by_institution.get(exam.institution_id, []):
+        raise HTTPException(status_code=404, detail="Exam not found")
+    course = await session.get(Course, await exam_course_id(session, exam) or 0)
+    text = exam_calendar.entry(
+        exam_id=exam.id, title=exam.title, course=course and f"{course.code} {course.name}",
+        start=exam.start_at, end=exam.end_at, url=f"{get_settings().app_public_url.rstrip('/')}/student",
+    )
+    return Response(text, media_type="text/calendar; charset=utf-8", headers={
+        "Content-Disposition": f'attachment; filename="exam-{exam.id}.ics"', "Cache-Control": "private, no-store"})
+
+
 @router.get("/student/exams")
 async def list_student_exams(
     current: CurrentUser = Depends(get_current_user),
@@ -251,6 +275,8 @@ async def list_student_exams(
             "status": exam.status,
             "start_at": exam.start_at,
             "end_at": exam.end_at,
+            # US-128: the zone the college planned it in.
+            "time_zone": exam.timezone,
             "duration_minutes": exam.duration_minutes,
             "attempt_limit": exam.attempt_limit,
             "results_published": exam.results_published,

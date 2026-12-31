@@ -9,10 +9,10 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import false, func, or_, select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import ChatReport, ChatThread, ChatTurn, Course, CourseOffering, OfferingFaculty, RoleName
+from app.models import ChatReport, ChatThread, ChatTurn, Course, RoleName
 from app.schemas import CurrentUser
 from app.services import chat_lock_service, chat_service, chat_switch, outcome_service, syllabus_service
 from app.services.auth_service import AuthError, record_audit
@@ -71,20 +71,9 @@ def _is_admin(current: CurrentUser) -> bool:
 
 
 def _mine(current: CurrentUser, institution_id: int):
-    """Reports of courses this person manages; the same people as
-    ``outcome_service.can_manage``. Reports about the college have no course,
-    so only College Admins get them."""
-    if _is_admin(current):
-        return ChatReport.institution_id == institution_id
-    teaches = select(CourseOffering.course_id).join(
-        OfferingFaculty, OfferingFaculty.offering_id == CourseOffering.id
-    ).where(OfferingFaculty.user_id == current.id, CourseOffering.institution_id == institution_id)
-    heads = select(Course.id).where(
-        Course.institution_id == institution_id, Course.department_id.in_(current.hod_department_ids)
-    ) if current.hod_department_ids else None
-    return (ChatReport.institution_id == institution_id) & or_(
-        ChatReport.course_id.in_(teaches), ChatReport.course_id.in_(heads) if heads is not None else false()
-    )
+    """Reports of courses this person manages. Reports about the college have
+    no course, so only College Admins get them."""
+    return outcome_service.managed_filter(current, institution_id, ChatReport.institution_id, ChatReport.course_id)
 
 
 def staff_view(row: ChatReport, code: str | None, name: str | None) -> dict:

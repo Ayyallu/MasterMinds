@@ -188,6 +188,7 @@ def document_out(doc: Document, sections: list[DocumentSection], used: int = 0) 
         "created_at": doc.created_at,
         "questions": used,
         "shared_with_students": bool(doc.shared_with_students),
+        "readable_by_students": bool(doc.readable_by_students),
         "total_chars": sum(s.char_count for s in sections),
         "sections": [
             {
@@ -389,6 +390,29 @@ async def set_shared(
         doc.shared_by_user_id = current.id if shared else None
         await record_audit(
             session, _event(doc, "shared" if shared else "unshared"), actor_user_id=current.id,
+            institution_id=institution_id, target=str(doc.id), detail={"course_id": doc.course_id},
+        )
+        await session.flush()
+    return doc
+
+
+async def set_readable(
+    session: AsyncSession, current: CurrentUser, institution_id: int, document_id: int,
+    *, readable: bool, no_exam_questions: bool,
+) -> Document:
+    """US-126: students of the course may open the file, or no longer. Needs
+    neither the chatbot nor readable text (a scan is fine)."""
+    doc = await get_syllabus(session, institution_id, document_id)
+    await _managed(session, current, institution_id, doc.course_id)
+    await session.refresh(doc, with_for_update=True)
+    if readable and not no_exam_questions:
+        raise AuthError("Confirm that this file has no exam questions or answers", 422)
+    if doc.readable_by_students != readable:
+        doc.readable_by_students = readable
+        doc.readable_at = datetime.now(timezone.utc) if readable else None
+        doc.readable_by_user_id = current.id if readable else None
+        await record_audit(
+            session, _event(doc, "opened_to_students" if readable else "closed_to_students"), actor_user_id=current.id,
             institution_id=institution_id, target=str(doc.id), detail={"course_id": doc.course_id},
         )
         await session.flush()

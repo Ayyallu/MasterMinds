@@ -25,6 +25,7 @@ type Question = {
 type Checked = AnsweredQuestionData & { item_id: number; number: number };
 type State = { total: number; answered: number; right: number; finished: boolean; question: Question | null };
 type Session = State & {
+  id: number;
   course_id: number;
   course_code: string;
   course_name: string;
@@ -167,7 +168,7 @@ function Session({ path }: { path: string }) {
         {([["practice.wrongOnes", wrong], ["practice.rightOnes", right]] as const).map(([title, list]) => list.length > 0 && (
           <section key={title} className="stack gap-4" aria-label={t(title)}>
             <h2 className="card-title" style={{ margin: 0 }}>{t(title)}</h2>
-            {list.map((x) => <AnsweredQuestion key={x.item_id} question={x} number={x.number} withKey showMarks={false} />)}
+            {list.map((x) => <AnsweredQuestion key={x.item_id} question={x} number={x.number} withKey showMarks={false} source={{ practice_id: session.id }} />)}
           </section>
         ))}
       </div>
@@ -186,7 +187,7 @@ function Session({ path }: { path: string }) {
           <div aria-live="polite">
             <Alert tone={checked.correct ? "success" : "error"}>{t(checked.correct ? "practice.isRight" : "practice.isWrong")}</Alert>
           </div>
-          <AnsweredQuestion question={checked} number={checked.number} withKey showMarks={false} />
+          <AnsweredQuestion key={checked.item_id} question={checked} number={checked.number} withKey showMarks={false} source={{ practice_id: session.id }} />
           <div><Button onClick={next}>{t(session.finished ? "practice.finish" : "practice.next")}</Button></div>
         </>
       ) : q ? (

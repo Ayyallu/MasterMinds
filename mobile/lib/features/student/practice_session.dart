@@ -12,6 +12,7 @@ import '../auth/session_api.dart';
 import '../exam/exam_screen.dart' show ExamNumberField, OptionTile;
 import '../exam/math_text.dart';
 import '../exam/question_image.dart';
+import '../exam/report_question.dart';
 import '../exam/result_screen.dart';
 import 'exam.dart';
 import 'practice.dart';
@@ -77,6 +78,7 @@ class _PracticeSessionState extends ConsumerState<PracticeSession> {
   late final AppLifecycleListener _lifecycle;
 
   SessionApi get _api => ref.read(sessionApiProvider);
+  ReportSource get _source => (field: 'practice_id', id: widget.id);
   String get _path => '/student/practice/sessions/${widget.id}';
 
   @override
@@ -260,7 +262,13 @@ class _PracticeSessionState extends ConsumerState<PracticeSession> {
           context.tr(last.question.correct ?? false ? 'practice.isRight' : 'practice.isWrong'),
           isError: !(last.question.correct ?? false),
         ),
-        AnsweredQuestionCard(last.number, last.question, withMarks: false),
+        AnsweredQuestionCard(
+          last.number,
+          last.question,
+          key: ValueKey(last.number),
+          source: _source,
+          withMarks: false,
+        ),
         FilledButton(
           onPressed: _next,
           child: Text(context.tr(now.finished ? 'practice.finish' : 'practice.next')),
@@ -333,7 +341,7 @@ class _PracticeSessionState extends ConsumerState<PracticeSession> {
       for (final (title, list) in [('practice.wrongOnes', wrong), ('practice.rightOnes', right)])
         if (list.isNotEmpty) ...[
           PageHeading(context.tr(title)),
-          for (final c in list) AnsweredQuestionCard(c.number, c.question, withMarks: false),
+          for (final c in list) AnsweredQuestionCard(c.number, c.question, source: _source, withMarks: false),
         ],
     ];
   }

@@ -10,6 +10,7 @@ import '../../core/widgets.dart';
 import '../messages/messages.dart';
 import '../student/exam.dart' show showMarks;
 import 'attempt.dart';
+import 'demo.dart';
 import 'exam_controller.dart';
 import 'math_text.dart';
 import 'question_image.dart';
@@ -33,6 +34,7 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
   int _index = 0;
   final _scroll = ScrollController();
 
+  bool get _isDemo => widget.examKey.attemptId == demoAttemptId;
   ExamController get _exam => ref.read(examProvider(widget.examKey).notifier);
 
   // Messages from the server wait until the exam is closed (US-104).
@@ -62,6 +64,15 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
     final state = ref.watch(examProvider(widget.examKey));
     final attempt = state.attempt;
     if (attempt == null) return _Loading(error: state.loadError, onRetry: () => _exam.load());
+    if (!attempt.isOpen && _isDemo) {
+      return DemoEnded(
+        timeUp: state.timeUp,
+        onAgain: () {
+          _index = 0;
+          ref.invalidate(examProvider(widget.examKey));
+        },
+      );
+    }
     if (!attempt.isOpen) {
       return _Ended(late: state.late, practiceResult: attempt.practice ? attempt.id : null);
     }
@@ -84,7 +95,7 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
             spacing: 12,
             children: [
               _TimeLeft(_exam.secondsLeft),
-              Expanded(child: _SaveNote(state)),
+              Expanded(child: _isDemo ? const _DemoNote() : _SaveNote(state)),
             ],
           ),
         ),
@@ -132,6 +143,7 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
   }
 
   Future<void> _leave() async {
+    if (_isDemo) return context.go('/student');
     final leave = await _ask(
       title: context.tr('app.leaveExamTitle'),
       body: [context.tr('app.leaveExamBody')],
@@ -227,6 +239,19 @@ class _TimeLeft extends StatelessWidget {
         ),
       );
     },
+  );
+}
+
+/// Always in view, so that nobody takes the demo for an exam (US-127).
+class _DemoNote extends StatelessWidget {
+  const _DemoNote();
+
+  @override
+  Widget build(BuildContext context) => Text(
+    context.tr('demo.status'),
+    textAlign: TextAlign.end,
+    maxLines: 2,
+    style: Theme.of(context).textTheme.titleSmall?.copyWith(color: Theme.of(context).colorScheme.tertiary),
   );
 }
 

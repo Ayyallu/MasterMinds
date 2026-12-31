@@ -133,13 +133,17 @@ async def _require(session: AsyncSession, current: CurrentUser, institution_id: 
     return course
 
 
-async def _answered_today(session: AsyncSession, user_id: int, institution_id: int) -> int:
+async def midnight(session: AsyncSession, institution_id: int) -> datetime:
+    """When today began in the college's time zone."""
     zone = await _zone(session, institution_id)
-    midnight = datetime.combine(_now().astimezone(zone).date(), time(), zone).astimezone(timezone.utc)
+    return datetime.combine(_now().astimezone(zone).date(), time(), zone).astimezone(timezone.utc)
+
+
+async def _answered_today(session: AsyncSession, user_id: int, institution_id: int) -> int:
     return int(await session.scalar(
         select(func.count(PracticeItem.id))
         .join(PracticeSession, PracticeSession.id == PracticeItem.session_id)
-        .where(PracticeSession.user_id == user_id, PracticeItem.answered_at >= midnight)
+        .where(PracticeSession.user_id == user_id, PracticeItem.answered_at >= await midnight(session, institution_id))
     ) or 0)
 
 
@@ -347,6 +351,12 @@ def _checked(item: PracticeItem, found: Loaded, number: int) -> dict:
     )
 
 
+async def _with_reports(session: AsyncSession, practice: PracticeSession, lines: list[dict]) -> list[dict]:
+    from app.services.question_report_service import with_reports  # US-129
+
+    return await with_reports(session, practice.user_id, practice.institution_id, lines)
+
+
 async def _state(session: AsyncSession, practice: PracticeSession, items: list[PracticeItem]) -> dict:
     """How far the practice is, with the next question only."""
     answered = [i for i in items if i.answered_at is not None]
@@ -366,7 +376,8 @@ async def read(session: AsyncSession, current: CurrentUser, session_id: int) -> 
     review = []
     if state["finished"]:
         loaded = await load_questions(session, [i.question_version_id for i in items])
-        review = [_checked(i, loaded[i.question_version_id], n) for n, i in enumerate(items, 1)]
+        review = await _with_reports(session, practice, [
+            _checked(i, loaded[i.question_version_id], n) for n, i in enumerate(items, 1)])
     outcome = (await outcome_service.codes_for(session, [practice.co_id])).get(practice.co_id)
     return _head(practice, course, outcome) | state | {"questions": review}
 
@@ -399,7 +410,8 @@ async def check(session: AsyncSession, current: CurrentUser, session_id: int, it
         if all(i.answered_at is not None for i in items):
             practice.finished_at = item.answered_at
         await session.flush()
-    return {"checked": _checked(item, found, items.index(item) + 1)} | await _state(session, practice, items)
+    checked, = await _with_reports(session, practice, [_checked(item, found, items.index(item) + 1)])
+    return {"checked": checked} | await _state(session, practice, items)
 
 
 # --- US-125: what went wrong ------------------------------------------------

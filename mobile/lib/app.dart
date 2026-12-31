@@ -17,6 +17,7 @@ import 'features/auth/password_screens.dart';
 import 'features/auth/session.dart';
 import 'features/auth/status_screens.dart';
 import 'features/chat/chat_screen.dart';
+import 'features/exam/demo.dart';
 import 'features/exam/exam_screen.dart';
 import 'features/exam/result_screen.dart';
 import 'features/platform/ai_cost.dart';
@@ -47,12 +48,15 @@ import 'features/staff/exam_form.dart';
 import 'features/staff/exam_results.dart';
 import 'features/staff/invitations.dart';
 import 'features/staff/question_bank.dart';
+import 'features/staff/question_reports.dart';
 import 'features/staff/staff.dart';
 import 'features/staff/staff_home.dart';
 import 'features/staff/staff_lists.dart';
 import 'features/staff/people_import.dart';
 import 'features/staff/students.dart';
+import 'features/student/calendar.dart';
 import 'features/student/marks.dart';
+import 'features/student/material.dart';
 import 'features/student/practice.dart';
 import 'features/student/practice_session.dart';
 import 'features/student/progress.dart';
@@ -280,6 +284,10 @@ final routerProvider = Provider<GoRouter>((ref) {
             builder: (_, _) => _ForStaff((s) => ChatReports(session: s)),
           ),
           GoRoute(
+            path: 'question-reports',
+            builder: (_, _) => _ForStaff((s) => QuestionReports(session: s)),
+          ),
+          GoRoute(
             path: 'suggestions',
             builder: (_, _) => _ForStaff((s) => Suggestions(session: s)),
           ),
@@ -323,9 +331,10 @@ final routerProvider = Provider<GoRouter>((ref) {
               (s) => QuestionBank(
                 session: s,
                 status: state.uri.queryParameters['status'],
-                key: ValueKey(state.uri.queryParameters['job']),
+                key: ValueKey((state.uri.queryParameters['job'], state.uri.queryParameters['question'])),
                 mine: state.uri.queryParameters['mine'] == 'true',
                 jobId: int.tryParse(state.uri.queryParameters['job'] ?? ''),
+                questionId: int.tryParse(state.uri.queryParameters['question'] ?? ''),
               ),
             ),
           ),
@@ -376,6 +385,24 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: 'progress',
             builder: (_, _) =>
                 _ForStudent((s) => MyProgress(student: (userId: s.me.id, collegeId: s.college.id))),
+          ),
+          GoRoute(
+            path: 'material',
+            builder: (_, _) =>
+                _ForStudent((s) => MaterialScreen(student: (userId: s.me.id, collegeId: s.college.id))),
+          ),
+          GoRoute(
+            path: 'calendar',
+            builder: (_, _) =>
+                _ForStudent((s) => ExamCalendar(student: (userId: s.me.id, collegeId: s.college.id))),
+          ),
+          GoRoute(
+            path: 'try',
+            builder: (_, _) => _ForStudent(
+              (s) => ExamScreen(
+                examKey: (student: (userId: s.me.id, collegeId: s.college.id), attemptId: demoAttemptId),
+              ),
+            ),
           ),
           GoRoute(
             path: 'practice',

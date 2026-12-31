@@ -15,13 +15,21 @@ import 'staff_lists.dart';
 
 /// Finds questions and decides on them (US-86).
 class QuestionBank extends ConsumerStatefulWidget {
-  const QuestionBank({super.key, required this.session, this.status, this.mine = false, this.jobId});
+  const QuestionBank({
+    super.key,
+    required this.session,
+    this.status,
+    this.mine = false,
+    this.jobId,
+    this.questionId,
+  });
   final SignedInStaff session;
 
   /// Null shows the questions in review, which is what a reviewer looks for.
   final String? status;
   final bool mine;
   final int? jobId;
+  final int? questionId;
 
   @override
   ConsumerState<QuestionBank> createState() => _QuestionBankState();
@@ -31,7 +39,7 @@ class _QuestionBankState extends ConsumerState<QuestionBank> {
   late QuestionFilter _filter = (
     status: questionStatusTexts.containsKey(widget.status)
         ? widget.status
-        : widget.jobId == null
+        : widget.jobId == null && widget.questionId == null
         ? 'in_review'
         : null,
     type: null,
@@ -43,6 +51,7 @@ class _QuestionBankState extends ConsumerState<QuestionBank> {
     retired: false,
     mine: widget.mine,
     jobId: widget.jobId,
+    questionId: widget.questionId,
   );
   int? _busy;
 
@@ -226,6 +235,7 @@ class _QuestionBankState extends ConsumerState<QuestionBank> {
     retired: _filter.retired,
     mine: _filter.mine,
     jobId: _filter.jobId,
+    questionId: _filter.questionId,
   );
 
   @override
@@ -240,6 +250,7 @@ class _QuestionBankState extends ConsumerState<QuestionBank> {
           _filter.retired,
           _filter.mine,
           _filter.jobId != null,
+          _filter.questionId != null,
         ].where((on) => on).length;
     return ListPage<Question>(
       title: context.tr('adminQuestions.questionBank'),
@@ -256,6 +267,7 @@ class _QuestionBankState extends ConsumerState<QuestionBank> {
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 8,
         children: [
+          if (_filter.questionId != null) Notice(context.tr('adminQuestions.onlyThis'), isError: false),
           if (_filter.jobId case final id?)
             Notice(context.tr('aiJobs.onlyThese', {'id': '$id'}), isError: false),
           FilterChips(
@@ -311,6 +323,7 @@ class _FilterDialogState extends ConsumerState<_FilterDialog> {
     retired: !clear && _retired,
     mine: !clear && _mine,
     jobId: clear ? null : widget.filter.jobId,
+    questionId: clear ? null : widget.filter.questionId,
   ));
 
   @override

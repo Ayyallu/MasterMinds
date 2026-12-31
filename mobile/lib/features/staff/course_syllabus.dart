@@ -84,6 +84,24 @@ class _CourseSyllabusState extends ConsumerState<CourseSyllabus> with PageAction
   Future<Object?> _setShared(Syllabus d, bool shared) =>
       api.put('$_path/${d.id}/sharing', body: {'shared': shared, 'no_exam_questions': shared});
 
+  /// US-126: the file itself, also without the chatbot and for a scan.
+  Future<void> _letRead(Syllabus d) async => sent(
+    await showDialog<Sent>(
+      context: context,
+      builder: (_) => ConfirmedDialog(
+        title: tr('courseSyllabus.readTitle', {'title': d.title}),
+        body: tr('courseSyllabus.readHelp'),
+        tick: tr('courseSyllabus.noExamQuestions'),
+        confirm: tr('courseSyllabus.letRead'),
+        send: () => _setOpen(d, true),
+      ),
+    ),
+    done: 'app.saved',
+  );
+
+  Future<Object?> _setOpen(Syllabus d, bool open) =>
+      api.put('$_path/${d.id}/reading', body: {'readable': open, 'no_exam_questions': open});
+
   Future<void> _delete(Syllabus d) async {
     if (await askFirst(
       context,
@@ -146,12 +164,16 @@ class _CourseSyllabusState extends ConsumerState<CourseSyllabus> with PageAction
         name: d.filename.replaceAll(RegExp(r'[/\\]'), '-'),
         mimeType: d.type,
       ),
+      if (canManage && d.isOpen)
+        'courseSyllabus.stopRead': () => act(d.id, () => _setOpen(d, false), done: 'app.saved'),
+      if (canManage && !d.isOpen) 'courseSyllabus.letRead': () => _letRead(d),
       if (_chat && canManage && d.isShared)
         'courseSyllabus.stopSharing': () => act(d.id, () => _setShared(d, false), done: 'app.saved'),
       if (_chat && canManage && !d.isShared && d.isReadable) 'courseSyllabus.share': () => _share(d),
       if (canManage) 'courseSyllabus.delete': () => _delete(d),
     }, enabled: busy == null),
     lines: [
+      if (d.isOpen) IconLine(Icons.visibility_outlined, context.tr('courseSyllabus.readable')),
       Text('${d.filename} · ${fileSize(d.bytes)}', style: mutedText(context)),
       if (d.isReadable)
         Text(

@@ -11,6 +11,7 @@ import '../auth/session.dart';
 import '../messages/message_choice.dart';
 import '../messages/messages.dart';
 import 'exam.dart';
+import 'exams.dart';
 import 'reminder_choice.dart';
 
 typedef StudentProfile = Map<String, Object?>;
@@ -33,6 +34,12 @@ class ProfileScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final provider = profileProvider((userId: session.me.id, collegeId: session.college.id));
     final state = ref.watch(provider);
+    // US-127: not during an exam.
+    final exams = ref
+        .watch(examsProvider((userId: session.me.id, collegeId: session.college.id)))
+        .value
+        ?.exams;
+    final examRunning = exams?.any((e) => e.inProgress != null) ?? true;
     return Scaffold(
       appBar: AppBar(title: Text(context.tr('student.profile'))),
       body: PageColumn(
@@ -59,6 +66,14 @@ class ProfileScreen extends ConsumerWidget {
           const ReminderChoice(),
           const MessageChoice([MessageKind.exams, MessageKind.results]),
           const SizedBox(height: 24),
+          if (!examRunning) ...[
+            OutlinedButton.icon(
+              icon: const Icon(Icons.play_circle_outline),
+              label: Text(context.tr('demo.title')),
+              onPressed: () => context.go('/student/try'),
+            ),
+            const SizedBox(height: 8),
+          ],
           OutlinedButton.icon(
             icon: const Icon(Icons.lock_outline),
             label: Text(context.tr('password.title')),
