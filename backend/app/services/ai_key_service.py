@@ -19,6 +19,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import ai_key_crypto
+from app.ai import scans
 from app.ai.base import ProviderError, ProviderNotConfigured, QuestionProvider
 from app.ai.batched import BatchedProvider
 from app.ai.factory import KEY_PROVIDERS, build_provider, default_model
@@ -95,6 +96,7 @@ def _out(provider: str, row: AiProviderKey | None) -> dict:
         "last4": row.last4 if row else None,
         "model": row.model if row else None,
         "chat_model": row.chat_model if row else None,
+        "scan_model": row.scan_model if row else None,
         "in_use": bool(row and row.in_use),
         "updated_at": row.updated_at if row else None,
         "tested_at": row.tested_at if row else None,
@@ -126,15 +128,22 @@ async def _key_in_use(session: AsyncSession, institution_id: int | None) -> tupl
     return platform, False
 
 
-async def active(session: AsyncSession, institution_id: int | None = None, *, chat: bool = False) -> dict:
+def _model(row: AiProviderKey, chat: bool, scan: bool) -> str:
+    return (chat and row.chat_model) or (scan and row.scan_model) or row.model
+
+
+async def active(
+    session: AsyncSession, institution_id: int | None = None, *, chat: bool = False, scan: bool = False
+) -> dict:
     """What a request would use now: provider, model, configured, source.
-    ``chat`` asks for the chatbot's model (US-63)."""
+    ``chat`` asks for the chatbot's model (US-63), ``scan`` for the one that
+    reads scanned pages (US-135)."""
     row, own = await _key_in_use(session, institution_id)
     if row is None:
         provider, model, configured = _server_choice()
         return {"provider": provider, "model": model, "configured": configured, "source": "server"}
     return {
-        "provider": row.provider, "model": (chat and row.chat_model) or row.model,
+        "provider": row.provider, "model": _model(row, chat, scan),
         "configured": ai_key_crypto.ready(),
         "source": "college" if own else "platform",
     }
@@ -148,14 +157,14 @@ def _open(row: AiProviderKey) -> str:
 
 
 async def resolve(
-    session: AsyncSession, institution_id: int | None = None, *, chat: bool = False
+    session: AsyncSession, institution_id: int | None = None, *, chat: bool = False, scan: bool = False
 ) -> QuestionProvider | None:
     """The provider for a request, or None to use the server's settings.
     Raises ProviderNotConfigured when the saved key cannot be used."""
     row, own = await _key_in_use(session, institution_id)
     if row is None:
         return None
-    provider = build_provider(row.provider, _open(row), (chat and row.chat_model) or row.model)
+    provider = build_provider(row.provider, _open(row), _model(row, chat, scan))
     provider.own_key = own
     return provider
 
@@ -188,6 +197,10 @@ async def list_keys(session: AsyncSession, institution_id: int | None) -> dict:
     out["chat_priced"] = chat["provider"] == "mock" or (
         await ai_budget_service.price_for(session, chat["provider"], chat["model"]) is not None
     )
+    scan = await active(session, institution_id, scan=True)
+    out["scan_priced"] = scan["provider"] == "mock" or (
+        await ai_budget_service.price_for(session, scan["provider"], scan["model"]) is not None
+    )
     used = {
         r.institution_id: r
         for r in (
@@ -213,19 +226,20 @@ async def list_keys(session: AsyncSession, institution_id: int | None) -> dict:
 async def save_key(
     session: AsyncSession, *, actor_id: int, institution_id: int | None, provider: str,
     api_key: str | None, model: str, in_use: bool, chat_model: str | None = None,
+    scan_model: str | None = None,
 ) -> dict:
     """Add or replace a key, change its model, or start/stop using it.
-    ``chat_model``: None keeps the saved one, "" means the same as ``model``."""
+    ``chat_model`` and ``scan_model``: None keeps the saved one, "" means the
+    same as ``model``."""
     _provider(provider)
     await _lock_owner(session, institution_id)
     await _check_allowed(session, institution_id)
     model = (model or "").strip()
     if not _MODEL_RE.fullmatch(model):
         raise AuthError(BAD_MODEL, 422)
-    if chat_model is not None:
-        chat_model = chat_model.strip()
-        if chat_model and not _MODEL_RE.fullmatch(chat_model):
-            raise AuthError(BAD_MODEL, 422)
+    chat_model, scan_model = (m if m is None else m.strip() for m in (chat_model, scan_model))
+    if any(m and not _MODEL_RE.fullmatch(m) for m in (chat_model, scan_model)):
+        raise AuthError(BAD_MODEL, 422)
     if not ai_key_crypto.ready():
         raise AuthError(NOT_READY, 503)
     new_key = _clean_key(api_key) if api_key and api_key.strip() else None
@@ -233,7 +247,9 @@ async def save_key(
     if row is None and new_key is None:
         raise AuthError(NO_KEY, 422)
     chat = (row.chat_model if row else None) if chat_model is None else (chat_model or None)
-    previous = {"model": row.model, "chat_model": row.chat_model, "in_use": row.in_use} if row else None
+    scan = (row.scan_model if row else None) if scan_model is None else (scan_model or None)
+    models = {"model": model, "chat_model": chat, "scan_model": scan}
+    previous = {**{name: getattr(row, name) for name in models}, "in_use": row.in_use} if row else None
     if in_use:
         # First, so that the "one key in use" index never sees two.
         await session.execute(
@@ -247,10 +263,10 @@ async def save_key(
     if new_key is not None:
         row.encrypted_key = ai_key_crypto.encrypt(new_key, institution_id, provider)
         row.last4 = new_key[-4:]
-    if new_key is not None or previous is None or (previous["model"], previous["chat_model"]) != (model, chat):
+    if new_key is not None or previous is None or any(previous[m] != v for m, v in models.items()):
         row.tested_at = row.test_ok = None  # the last test was for something else
-    row.model = model
-    row.chat_model = chat
+    for name, value in models.items():
+        setattr(row, name, value)
     row.in_use = in_use
     row.updated_at = datetime.now(timezone.utc)
     row.updated_by_user_id = actor_id
@@ -258,7 +274,7 @@ async def save_key(
         session, "ai.provider_key_saved", actor_user_id=actor_id, institution_id=institution_id,
         target=f"ai_provider:{provider}",
         detail={"provider": provider, "replaced": bool(previous and new_key), "previous": previous,
-                "new": {"model": model, "chat_model": chat, "in_use": in_use}},
+                "new": {**models, "in_use": in_use}},
     )
     await session.flush()
     return _out(provider, row)
@@ -330,6 +346,7 @@ async def test_key(session: AsyncSession, *, actor_id: int, institution_id: int 
     """Send one tiny request with the saved key to each model it is used with."""
     built, row = await _for_call(session, institution_id, provider, None, None)
     row_id, sealed, model, chat_model = row.id, row.encrypted_key, row.model, row.chat_model
+    scan_model = row.scan_model
     chat = await chat_switch.available(session, institution_id)
     await session.commit()
     message = None
@@ -338,6 +355,9 @@ async def test_key(session: AsyncSession, *, actor_id: int, institution_id: int 
         if chat_model and chat_model != model and chat:
             built.model = chat_model
             await built.check()
+        if scan_model:
+            built.model = scan_model
+            await built.check(scans.test_picture())
     except ProviderError as exc:
         message = str(exc)
     now = datetime.now(timezone.utc)
@@ -345,7 +365,8 @@ async def test_key(session: AsyncSession, *, actor_id: int, institution_id: int 
     await session.execute(
         update(AiProviderKey)
         .where(AiProviderKey.id == row_id, AiProviderKey.encrypted_key == sealed, AiProviderKey.model == model,
-               AiProviderKey.chat_model.is_not_distinct_from(chat_model))
+               AiProviderKey.chat_model.is_not_distinct_from(chat_model),
+               AiProviderKey.scan_model.is_not_distinct_from(scan_model))
         .values(tested_at=now, test_ok=message is None)
     )
     await record_audit(

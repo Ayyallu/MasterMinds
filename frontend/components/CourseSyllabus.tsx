@@ -5,8 +5,9 @@
    other staff can download. The extracted pages/sections feed AI generation. */
 import { useRef, useState } from "react";
 import { api, apiBlob, apiUpload } from "@/lib/api";
-import { useSyllabi, type Syllabus } from "@/lib/syllabus";
+import { pageRanges, useSyllabi, type Syllabus } from "@/lib/syllabus";
 import { Icon } from "@/components/icons";
+import { CheckText, ReadPages } from "@/components/ScannedPages";
 import { TryChat } from "@/components/TryChat";
 import { useMe } from "@/components/SessionProvider";
 import { Alert, Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, Field, Input, Spinner, Table, useToast } from "@/components/ui";
@@ -40,13 +41,16 @@ export function CourseSyllabus({ institutionId, courseId }: { institutionId: num
   const [chapterNo, setChapterNo] = useState("");
   const [chapterTitle, setChapterTitle] = useState("");
   const [chapterFile, setChapterFile] = useState<File | null>(null);
+  // US-135
+  const [checking, setChecking] = useState<Syllabus | null>(null);
+  const [toRead, setToRead] = useState<Syllabus | null>(null);
   const base = `/institutions/${institutionId}/courses/${courseId}/syllabus`;
 
   function uploaded(doc: Syllabus) {
     toast.push(
       doc.text_status === "ready"
         ? tr("courseSyllabus.uploadedReadyForAiGeneration", { title: doc.title, length: doc.sections.length })
-        : tr("courseSyllabus.uploadedButNoTextCould", { title: doc.title }),
+        : tr(doc.text_status === "reading" ? "scans.uploaded" : "courseSyllabus.uploadedButNoTextCould", { title: doc.title }),
       doc.text_status === "ready" ? "success" : "info",
     );
     reload();
@@ -205,8 +209,19 @@ export function CourseSyllabus({ institutionId, courseId }: { institutionId: num
                     <span className="text-sm">
                       {tr("courseSyllabus.sectionCount", { n: d.sections.length })}{" "}{tr("courseSyllabus.characters", { total_chars: d.total_chars.toLocaleString("en-IN") })}
                     </span>
+                  ) : d.text_status === "reading" ? (
+                    <Badge tone="info">{tr("scans.reading")}</Badge>
                   ) : (
-                    <Badge tone="warning">{tr("courseSyllabus.noTextFound")}</Badge>
+                    <Badge tone="warning">
+                      {tr(d.scan_error ? "scans.couldNotRead" : d.unread_pages?.length ? "scans.notRead" : "courseSyllabus.noTextFound")}
+                    </Badge>
+                  )}
+                  {d.text_status === "reading" && <div className="muted text-sm">{tr("scans.readingLong")}</div>}
+                  {d.text_status !== "reading" && !!d.unread_pages?.length && (
+                    <div className="text-sm">
+                      {tr("scans.unread", { pages: pageRanges(d.unread_pages) })}
+                      {d.scan_error && <div className="muted">{d.scan_error}</div>}
+                    </div>
                   )}
                 </td>
                 <td>{d.questions}</td>
@@ -215,8 +230,18 @@ export function CourseSyllabus({ institutionId, courseId }: { institutionId: num
                     <Button size="sm" variant="ghost" onClick={() => void download(d)} aria-label={tr("courseSyllabus.download2", { title: d.title })}>
                       {tr("courseSyllabus.download")}
                     </Button>
+                    {d.sections.length > 0 && (
+                      <Button size="sm" variant="ghost" onClick={() => setChecking(d)} aria-label={`${tr("scans.check")}: ${d.title}`}>
+                        {tr("scans.check")}
+                      </Button>
+                    )}
+                    {canManage && d.text_status !== "reading" && !!d.unread_pages?.length && (
+                      <Button size="sm" variant="secondary" onClick={() => setToRead(d)} aria-label={`${tr("scans.read")}: ${d.title}`}>
+                        {tr("scans.read")}
+                      </Button>
+                    )}
                     {canManage && d.chapter_no != null && (
-                      <Button size="sm" variant="ghost" onClick={() => openChapter(d)} aria-label={tr("chapters.replaceAria", { title: d.title })}>
+                      <Button size="sm" variant="ghost" onClick={() => openChapter(d)} aria-label={`${tr("chapters.replace")}: ${d.title}`}>
                         {tr("chapters.replace")}
                       </Button>
                     )}
@@ -299,6 +324,18 @@ export function CourseSyllabus({ institutionId, courseId }: { institutionId: num
           <TryChat key={courseId} path={`/institutions/${institutionId}/courses/${courseId}/chat/try`} />
         )}
       </div>
+      {checking && <CheckText base={base} doc={checking} onClose={() => setChecking(null)} />}
+      {toRead && (
+        <ReadPages
+          base={base}
+          doc={toRead}
+          onClose={() => setToRead(null)}
+          onStarted={() => {
+            setToRead(null);
+            reload();
+          }}
+        />
+      )}
       {sharing && (
         <Dialog
           open

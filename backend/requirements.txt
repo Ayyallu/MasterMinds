@@ -7,6 +7,8 @@ pydantic[email]==2.10.4
 pydantic-settings==2.7.1
 tzdata==2025.2  # IANA zones for zoneinfo on Windows / slim images
 pypdf==7.3.0  # syllabus text extraction (US-43)
+pypdfium2==5.16.1  # pictures of scanned pages (US-135)
+pillow==13.0.0  # the same
 openpyxl==3.1.5  # question spreadsheets (US-109)
 defusedxml==0.7.1  # openpyxl reads XML with it when it is installed (US-109)
 boto3==1.44.19  # S3-compatible object storage (US-43)

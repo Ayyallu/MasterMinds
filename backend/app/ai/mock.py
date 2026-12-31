@@ -62,10 +62,12 @@ class MockProvider(QuestionProvider):
     def output_limit(self, max_tokens: int) -> int:
         return max_tokens
 
-    async def ask_json(self, client, *, system: str, user: str, schema: dict, max_tokens: int) -> tuple[dict, dict]:
+    async def ask_json(self, client, *, system: str, user: str, schema: dict, max_tokens: int, images=()) -> tuple[dict, dict]:
         usage = {"prompt_tokens": 0, "completion_tokens": 0}
         if "questions" in schema["properties"]:
             return {"questions": _read_paper(user)}, usage
+        if images:  # US-135: it cannot see
+            return {"status": "read", "text": "[Demo] A real AI provider copies the text of this scanned page here."}, usage
         if "covered" in schema["properties"]:
             return _mark(user), usage
         question = user.rsplit("Latest question:", 1)[-1]

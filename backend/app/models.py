@@ -991,9 +991,16 @@ class Document(Base):
     # US-134: a chapter of the course's textbook; one file per number.
     chapter_no: Mapped[int | None] = mapped_column(Integer, nullable=True)
     sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    # none (not a syllabus) | ready | no_text (e.g. a scanned PDF)
+    # none (not a syllabus) | ready | no_text (e.g. a scan that nobody has read yet)
     text_status: Mapped[str] = mapped_column(String(16), default="none", nullable=False)
     page_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # US-135: scanned pages the AI has not read (yet); NULL in files from before.
+    # While scan_job runs, the file is "reading".
+    scan_pages: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    scan_job_id: Mapped[int | None] = mapped_column(
+        ForeignKey("generation_jobs.id", ondelete="SET NULL", name="fk_documents_scan_job"),
+        nullable=True,
+    )
     # US-61: the chatbot may answer students of this course from this document.
     shared_with_students: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=false(), nullable=False
@@ -1749,7 +1756,7 @@ class GenerationJob(Base):
     own_key: Mapped[bool] = mapped_column(
         Boolean, default=False, nullable=False, server_default=text("false")
     )
-    # What the AI was asked for: "questions", "paper" (US-111) or "marking" (US-113).
+    # What the AI was asked for: "questions", "paper" (US-111), "marking" (US-113) or "scan" (US-135).
     kind: Mapped[str] = mapped_column(
         String(16), default="questions", nullable=False, server_default="questions"
     )
@@ -1820,6 +1827,8 @@ class AiProviderKey(Base):
     model: Mapped[str] = mapped_column(String(128), nullable=False)
     # US-63: the chatbot's model; NULL = the same model as question generation.
     chat_model: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    # US-135: the model that reads scanned pages (it must see pictures); NULL = the same.
+    scan_model: Mapped[str | None] = mapped_column(String(128), nullable=True)
     in_use: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, server_default=text("false"))
     tested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     test_ok: Mapped[bool | None] = mapped_column(Boolean, nullable=True)

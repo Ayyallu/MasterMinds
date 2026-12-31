@@ -222,6 +222,8 @@ class AiKeyIn(BaseModel):
     model: str
     # US-63: the chatbot's model. None keeps the saved one, "" = same as model.
     chat_model: str | None = None
+    # US-135: the model that reads scanned pages; the same rule.
+    scan_model: str | None = None
     in_use: bool = True
 
 

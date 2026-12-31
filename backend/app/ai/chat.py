@@ -1,6 +1,9 @@
 """Providers with the chat-completions API shape (NVIDIA NIM and OpenAI)."""
 from __future__ import annotations
 
+import base64
+from collections.abc import Sequence
+
 import httpx
 
 from app.ai.base import GenerationSpec, ProviderAuthError, ProviderError, ProviderTimeout
@@ -24,6 +27,16 @@ def _error_body(resp: httpx.Response) -> tuple[str, str]:
     if isinstance(msg, dict):
         return str(msg.get("message") or ""), str(msg.get("code") or "")
     return str(msg), ""
+
+
+def _content(text: str, images: Sequence[bytes]) -> str | list[dict]:
+    if not images:
+        return text
+    return [
+        *({"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{base64.b64encode(i).decode()}"}}
+          for i in images),
+        {"type": "text", "text": text},
+    ]
 
 
 class ChatCompletionsProvider(BatchedProvider):
@@ -105,20 +118,24 @@ class ChatCompletionsProvider(BatchedProvider):
         )
         return self._candidates(content, spec, count), usage
 
-    async def ask_json(self, client, *, system: str, user: str, schema: dict, max_tokens: int) -> tuple[dict, dict]:
+    async def ask_json(
+        self, client, *, system: str, user: str, schema: dict, max_tokens: int, images: Sequence[bytes] = (),
+    ) -> tuple[dict, dict]:
         options = self._options(max_tokens)
         if "temperature" in options:
             options["temperature"] = 0.2  # facts, not variety
         content, usage = await self._complete(
-            client, [{"role": "system", "content": system}, {"role": "user", "content": user}], options
+            client,
+            [{"role": "system", "content": system}, {"role": "user", "content": _content(user, images)}],
+            options,
         )
         return self._object(content), usage
 
-    async def check(self) -> None:
+    async def check(self, image: bytes | None = None) -> None:
         async with self._client() as client:
             await self._send(client, "POST", "/chat/completions", {
                 "model": self.model,
-                "messages": [{"role": "user", "content": "Reply with the word OK."}],
+                "messages": [{"role": "user", "content": _content("Reply with the word OK.", [image] if image else [])}],
                 **self._options(1000),
             })
 

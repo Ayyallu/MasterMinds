@@ -40,6 +40,7 @@ async def _save(session, current, institution_id, provider, payload: AiKeyIn):
     return await _run(session, service.save_key(
         session, actor_id=current.id, institution_id=institution_id, provider=provider,
         api_key=payload.api_key, model=payload.model, in_use=payload.in_use, chat_model=payload.chat_model,
+        scan_model=payload.scan_model,
     ))
 
 

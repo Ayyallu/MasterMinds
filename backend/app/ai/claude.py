@@ -1,6 +1,9 @@
 """Claude provider adapter (official Anthropic SDK)."""
 from __future__ import annotations
 
+import base64
+from collections.abc import Sequence
+
 import anthropic
 
 from app.ai.base import GenerationSpec, ProviderAuthError, ProviderError, ProviderRefused, ProviderTimeout
@@ -48,6 +51,17 @@ def question_schema(spec: GenerationSpec) -> dict:
         "required": ["questions"],
         "additionalProperties": False,
     }
+
+
+def _content(text: str, images: Sequence[bytes]) -> str | list[dict]:
+    if not images:
+        return text
+    return [
+        *({"type": "image", "source": {
+            "type": "base64", "media_type": "image/jpeg", "data": base64.b64encode(i).decode(),
+        }} for i in images),
+        {"type": "text", "text": text},
+    ]
 
 
 def _usage(message) -> dict:
@@ -132,22 +146,24 @@ class ClaudeProvider(BatchedProvider):
             raise ProviderError(f"{self.label} did not finish its answer ({message.stop_reason}). Try again.")
         return next((b.text for b in reversed(message.content) if b.type == "text"), "")
 
-    async def ask_json(self, client, *, system: str, user: str, schema: dict, max_tokens: int) -> tuple[dict, dict]:
+    async def ask_json(
+        self, client, *, system: str, user: str, schema: dict, max_tokens: int, images: Sequence[bytes] = (),
+    ) -> tuple[dict, dict]:
         message = await self._create(
             client,
             max_tokens=max_tokens,
             system=system,
-            messages=[{"role": "user", "content": user}],
+            messages=[{"role": "user", "content": _content(user, images)}],
             output_config={"effort": "low", "format": {"type": "json_schema", "schema": schema}},
         )
         return self._object(self._text(message, "to answer this question.")), _usage(message)
 
-    async def check(self) -> None:
+    async def check(self, image: bytes | None = None) -> None:
         async with self._client() as client:
             await self._create(
                 client,
                 max_tokens=1000,
-                messages=[{"role": "user", "content": "Reply with the word OK."}],
+                messages=[{"role": "user", "content": _content("Reply with the word OK.", [image] if image else [])}],
             )
 
     async def list_models(self) -> list[str]:

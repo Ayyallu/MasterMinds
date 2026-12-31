@@ -23,7 +23,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
-from app.models import ChatReport, Course, Document, DocumentSection, QuestionVersion, RoleName
+from app.models import (
+    ChatReport, Course, Document, DocumentSection, GenerationJob, GenerationStatus, QuestionVersion, RoleName,
+)
 from app.schemas import CurrentUser
 from app.services import outcome_service
 from app.services.auth_service import AuthError, record_audit
@@ -40,14 +42,14 @@ COLLEGE_DUPLICATE_MSG = "This file is already uploaded"
 NOT_FOUND_MSG = "Syllabus not found"
 WRONG_COURSE_MSG = "Choose a syllabus of this course"
 SECTIONS_MSG = "Choose pages or sections of this syllabus"
-NO_TEXT_MSG = "No text could be read from this syllabus (it may be a scanned image). Upload a text PDF or a text file."
+NO_TEXT_MSG = "No text has been read from this syllabus (it may be a scan). Read its scanned pages on the course page first."
 TITLE_MAX = 200
 #: US-134
 MAX_CHAPTER = 100
 CHAPTER_MSG = f"Enter a chapter number between 1 and {MAX_CHAPTER}"
 CHAPTER_TAKEN_MSG = "This course already has chapter {n}. Replace its file instead."
 NOT_A_CHAPTER_MSG = "Only the file of a chapter can be replaced"
-RIGHTS_MSG = "Confirm that your college may use this book and send its text to the AI provider"
+RIGHTS_MSG = "Confirm that your college may use this book and send its pages to the AI provider"
 MAX_PAGES = 1000
 #: Sections longer than this are split so a part can still be picked.
 SECTION_SPLIT_CHARS = 6000
@@ -98,7 +100,20 @@ def _split_long(label: str, text: str, page_from, page_to) -> list[dict]:
     ]
 
 
-def sections_from_pdf(data: bytes) -> tuple[list[dict], int]:
+#: A page with a picture and less text than this is a scan with a scanner's mark on it.
+SCAN_MARK_CHARS = 100
+
+
+def _has_picture(page) -> bool:
+    """Pictures and grouped drawings, not looking into them."""
+    try:
+        return len(page["/Resources"]["/XObject"]) > 0
+    except (KeyError, TypeError, AttributeError):
+        return False
+
+
+def sections_from_pdf(data: bytes) -> tuple[list[dict], int, list[int]]:
+    """(sections, number of pages, pages that need reading as pictures)."""
     from pypdf import PdfReader
 
     try:
@@ -110,11 +125,18 @@ def sections_from_pdf(data: bytes) -> tuple[list[dict], int]:
         if count > MAX_PAGES:
             raise AuthError(f"A file can have up to {MAX_PAGES} pages", 400)
         out: list[dict] = []
+        scans: list[int] = []
         for i, page in enumerate(pages, 1):
             text = _clean(page.extract_text() or "")
+            if len(text) < SCAN_MARK_CHARS and _has_picture(page):
+                scans.append(i)
             if text:
                 out.extend(_split_long(f"Page {i}", text, i, i))
-        return out, count
+        if len(scans) == count:
+            out = []  # only scanner's marks
+        elif not out:
+            scans = list(range(1, count + 1))  # drawn in a way not known here; empty pages cost nothing
+        return out, count, scans
     except AuthError:
         raise
     except Exception as exc:  # a damaged file fails in many ways, also with pypdf's own limits
@@ -147,12 +169,12 @@ def sections_from_text(text: str) -> list[dict]:
     return out
 
 
-def extract(data: bytes, filename: str) -> tuple[str, list[dict], int | None]:
-    """(content type, sections, page count) decided from the bytes, not the client."""
+def extract(data: bytes, filename: str) -> tuple[str, list[dict], int | None, list[int]]:
+    """(content type, sections, page count, scanned pages) decided from the
+    bytes, not the client."""
     name = (filename or "").lower()
     if data.startswith(b"%PDF-"):
-        sections, pages = sections_from_pdf(data)
-        return "application/pdf", sections, pages
+        return "application/pdf", *sections_from_pdf(data)
     if name.endswith(".pdf"):
         raise AuthError(UNREADABLE_PDF_MSG, 400)
     if not name.endswith((".txt", ".md", ".text")) and "." in name:
@@ -164,7 +186,7 @@ def extract(data: bytes, filename: str) -> tuple[str, list[dict], int | None]:
     except UnicodeDecodeError as exc:
         raise AuthError(TYPE_MSG, 400) from exc
     ctype = "text/markdown" if name.endswith(".md") else "text/plain"
-    return ctype, sections_from_text(text), None
+    return ctype, sections_from_text(text), None, []
 
 
 def _safe_name(filename: str) -> str:
@@ -183,7 +205,20 @@ async def _managed(session, current, institution_id, course_id) -> Course:
     return course
 
 
-def document_out(doc: Document, sections: list[DocumentSection], used: int = 0) -> dict:
+def scanned_pages(doc: Document) -> list[int]:
+    """Pages that need reading as pictures (US-135)."""
+    if doc.scan_pages is not None:
+        return list(doc.scan_pages)
+    if doc.text_status != "no_text" or doc.content_type != "application/pdf":
+        return []
+    return list(range(1, (doc.page_count or 0) + 1))  # stored before US-135
+
+
+def document_out(
+    doc: Document, sections: list[DocumentSection], used: int = 0, scan: GenerationJob | None = None
+) -> dict:
+    """``scan`` is the job that reads or read its pages (US-135)."""
+    reading = scan is not None and scan.status == GenerationStatus.running.value
     return {
         "id": doc.id,
         "course_id": doc.course_id,
@@ -193,7 +228,9 @@ def document_out(doc: Document, sections: list[DocumentSection], used: int = 0) 
         "content_type": doc.content_type,
         "size_bytes": doc.size_bytes,
         "page_count": doc.page_count,
-        "text_status": doc.text_status,
+        "text_status": "reading" if reading else doc.text_status,
+        "unread_pages": scanned_pages(doc),
+        "scan_error": scan.error if scan is not None and not reading else None,
         "created_at": doc.created_at,
         "questions": used,
         "shared_with_students": bool(doc.shared_with_students),
@@ -253,7 +290,10 @@ async def list_syllabi(session: AsyncSession, institution_id: int, course_id: in
     ids = [d.id for d in docs]
     secs = await sections_of(session, ids)
     used = await question_counts(session, ids)
-    return [document_out(d, secs[d.id], used.get(d.id, 0)) for d in docs]
+    jobs = {j.id: j for j in await session.scalars(
+        select(GenerationJob).where(GenerationJob.id.in_({d.scan_job_id for d in docs if d.scan_job_id}))
+    )}
+    return [document_out(d, secs[d.id], used.get(d.id, 0), jobs.get(d.scan_job_id)) for d in docs]
 
 
 async def upload_syllabus(
@@ -368,7 +408,7 @@ async def _store(
     )
     if exists is not None:
         raise AuthError(DUPLICATE_MSG if course_id is not None else COLLEGE_DUPLICATE_MSG, 409)
-    ctype, parts, pages = await asyncio.to_thread(extract, content, filename)
+    ctype, parts, pages, scans = await asyncio.to_thread(extract, content, filename)
     key = new_key(institution_id)
     try:
         await storage.put(key, content, ctype)
@@ -377,6 +417,7 @@ async def _store(
     return _File({
         "filename": _safe_name(filename), "content_type": ctype, "size_bytes": len(content), "storage_key": key,
         "sha256": digest, "text_status": "ready" if parts else "no_text", "page_count": pages,
+        "scan_pages": scans, "scan_job_id": None,
     }, parts)
 
 

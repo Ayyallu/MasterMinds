@@ -32,7 +32,7 @@ Multi-tenant online examination platform for schools and colleges.
 
 - **Phase 11 (cross-institution question reuse):** implemented — reduces AI usage by reusing approved questions across institutions. Question versions carry an institution-independent classification (`subject`, `grade_label`, `topics_key`, normalized lower-case). Institution Admin may **opt in per question** to share an **approved, AI-generated** private question: an **anonymous, detached copy** goes to the global library as `in_review` and needs **Central Academic Reviewer** approval (blocked while the question is in an approved/scheduled/live exam; identical text not duplicated). Before generating, staff get a **library-first** check (`/library/matches`) and can **adopt** matching approved global questions so only the shortfall is generated. **Only adopted global questions are eligible for an institution's exam pools** (previously any approved global question could fill a pool regardless of subject); adoptions may map onto the adopter's own topic. Migration `0010_library_reuse`.
 
-- **Latest migration:** `0055_practice_and_chapters` (US-132, US-134; follows `0054_certificates`).
+- **Latest migration:** `0056_read_scans` (US-135; follows `0055_practice_and_chapters`).
 
 **All phases (1 → 11) are implemented and verified.**
 
@@ -224,7 +224,15 @@ Multi-tenant online examination platform for schools and colleges.
 ## Textbook chapters (US-134, 2026-12-31)
 - A chapter is a syllabus document with `documents.chapter_no` (1 to 100, one per course and number, 409), so generation, reading and sharing work as for other files. `POST .../courses/{cid}/syllabus` takes `chapter_no` and then needs `rights_confirmed` (422). Lists show chapters in order first (`syllabus_service.IN_ORDER`).
 - `PUT .../syllabus/{did}/file` (chapters only, `rights_confirmed`) puts a new file in the same document, so its questions keep their link; reading and chatbot sharing go off, because they were confirmed for the old file. The old file is removed after the commit. Audit `syllabus.replaced`.
-- Scans are stored with `no_text`: AI cannot use them until US-135 (OCR). UI: `components/CourseSyllabus.tsx`, app `course_syllabus.dart` with `UploadDialog`. Tests: `tests/test_syllabus.py`, `frontend/e2e/test_syllabus.py`, `mobile/test/courses_test.dart`.
+- Scans are read by the AI provider (US-135 below). UI: `components/CourseSyllabus.tsx`, app `course_syllabus.dart` with `UploadDialog`. Tests: `tests/test_syllabus.py`, `frontend/e2e/test_syllabus.py`, `mobile/test/courses_test.dart`.
+
+## Read scanned pages (US-135, 2026-12-31)
+- Owner decision: the AI provider reads scans, not a program on our server. `app/services/scan_service.py`: a grey picture (`pypdfium2`, `pillow`, long side 2000 px) of each scanned page goes to the provider, one page per request (`app/ai/scans.py`), at most 60 pages at once; an empty sheet is not sent. Job `kind='scan'` through `ai_job_service`: cost held first, charged at the end.
+- `documents.scan_pages` = pages still to read (NULL in files from before: all pages of a `no_text` PDF, see `syllabus_service.scanned_pages`), `documents.scan_job_id` = the last job. "reading" is never stored: `document_out` says it while that job runs, so a restart cannot leave a file in it. A page with under 100 characters and a picture counts as a scan (scanner's marks).
+- A chapter is read at once after the upload (the uploader confirms that its pages may go to the AI provider); when that is refused the file stays and `scan_error` says why. Other files, old scans and pages left over: `POST .../syllabus/{did}/scan` `{rights_confirmed}` (who manages the course). Lists add `unread_pages`, `scan_error`. Audit `syllabus.pages_sent_to_ai`.
+- `_store` keeps the ids of other sections, because waiting AI requests name them. A file replaced meanwhile never gets the old text.
+- `ai_provider_keys.scan_model` (NULL = same as `model`; must see pictures; works like `chat_model`); the key test sends it a picture. `ask_json(images=)` and `check(image)` of the providers. The mock cannot see and writes "[Demo] ...".
+- **Not tried with a real model and a real scan yet.** UI: `components/ScannedPages.tsx` ("Check text" page by page, "Read scanned pages") in `CourseSyllabus.tsx`; app `course_syllabus.dart`. Texts `scans.*`. Tests: `tests/test_read_scans.py`, `frontend/e2e/test_syllabus.py`, `mobile/test/courses_test.dart`.
 
 ## Course material for students (US-126, 2026-12-31)
 - `documents.readable_by_students` (default off, migration `0053_material_and_reports`) lets students open the file itself. It is **never** the chatbot's `shared_with_students`: faculty agreed there to answers, not to handing the file out. Works without the chatbot and for scans. `PUT /institutions/{id}/courses/{cid}/syllabus/{did}/reading` `{readable, no_exam_questions}`: same people as upload, 422 without the confirmation, audit `syllabus.opened_to_students` / `syllabus.closed_to_students`.

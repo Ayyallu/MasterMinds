@@ -16,6 +16,7 @@ import abc
 import asyncio
 import json
 import re
+from collections.abc import Sequence
 from contextlib import AbstractAsyncContextManager
 
 from app.ai.base import (
@@ -97,13 +98,17 @@ class BatchedProvider(QuestionProvider):
         """One call: (candidates, usage)."""
 
     @abc.abstractmethod
-    async def ask_json(self, client, *, system: str, user: str, schema: dict, max_tokens: int) -> tuple[dict, dict]:
+    async def ask_json(
+        self, client, *, system: str, user: str, schema: dict, max_tokens: int, images: Sequence[bytes] = (),
+    ) -> tuple[dict, dict]:
         """One question to the model: (JSON object, usage). ``schema`` is
-        enforced where the provider supports it, so callers still validate."""
+        enforced where the provider supports it, so callers still validate.
+        ``images`` are JPEG pictures; the model must be able to see."""
 
     @abc.abstractmethod
-    async def check(self) -> None:
-        """A tiny real request that proves the key and the model work together.
+    async def check(self, image: bytes | None = None) -> None:
+        """A tiny real request that proves the key and the model work together,
+        with ``image`` also that the model can see.
         Raises ProviderError with a message that is safe to show."""
 
     @abc.abstractmethod

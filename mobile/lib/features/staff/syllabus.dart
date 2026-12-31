@@ -16,6 +16,9 @@ class Syllabus {
       bytes = j['size_bytes'] as int? ?? 0,
       pages = j['page_count'] as int?,
       isReadable = j['text_status'] == 'ready',
+      isReading = j['text_status'] == 'reading',
+      unread = [...(j['unread_pages'] as List<Object?>? ?? const []).cast<int>()],
+      scanError = j['scan_error'] as String?,
       questions = j['questions'] as int? ?? 0,
       isShared = j['shared_with_students'] as bool? ?? false,
       isOpen = j['readable_by_students'] as bool? ?? false,
@@ -40,8 +43,15 @@ class Syllabus {
   final int bytes;
   final int? pages;
 
-  /// False for a scan: the AI and the chatbot cannot use it.
+  /// False for a scan that is not read: the AI and the chatbot cannot use it.
   final bool isReadable;
+
+  /// US-135: the AI provider reads the scanned pages now.
+  final bool isReading;
+
+  /// Scanned pages whose text is not read (yet), and why.
+  final List<int> unread;
+  final String? scanError;
   final int questions;
   final bool isShared;
 
@@ -49,6 +59,19 @@ class Syllabus {
   final bool isOpen;
   final int chars;
   final List<SyllabusSection> sections;
+}
+
+/// [1, 2, 3, 7] as "1-3, 7".
+String pageRanges(List<int> pages) {
+  final out = <(int, int)>[];
+  for (final p in pages) {
+    if (out.isNotEmpty && out.last.$2 == p - 1) {
+      out.last = (out.last.$1, p);
+    } else {
+      out.add((p, p));
+    }
+  }
+  return out.map((r) => r.$1 == r.$2 ? '${r.$1}' : '${r.$1}-${r.$2}').join(', ');
 }
 
 /// The syllabus of a course. [maxChars] is what one AI request may send.
