@@ -27,3 +27,13 @@ Today: nothing limits the difficulty of practice questions.
 Open points for the story:
 - Does "never hard" also stop staff from marking an existing hard question "Allowed in practice", or from writing one for practice?
 - What happens to hard questions already marked for practice.
+
+## 3. Once tagged for practice, only for practice (2026-12-31)
+
+Owner: faculty can also prepare questions for practice (not only AI). Once a question has the practice tag it must not come in other exams.
+
+This answers points in note 1: choosing such a question by hand in a marked exam is to be blocked, not warned.
+
+Open points for the story:
+- Can the tag be removed at all, for example when it was set by mistake and no student has seen the question?
+- Whether the easy or medium rule of note 2 also applies to questions that faculty prepare.
