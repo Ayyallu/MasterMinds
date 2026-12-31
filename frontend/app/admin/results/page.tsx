@@ -135,6 +135,10 @@ export default function ResultsPage() {
   const status = report?.exam_status ?? selected?.status ?? "";
   const published = report?.results_published ?? selected?.results_published ?? false;
 
+  // What is below the exam picker waits for the report: the picker grows and the
+  // report arrives, which would push cards that were already on the screen.
+  const settled = !examId || report !== null || error !== null;
+
   return (
     <>
       <PageHeader title={tr("adminResults.resultsReports")} subtitle={tr("adminResults.scoreAttemptsReleaseResultsExport")} />
@@ -184,7 +188,7 @@ export default function ResultsPage() {
         </div>
       </Card>
 
-      {isAdmin && examId && (
+      {isAdmin && examId && settled && (
         <Card pad={false} style={{ marginBottom: "var(--s-6)" }}>
           <CardHeader
             title={
@@ -245,7 +249,12 @@ export default function ResultsPage() {
         <ItemAnalysis base={base} title={selected?.title ?? report.exam_title ?? ""} />
       )}
 
-      {isAdmin && <CensusCard institutionId={institutionId} />}
+      {isAdmin && (
+        // Hidden, not removed, so that what was typed in it stays.
+        <div hidden={!settled}>
+          <CensusCard institutionId={institutionId} />
+        </div>
+      )}
 
       {correcting?.attempt_id != null && (
         <CorrectScoreDialog

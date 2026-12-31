@@ -753,6 +753,8 @@ input[type="radio"] {
 /* For cells holding one long token (emails, URLs): allow breaking inside it. */
 .break-any { overflow-wrap: anywhere; }
 .table td.break-any { overflow-wrap: anywhere; min-width: 22ch; }
+/* A start and end time: the table scrolls rather than squeeze it to a few letters. */
+.table td.date-range { min-width: 24ch; }
 /* The last column holds row actions: keep its buttons on one line and pinned
    to the right edge whenever the table still needs to scroll sideways. */
 .table td:last-child,

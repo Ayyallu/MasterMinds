@@ -119,7 +119,7 @@ export default function ExamsPage() {
                     {ex.exam_type ? `${ex.exam_type}${ex.weightage != null ? ` · ${ex.weightage}%` : ""}` : <span className="muted">{tr("adminExams.notSet")}</span>}
                   </td>
                   <td><StatusBadge status={ex.status} /></td>
-                  <td className="text-sm">
+                  <td className="text-sm date-range">
                     {ex.start_at ? `${formatInZone(ex.start_at, ex.timezone)} – ${formatInZone(ex.end_at, ex.timezone)}` : <span className="muted">{tr("adminExams.notScheduled")}</span>}
                   </td>
                   <td style={{ textAlign: "right" }}>
