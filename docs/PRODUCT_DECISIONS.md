@@ -43,3 +43,4 @@ Answers to the open questions from the product gap analysis. Later work must fol
 - A question kept for practice never comes in a marked exam: yes.
 - Practice questions are easy or medium; hard ones are refused, also those faculty write: yes.
 - A college uploads its own textbook chapter by chapter; it has the rights to the book: yes. The person who uploads confirms it each time.
+- Exam rules pick questions at random, not always the same ones: yes.

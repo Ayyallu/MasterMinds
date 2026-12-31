@@ -217,6 +217,10 @@ Multi-tenant online examination platform for schools and colleges.
 - `for_practice` on `QuestionCreate`, `POST .../questions/import` (form field), `POST .../paper-imports/{pid}/save` and `POST /institutions/{id}/ai/generate`. AI requests refuse hard (422), leave out hard replies and store the rest tagged and `in_review`; the shared library is not asked first. The global library refuses it.
 - Tests: `tests/test_practice_only.py` (one Postgres test), `frontend/e2e/test_ai_queue.py`, `test_exam_question_choice.py`, `mobile/test/ai_generate_test.dart`, `question_form_test.dart`.
 
+## Exam rules pick at random (US-137, 2026-12-31)
+- `exam_choice_service.draw` fills the rules on approval: at random, first questions that no other exam of the course (cancelled ones aside) has used in any version, among equals the college's own before shared ones. `share_out` lets a wide rule give a question up to a narrow one, so approval never fails by chance. Reopening and approving again draws anew; all students of an exam still get the same questions. Never compare pinned questions with a fixed order in tests.
+- Tests: `tests/test_exam_question_choice.py`. No migration.
+
 ## Textbook chapters (US-134, 2026-12-31)
 - A chapter is a syllabus document with `documents.chapter_no` (1 to 100, one per course and number, 409), so generation, reading and sharing work as for other files. `POST .../courses/{cid}/syllabus` takes `chapter_no` and then needs `rights_confirmed` (422). Lists show chapters in order first (`syllabus_service.IN_ORDER`).
 - `PUT .../syllabus/{did}/file` (chapters only, `rights_confirmed`) puts a new file in the same document, so its questions keep their link; reading and chatbot sharing go off, because they were confirmed for the old file. The old file is removed after the commit. Audit `syllabus.replaced`.

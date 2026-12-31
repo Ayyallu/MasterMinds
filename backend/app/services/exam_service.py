@@ -592,25 +592,13 @@ async def approve(
     await exam_choice_service.check(session, exam)
     chosen, _ = await exam_choice_service.resolve(session, exam)
     selected: list[int] = [v.id for v in chosen]
-    used: set[int] = set(selected)
     total_marks = sum(v.marks for v in chosen)
-    shortfalls: list[dict] = []
     practice = is_practice(exam)
     course_id = await exam_choice_service.exam_course_id(session, exam)
-    for rule in exam.distribution or []:
-        eligible = await exam_choice_service.for_rule(
-            session, institution_id, rule, course_id=course_id, practice=practice)
-        available = [v for v in eligible if v.id not in used]
-        need = rule["count"]
-        if len(available) < need:
-            shortfalls.append(
-                {"rule": rule, "needed": need, "available": len(available)}
-            )
-            continue
-        for v in available[:need]:
-            used.add(v.id)
-            selected.append(v.id)
-            total_marks += v.marks
+    drawn, shortfalls = await exam_choice_service.draw(session, exam, chosen=set(selected))
+    for versions in drawn:
+        selected += [v.id for v in versions]
+        total_marks += sum(v.marks for v in versions)
 
     no_course = 0
     if shortfalls and course_id is not None:
@@ -639,7 +627,7 @@ async def approve(
         )
         raise AuthError(
             "Not enough approved questions allowed in practice for this practice test. "
-            f"{lines}. Mark more approved questions \"Allowed in practice\" in the "
+            f"{lines}. Mark more approved questions \"Practice only\" in the "
             f"question bank, or reduce the counts in the blueprint.{hint}",
             400,
         )

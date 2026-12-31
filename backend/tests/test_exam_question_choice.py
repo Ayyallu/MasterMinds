@@ -7,6 +7,7 @@ from sqlalchemy import select, update
 from app.models import (
     AuditEvent, Exam, ExamQuestion, GlobalAdoption, Question, QuestionOption, QuestionStatus, QuestionVersion,
 )
+from app.services.exam_choice_service import share_out
 from tests.test_offerings import _college, _headers
 
 pytestmark = pytest.mark.asyncio
@@ -144,7 +145,8 @@ async def test_chosen_questions_come_first_and_rules_fill_the_rest(client, sessi
     r = await _approve(client, c, exam["id"])
     assert r.status_code == 200, r.text
     assert r.json()["num_questions"] == 5 and r.json()["total_marks"] == 13
-    assert await _pinned(sessionmaker, exam["id"]) == ["Q3", "No course", "Q0", "Q1", "Q2"]
+    pinned = await _pinned(sessionmaker, exam["id"])
+    assert pinned[:3] == ["Q3", "No course", "Q0"] and set(pinned[3:]) == {"Q1", "Q2"}
     async with sessionmaker() as s:
         event = await s.scalar(select(AuditEvent).where(AuditEvent.event_type == "exam.approved"))
         assert event.detail["chosen_by_hand"] == 3
@@ -291,3 +293,73 @@ async def test_set_the_course_of_older_questions(client, sessionmaker, world):
         assert (await s.get(QuestionVersion, mine.id)).status == QuestionStatus.approved.value
     exam = await _create(client, c, _body(c, 2))
     assert (await _approve(client, c, exam["id"])).status_code == 200
+
+
+# --- US-137: at random, unused ones first ---
+async def test_rules_draw_at_random(client, sessionmaker, world):
+    c, inst = world, world["inst"].id
+    async with sessionmaker() as s:
+        for i in range(40):
+            await _add(s, inst, f"Q{i:02}", c["cs301"])
+        await s.commit()
+    first = await _create(client, c, _body(c, 10))
+    await _approve(client, c, first["id"])
+    one = await _pinned(sessionmaker, first["id"])
+    assert one != [f"Q{i:02}" for i in range(10)] and one != sorted(one)  # 1 in many million by chance
+    # The next exams take what no exam of the course has used yet.
+    second = await _create(client, c, _body(c, 30))
+    await _approve(client, c, second["id"])
+    assert not set(one) & set(await _pinned(sessionmaker, second["id"]))
+    # Only when those run out do questions come again.
+    third = await _create(client, c, _body(c, 40))
+    assert (await _approve(client, c, third["id"])).status_code == 200
+    assert len(set(await _pinned(sessionmaker, third["id"]))) == 40
+
+
+async def test_unused_shared_questions_before_repeats_and_own_ones_before_shared(client, sessionmaker, world):
+    c, inst = world, world["inst"].id
+    async with sessionmaker() as s:
+        for i in range(3):
+            await _add(s, inst, f"Own {i}", c["cs301"])
+            g = await _add(s, None, f"Shared {i}")
+            s.add(GlobalAdoption(institution_id=inst, question_version_id=g.id, course_id=c["cs301"]))
+        await s.commit()
+    pinned = []
+    for _ in range(2):
+        exam = await _create(client, c, _body(c, 3))
+        assert (await _approve(client, c, exam["id"])).status_code == 200
+        pinned.append(set(await _pinned(sessionmaker, exam["id"])))
+    assert pinned == [{"Own 0", "Own 1", "Own 2"}, {"Shared 0", "Shared 1", "Shared 2"}]
+    # A cancelled exam used nothing, and an exam does not count itself.
+    async with sessionmaker() as s:
+        await s.execute(update(Exam).where(Exam.id == exam["id"]).values(status="cancelled"))
+        await s.commit()
+    again = await _create(client, c, _body(c, 3))
+    for _ in range(2):
+        assert (await _approve(client, c, again["id"])).status_code == 200
+        assert set(await _pinned(sessionmaker, again["id"])) == pinned[1]
+        assert (await client.post(f"{c['base']}/exams/{again['id']}/reopen", headers=c["h"])).status_code == 200
+
+
+async def test_a_wide_rule_leaves_the_narrow_one_its_question(client, sessionmaker, world):
+    c, inst = world, world["inst"].id
+    async with sessionmaker() as s:
+        for i in range(2):
+            await _add(s, inst, f"Easy {i}", c["cs301"])
+        await _add(s, inst, "Hard", c["cs301"], difficulty="hard")
+        await s.commit()
+    for _ in range(6):  # by chance the first rule often picks the hard one
+        exam = await _create(client, c, _body(c, distribution=[{"count": 2}, {"count": 1, "difficulty": "hard"}]))
+        assert (await _approve(client, c, exam["id"])).status_code == 200
+        pinned = await _pinned(sessionmaker, exam["id"])
+        assert set(pinned[:2]) == {"Easy 0", "Easy 1"} and pinned[2] == "Hard"
+
+
+def test_share_out():
+    assert share_out([[1, 2], [1]], [1, 1]) == ([[2], [1]], [])
+    assert share_out([[1, 2, 3], [1, 2], [1]], [1, 1, 1]) == ([[3], [2], [1]], [])  # moved along a chain
+    assert share_out([[1, 2], [1, 2, 3]], [3, 3]) == ([[], [1, 2, 3]], [(0, 2)])
+    assert share_out([[1], [1]], [1, 1]) == ([[1], []], [(1, 0)])
+    many = list(range(2000))
+    held, short = share_out([many, many[:200]], [200, 200])
+    assert not short and len(set(held[0]) | set(held[1])) == 400

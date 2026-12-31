@@ -1,6 +1,6 @@
 # MasterMinds user stories: Epic Y, practice questions and questions from textbook chapters (2026-12-31)
 
-Owner request (2026-12-31), collected in `specs/discussion_notes.md`. **Status: US-132, US-133 and US-134 are built (migration `0055_practice_and_chapters`); US-135, US-136 and US-137 are not.** The "Proposed" lines of the first three were built as written.
+Owner request (2026-12-31), collected in `specs/discussion_notes.md`. **Status: US-132, US-133, US-134 (migration `0055_practice_and_chapters`) and US-137 are built; US-135 and US-136 are not.** The "Proposed" lines of the built stories were built as written.
 
 | Step | Story | Effort | Builds on |
 |---|---|---|---|
@@ -105,4 +105,4 @@ Steps 1, 2 and 6 need no OCR and can be released first. Until step 4, a scanned 
 - **Given** questions chosen by hand, **when** the exam is approved, **then** they are kept as chosen and the rules fill the rest at random.
 - **Given** an approved exam, **when** students take it, **then** all have the same set of questions, as today.
 - Proposed: questions not used in an earlier exam of the course are picked first, at random among them, so repeats come only when the unused ones run out.
-- Proposed: the college's own questions are still picked before shared ones, as today.
+- Proposed: the college's own questions are still picked before shared ones, as today. As built: an unused shared question comes before an own one that was used already.
