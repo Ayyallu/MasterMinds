@@ -37,3 +37,14 @@ This answers points in note 1: choosing such a question by hand in a marked exam
 Open points for the story:
 - Can the tag be removed at all, for example when it was set by mistake and no student has seen the question?
 - Whether the easy or medium rule of note 2 also applies to questions that faculty prepare.
+
+## 4. Questions from a whole scanned textbook (2026-12-31)
+
+Owner: for a course (example: Operating Systems), allow uploading the complete book, also as a scan. The faculty set the level (such as medium or high) and pick any of the 4 question types, and tell the system to use the course's PDF. The AI reads the whole PDF and takes questions only from it, never from outside.
+
+Open points for the story:
+- Scanned pages need text recognition (OCR): which service, its cost, which languages.
+- File size limit for a whole book.
+- Whole book or chosen chapters in one request, and how the AI budget covers it.
+- How "only from the book" is checked, beyond asking the AI and faculty review.
+- The college's right to upload the book and send its text to the AI provider.
