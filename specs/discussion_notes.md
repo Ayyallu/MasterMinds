@@ -1,6 +1,6 @@
 # Discussion notes (not yet a user story)
 
-Collected from the owner's discussion. To be turned into one user story when the discussion ends. Nothing here is built yet.
+Collected from the owner's discussion. Written up as user stories US-132 to US-136 in `masterminds_epic_y_user_stories.md`. Nothing here is built yet.
 
 ## 1. Practice questions stay in practice (2026-12-31)
 

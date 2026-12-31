@@ -1,0 +1,89 @@
+# MasterMinds user stories: Epic Y, practice questions and questions from textbook chapters (2026-12-31)
+
+Owner request (2026-12-31), collected in `specs/discussion_notes.md`. **Status: none of these stories is built.**
+
+| Step | Story | Effort | Builds on |
+|---|---|---|---|
+| 1 | US-132 Practice questions stay in practice | M | Practice tests (US-106), self-practice (US-124), choosing by hand (US-115) |
+| 2 | US-133 Generate practice questions, easy or medium | S | US-132, AI generation (US-40, US-41), queue (US-119) |
+| 3 | US-134 Upload a course's textbook chapter by chapter | M | Syllabus files (US-43) |
+| 4 | US-135 Read scanned pages (OCR) | L | US-134 |
+| 5 | US-136 Generate questions from a whole chapter, part by part | M | US-135, US-119, paper import (US-111) |
+
+Steps 1 and 2 need no OCR and can be released first.
+
+**For all stories**
+- Questions made by AI still need review and approval before use.
+- The correct answers of a marked exam are never shown to students.
+- Lines marked "Proposed" were not said by the owner. They are defaults to change.
+
+---
+
+### User Story US-132: Practice questions stay in practice
+
+- **As a** faculty member
+- **I want** a question tagged for practice to be used only for practice
+- **so that** students never meet a practice question, whose answer they may have seen, in an exam that counts
+
+**Acceptance criteria**
+- **Given** a question is tagged "Allowed in practice", **when** a marked exam is drawn by its rules, **then** that question is not picked (built today).
+- **Given** the same question, **when** someone tries to choose it by hand for a marked exam, **then** it cannot be chosen (today it is only warned).
+- **Given** a draft or waiting exam already holds it, **when** it is approved, **then** approval is refused and names the question.
+- **Given** faculty write or import a question themselves, **when** they save it, **then** they can tag it for practice.
+- Proposed: exams already approved keep their frozen questions.
+- Proposed: the tag can be removed only while no student has been shown the question; after that it stays.
+- Proposed: a question used in an exam whose results are published may still be tagged for practice later.
+
+### User Story US-133: Generate practice questions, easy or medium
+
+- **As a** faculty member
+- **I want** to ask the AI for questions for practice
+- **so that** students get easy and medium questions to practise, without me tagging each one
+
+**Acceptance criteria**
+- **Given** the AI generation form, **when** I choose "For practice", **then** only easy and medium can be chosen, never hard.
+- **Given** a request for practice, **when** the questions are stored, **then** each is already tagged for practice and still waits for review.
+- **Given** a request for practice, **when** I choose types, **then** only the four objective types are offered.
+- **Given** the AI returns a hard question for practice, **when** it is checked, **then** it is rejected.
+- Proposed: hard questions that faculty write themselves are not tagged for practice either. **Owner to confirm.**
+
+### User Story US-134: Upload a textbook chapter by chapter
+
+- **As a** faculty member
+- **I want** to add chapters to a course and upload each chapter's scan
+- **so that** questions can be made from the college's own book
+
+**Acceptance criteria**
+- **Given** a course I manage, **when** I add "Chapter 1" with a PDF of about 15 to 20 scanned pages, **then** it is listed under the course in chapter order.
+- **Given** an uploaded chapter, **when** I upload a new scan for it, **then** it replaces the old one and existing questions are kept.
+- **Given** a file over the size limit (10 MB today), **when** I upload it, **then** I am told the limit.
+- Proposed: the uploader confirms that the college has the right to use the book and to send its text to the AI provider.
+- Proposed: students cannot open a chapter unless faculty allow it, as for other course files.
+
+### User Story US-135: Read scanned pages
+
+- **As a** faculty member
+- **I want** the text of a scanned chapter to be read
+- **so that** the AI can use it
+
+**Acceptance criteria**
+- **Given** a scanned PDF, **when** it is uploaded, **then** its text is read in the background and I see "Reading", "Ready" or "Could not read".
+- **Given** the text is ready, **when** I open the chapter, **then** I can check it page by page.
+- **Given** a page cannot be read, **when** reading ends, **then** I am told which pages.
+- To decide before building: which OCR service, its cost, which languages, and whether pages leave our server.
+
+### User Story US-136: Generate questions from a whole chapter
+
+- **As a** faculty member
+- **I want** to choose chapters, levels and question types and get questions only from that text
+- **so that** I can prepare questions from the whole chapter in one request
+
+**Acceptance criteria**
+- **Given** a ready chapter, **when** I ask for questions, **then** the text is sent in parts within today's limit, one after another: the next part only after the last one succeeded.
+- **Given** a number of questions, **when** the chapter has several parts, **then** the number is spread over the parts.
+- **Given** the request is running, **when** I look at it, **then** I see how many parts are done.
+- **Given** a part fails after retries, **when** the request stops, **then** the questions already made are kept and I am told which part failed.
+- **Given** a generated question, **when** it is stored, **then** it names the chapter and page it came from, and one without a source is rejected.
+- **Given** the AI is told to use only the chapter, **when** faculty review the questions, **then** they check this; the system cannot guarantee it.
+- **Given** a college's AI budget, **when** the request is made, **then** the cost of all parts is reserved first.
+- Proposed: a failed part can be tried again without repeating the finished ones.
