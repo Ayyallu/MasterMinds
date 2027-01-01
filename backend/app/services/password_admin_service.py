@@ -27,6 +27,7 @@ from app.models import (
     UserStatus,
 )
 from app.security import generate_opaque_token, hash_password_async, hash_token
+from app.services import college_email_service as college_email
 from app.services.auth_service import AuthError, _revoke_all_user_tokens, record_audit
 
 LINK_TTL = timedelta(days=7)
@@ -149,7 +150,7 @@ async def reset_student(
     return await _reset(session, actor_id, user, reason, new_password, college=inst.name, by_platform=False)
 
 
-async def deliver(reset: Reset) -> dict:
+async def deliver(session: AsyncSession, reset: Reset) -> dict:
     """After the commit: email the link (or a notice that a password was set).
     The link is returned, once, only when it could not be emailed."""
     user = reset.user
@@ -159,7 +160,8 @@ async def deliver(reset: Reset) -> dict:
             email_templates.platform_access_link(user.email, reset.raw, reset.college)
             if reset.raw else email_templates.password_reset_by_admin(user.email, reset.college)
         )
-        out["email_sent"] = await send_email(message, kind="password_reset_by_admin")
+        out["email_sent"] = await send_email(
+            message, kind="password_reset_by_admin", provider=await college_email.for_account(session, user.id))
     if out["email_sent"]:
         out["sent_to"] = user.email
     if reset.raw:

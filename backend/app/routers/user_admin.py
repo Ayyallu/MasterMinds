@@ -12,6 +12,7 @@ from app.email import send_email, templates as email_templates
 from app.models import RoleName, User, UserStatus
 from app.schemas import CurrentUser
 from app.schemas_platform_users import AccountReasonIn, CollegeRolesIn, PasswordResetIn
+from app.services import college_email_service as college_email
 from app.services import password_admin_service, user_admin_service as svc
 from app.services.auth_service import AuthError, record_audit
 
@@ -100,7 +101,8 @@ async def access_link(user_id: int, current: SuperDep, session: DbDep) -> dict:
     sent = False
     if user.email:
         sent = await send_email(
-            email_templates.platform_access_link(user.email, raw, college), kind="access_link"
+            email_templates.platform_access_link(user.email, raw, college), kind="access_link",
+            provider=await college_email.for_account(session, user.id),
         )
     result: dict = {"user_id": user.id, "expires_at": expires_at.isoformat(), "email_sent": sent}
     if sent:
@@ -122,7 +124,7 @@ async def reset_password(
     except AuthError as exc:
         raise _err(exc)
     await session.commit()
-    return await password_admin_service.deliver(reset)
+    return await password_admin_service.deliver(session, reset)
 
 
 @router.put("/{user_id}/roles")

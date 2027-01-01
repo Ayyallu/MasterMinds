@@ -49,3 +49,7 @@ Answers to the open questions from the product gap analysis. Later work must fol
 ## Sign-in (2027-01-01)
 
 - Sign-in with a Google or Microsoft account (US-53): no. It was built and removed again.
+
+## Email (2027-01-01, US-138)
+
+- Each College Admin sets up the college's own mail server in the portal (address, SMTP server, port, user name, password), instead of one setting on the server: yes.

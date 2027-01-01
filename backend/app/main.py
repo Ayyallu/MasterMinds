@@ -40,6 +40,7 @@ from app.routers import dashboard as dashboard_router
 from app.routers import chat as chat_router
 from app.routers import practice as practice_router
 from app.routers import study as study_router
+from app.routers import college_email as college_email_router
 from app.routers import syllabus as syllabus_router
 from app.routers import accommodations as accommodations_router
 from app.routers import deletion as deletion_router
@@ -287,3 +288,4 @@ app.include_router(study_router.router)
 app.include_router(certificates_router.router)
 app.include_router(accommodations_router.router)
 app.include_router(deletion_router.router)
+app.include_router(college_email_router.router)

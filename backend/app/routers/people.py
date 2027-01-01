@@ -13,6 +13,7 @@ from app.schemas import CurrentUser
 from app.email import send_email, templates as email_templates
 from app.models import Institution, User
 from app.paging import PAGE_SIZE
+from app.services import college_email_service as college_email
 from app.services import people_service
 from app.services.auth_service import AuthError
 
@@ -86,7 +87,7 @@ async def issue_access_link(
         institution = await session.get(Institution, institution_id)
         sent = await send_email(
             email_templates.access_link(user.email, raw, institution.name if institution else "your institution"),
-            kind="access_link",
+            kind="access_link", provider=await college_email.for_account(session, user.id),
         )
     result: dict = {"expires_at": expires_at.isoformat(), "email_sent": sent}
     if sent:

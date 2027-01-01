@@ -61,6 +61,7 @@ function buildNav(me: Me): NavGroup[] {
           ? [{ href: "/admin/chatbot", label: tr("adminLayout.chatbot"), icon: <Icon.Sparkles size={18} /> }]
           : []),
         { href: "/admin/student-marks", label: tr("studentMarks.title"), icon: <Icon.GraduationCap size={18} /> },
+        { href: "/admin/email", label: tr("mailServer.title"), icon: <Icon.Inbox size={18} /> },
         { href: "/admin/languages", label: tr("adminLayout.languages"), icon: <Icon.Globe size={18} /> },
         { href: "/admin/audit", label: tr("adminLayout.auditLog"), icon: <Icon.Shield size={18} /> },
       ],

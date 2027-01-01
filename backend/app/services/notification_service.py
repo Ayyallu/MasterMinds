@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -22,9 +23,9 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.email import send_email, templates as email_templates
-from app.email.providers import EmailMessage
-from app.email.service import email_enabled
+from app.email import templates as email_templates
+from app.email.providers import EmailError, EmailMessage, EmailProvider
+from app.email.service import get_email_provider
 from app.models import (
     AttemptScore,
     Certificate,
@@ -51,7 +52,7 @@ from app.models import (
 )
 from app.schemas_exams import PRACTICE
 from app.security import generate_opaque_token, hash_token
-from app.services import push_service
+from app.services import college_email_service as college_email, push_service
 from app.services.exam_audience import DONE, needs_marking
 
 log = logging.getLogger("masterminds.notifications")
@@ -73,6 +74,9 @@ STALE_CLAIM = timedelta(minutes=15)
 QUESTION_DELAY = timedelta(minutes=5)
 KEEP_FOR = timedelta(days=30)
 RESET_LINK_TTL = timedelta(days=7)
+SEND_SECONDS = 60          # per tick; what is left waits for the next one
+COLLEGE_AT_ONCE = 3        # emails of one college at the same time
+ACCOUNT_KINDS = {PASSWORD_RESET_BULK}  # open an account, see college_email_service
 PUSH_LIMIT = 500           # phones only; PUSH_AT_ONCE at the same time
 PUSH_AT_ONCE = 10
 QUEUE_ROWS = 1000          # per statement; PostgreSQL allows 32,767 values
@@ -564,6 +568,63 @@ async def deliver_push(maker: async_sessionmaker[AsyncSession], now: datetime | 
     return counts.get("sent", 0)
 
 
+async def _routes(
+    session: AsyncSession, rows: list[Notification]
+) -> dict[int, tuple[int | None, EmailProvider]]:
+    """The mail server of each row: a college's own (with its id) or the
+    server's (None)."""
+    platform = (None, get_email_provider())
+    out: dict[int, tuple[int | None, EmailProvider]] = {}
+    for college in {r.institution_id for r in rows}:
+        mine = [r for r in rows if r.institution_id == college]
+        own = await college_email.for_college(session, college)
+        way = platform if own is platform[1] else (college, own)
+        safe: set[int] = set()
+        if way[0] is not None:
+            safe = await college_email.only_here(
+                session, college, [r.user_id for r in mine if r.kind in ACCOUNT_KINDS])
+        for r in mine:
+            out[r.id] = platform if r.kind in ACCOUNT_KINDS and r.user_id not in safe else way
+    return out
+
+
+async def _send_way(
+    maker: async_sessionmaker[AsyncSession], college: int | None, provider: EmailProvider,
+    mails: list[tuple[list[int], EmailMessage]], until: float, outcome: dict[int, tuple[str, str | None]],
+) -> int:
+    """Sends the emails of one mail server; stops when it keeps failing."""
+    places = asyncio.Semaphore(1 if college is None else COLLEGE_AT_ONCE)
+    sent = failed = 0
+    problem: str | None = None
+
+    async def one(row_ids: list[int], msg: EmailMessage) -> None:
+        nonlocal sent, failed, problem
+        async with places:
+            if time.monotonic() > until:
+                outcome.update({i: ("hold", None) for i in row_ids})
+                return
+            if college is not None and failed >= college_email.GIVE_UP_AFTER:
+                outcome.update({i: ("retry", "The college's mail server does not work") for i in row_ids})
+                return
+            try:
+                await provider.send(msg)
+            except Exception as exc:  # noqa: BLE001 - one bad email must not stop the others
+                code = getattr(exc, "code", "other")
+                log.warning("email not delivered via %s: %s", provider.name,
+                            exc if isinstance(exc, EmailError) else type(exc).__name__)
+                outcome.update({i: ("retry", "Email could not be delivered") for i in row_ids})
+                if code != "recipient":  # one wrong address says nothing about the server
+                    failed, problem = failed + 1, code
+                return
+            sent, failed, problem = sent + 1, 0, None
+            outcome.update({i: ("sent", None) for i in row_ids})
+
+    await asyncio.gather(*(one(*mail) for mail in mails))
+    if college is not None and (sent or problem):
+        await college_email.note_problem(maker, college, problem)
+    return sent
+
+
 async def deliver_pending(maker: async_sessionmaker[AsyncSession], now: datetime | None = None) -> int:
     """Send due emails. Safe to run on several instances at once. Returns emails sent."""
     now = now or _utcnow()
@@ -571,23 +632,27 @@ async def deliver_pending(maker: async_sessionmaker[AsyncSession], now: datetime
     sent = 0
     if ids:
         outcome: dict[int, tuple[str, str | None]] = {}
-        if not email_enabled():
-            outcome = {i: ("skipped", "Email is not set up on this server") for i in ids}
-        else:
-            async with maker() as s:
-                rows = list((await s.execute(select(Notification).where(Notification.id.in_(ids)))).scalars())
-                groups = await _build(s, rows)
-                await s.commit()  # new links must work before their email arrives
-            for row_ids, msg, reason in groups:
-                if msg is None:
-                    outcome.update({i: ("skipped", reason) for i in row_ids})
-                    continue
-                kind = next((r.kind for r in rows if r.id == row_ids[0]), "notice")
-                if await send_email(msg, kind=kind):
-                    sent += 1
-                    outcome.update({i: ("sent", None) for i in row_ids})
-                else:
-                    outcome.update({i: ("retry", "Email could not be delivered") for i in row_ids})
+        async with maker() as s:
+            rows = list((await s.execute(select(Notification).where(Notification.id.in_(ids)))).scalars())
+            route = await _routes(s, rows)
+            outcome.update({
+                r.id: ("skipped", "Email is not set up") for r in rows if not route[r.id][1].delivers
+            })
+            groups = await _build(s, [r for r in rows if r.id not in outcome])
+            await s.commit()  # new links must work before their email arrives
+        ways: dict[int | None, list[tuple[list[int], EmailMessage]]] = defaultdict(list)
+        providers: dict[int | None, EmailProvider] = {}
+        for row_ids, msg, reason in groups:
+            if msg is None:
+                outcome.update({i: ("skipped", reason) for i in row_ids})
+                continue
+            way, providers[way] = route[row_ids[0]]
+            ways[way].append((row_ids, msg))
+        until = time.monotonic() + SEND_SECONDS
+        # Each mail server on its own, so a slow college holds up no other one.
+        sent = sum(await asyncio.gather(*(
+            _send_way(maker, way, providers[way], mails, until, outcome) for way, mails in ways.items()
+        )))
         counts = await _finish(maker, now, ids, outcome)
         log.info("notifications: %d email(s) sent; rows %s", sent, counts)
     await _purge(maker, now)

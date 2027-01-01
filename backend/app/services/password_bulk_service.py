@@ -17,7 +17,6 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.email.service import email_enabled
 from app.email.templates import app_link
 from app.models import (
     AttemptStatus,
@@ -39,6 +38,7 @@ from app.models import (
     UserStatus,
 )
 from app.security import generate_opaque_token, hash_password_async, hash_token
+from app.services import college_email_service as college_email
 from app.services import auth_service, notification_service
 from app.services.audit_service import _cell
 from app.services.auth_service import AuthError, record_audit
@@ -78,11 +78,11 @@ class Plan:
     reset: list[User] = field(default_factory=list)
     skipped: Counter = field(default_factory=Counter)
     exams: list[dict] = field(default_factory=list)
+    reachable: set[int] = field(default_factory=set)  # a mail server would send to them
 
     def by_email(self) -> tuple[list[int], list[int]]:
         """Who gets an email, and who needs a link from the list."""
-        sends = email_enabled()
-        emailed = [u.id for u in self.reset if sends and u.email]
+        emailed = [u.id for u in self.reset if u.email and u.id in self.reachable]
         gets = set(emailed)
         return emailed, [u.id for u in self.reset if u.id not in gets]
 
@@ -176,6 +176,7 @@ async def _plan(
             plan.skipped["writing_exam"] += 1
         else:
             plan.reset.append(user)
+    plan.reachable = await college_email.reachable(session, institution_id, [u.id for u in plan.reset])
     if scope != "staff":
         plan.exams = await _blocking_exams(session, institution_id, now)
     return plan
@@ -184,7 +185,7 @@ async def _plan(
 async def preview(session: AsyncSession, institution_id: int, actor_id: int, scope: str) -> dict:
     plan = await _plan(session, institution_id, actor_id, scope)
     return {
-        "scope": scope, **plan.counts(), "email_ready": email_enabled(),
+        "scope": scope, **plan.counts(), "email_ready": await college_email.ready(session, institution_id),
         "blocking_exams": plan.exams,
         "active": plan.college.status == InstitutionStatus.active.value,
     }

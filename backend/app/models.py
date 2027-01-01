@@ -1803,6 +1803,30 @@ class AiPlatformSettings(Base):
     )
 
 
+class InstitutionEmail(Base):
+    """US-138: a college's own mail server. Used only while ``in_use``, which a
+    successful test email turns on and any change of the settings turns off."""
+
+    __tablename__ = "institution_email"
+
+    institution_id: Mapped[int] = mapped_column(
+        ForeignKey("institutions.id", ondelete="CASCADE"), primary_key=True
+    )
+    sender_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    sender_email: Mapped[str] = mapped_column(String(254), nullable=False)
+    host: Mapped[str] = mapped_column(String(253), nullable=False)
+    port: Mapped[int] = mapped_column(Integer, nullable=False)
+    username: Mapped[str] = mapped_column(String(254), nullable=False)
+    encrypted_password: Mapped[str] = mapped_column(Text, nullable=False)
+    in_use: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, server_default=text("false"))
+    problem: Mapped[str | None] = mapped_column(String(16), nullable=True)  # why the last email failed
+    problem_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_by_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+
+
 class AiProviderKey(Base):
     """An AI provider key saved in the portal (US-59). NULL institution = the
     platform's key. Only the encrypted key and its last 4 characters are kept."""

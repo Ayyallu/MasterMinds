@@ -32,7 +32,7 @@ Multi-tenant online examination platform for schools and colleges.
 
 - **Phase 11 (cross-institution question reuse):** implemented — reduces AI usage by reusing approved questions across institutions. Question versions carry an institution-independent classification (`subject`, `grade_label`, `topics_key`, normalized lower-case). Institution Admin may **opt in per question** to share an **approved, AI-generated** private question: an **anonymous, detached copy** goes to the global library as `in_review` and needs **Central Academic Reviewer** approval (blocked while the question is in an approved/scheduled/live exam; identical text not duplicated). Before generating, staff get a **library-first** check (`/library/matches`) and can **adopt** matching approved global questions so only the shortfall is generated. **Only adopted global questions are eligible for an institution's exam pools** (previously any approved global question could fill a pool regardless of subject); adoptions may map onto the adopter's own topic. Migration `0010_library_reuse`.
 
-- **Latest migration:** `0058_remove_sso` (drops the tables of `0057_sso`).
+- **Latest migration:** `0059_college_email` (US-138).
 
 **All phases (1 → 11) are implemented and verified.**
 
@@ -244,6 +244,13 @@ Multi-tenant online examination platform for schools and colleges.
 
 ## No sign-in with Google or Microsoft (US-53, owner decision 2027-01-01)
 - It was built (PR 55) and removed again before anybody used it. People sign in with email or roll number and password only. Do not build it again unless the owner asks. Migration `0058_remove_sso` drops the tables of `0057_sso`. ADR-0009 is withdrawn.
+
+## A college's own mail server (US-138, 2027-01-01)
+- `app/services/college_email_service.py`, `routers/college_email.py`, table `institution_email` (migration `0059_college_email`). College Admin: `GET/PUT/DELETE /institutions/{id}/email-settings`, `POST .../test` (to the admin's own address). A successful test turns it on, any change turns it off. The password is encrypted with `ai_key_crypto` (`AI_KEYS_SECRET`), never returned, and must be typed again when host, port or user name change.
+- **Every new email must choose its server:** `for_college` for news about the college, `for_account` for anything that lets its reader into an account (links). `for_account` uses the college's server only when the account belongs to that college and nothing else, because the college can read what passes through its server. In the outbox such kinds belong in `notification_service.ACCOUNT_KINDS`. Without a college server the server's own (`EMAIL_PROVIDER`) sends. A broken college server is never replaced silently.
+- `CollegeSmtpProvider`: ports 587, 465, 2525, always TLS, public addresses only and the checked address is the one connected to; threads of its own. `deliver_pending` sends per mail server at the same time, 60 seconds per tick, and gives a college's server up after 3 failures in a row; the page shows why.
+- Render's free plan blocks ports 465 and 587, so this needs a paid plan there. **Not tried with a real mail server yet.**
+- UI: `/admin/email` (nav Institution -> College email; texts `mailServer.*`). Website only. Audit `email.settings_saved/tested/removed`. Tests: `tests/test_college_email.py`, `frontend/e2e/test_college_email.py`.
 
 ## Lists in pages (US-24, 2026-12-31)
 - `app/paging.py`: `page`, `page_size` (50, at most `MAX_ROWS` 200) give `{items, total, page, page_size, next_page}`. `GET /members` (`role` and `status` repeatable, `q`) and `GET /exams` (`q`, `status`, `archived=false`, `course_offering_id`). **Without `page` they return the first 200 rows as a plain list, for app builds from before.** `exam_service.all_exams` is for the server's own counts.

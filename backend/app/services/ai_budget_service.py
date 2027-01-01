@@ -237,8 +237,8 @@ async def college_status(session: AsyncSession, institution: Institution) -> dic
     }
 
 
-async def warning_recipients(session: AsyncSession, institution_id: int) -> list[str]:
-    """Active College Admins of the college plus active Super Admins (emails only)."""
+async def warning_recipients(session: AsyncSession, institution_id: int) -> tuple[list[str], list[str]]:
+    """Active College Admins of the college, and active Super Admins (emails only)."""
     admins = await session.scalars(
         select(User.email)
         .join(InstitutionMembership, InstitutionMembership.user_id == User.id)
@@ -253,7 +253,8 @@ async def warning_recipients(session: AsyncSession, institution_id: int) -> list
         select(User.email).where(User.is_super_admin.is_(True), User.status == UserStatus.active.value,
                                  User.email.is_not(None))
     )
-    return sorted(set(admins.all()) | set(supers.all()))
+    platform = set(supers.all())
+    return sorted(set(admins.all()) - platform), sorted(platform)
 
 
 # --- Model prices -----------------------------------------------------------

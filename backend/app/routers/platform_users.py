@@ -12,6 +12,7 @@ from app.dependencies import require_super_admin
 from app.email import send_email, templates as email_templates
 from app.schemas import CurrentUser
 from app.schemas_platform_users import CollegeImportIn, CollegeUserIn
+from app.services import college_email_service as college_email
 from app.services import platform_import_service, platform_user_service
 from app.services.auth_service import AuthError
 
@@ -53,7 +54,7 @@ async def create_user(
     sent = False
     if user.email:
         sent = await send_email(email_templates.account_created(user.email, raw, inst.name),
-                                kind="account_created")
+                                kind="account_created", provider=await college_email.for_account(session, user.id))
     result: dict = {
         "user_id": user.id,
         "full_name": user.full_name,
@@ -91,10 +92,11 @@ async def import_users(
     except IntegrityError:
         await session.rollback()
         raise HTTPException(status_code=409, detail="Another import changed these accounts at the same time; run it again")
-    sent = 0
-    for email, raw in new_accounts:
-        if await send_email(email_templates.account_created(email, raw, inst.name), kind="account_created"):
-            sent += 1
+    # All of them are new, so they belong to this college only.
+    sent = await college_email.send_all(
+        [email_templates.account_created(email, raw, inst.name) for email, raw in new_accounts],
+        kind="account_created", provider=await college_email.for_college(session, institution_id),
+    )
     report["kind"] = payload.kind
     report["emails_sent"] = sent
     report["emails_not_sent"] = len(new_accounts) - sent
