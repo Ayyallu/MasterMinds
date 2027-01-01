@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from decimal import Decimal
+from typing import Annotated
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -65,9 +66,10 @@ class GenerationRequest(BaseModel):
     mix: list[MixPart] | None = Field(default=None, min_length=1, max_length=AI_TYPE_COUNT)
     difficulty_split: DifficultySplit | None = None
     difficulty: Difficulty = Difficulty.medium
-    subject: str | None = None
-    topics: list[str] = Field(default_factory=list)
-    grade: str | None = None
+    # Limited, because they are sent to the AI and the cost is held before that.
+    subject: str | None = Field(default=None, max_length=128)
+    topics: list[Annotated[str, Field(max_length=120)]] = Field(default_factory=list, max_length=20)
+    grade: str | None = Field(default=None, max_length=64)
     idempotency_key: str | None = Field(default=None, max_length=64)
     # US-39: optional catalogue course, so spend can be reported per course.
     course_id: int | None = None

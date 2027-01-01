@@ -11,7 +11,6 @@ refuses XML entities.
 """
 from __future__ import annotations
 
-import asyncio
 import csv
 import io
 import re
@@ -35,6 +34,7 @@ from app.models import (
     QuestionVersion,
 )
 from app.numbers import parse_bounded
+from app.parsing import MAX_XML, read_upload, xml_size
 from app.schemas import CurrentUser
 from app.schemas_exams import PRACTICE_LEVEL_MSG, PRACTICE_OBJECTIVE_MSG
 from app.schemas_questions import QuestionCreate
@@ -43,7 +43,7 @@ from app.services.auth_service import AuthError, record_audit
 
 MAX_QUESTIONS = 500
 MAX_MARKS = 1000
-_MAX_UNPACKED = 60 * 1024 * 1024
+_MAX_CELL = 32_767  # characters, as in Excel; a longer one is not from Excel
 _MAX_COLUMNS = 40
 _MAX_SHEET_ROWS = 20_000  # blank rows included
 _LOCK = 1109  # first key of the advisory lock, the second is the college
@@ -160,7 +160,7 @@ def _cell_text(value) -> str:
     if isinstance(value, float):
         # Excel stores numbers as floats: 3.0 was typed as 3.
         return str(int(value)) if value.is_integer() and abs(value) < 1e15 else repr(value)
-    return _clean(str(value))
+    return _clean(str(value)[:_MAX_CELL])
 
 
 def _key(heading: str) -> str:
@@ -173,8 +173,8 @@ def _xlsx_rows(data: bytes) -> list[list]:
 
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as z:
-            if sum(i.file_size for i in z.infolist()) > _MAX_UNPACKED:
-                raise AuthError(UNREADABLE_MSG, 422)
+            if xml_size(z) > MAX_XML:
+                raise AuthError(TOO_MANY_MSG, 422)
         book = load_workbook(io.BytesIO(data), read_only=True, data_only=True, keep_links=False)
         sheet = book["Questions"] if "Questions" in book.sheetnames else book.worksheets[0]
         sheet.reset_dimensions()  # the size a sheet states about itself can be wrong
@@ -390,7 +390,7 @@ async def import_questions(
     limit = get_settings().upload_max_bytes
     if len(content) > limit:
         raise AuthError(f"The file is larger than {limit // (1024 * 1024)} MB", 422)
-    table, ignored = await asyncio.to_thread(read_table, content)
+    table, ignored = await read_upload(read_table, content)
 
     if commit and session.get_bind().dialect.name == "postgresql":
         # Two imports of one file at the same time must not both save it.

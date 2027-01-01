@@ -25,6 +25,7 @@ from app.ai.base import GenerationSpec, ProviderError, ProviderTimeout
 from app.ai.batched import normalize_candidate, truthy
 from app.config import get_settings
 from app.models import DESCRIPTIVE_TYPES, Course, GenerationJob, GenerationStatus, PaperImport, QuestionType
+from app.parsing import read_upload
 from app.schemas import CurrentUser
 from app.schemas_questions import QuestionCreate
 from app.services import ai_job_service, generation_service, outcome_service, paper_text, question_service
@@ -135,7 +136,7 @@ async def start(
     limit = get_settings().upload_max_bytes
     if len(content) > limit:
         raise AuthError(f"The file is larger than {limit // (1024 * 1024)} MB", 422)
-    text = await asyncio.to_thread(paper_text.read_paper, content)
+    text = await read_upload(paper_text.read_paper, content)
     digest = hashlib.sha256(content).hexdigest()
     if session.bind.dialect.name == "postgresql":  # a double click must not read and charge twice
         await session.execute(sql("SELECT pg_advisory_xact_lock(1111, :u)"), {"u": current.id})

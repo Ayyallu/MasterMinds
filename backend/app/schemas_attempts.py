@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 
 
 class AnswerIn(BaseModel):
-    selected_option_ids: list[int] | None = None
+    selected_option_ids: list[int] | None = Field(default=None, max_length=100)
     numerical_value: str | None = None
     # US-11: the answer to a short-answer or essay question.
     text: str | None = None
