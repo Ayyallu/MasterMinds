@@ -92,14 +92,6 @@ class Settings(BaseSettings):
     public_write_max_per_hour: int = 60
     reset_email_max_per_hour: int = 5
 
-    # Signing in with a college's Google or Microsoft account (US-53). One
-    # registration with each company for the whole platform; unset = off.
-    # Redirect address to register there: PUBLIC_APP_URL + /login/sso
-    google_client_id: str = ""
-    google_client_secret: str = Field(default="", repr=False)
-    microsoft_client_id: str = ""
-    microsoft_client_secret: str = Field(default="", repr=False)
-
     # TOTP issuer label shown in authenticator apps.
     totp_issuer: str = "MasterMinds"
     # Super Admins must enrol in MFA before using any other endpoint (US-05).

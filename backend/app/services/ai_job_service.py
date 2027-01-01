@@ -15,9 +15,10 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.ai.base import ProviderAuthError, ProviderError
 from app.config import get_settings
-from app.email import send_email, templates as email_templates
-from app.email.providers import EmailMessage
+from app.email import get_email_provider, send_email, templates as email_templates
+from app.email.providers import EmailMessage, EmailProvider
 from app.models import GenerationJob, GenerationStatus, Institution
+from app.services import college_email_service as college_email
 from app.services import ai_budget_service
 
 TIME_LIMIT_SECONDS = 12 * 60  # below ai_budget_service.STALE_BACKGROUND
@@ -73,22 +74,26 @@ async def finish(
         await send_budget_warning(session, job.institution_id)
 
 
-async def budget_warnings(session: AsyncSession, institution_id: int) -> list[EmailMessage]:
+async def budget_warnings(session: AsyncSession, institution_id: int) -> list[tuple[EmailMessage, EmailProvider]]:
     """US-38: the emails to College Admins and Super Admins that 80% is used."""
     inst = await session.get(Institution, institution_id)
     if inst is None:
         return []
     status = await ai_budget_service.college_status(session, inst)
     month = date.fromisoformat(status["month"]).strftime("%B %Y")
+    admins, supers = await ai_budget_service.warning_recipients(session, institution_id)
+    # A college's mail server never learns who the Super Admins are.
+    providers = [(admins, await college_email.for_college(session, institution_id)), (supers, get_email_provider())]
     return [
-        email_templates.ai_budget_warning(to, inst.name, status["spent_inr"], status["effective_budget_inr"], month)
-        for to in await ai_budget_service.warning_recipients(session, institution_id)
+        (email_templates.ai_budget_warning(
+            to, inst.name, status["spent_inr"], status["effective_budget_inr"], month), provider)
+        for people, provider in providers for to in people
     ]
 
 
 async def send_budget_warning(session: AsyncSession, institution_id: int) -> None:
-    for message in await budget_warnings(session, institution_id):
-        await send_email(message, kind="ai_budget_warning")
+    for message, provider in await budget_warnings(session, institution_id):
+        await send_email(message, kind="ai_budget_warning", provider=provider)
 
 
 async def ask(provider, client, *, usage: dict, **request) -> dict:

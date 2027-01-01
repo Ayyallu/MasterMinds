@@ -2,9 +2,13 @@
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import smtplib
+import socket
 import ssl
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from email.headerregistry import Address
 from email.message import EmailMessage as MimeMessage
 
 import httpx
@@ -20,6 +24,10 @@ class EmailMessage:
 
 class EmailError(Exception):
     """Delivery failed. The message never includes the email body."""
+
+    def __init__(self, message: str, code: str = "other") -> None:
+        super().__init__(message)
+        self.code = code  # why, for the person who set the server up
 
 
 class EmailProvider:
@@ -96,6 +104,109 @@ class SmtpProvider(EmailProvider):
             )
         except (OSError, smtplib.SMTPException, asyncio.TimeoutError) as exc:
             raise EmailError(f"SMTP delivery failed: {type(exc).__name__}") from None
+
+
+#: Colleges' mail servers get threads of their own, so a slow one never holds
+#: up signing in (argon2 uses the shared threads).
+_COLLEGE_THREADS = ThreadPoolExecutor(max_workers=8, thread_name_prefix="college-smtp")
+
+
+def public_address(host: str, port: int) -> tuple:
+    """The address to connect to. A college names the host, so it must never
+    lead into our own network."""
+    found = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    for *_, address in found:
+        ip = ipaddress.ip_address(address[0].split("%")[0])
+        ip = getattr(ip, "ipv4_mapped", None) or ip
+        if not ip.is_global or ip.is_multicast:
+            raise EmailError("The mail server is not a public address", "address")
+    # IPv4 first: many hosts have no way out over IPv6.
+    return min(found, key=lambda f: f[0] != socket.AF_INET)[4]
+
+
+class _Smtp(smtplib.SMTP):
+    def _get_socket(self, host, port, timeout):
+        # The checked address itself, so a second look-up cannot change it.
+        return socket.create_connection(public_address(host, port)[:2], timeout)
+
+
+class _SmtpSsl(smtplib.SMTP_SSL):
+    def _get_socket(self, host, port, timeout):
+        plain = socket.create_connection(public_address(host, port)[:2], timeout)
+        return self.context.wrap_socket(plain, server_hostname=host)
+
+
+class CollegeSmtpProvider(EmailProvider):
+    """A college's own mail server (US-138): always encrypted, public addresses only."""
+
+    name = "college-smtp"
+    delivers = True
+
+    def __init__(
+        self, *, host: str, port: int, username: str, password: str, sender_name: str, sender_email: str,
+        timeout: float,
+    ) -> None:
+        self.host, self.port, self.username, self.password = host, port, username, password
+        self.sender_name, self.sender_email, self.timeout = sender_name, sender_email, timeout
+
+    def mime(self, message: EmailMessage) -> MimeMessage:
+        mime = MimeMessage()
+        mime["From"] = Address(self.sender_name, addr_spec=self.sender_email)
+        mime["To"] = message.to
+        mime["Subject"] = message.subject
+        mime.set_content(message.text)
+        if message.html:
+            mime.add_alternative(message.html, subtype="html")
+        return mime
+
+    def _send_sync(self, message: EmailMessage, opened: list) -> None:
+        context = ssl.create_default_context()
+        client = _SmtpSsl(timeout=self.timeout, context=context) if self.port == 465 else _Smtp(timeout=self.timeout)
+        opened.append(client)
+        try:
+            code, _ = client.connect(self.host, self.port)
+            if code != 220:
+                raise EmailError("The mail server did not answer", "connect")
+            if self.port != 465:
+                client.starttls(context=context)
+            try:
+                client.login(self.username, self.password)
+            except smtplib.SMTPServerDisconnected:  # some hang up on a wrong password
+                raise EmailError("The mail server ended the sign-in", "login") from None
+            client.send_message(self.mime(message))
+        finally:
+            client.close()
+
+    async def send(self, message: EmailMessage) -> None:
+        opened: list = []
+        call = asyncio.get_running_loop().run_in_executor(_COLLEGE_THREADS, self._send_sync, message, opened)
+        try:
+            await asyncio.wait_for(call, timeout=self.timeout * 2)
+        except EmailError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - every failure is reported as its kind only
+            if isinstance(exc, TimeoutError) and opened and opened[0].sock:
+                try:  # frees the thread of a server that answers byte by byte
+                    opened[0].sock.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+            raise EmailError(f"College mail server: {type(exc).__name__}", _smtp_code(exc)) from None
+
+
+def _smtp_code(exc: Exception) -> str:
+    if isinstance(exc, (smtplib.SMTPAuthenticationError, UnicodeError)):
+        return "login"
+    if isinstance(exc, (ssl.SSLError, smtplib.SMTPNotSupportedError)):
+        return "tls"
+    if isinstance(exc, smtplib.SMTPSenderRefused):
+        return "sender"
+    if isinstance(exc, smtplib.SMTPRecipientsRefused):
+        return "recipient"
+    if isinstance(exc, (OSError, smtplib.SMTPConnectError, smtplib.SMTPServerDisconnected)) and not (
+        isinstance(exc, smtplib.SMTPResponseException)
+    ):
+        return "connect"
+    return "other"
 
 
 class ResendProvider(EmailProvider):

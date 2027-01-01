@@ -796,7 +796,7 @@ These were chosen on the product owner's instruction ("use your recommendations"
 ---
 
 ### User Story US-53 (Pri P3)
-> Status: built 2026-12-31 for the website. Off until the platform is registered with Google and Microsoft (`docs/PHASE10_DEPLOYMENT.md`) and a College Admin turns it on. Decision: `docs/adr/0009-google-microsoft-sign-in.md`. Not tried with a real Google or Microsoft account yet.
+> Status: withdrawn 2027-01-01 (owner decision). It was built on 2026-12-31 and removed before anybody used it. People sign in with their password.
 
 - **Summary:** Sign in with the college's Google Workspace or Microsoft account.
 
@@ -1134,3 +1134,23 @@ These were chosen on the product owner's instruction ("use your recommendations"
   - **Given:** I have unpublished marks
   - **When:** I ask the chatbot for my marks
   - **Then:** it reveals nothing and points me to my results page
+
+---
+
+### User Story US-138 (Pri P1)
+> Status: built 2027-01-01 for the website. Not tried with a real mail server yet.
+
+- **Summary:** A college sends its emails from its own address.
+
+#### Use Case
+- **As a** College Admin
+- **I want to** enter my college's email address, SMTP server, port, user name and password in the portal
+- **so that** students and staff get password links and exam news from an address they know
+
+#### Acceptance Criteria
+- **Given** complete settings, **when** I save them, **then** a test email goes to my own address, and the server is used only if that worked.
+- **Given** the test fails, **when** I look at the page, **then** it says why, for example that an app password is needed.
+- **Given** saved settings, **when** anybody opens the page, **then** the password is never shown.
+- **Given** I change the server, port or user name, **when** I save, **then** I must enter the password again.
+- **Given** a person who also belongs to another college, **when** a link to their account is sent, **then** it never goes through my college's server.
+- **Given** the mail server stops working, **when** emails fail, **then** the page shows it, and links are shown on the screen as before.

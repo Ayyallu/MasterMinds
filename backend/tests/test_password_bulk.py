@@ -154,10 +154,7 @@ async def test_someone_with_a_new_password_gets_no_second_link(client, ids, root
 async def test_failed_emails_are_counted(client, ids, root, mail, sessionmaker, monkeypatch):
     run = (await client.post(_url(ids["a"]), json=_body(scope="staff"), headers=root)).json()
 
-    async def fails(message, *, kind):
-        return False
-
-    monkeypatch.setattr(notification_service, "send_email", fails)
+    monkeypatch.setattr(mail, "fail", True)
     for i in range(notification_service.MAX_ATTEMPTS):
         await notification_service.deliver_pending(sessionmaker, datetime.now(timezone.utc) + timedelta(hours=i + 1))
     seen = (await client.get(_url(ids["a"], f"/{run['id']}"), headers=root)).json()

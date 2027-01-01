@@ -228,34 +228,6 @@ class InstitutionMembership(Base):
     user: Mapped["User"] = relationship(back_populates="memberships")
 
 
-class InstitutionSso(Base):
-    """US-53: the Google or Microsoft accounts that a college lets in."""
-
-    __tablename__ = "institution_sso"
-    __table_args__ = (UniqueConstraint("institution_id", "provider", name="uq_institution_sso"),)
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    institution_id: Mapped[int] = mapped_column(
-        ForeignKey("institutions.id", ondelete="CASCADE"), nullable=False
-    )
-    provider: Mapped[str] = mapped_column(String(16), nullable=False)
-    domains: Mapped[list] = mapped_column(JSON, nullable=False)
-    tenant_id: Mapped[str | None] = mapped_column(String(36), nullable=True)  # Microsoft only
-
-
-class ExternalIdentity(Base):
-    """US-53: the Google or Microsoft account that belongs to a user."""
-
-    __tablename__ = "external_identities"
-    __table_args__ = (UniqueConstraint("user_id", "provider", name="uq_external_identity"),)
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
-    provider: Mapped[str] = mapped_column(String(16), nullable=False)
-    subject: Mapped[str] = mapped_column(String(255), nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
-
-
 class RefreshToken(Base):
     __tablename__ = "refresh_tokens"
 
@@ -1826,6 +1798,30 @@ class AiPlatformSettings(Base):
     # Shown against global spend; not enforced yet.
     global_monthly_budget_inr: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_by_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+
+
+class InstitutionEmail(Base):
+    """US-138: a college's own mail server. Used only while ``in_use``, which a
+    successful test email turns on and any change of the settings turns off."""
+
+    __tablename__ = "institution_email"
+
+    institution_id: Mapped[int] = mapped_column(
+        ForeignKey("institutions.id", ondelete="CASCADE"), primary_key=True
+    )
+    sender_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    sender_email: Mapped[str] = mapped_column(String(254), nullable=False)
+    host: Mapped[str] = mapped_column(String(253), nullable=False)
+    port: Mapped[int] = mapped_column(Integer, nullable=False)
+    username: Mapped[str] = mapped_column(String(254), nullable=False)
+    encrypted_password: Mapped[str] = mapped_column(Text, nullable=False)
+    in_use: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, server_default=text("false"))
+    problem: Mapped[str | None] = mapped_column(String(16), nullable=True)  # why the last email failed
+    problem_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_by_user_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )

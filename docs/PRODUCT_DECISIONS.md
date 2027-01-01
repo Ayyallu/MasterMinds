@@ -45,3 +45,11 @@ Answers to the open questions from the product gap analysis. Later work must fol
 - A college uploads its own textbook chapter by chapter; it has the rights to the book: yes. The person who uploads confirms it each time.
 - Exam rules pick questions at random, not always the same ones: yes.
 - Scanned pages are read by the AI provider, not on our own server. Pictures of the pages go to that company, and the cost comes from the college's AI budget.
+
+## Sign-in (2027-01-01)
+
+- Sign-in with a Google or Microsoft account (US-53): no. It was built and removed again.
+
+## Email (2027-01-01, US-138)
+
+- Each College Admin sets up the college's own mail server in the portal (address, SMTP server, port, user name, password), instead of one setting on the server: yes.

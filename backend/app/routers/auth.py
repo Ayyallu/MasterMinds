@@ -45,7 +45,9 @@ from app.security import (
     verify_totp,
 )
 from app.net import client_ip
-from app.email import send_email, templates as email_templates
+from app.email import templates as email_templates
+from app.services import college_email_service as college_email
+from app.services.ai_job_service import maker_of
 from app.services import auth_service, push_service
 from app.services.auth_service import AuthError
 
@@ -298,7 +300,7 @@ async def reset_request(
         # Sent after the response so the reply looks (and takes) the same
         # whether or not the address belongs to an account.
         background.add_task(
-            send_email,
+            college_email.send_to_account, maker_of(session), payload.email.lower(),
             email_templates.password_reset(
                 payload.email.lower(), raw, settings.password_reset_ttl_minutes
             ),

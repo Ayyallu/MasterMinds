@@ -38,6 +38,7 @@ from app.schemas_academic import (
 )
 from app.email import send_email, templates as email_templates
 from app.models import Institution
+from app.services import college_email_service as college_email
 from app.services import academic_service, hod_service, roster_service
 from app.services.auth_service import AuthError
 
@@ -157,7 +158,7 @@ async def _deliver_invitation(session: AsyncSession, institution_id: int, inv, r
         institution = await session.get(Institution, institution_id)
         sent = await send_email(
             email_templates.invitation(inv.email, raw, institution.name if institution else "Your institution", inv.role),
-            kind="invitation",
+            kind="invitation", provider=await college_email.for_college(session, institution_id),
         )
     result["email_sent"] = sent
     # If it wasn't emailed, the one-time token is returned once to the inviting

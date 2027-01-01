@@ -63,9 +63,11 @@ def email_enabled() -> bool:
     return get_email_provider().delivers
 
 
-async def send_email(message: EmailMessage, *, kind: str) -> bool:
-    """Try to deliver; never raises. Logs the kind only — never the body."""
-    provider = get_email_provider()
+async def send_email(message: EmailMessage, *, kind: str, provider: EmailProvider | None = None) -> bool:
+    """Try to deliver; never raises. Logs the kind only — never the body.
+    ``provider``: the college's own mail server (``college_email_service``);
+    without it the server's."""
+    provider = provider or get_email_provider()
     if not provider.delivers:
         return False
     try:

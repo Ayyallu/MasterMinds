@@ -13,6 +13,7 @@ from app.email import send_email, templates as email_templates
 from app.models import Institution
 from app.schemas_academic import BatchIn, BatchPromote, BatchUpdate, SectionIn, StudentImportRequest, StudentIn
 from app.schemas_platform_users import PasswordResetIn
+from app.services import college_email_service as college_email
 from app.services import cohort_service, password_admin_service, platform_user_service
 from app.services.auth_service import AuthError
 
@@ -192,7 +193,7 @@ async def create_student(
     sent = False
     if user.email:
         sent = await send_email(email_templates.account_created(user.email, raw, inst.name),
-                                kind="account_created")
+                                kind="account_created", provider=await college_email.for_account(session, user.id))
     result: dict = {"user_id": user.id, "full_name": user.full_name, "roll_number": payload.roll_number,
                     "institution_code": inst.code, "expires_at": expires_at.isoformat(), "email_sent": sent}
     if sent:
@@ -238,7 +239,7 @@ async def reset_student_password(
     except AuthError as exc:
         raise _err(exc)
     await session.commit()
-    return await password_admin_service.deliver(reset)
+    return await password_admin_service.deliver(session, reset)
 
 
 @router.post("/students/import")

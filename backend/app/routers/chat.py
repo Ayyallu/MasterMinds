@@ -24,8 +24,8 @@ from app.services.auth_service import AuthError
 
 async def _queue_budget_warning(session: AsyncSession, background: BackgroundTasks, institution_id: int) -> None:
     """US-38: sent after the response."""
-    for message in await ai_job_service.budget_warnings(session, institution_id):
-        background.add_task(send_email, message, kind="ai_budget_warning")
+    for message, provider in await ai_job_service.budget_warnings(session, institution_id):
+        background.add_task(send_email, message, kind="ai_budget_warning", provider=provider)
 
 
 router = APIRouter(tags=["chatbot"])

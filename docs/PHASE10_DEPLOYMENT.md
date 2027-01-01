@@ -206,23 +206,16 @@ migrations defined as a release step ✓ · **no resources created; no provider 
 no cost estimates until provider+region approved** ✓ · local Windows development still
 supported ✓ · no billing features ✓.
 
-## Sign-in with Google and Microsoft (US-53)
+## Email
 
-Optional. Without these settings there are no buttons and nothing changes.
-The return address is `PUBLIC_APP_URL/login/sso` and must match exactly.
+Two ways, and both can be used together:
 
-1. **Google Cloud Console:** create a project, set up the OAuth consent screen
-   (user type External, scopes `openid`, `email`, `profile`), then an OAuth
-   client of type "Web application" with the return address under "Authorized
-   redirect URIs".
-2. **Microsoft Entra admin center:** App registrations -> New registration,
-   "Accounts in any organizational directory", platform Web with the return
-   address. Create a client secret and note when it expires.
-3. **Render, environment of the backend:** `GOOGLE_CLIENT_ID`,
-   `GOOGLE_CLIENT_SECRET`, `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`.
-   The two secrets are never put in the repository, the frontend or a chat.
-4. **Each college:** its admin opens Institution -> Google and Microsoft
-   sign-in and enters the college's domains, for Microsoft also the directory
-   (tenant) ID. A Microsoft administrator of the college may have to allow the
-   app once for everybody.
-5. Try it with one account of each kind before telling the students.
+- **Each college its own mail server (US-138):** the College Admin enters it
+  under Institution -> College email. Needs `AI_KEYS_SECRET` (the passwords are
+  encrypted with it) and a host that allows outgoing ports 465 and 587.
+  Render's free plan blocks both; any paid plan allows them.
+- **One for the platform:** `EMAIL_PROVIDER`, `EMAIL_FROM` and the values of
+  the provider (see `.env.example`). It sends for colleges without a server of
+  their own, for the Super Admin, and links for people of several colleges.
+
+Links in emails use `PUBLIC_APP_URL`, else `FRONTEND_ORIGIN`.

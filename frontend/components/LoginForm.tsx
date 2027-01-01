@@ -5,9 +5,7 @@ import { useEffect, useState } from "react";
 import { api, setToken } from "@/lib/api";
 import { AuthLayout } from "./AuthLayout";
 import { CollegeCard, CollegeSearch, lookupCollege, rememberCollege, rememberedCollege, type College } from "./CollegePicker";
-import { SecondFactorFields, secondFactorBody, type SecondFactorCode } from "./SecondFactor";
 import { Alert, Button, Field, Input } from "./ui";
-import { SSO_NAMES, beginSso, offeredProviders, type SsoProvider } from "@/lib/sso";
 import { LANG_KEY, effectiveLanguage, setLanguage, tr, useT } from "@/lib/i18n";
 
 
@@ -34,22 +32,16 @@ export function LoginForm({
   const [college, setCollege] = useState<College | null>(null);
   const [collegeReady, setCollegeReady] = useState(false);
   const [password, setPassword] = useState("");
-  const [code, setCode] = useState<SecondFactorCode>({ value: "", recovery: false });
+  const [totp, setTotp] = useState("");
   const [mfaNeeded, setMfaNeeded] = useState(false);
-  const [companies, setCompanies] = useState<SsoProvider[]>([]);
+  const [useRecovery, setUseRecovery] = useState(false);
+  const [recovery, setRecovery] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [expired, setExpired] = useState(false);
 
   useEffect(() => {
     setExpired(new URLSearchParams(window.location.search).get("expired") === "1");
-  }, []);
-
-  useEffect(() => {
-    // Back from Google or Microsoft: the browser may show this page as it was left.
-    const shown = (e: PageTransitionEvent) => { if (e.persisted) setBusy(false); };
-    window.addEventListener("pageshow", shown);
-    return () => window.removeEventListener("pageshow", shown);
   }, []);
 
   useEffect(() => {
@@ -82,26 +74,6 @@ export function LoginForm({
     setLanguage(effectiveLanguage(saved, college.enabled_languages, college.default_language));
   }, [college]);
 
-  // US-53: the buttons of the chosen college, or of any college.
-  const collegeCode = college?.code ?? null;
-  useEffect(() => {
-    if (!collegeReady) return;
-    let active = true;
-    void offeredProviders(collegeCode).then((list) => { if (active) setCompanies(list); });
-    return () => { active = false; };
-  }, [collegeReady, collegeCode]);
-
-  async function leaveFor(provider: SsoProvider) {
-    setBusy(true);
-    setError(null);
-    try {
-      await beginSso(provider, collegeCode);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : tr("login.failed"));
-      setBusy(false);
-    }
-  }
-
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!isEmail(identifier) && !college) {
@@ -121,7 +93,11 @@ export function LoginForm({
               ? { email: identifier.trim() }
               : { institution_code: college!.code, register_number: identifier.trim() }),
             password,
-            ...secondFactorBody(code),
+            ...(useRecovery && recovery.trim()
+              ? { recovery_code: recovery.trim() }
+              : totp.trim()
+                ? { totp_code: totp.trim() }
+                : {}),
           },
         },
       );
@@ -133,7 +109,8 @@ export function LoginForm({
       setToken(res.access_token);
       if (!isEmail(identifier) && college) rememberCollege(college.code);
       setPassword("");
-      setCode({ value: "", recovery: false });
+      setTotp("");
+      setRecovery("");
       onSignedIn();
     } catch (err) {
       const message = err instanceof Error ? err.message : tr("login.failed");
@@ -211,23 +188,49 @@ export function LoginForm({
             placeholder="••••••••"
           />
         </Field>
-        {mfaNeeded && <SecondFactorFields code={code} onChange={(c) => { if (c.recovery !== code.recovery) setError(null); setCode(c); }} />}
+        {mfaNeeded && !useRecovery && (
+          <Field label={t("login.totp")} hint={t("login.totpHint")}>
+            <Input
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              value={totp}
+              aria-label={t("login.totp")}
+              onChange={(e) => setTotp(e.target.value)}
+              placeholder="123456"
+            />
+          </Field>
+        )}
+        {mfaNeeded && useRecovery && (
+          <Field label={t("login.recovery")} hint={t("login.recoveryHint")}>
+            <Input
+              autoComplete="off"
+              value={recovery}
+              aria-label={t("login.recovery")}
+              onChange={(e) => setRecovery(e.target.value)}
+              placeholder="abcde-12345"
+              className="mono"
+            />
+          </Field>
+        )}
+        {mfaNeeded && (
+          <button
+            type="button"
+            className="link-button text-sm"
+            style={{ width: "fit-content" }}
+            onClick={() => {
+              setUseRecovery((v) => !v);
+              setError(null);
+            }}
+          >
+            {useRecovery ? t("login.useApp") : t("login.useRecovery")}
+          </button>
+        )}
         {expired && !error && <Alert tone="info">{t("login.sessionExpired")}</Alert>}
         {error && <Alert tone={mfaNeeded ? "info" : "error"}>{error}</Alert>}
         <Button type="submit" block loading={busy} size="lg">
           {t("login.submit")}
         </Button>
       </form>
-      {!mfaNeeded && companies.length > 0 && (
-        <div className="stack gap-3" style={{ marginTop: "var(--s-5)" }}>
-          <p className="muted text-sm" style={{ margin: 0, textAlign: "center" }}>{t("sso.or")}</p>
-          {companies.map((p) => (
-            <Button key={p} type="button" variant="secondary" block size="lg" disabled={busy} onClick={() => void leaveFor(p)}>
-              {t("sso.with", { name: SSO_NAMES[p] })}
-            </Button>
-          ))}
-        </div>
-      )}
     </AuthLayout>
   );
 }

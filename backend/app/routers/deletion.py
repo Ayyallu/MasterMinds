@@ -12,6 +12,7 @@ from app.dependencies import get_current_user, require_institution_admin
 from app.email import send_email, templates as email_templates
 from app.schemas import CurrentUser
 from app.schemas_platform_users import AccountReasonIn
+from app.services import college_email_service as college_email
 from app.services import deletion_service
 from app.services.auth_service import AuthError
 
@@ -82,7 +83,8 @@ async def complete(
     await session.commit()
     if email:
         background.add_task(
-            send_email, email_templates.deletion_decision(email, college, erased=erased), kind="deletion_decision"
+            send_email, email_templates.deletion_decision(email, college, erased=erased), kind="deletion_decision",
+            provider=await college_email.for_college(session, institution_id),
         )
     return {"id": request_id, "account_emptied": erased}
 
@@ -102,6 +104,6 @@ async def decline(
     if email:
         background.add_task(
             send_email, email_templates.deletion_decision(email, college, reason=payload.reason),
-            kind="deletion_decision",
+            kind="deletion_decision", provider=await college_email.for_college(session, institution_id),
         )
     return {"id": request_id}

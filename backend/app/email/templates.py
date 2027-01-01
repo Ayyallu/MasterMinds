@@ -48,6 +48,17 @@ def invitation(to: str, token: str, institution_name: str, role: str) -> EmailMe
     )
 
 
+def mail_server_test(to: str, institution_name: str) -> EmailMessage:
+    return _render(
+        to,
+        f"{PRODUCT} can send email for {institution_name}",
+        [f"This is a test. {PRODUCT} now sends the emails of {institution_name} through your mail server."],
+        f"{_base()}/admin/email",
+        "Open the email settings",
+        [],
+    )
+
+
 def password_reset(to: str, token: str, ttl_minutes: int) -> EmailMessage:
     return _render(
         to,
