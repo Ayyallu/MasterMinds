@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 from urllib.parse import parse_qs, urlparse
 
+import pytest
 from playwright.sync_api import Page, expect
 
 BASE_URL = os.getenv("PLAYWRIGHT_BASE_URL", "http://127.0.0.1:3000")
@@ -124,6 +125,21 @@ def test_unknown_college_link_falls_back_to_search(page: Page) -> None:
     expect(page.get_by_role("button", name="Anna Bharathi College, Coimbatore")).to_have_count(0)  # under 3 letters
     page.get_by_label("Find your college").fill("anna")
     expect(page.get_by_role("button", name="Anna Bharathi College, Coimbatore")).to_be_visible()
+
+
+@pytest.mark.parametrize("target", ["/%09/evil.example.com", "/%0A%5Cevil.example.com", "/x/..//evil.example.com",
+                                    "/%5Cevil.example.com", "/x/../login", "/%09api/auth/me"])
+def test_next_never_leaves_the_app(page: Page, target: str) -> None:
+    """Security review 2027-01-01: browsers drop tabs and line breaks from an address."""
+    _api(page, [])
+    away: list = []
+    page.route("**://evil.example.com/**", lambda route: (away.append(route.request.url), route.abort()))
+    page.goto(f"{BASE_URL}/login?next={target}")
+    page.get_by_label("Email or roll number").fill("rao@abc.edu.in")
+    page.get_by_label("Password").fill("Password123!")
+    page.get_by_role("button", name="Sign in").click()
+    expect(page).to_have_url(f"{BASE_URL}/admin")
+    assert away == []
 
 
 def test_failures_show_one_message_and_unsafe_next_is_ignored(page: Page) -> None:

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,9 +20,10 @@ from app.models import (
     InstitutionStatus,
     Invitation,
     InvitationStatus,
+    PasswordResetToken,
     RoleName,
-    Term,
     TeacherAssignment,
+    Term,
     User,
     UserRole,
     UserStatus,
@@ -436,6 +437,13 @@ async def accept_invitation_signed_in(session: AsyncSession, token: str, current
         raise AuthError("This account already belongs to this college. Ask the College Admin to change it.", 409)
     await _check_invited_number(session, inv)
     await _finish_invitation(session, inv, user, existing=True)
+    # A set-password link that an admin of another college still holds would
+    # open this college too.
+    await session.execute(
+        update(PasswordResetToken)
+        .where(PasswordResetToken.user_id == user.id, PasswordResetToken.used_at.is_(None))
+        .values(used_at=_utcnow())
+    )
     user.last_institution_id = inv.institution_id  # opens in the new college
     return inv
 
@@ -530,6 +538,9 @@ async def approve_membership(
     if membership is None:
         raise AuthError("Membership not found", 404)
     was_pending = membership.status == UserStatus.pending.value
+    if membership.status == UserStatus.disabled.value:
+        # Rejected, or ended when the person asked for deletion: only they can join again.
+        raise AuthError("Only a pending registration can be approved", 409)
     if was_pending and membership.register_number and await provisioning.register_number_taken(
         session, institution_id, membership.register_number, exclude_user_id=user_id
     ):

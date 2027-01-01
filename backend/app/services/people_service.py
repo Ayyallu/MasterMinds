@@ -199,7 +199,8 @@ async def issue_access_link(
     m = await _membership(session, institution_id, user_id)
     if m.status == UserStatus.pending.value:
         raise AuthError("Approve this membership before sending an access link", 409)
-    user = await session.get(User, user_id)
+    # Locked: the person may be joining another college at this moment.
+    user = await session.get(User, user_id, with_for_update=True)
     if user is None or user.is_super_admin:
         raise AuthError("Member not found in this institution", 404)
     if user.status == UserStatus.disabled.value or m.status == UserStatus.disabled.value:

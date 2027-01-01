@@ -3,10 +3,19 @@ import { sessionExpiredRedirecting } from "./api";
 
 /** Only same-origin paths inside the app; anything else falls back to the role default. */
 export function safeNext(raw: string | null | undefined): string | null {
-  if (!raw) return null;
-  if (!raw.startsWith("/") || raw.startsWith("//") || raw.startsWith("/\\")) return null;
-  if (raw.startsWith("/login") || raw.startsWith("/api/")) return null;
-  return raw;
+  if (!raw?.startsWith("/")) return null;
+  // Read it as the browser will: it drops tabs and line breaks and takes "\" for
+  // "/", so "/<tab>/other.site" is an address of another site.
+  const origin = window.location.origin;
+  let url: URL;
+  try {
+    url = new URL(raw, origin);
+  } catch {
+    return null;
+  }
+  if (url.origin !== origin || url.pathname.startsWith("//")) return null;
+  if (url.pathname.startsWith("/login") || url.pathname.startsWith("/api/")) return null;
+  return url.pathname + url.search + url.hash;
 }
 
 /** The dashboard for a signed-in user: students to /student, everyone else to /admin. */

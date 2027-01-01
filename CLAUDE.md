@@ -622,6 +622,14 @@ Multi-tenant online examination platform for schools and colleges.
 - Packages: FastAPI 0.168.4 (Starlette 1.x), PyJWT 2.15.1, python-multipart 0.0.37, Next 15.5.31, ESLint 9.39.5; npm `overrides` pin patched `postcss` and `terser` (drop them once Next and OpenNext ship patched versions).
 - Tests: `tests/test_security_review.py`. No migration.
 
+## Security review (2027-01-01)
+- One password opens every college of an account, so **a College Admin must never change what belongs to the account (email, name, password) when it is also used elsewhere**: `college_email_service.only_here` is the check (`cohort_service._may_change_account` for the student record and import, 403 / row error; the Super Admin may). Joining another college ends the account's open set-password links.
+- `approve_membership` is for pending members only; a rejected or ended membership is 409.
+- `/documents/{id}/download` never gives documents about the college itself (`for_college`).
+- `loginRedirect.safeNext` reads `next` with `URL` as the browser does (tabs, line breaks and `\` lead to other sites); use it for every return address.
+- Known: `pillow` CVE-2026-137940 has no fixed version yet; it is in ImageMath, which we do not use.
+- Tests: `tests/test_security_review_2.py`, `frontend/e2e/test_login.py`. No migration.
+
 ## Audit log viewer (US-08)
 - `app/services/audit_service.py` + `app/routers/audit.py`. Institution scope (`require_institution_admin`): `GET /institutions/{id}/audit-events` (filters `action` exact or `prefix.`, `actor_user_id`, `date_from`/`date_to` as dates in the institution's time zone, `page`; 50 per page, newest first), `…/audit-events.csv` (max 10,000 rows), `…/audit-events/filters`. Platform (`require_super_admin`): same under `/admin/audit-events` with optional `institution_id` (dates in UTC unless an institution is chosen).
 - `detail` passes through `redact()` (keys like password/token/secret/hash/otp/recovery/answer → `[redacted]`); CSV cells starting with `= + - @` are prefixed with `'`. Super Admin views (`audit.viewed`) and all exports (`audit.exported`) are themselves audited. Migration `0013_audit_log_indexes` adds `(institution_id, created_at)` and `(created_at)` indexes.
