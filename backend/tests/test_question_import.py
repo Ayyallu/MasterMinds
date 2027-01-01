@@ -16,6 +16,7 @@ from app.models import (
     AuditEvent, Course, CourseOffering, CourseOutcome, OfferingFaculty, Question, QuestionOption,
     QuestionVersion, RoleName,
 )
+from app.parsing import MAX_XML
 from app.services import question_import_service as qi
 from tests.test_ai_generic_generation import _login, _setup
 
@@ -208,7 +209,7 @@ async def test_formulas_are_not_run(env):
 def _bomb() -> bytes:
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr("xl/workbook.xml", b"0" * (qi._MAX_UNPACKED + 1))
+        z.writestr("xl/workbook.xml", b"0" * (MAX_XML + 1))
     return out.getvalue()
 
 
@@ -232,7 +233,7 @@ def _entities() -> bytes:
     (lambda: b"\x89PNG\r\n\x1a\n\x00\x00", qi.TYPE_MSG),
     (lambda: b"\xd0\xcf\x11\xe0rest", qi.OLD_EXCEL_MSG),
     (lambda: b"PK\x03\x04broken", qi.UNREADABLE_MSG),
-    (_bomb, qi.UNREADABLE_MSG),
+    (_bomb, qi.TOO_MANY_MSG),
     (_entities, qi.UNREADABLE_MSG),
     (lambda: _csv(*[_single(f"q{i}") for i in range(qi.MAX_QUESTIONS + 1)]), qi.TOO_MANY_MSG),
 ])

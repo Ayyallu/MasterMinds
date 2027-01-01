@@ -83,7 +83,7 @@ class ExamCreate(BaseModel):
     pass_percent: int | None = None
     duration_minutes: int = Field(default=60, ge=1)
     attempt_limit: int = Field(default=1, ge=1)
-    distribution: list[DistributionRule] = Field(default_factory=list)
+    distribution: list[DistributionRule] = Field(default_factory=list, max_length=100)
     # US-115: questions chosen by hand. A client that leaves the key out (older
     # app builds) keeps the exam's choice.
     chosen_question_ids: list[int] = Field(default_factory=list, max_length=MAX_CHOSEN)

@@ -295,7 +295,7 @@ def _validate_answer(snap_q: dict, answer_in) -> dict:
             raise AuthError("Enter a number (e.g. 3.14)", 400)
         return {"numerical_value": value}
     allowed = set(snap_q["option_order"])
-    selected = answer_in.selected_option_ids or []
+    selected = list(dict.fromkeys(answer_in.selected_option_ids or []))
     for oid in selected:
         if oid not in allowed:
             raise AuthError("Selected option is not part of this question", 400)

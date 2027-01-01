@@ -26,6 +26,7 @@ from app.config import get_settings
 from app.models import (
     ChatReport, Course, Document, DocumentSection, GenerationJob, GenerationStatus, QuestionVersion, RoleName,
 )
+from app.parsing import read_upload
 from app.schemas import CurrentUser
 from app.services import outcome_service
 from app.services.auth_service import AuthError, record_audit
@@ -408,7 +409,7 @@ async def _store(
     )
     if exists is not None:
         raise AuthError(DUPLICATE_MSG if course_id is not None else COLLEGE_DUPLICATE_MSG, 409)
-    ctype, parts, pages, scans = await asyncio.to_thread(extract, content, filename)
+    ctype, parts, pages, scans = await read_upload(extract, content, filename)
     key = new_key(institution_id)
     try:
         await storage.put(key, content, ctype)

@@ -9,6 +9,7 @@ import unicodedata
 import zipfile
 from collections import defaultdict
 
+from app.parsing import MAX_XML
 from app.services.auth_service import AuthError
 
 MAX_CHARS = 60_000
@@ -25,7 +26,8 @@ NO_TEXT_MSG = (
 TOO_LONG_MSG = (
     f"This paper is too long. Up to {MAX_CHARS:,} characters (about 25 pages) can be read at a time. Split it."
 )
-_MAX_UNPACKED = 60 * 1024 * 1024
+_MAX_LABEL = 20    # characters of a list's number pattern, such as "Question %1."
+_MAX_START = 1000  # a list that says it starts later than this starts at 1
 
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 _M = "{http://schemas.openxmlformats.org/officeDocument/2006/math}"
@@ -52,13 +54,18 @@ class _Numbers:
         for a in numbering.iter(f"{_W}abstractNum"):
             levels[a.get(f"{_W}abstractNumId", "")] = {
                 lvl.get(f"{_W}ilvl", "0"): (
-                    self._val(lvl, "numFmt", "decimal"), self._val(lvl, "lvlText", "%1."),
-                    int(self._val(lvl, "start", "1") or 1),
+                    self._val(lvl, "numFmt", "decimal"), self._val(lvl, "lvlText", "%1.")[:_MAX_LABEL],
+                    self._start(self._val(lvl, "start", "1")),
                 )
                 for lvl in a.iter(f"{_W}lvl")
             }
         for n in numbering.iter(f"{_W}num"):
             self._lists[n.get(f"{_W}numId", "")] = levels.get(self._val(n, "abstractNumId", ""), {})
+
+    @staticmethod
+    def _start(value: str) -> int:
+        number = int(value) if value.isdecimal() and len(value) <= 4 else 1
+        return number if number <= _MAX_START else 1
 
     @staticmethod
     def _val(node, name: str, default: str) -> str:
@@ -130,22 +137,32 @@ def _docx(data: bytes) -> str:
 
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as z:
-            if sum(i.file_size for i in z.infolist()) > _MAX_UNPACKED:
-                raise AuthError(UNREADABLE_MSG, 422)
             names = set(z.namelist())
             if "word/document.xml" not in names:
                 raise AuthError(TYPE_MSG, 422)
+            read = ["word/document.xml", *({"word/numbering.xml"} & names)]
+            if sum(z.getinfo(name).file_size for name in read) > MAX_XML:
+                raise AuthError(TOO_LONG_MSG, 422)
             body = fromstring(z.read("word/document.xml"))
             numbers = _Numbers(fromstring(z.read("word/numbering.xml")) if "word/numbering.xml" in names else None)
         lines: list[str] = []
+        size = 0
+
+        def add(line: str) -> None:
+            # Tables inside tables repeat their text, so the file's size is no limit.
+            nonlocal size
+            size += len(line) + 1
+            if size > 4 * MAX_CHARS:
+                raise AuthError(TOO_LONG_MSG, 422)
+            lines.append(line)
 
         def blocks(parent) -> None:
             for el in parent:
                 if el.tag == f"{_W}p":
-                    lines.append(numbers.label(el) + _inline(el))
+                    add(numbers.label(el) + _inline(el))
                 elif el.tag == f"{_W}tbl":
                     for row in el.iter(f"{_W}tr"):
-                        lines.append("\t".join(
+                        add("\t".join(
                             " ".join(numbers.label(p) + _inline(p) for p in cell.iter(f"{_W}p")).strip()
                             for cell in row.findall(f"{_W}tc")
                         ))

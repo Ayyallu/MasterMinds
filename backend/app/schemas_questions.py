@@ -66,7 +66,7 @@ class QuestionCreate(BaseModel):
     # null removes it.
     image: ImageRef | None = None
 
-    options: list[OptionIn] = Field(default_factory=list)
+    options: list[OptionIn] = Field(default_factory=list, max_length=26)
     numerical_answer: str | None = None
     numerical_tolerance: str | None = None
     # US-11: staff-only model answer of a short-answer or essay question.
