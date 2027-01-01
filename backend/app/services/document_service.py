@@ -71,6 +71,7 @@ async def get_document(
     session: AsyncSession, institution_id: int, document_id: int
 ) -> Document:
     doc = await session.get(Document, document_id)
-    if doc is None or doc.institution_id != institution_id:
+    # Documents about the college itself (US-65) are the College Admins' until published.
+    if doc is None or doc.institution_id != institution_id or doc.for_college:
         raise AuthError("Document not found", 404)
     return doc

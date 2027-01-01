@@ -524,6 +524,10 @@ async def import_students(
             if other is not None:
                 errors.append({"row": idx, "message": f"Email {email} already belongs to another account"})
                 continue
+        if user is not None and ((email and not user.email) or name != user.full_name):
+            if not await _may_change_account(session, institution_id, actor_id, user):
+                errors.append({"row": idx, "message": SHARED_ACCOUNT})
+                continue
         seen_roll.add(roll.upper())
         if email:
             seen_email.add(email)
@@ -606,6 +610,19 @@ async def _finish(session, institution_id, actor_id, commit, total, valid, error
 
 # --- One student at a time (gap #2, 2026-12-22) ---
 EMAIL_LOCKED = "This student already has an email. Ask the Super Admin to change it."
+SHARED_ACCOUNT = "This account is also used outside your college. Ask the Super Admin to change its name or email."
+
+
+async def _may_change_account(session, institution_id: int, actor_id: int, user: User) -> bool:
+    """Name and email belong to the account, not to the college. Whoever sets the
+    email can ask for a new password, which opens every college of the account."""
+    from app.services.college_email_service import only_here
+
+    await session.refresh(user, with_for_update=True)  # it may be joining another college now
+    if await only_here(session, institution_id, [user.id]):
+        return True
+    actor = await session.get(User, actor_id)
+    return actor is not None and actor.is_super_admin
 
 
 async def _roll_taken(session, institution_id: int, roll: str, exclude_user_id: int | None = None) -> bool:
@@ -698,6 +715,9 @@ async def update_student(session: AsyncSession, institution_id: int, user_id: in
             raise AuthError(EMAIL_LOCKED, 409)
         if await provisioning.get_user_by_email(session, data.email) is not None:
             raise AuthError("An account with this email already exists", 409)
+    if (data.email and not user.email) or data.full_name != user.full_name:
+        if not await _may_change_account(session, institution_id, actor_id, user):
+            raise AuthError(SHARED_ACCOUNT, 403)
     profile = await session.scalar(
         select(StudentProfile).where(StudentProfile.institution_id == institution_id,
                                      StudentProfile.user_id == user_id)
