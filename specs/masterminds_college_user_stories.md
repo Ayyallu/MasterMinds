@@ -796,7 +796,7 @@ These were chosen on the product owner's instruction ("use your recommendations"
 ---
 
 ### User Story US-53 (Pri P3)
-> Status: built 2026-12-31 for the website. Off until the platform is registered with Google and Microsoft (`docs/PHASE10_DEPLOYMENT.md`) and a College Admin turns it on. Decision: `docs/adr/0009-google-microsoft-sign-in.md`. Not tried with a real Google or Microsoft account yet.
+> Status: withdrawn 2027-01-01 (owner decision). It was built on 2026-12-31 and removed before anybody used it. People sign in with their password.
 
 - **Summary:** Sign in with the college's Google Workspace or Microsoft account.
 

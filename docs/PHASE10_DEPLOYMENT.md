@@ -205,24 +205,3 @@ backup/restore and rollback documented ✓ · containerization pinned + non-root
 migrations defined as a release step ✓ · **no resources created; no provider assumed;
 no cost estimates until provider+region approved** ✓ · local Windows development still
 supported ✓ · no billing features ✓.
-
-## Sign-in with Google and Microsoft (US-53)
-
-Optional. Without these settings there are no buttons and nothing changes.
-The return address is `PUBLIC_APP_URL/login/sso` and must match exactly.
-
-1. **Google Cloud Console:** create a project, set up the OAuth consent screen
-   (user type External, scopes `openid`, `email`, `profile`), then an OAuth
-   client of type "Web application" with the return address under "Authorized
-   redirect URIs".
-2. **Microsoft Entra admin center:** App registrations -> New registration,
-   "Accounts in any organizational directory", platform Web with the return
-   address. Create a client secret and note when it expires.
-3. **Render, environment of the backend:** `GOOGLE_CLIENT_ID`,
-   `GOOGLE_CLIENT_SECRET`, `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`.
-   The two secrets are never put in the repository, the frontend or a chat.
-4. **Each college:** its admin opens Institution -> Google and Microsoft
-   sign-in and enters the college's domains, for Microsoft also the directory
-   (tenant) ID. A Microsoft administrator of the college may have to allow the
-   app once for everybody.
-5. Try it with one account of each kind before telling the students.

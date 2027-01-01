@@ -2826,19 +2826,6 @@ const screens = {
   "examForm.ruleTopic": "Rule {v} topic",
   "examForm.anyTopic": "Any topic",
   "examForm.topicQuestions": "{n, plural, one {# approved question} other {# approved questions}}",
-  "ssoAdmin.title": "Google and Microsoft sign-in",
-  "ssoAdmin.subtitle": "Let students and staff sign in with the account your college gave them.",
-  "ssoAdmin.pointExisting": "People need a MasterMinds account first. Signing in never creates one.",
-  "ssoAdmin.pointEmail": "The email in MasterMinds must be the same as in the Google or Microsoft account.",
-  "ssoAdmin.pointPassword": "Signing in with a roll number or email and password keeps working.",
-  "ssoAdmin.domains": "Your college's {name} domains",
-  "ssoAdmin.domainsHint": "The part of the email address after @, for example abc.edu.in. Separate several with commas.",
-  "ssoAdmin.tenant": "Directory (tenant) ID",
-  "ssoAdmin.tenantHint": "Your college's Microsoft administrator finds it in the Microsoft Entra admin center, on the Overview page.",
-  "ssoAdmin.save": "Save",
-  "ssoAdmin.saved": "Signing in with {name} is on",
-  "ssoAdmin.turnedOff": "Signing in with {name} is off",
-  "ssoAdmin.notAvailable": "Signing in with {name} is not set up on this server yet. Ask the Super Admin.",
 } as const;
 
 export default screens;

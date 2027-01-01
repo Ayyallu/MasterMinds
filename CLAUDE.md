@@ -32,7 +32,7 @@ Multi-tenant online examination platform for schools and colleges.
 
 - **Phase 11 (cross-institution question reuse):** implemented — reduces AI usage by reusing approved questions across institutions. Question versions carry an institution-independent classification (`subject`, `grade_label`, `topics_key`, normalized lower-case). Institution Admin may **opt in per question** to share an **approved, AI-generated** private question: an **anonymous, detached copy** goes to the global library as `in_review` and needs **Central Academic Reviewer** approval (blocked while the question is in an approved/scheduled/live exam; identical text not duplicated). Before generating, staff get a **library-first** check (`/library/matches`) and can **adopt** matching approved global questions so only the shortfall is generated. **Only adopted global questions are eligible for an institution's exam pools** (previously any approved global question could fill a pool regardless of subject); adoptions may map onto the adopter's own topic. Migration `0010_library_reuse`.
 
-- **Latest migration:** `0057_sso` (US-53; follows `0056_read_scans`).
+- **Latest migration:** `0058_remove_sso` (drops the tables of `0057_sso`).
 
 **All phases (1 → 11) are implemented and verified.**
 
@@ -242,13 +242,8 @@ Multi-tenant online examination platform for schools and colleges.
 - Each question names chapter and page in `source_section`; the question bank shows it to staff. Jobs return `parts_done`, `parts_total`.
 - UI: "Make questions from whole chapters" in `AiGenerate.tsx`, app `ai_generate.dart`; texts `chapterAi.*`. **Not tried with a real model yet.** No migration. Tests: `tests/test_chapter_questions.py` (one Postgres test; the tests' SQLite has one connection, so no sign of life may run while questions are stored), `frontend/e2e/test_syllabus.py`, `test_ai_queue.py`, `mobile/test/ai_generate_test.dart`.
 
-## Sign-in with Google and Microsoft (US-53, ADR-0009, 2026-12-31)
-- `app/sso.py` (talks to the companies: fixed addresses, PKCE, nonce, signature check), `app/services/sso_service.py` (whose account), `routers/sso.py`, tables `institution_sso`, `external_identities` (migration `0057_sso`). Off without `GOOGLE_CLIENT_ID/SECRET` or `MICROSOFT_CLIENT_ID/SECRET`.
-- **Never creates an account and never trusts an email alone:** Google needs the Workspace domain (`hd`), Microsoft the college's own tenant and `preferred_username` (its `email` claim is never read). The person must be an active member of a college that turned it on for the domain, or a Super Admin / reviewer.
-- The first sign-in connects the company's id of the person; another id with the same address is refused. Every password reset by an administrator calls `sso_service.disconnect`; new ways to take over or empty an account must too.
-- A Super Admin still gives the authenticator code (`POST /auth/sso/second-factor`); `must_change_password` is refused. Tickets are JWTs of their own types, never access tokens.
-- College Admin: `GET /institutions/{id}/sso`, `PUT .../sso/{google|microsoft}` `{domains, tenant_id}`; empty domains = off. Audit `sso.settings_changed`, `auth.login_*` with `method`.
-- UI: buttons in `LoginForm.tsx` (`GET /public/sso?college=`), `/login/sso` (return page), `/admin/sign-in`; `components/SecondFactor.tsx` is shared with the sign-in form; texts `sso.*`, `ssoAdmin.*`. Website only. **Not tried with a real Google or Microsoft account yet.** Tests: `tests/test_sso.py` (faked at the HTTP level, real signatures), `frontend/e2e/test_sso.py`.
+## No sign-in with Google or Microsoft (US-53, owner decision 2027-01-01)
+- It was built (PR 55) and removed again before anybody used it. People sign in with email or roll number and password only. Do not build it again unless the owner asks. Migration `0058_remove_sso` drops the tables of `0057_sso`. ADR-0009 is withdrawn.
 
 ## Lists in pages (US-24, 2026-12-31)
 - `app/paging.py`: `page`, `page_size` (50, at most `MAX_ROWS` 200) give `{items, total, page, page_size, next_page}`. `GET /members` (`role` and `status` repeatable, `q`) and `GET /exams` (`q`, `status`, `archived=false`, `course_offering_id`). **Without `page` they return the first 200 rows as a plain list, for app builds from before.** `exam_service.all_exams` is for the server's own counts.

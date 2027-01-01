@@ -1,7 +1,9 @@
 # ADR-0009: Sign-in with the college's Google or Microsoft account
 
 ## Status
-Accepted (2026-12-31). Story US-53.
+Withdrawn (2027-01-01): the owner does not want it. It was accepted and built on
+2026-12-31 (US-53) and removed before anybody used it; migration
+`0058_remove_sso` drops its tables. The text below is kept as the record.
 
 ## Context
 Many colleges give every student and employee a Google Workspace or Microsoft
