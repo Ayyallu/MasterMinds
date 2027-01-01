@@ -5,8 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, clearTokens, getToken, isAuthFailure, signOutSession } from "@/lib/api";
 import { redirectToLogin, signOutToLogin } from "@/lib/loginRedirect";
 import { AuthLayout } from "@/components/AuthLayout";
-import { PasswordCard } from "@/components/ChangePassword";
-import { DeleteAccountCard } from "@/components/DeleteAccount";
+import { PasswordForm } from "@/components/ChangePassword";
 import { MustChangePassword } from "@/components/MustChangePassword";
 import { CollegeSwitcher } from "@/components/CollegeSwitcher";
 import { StudentShell } from "@/components/StudentShell";
@@ -219,10 +218,7 @@ export default function StudentHome() {
     >
       <div className="page-header">
         <div>
-          <span className="badge badge-accent">{t("student.badge")}</span>
-          <h1 className="page-title" style={{ marginTop: "var(--s-3)" }}>
-            {t("student.welcome", { name: me.full_name.split(" ")[0] })}
-          </h1>
+          <h1 className="page-title">{t("student.homeTitle")}</h1>
           <p className="page-subtitle">{t("student.subtitle")}</p>
         </div>
         {upcoming.length > 0 && <Badge tone="success" dot>{t("student.availableNow", { n: upcoming.length })}</Badge>}
@@ -273,7 +269,7 @@ export default function StudentHome() {
                               {exam.exam_type && <span>{exam.exam_type}</span>}
                               {exam.pass_percent != null && <span>{t("certificate.needed", { percent: exam.pass_percent })}</span>}
                               <span className="row gap-1"><Icon.Clock size={14} /> {t("common.minutes", { n: exam.duration_minutes })}</span>
-                              {exam.start_at && <span>{t("student.opens", { when: new Date(exam.start_at).toLocaleString(lang, { dateStyle: "medium", timeStyle: "short" }) })}</span>}
+                              <ExamTime exam={exam} lang={lang} />
                             </span>
                             {exam.ai_marking && (
                               <span className="muted text-sm row gap-2">
@@ -406,12 +402,40 @@ export default function StudentHome() {
           {me.internal_marks && <MarksCard />}
           {me.chat_available && <ChatCard institutionId={me.active_institution_id} />}
           <StudentProfileCard institutionId={me.active_institution_id} offerDemo={!examRunning} />
-          <PasswordCard />
-          <DeleteAccountCard />
+          <AccountCard />
           <StudentInstitutionCard institutionId={me.active_institution_id} />
         </aside>
       </div>
     </StudentShell>
+  );
+}
+
+/** A live exam says until when it is open, a coming one when it opens. */
+function ExamTime({ exam, lang }: { exam: StudentExam; lang: string }) {
+  const { t } = useT();
+  const live = exam.status === "live" && exam.end_at;
+  const at = live ? exam.end_at : exam.start_at;
+  if (!at) return null;
+  const when = new Date(at).toLocaleString(lang, { dateStyle: "medium", timeStyle: "short" });
+  return <span>{t(live ? "student.openUntil" : "student.opens", { when })}</span>;
+}
+
+/** Rarely needed, so the password form stays closed until it is wanted. */
+function AccountCard() {
+  const { t } = useT();
+  return (
+    <Card pad={false}>
+      <CardHeader title={t("student.account")} />
+      <details>
+        <summary className="link-row">
+          <Icon.Shield size={16} /> {t("password.title")} <Icon.ArrowRight size={14} />
+        </summary>
+        <PasswordForm />
+      </details>
+      <Link href="/delete-account" className="link-row">
+        <Icon.Trash size={16} /> {t("deletion.title")} <Icon.ArrowRight size={14} />
+      </Link>
+    </Card>
   );
 }
 
@@ -498,21 +522,19 @@ function StudyCard() {
   return (
     <Card pad={false}>
       <CardHeader title={t("study.title")} />
-      <div className="card-pad stack gap-3">
-        <span className="muted text-sm">{t("study.card")}</span>
-        <Link href="/student/progress" className="btn btn-secondary btn-sm">
-          <Icon.Chart size={16} /> {t("study.progress")}
-        </Link>
-        <Link href="/student/practice" className="btn btn-secondary btn-sm">
-          <Icon.Pencil size={16} /> {t("study.practice")}
-        </Link>
-        <Link href="/student/material" className="btn btn-secondary btn-sm">
-          <Icon.Book size={16} /> {t("material.title")}
-        </Link>
-        <Link href="/student/certificates" className="btn btn-secondary btn-sm">
-          <Icon.GraduationCap size={16} /> {t("certificate.title")}
-        </Link>
-      </div>
+      {([
+        ["/student/progress", "Chart", "study.progress"],
+        ["/student/practice", "Pencil", "study.practice"],
+        ["/student/material", "Book", "material.title"],
+        ["/student/certificates", "GraduationCap", "certificate.title"],
+      ] as const).map(([href, icon, label]) => {
+        const Glyph = Icon[icon];
+        return (
+          <Link key={href} href={href} className="link-row">
+            <Glyph size={16} /> {t(label)} <Icon.ArrowRight size={14} />
+          </Link>
+        );
+      })}
     </Card>
   );
 }

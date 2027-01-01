@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { Icon } from "./icons";
+import { BrandMark } from "./BrandMark";
 import { CollegeSwitcher } from "./CollegeSwitcher";
 import { InstitutionChip } from "./Institution";
 import { ThemeToggle } from "./ThemeToggle";
@@ -41,9 +42,7 @@ export function AppShell({
       {open && <div className="sidebar-backdrop" onClick={() => setOpen(false)} />}
       <aside className={cx("sidebar", open && "open")}>
         <Link href="/" className="sidebar-brand">
-          <span className="sidebar-logo">
-            <Icon.GraduationCap size={20} />
-          </span>
+          <BrandMark />
           MasterMinds
         </Link>
         <nav className="stack gap-1">

@@ -128,6 +128,22 @@ def test_exam_screen(page: Page, theme: str) -> None:
     assert_accessible(page, f"exam screen ({theme})")
 
 
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_landing_page(page: Page, theme: str) -> None:
+    _api(page, signed_in=False)
+    _theme(page, theme, signed_in=False)
+    page.goto(f"{BASE_URL}/")
+    expect(page.get_by_role("heading", level=1)).to_have_text("College exams, from the question paper to the published marks")
+    for name, href in (("Take an exam", "/student"), ("Register as a student", "/student/register"),
+                       ("Register your institution", "/register-institution"), ("Manage an institution", "/admin")):
+        expect(page.get_by_role("link", name=name)).to_have_attribute("href", href)
+    # The picture of the exam screen is not read aloud.
+    preview = page.locator(".exam-preview")
+    expect(preview).to_be_visible()
+    expect(preview).to_have_attribute("aria-hidden", "true")
+    assert_accessible(page, f"landing page ({theme})")
+
+
 def test_theme_choice_is_remembered(page: Page) -> None:
     _api(page, signed_in=True)
     page.add_init_script("localStorage.setItem('mm_access_token', 'playwright-access-token');")

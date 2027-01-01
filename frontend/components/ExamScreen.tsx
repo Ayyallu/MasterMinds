@@ -5,6 +5,7 @@
    demo (app/student/try, US-127), so that both always look and work the same. */
 import { type ReactNode, useState } from "react";
 import "@/app/student/exam.css";
+import { BrandMark } from "@/components/BrandMark";
 import { Icon } from "@/components/icons";
 import { MathText } from "@/components/MathText";
 import { QuestionImage, type QuestionImageRef } from "@/components/QuestionImage";
@@ -157,9 +158,7 @@ export function ExamScreen({
         <div className="exam-header-inner">
           <div className="stack">
             <span className="brand" style={{ fontSize: "var(--text-md)" }}>
-              <span className="sidebar-logo" style={{ width: 26, height: 26 }}>
-                <Icon.GraduationCap size={16} />
-              </span>
+              <BrandMark size={26} />
               {heading}
             </span>
             <span className="muted text-xs">{subheading}</span>

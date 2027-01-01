@@ -145,8 +145,9 @@ export function statusTone(status: string): BadgeTone {
   const s = status.toLowerCase();
   if (["approved", "active", "published", "ok", "completed", "submitted", "live"].includes(s))
     return "success";
-  if (["pending", "in_review", "awaiting_approval", "draft", "in_progress", "scheduled"].includes(s))
+  if (["pending", "in_review", "awaiting_approval", "draft", "in_progress"].includes(s))
     return "warning";
+  if (s === "scheduled") return "info";
   if (["rejected", "disabled", "cancelled", "expired", "unavailable", "error"].includes(s))
     return "danger";
   if (["approved_global", "central", "global"].includes(s)) return "accent";
