@@ -158,7 +158,7 @@ function Session({ path }: { path: string }) {
         <Card className="stack gap-2">
           <span className="muted text-sm">{heading}</span>
           <h2 style={{ margin: 0 }}>{t("practice.done")}</h2>
-          <p style={{ margin: 0, fontSize: "var(--text-xl)", fontWeight: 700 }}>{t("practice.rightOf", { right: session.right, total: session.total })}</p>
+          <p style={{ margin: 0, fontSize: "var(--text-xl)", fontWeight: 600 }}>{t("practice.rightOf", { right: session.right, total: session.total })}</p>
           {wrong.length === 0 && <p style={{ margin: 0 }}>{t("practice.allRight")}</p>}
           <div className="row gap-2 wrap">
             <Link href={`/student/practice?course=${session.course_id}`} className="btn btn-primary">{t("practice.new")}</Link>

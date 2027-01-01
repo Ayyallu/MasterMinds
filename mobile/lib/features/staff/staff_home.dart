@@ -73,7 +73,7 @@ class _StaffHomeState extends ConsumerState<StaffHome> {
           onRefresh: _refresh,
           children: [
             PageHeading(
-              context.tr('admin.welcome', {'v': widget.session.me.fullName.split(' ').first}),
+              context.tr(widget.session.isAdmin ? 'admin.collegeTitle' : 'admin.facultyTitle'),
               large: true,
             ),
             Text(_role(context, widget.session, isHod: data?.isHod ?? false), style: mutedText(context)),
@@ -169,33 +169,36 @@ String _role(BuildContext context, SignedInStaff session, {required bool isHod})
       : 'adminUsers.faculty',
 );
 
-/// Two numbers beside each other, or one when the text is large.
+/// One strip of numbers: two beside each other, or one when the text is large.
 class NumberTiles extends StatelessWidget {
   const NumberTiles(this.tiles, {super.key});
   final List<(String, int, String)> tiles;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) {
-      final columns = MediaQuery.textScalerOf(context).scale(16) > 22 ? 1 : 2;
-      return Column(
-        spacing: 12,
+  Widget build(BuildContext context) {
+    final columns = MediaQuery.textScalerOf(context).scale(16) > 22 ? 1 : 2;
+    return Card(
+      child: Column(
         children: [
-          for (var i = 0; i < tiles.length; i += columns)
+          for (var i = 0; i < tiles.length; i += columns) ...[
+            if (i > 0) const Divider(height: 1),
             IntrinsicHeight(
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 12,
                 children: [
-                  for (var j = i; j < i + columns; j++)
-                    Expanded(child: j < tiles.length ? _Tile(tiles[j]) : const SizedBox.shrink()),
+                  // A last one without a neighbour has the whole row.
+                  for (var j = i; j < i + columns && j < tiles.length; j++) ...[
+                    if (j > i) const VerticalDivider(width: 1),
+                    Expanded(child: _Tile(tiles[j])),
+                  ],
                 ],
               ),
             ),
+          ],
         ],
-      );
-    },
-  );
+      ),
+    );
+  }
 }
 
 class _Tile extends StatelessWidget {
@@ -206,31 +209,28 @@ class _Tile extends StatelessWidget {
   Widget build(BuildContext context) {
     final (label, number, path) = tile;
     final theme = Theme.of(context);
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: Semantics(
-        button: true,
-        label: '$label: $number',
-        excludeSemantics: true,
+    return Semantics(
+      button: true,
+      label: '$label: $number',
+      excludeSemantics: true,
+      onTap: () => context.go(path),
+      child: InkWell(
         onTap: () => context.go(path),
-        child: InkWell(
-          onTap: () => context.go(path),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 4,
-              children: [
-                Text(
-                  '$number',
-                  style: theme.textTheme.headlineSmall?.copyWith(
-                    color: number > 0 ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 4,
+            children: [
+              Text(
+                '$number',
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  color: number > 0 ? null : theme.colorScheme.onSurfaceVariant,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
-                Text(label, style: mutedText(context)),
-              ],
-            ),
+              ),
+              Text(label, style: mutedText(context)),
+            ],
           ),
         ),
       ),

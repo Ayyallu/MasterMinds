@@ -47,7 +47,7 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <AuthLayout eyebrow={tr("resetPassword.accountHelp")} title={tr("resetPassword.setYourPassword")} subtitle={tr("resetPassword.chooseANewPasswordFor")}>
+    <AuthLayout title={tr("resetPassword.setYourPassword")} subtitle={tr("resetPassword.chooseANewPasswordFor")}>
       {done ? (
         <div className="stack gap-4">
           <Alert tone="success">{tr("resetPassword.yourPasswordIsSetYou")}</Alert>

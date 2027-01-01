@@ -192,7 +192,7 @@ void main() {
     await tapOn(tester, _inDialog('Save'));
     final body = app.api.bodyOf('PUT $_students/1');
     expect((body['section_id'], body['current_semester'], body['roll_number']), (4, 5, '21CS001'));
-    expect(find.textContaining('Still registered in 2 course offering(s)'), findsOneWidget);
+    expect(find.textContaining('Still registered in 2 course offerings'), findsOneWidget);
     expect(find.textContaining('Register new section students'), findsOneWidget);
   });
 

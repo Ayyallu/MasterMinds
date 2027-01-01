@@ -123,7 +123,7 @@ export function MfaCard({ enabled: initiallyEnabled, onEnabled }: { enabled: boo
 
   return (
     <Card pad={false}>
-      <CardHeader title={tr("mfaSetup.multiFactorAuthentication")} action={<Icon.Shield size={18} />} />
+      <CardHeader title={tr("mfaSetup.multiFactorAuthentication")} />
       <div className="card-pad stack gap-4">
         {codes ? (
           <RecoveryCodes

@@ -48,7 +48,7 @@ export type BatchRow = {
 };
 
 const msg = (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback);
-const none = <span className="faint">—</span>;
+const none = <span className="faint">-</span>;
 
 export function BatchesPanel({ institutionId }: { institutionId: number }) {
   const base = `/institutions/${institutionId}`;
@@ -129,8 +129,8 @@ export function BatchesPanel({ institutionId }: { institutionId: number }) {
         { method: "POST", body: { from_semester: promoting.current_semester ?? 1 } },
       );
       toast.push(
-        `${promoting.name} is now in semester ${res.to_semester}. ${res.promoted} student(s) moved` +
-          (res.not_moved ? `, ${res.not_moved} kept their semester.` : "."),
+        tr("cohorts.promoted", { name: promoting.name, to: res.to_semester, n: res.promoted }) +
+          (res.not_moved ? ` ${tr("cohorts.keptSemester", { n: res.not_moved })}` : ""),
         "success",
       );
       await batches.reload();
@@ -776,9 +776,9 @@ export function StudentRecords({ institutionId, initialQuery = "" }: { instituti
           {result && (
             <>
               <div className="grid grid-stats">
-                <Stat label={tr("cohorts.newStudents")} value={result.created} icon={<Icon.User size={18} />} />
-                <Stat label={tr("cohorts.updated")} value={result.updated} icon={<Icon.CheckCircle size={18} />} />
-                <Stat label={tr("cohorts.rowsWithErrors")} value={result.error_rows} icon={<Icon.AlertCircle size={18} />} />
+                <Stat label={tr("cohorts.newStudents")} value={result.created} />
+                <Stat label={tr("cohorts.updated")} value={result.updated} />
+                <Stat label={tr("cohorts.rowsWithErrors")} value={result.error_rows} />
               </div>
               {result.committed && <Alert tone="success">{tr("cohorts.importSaved", { import_id: result.import_id })}</Alert>}
               {!result.committed && result.error_rows > 0 && (

@@ -181,7 +181,7 @@ void main() {
       },
     );
     await tapOn(tester, find.text('Try again'));
-    expect(_inDialog('Left the exam tab 2 time(s), 1 min 15 s in total. Devices used: 1.'), findsOneWidget);
+    expect(_inDialog('Left the exam tab 2 times, 1 min 15 s in total. Devices used: 1.'), findsOneWidget);
     expect(_inDialog('203.0.113.5 · MasterMinds app'), findsOneWidget);
     expect(_inDialog('Left the exam tab: 1 min 10 s'), findsOneWidget);
     expect(_inDialog('Submitted'), findsOneWidget);

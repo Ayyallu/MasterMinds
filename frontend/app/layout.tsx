@@ -11,7 +11,7 @@ import "./globals.css";
 const FONT_VARIABLES = [inter, interExt, interGreek, display, displayExt].map((f) => f.variable).join(" ");
 
 export const metadata: Metadata = {
-  title: "MasterMinds — Online Exam Platform",
+  title: "MasterMinds: online exams for colleges",
   description:
     "A secure online examination platform for colleges and universities.",
 };

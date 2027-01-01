@@ -263,7 +263,7 @@ void main() {
     await tapOn(tester, find.text('Choose a file'));
     await tapOn(tester, find.text('Check file'));
     expect(app.api.bodyOf('POST $path'), {'csv_text': 'full_name,email\n', 'commit': false, 'kind': 'staff'});
-    await tapOn(tester, find.text('Import 2 valid row(s)'));
+    await tapOn(tester, find.text('Import 2 valid rows'));
     expect(app.api.bodyOf('POST $path')['commit'], isTrue);
     await scrollTo(tester, find.textContaining('did not get a set-password email'));
     await scrollTo(tester, find.textContaining('This email belongs to a student'));

@@ -39,12 +39,6 @@
 .exam-timer.danger {
   background: var(--danger-50);
   color: var(--danger-700);
-  animation: pulse 1.4s ease infinite;
-}
-@keyframes pulse {
-  50% {
-    opacity: 0.7;
-  }
 }
 
 .exam-body {
@@ -72,7 +66,8 @@
   place-items: center;
   border: 1px solid var(--border-strong);
   background: var(--bg-surface);
-  border-radius: var(--r-md);
+  /* The bubbles of an answer sheet. */
+  border-radius: 50%;
   font-weight: 600;
   font-size: var(--text-sm);
   cursor: pointer;
@@ -111,7 +106,7 @@
 .exam-option.selected {
   border-color: var(--brand-500);
   background: var(--fill-brand-soft);
-  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15);
+  box-shadow: inset 0 0 0 1px var(--brand-500);
 }
 .exam-option input {
   margin-top: 2px;
@@ -136,8 +131,8 @@
 .palette-btn.flagged::after {
   content: "";
   position: absolute;
-  top: 3px;
-  inset-inline-end: 3px;
+  top: 0;
+  inset-inline-end: 0;
   width: 8px;
   height: 8px;
   border-radius: 50%;
@@ -153,7 +148,7 @@
   position: relative;
   width: 16px;
   height: 16px;
-  border-radius: 4px;
+  border-radius: 50%;
   border: 1px solid var(--border-strong);
   background: var(--bg-surface);
 }
@@ -179,7 +174,7 @@
   gap: var(--s-1);
   min-height: 44px;
   padding: 0 var(--s-3);
-  border-radius: var(--r-full);
+  border-radius: var(--r-sm);
   border: 1px solid var(--border-strong);
   background: var(--bg-surface);
   color: var(--text);

@@ -17,7 +17,11 @@ introduce raw colours, spacing or one-off controls.
 - **Floating bars** (sidebar, top bars, exam header and bottom bar) use `--bg-glass`; cards, tables, forms and dialogs are solid. Never put one bar inside another.
 - Weights 400 to 600. Labels, table headers and group titles are in sentence case. Short texts end without a full stop.
 - A page title names the page, not the person. States are a bubble and a word; `Badge` without `dot` is a small tag for a value.
-- Figures sit in one strip (`.dash-tiles`); a zero is quieter. Links to other pages are rows (`.link-row`), buttons are for actions.
+- Figures sit in one strip (`.dash-tiles`, `.grid-stats`); a zero is quieter. Links to other pages are rows (`.link-row`), buttons are for actions.
+- Small facts about a thing (type, marks, version) are one line of text (`.meta`), not a row of coloured tags. Nothing stands above a page title.
+- Options of a question are letters in bubbles (`.answer-list`); the filled one is the answer.
+- **Buttons:** indigo is the main step; ink (`success`) is a step that is final for somebody else, such as approving or submitting; the solid red one is only in the dialog that asks. In lists, deleting is red text. More than three actions in a row go into `MoreMenu`.
+- No long dashes in texts, and plural blocks instead of "(s)".
 - Urdu: no letter spacing (`globals.css` turns it off for `dir="rtl"`) and more line height in large titles.
 - `components/ExamPreview.tsx` is a still of the exam screen on the landing and account pages. Change it when the real screen (`ExamScreen.tsx`) changes.
 - Entrance animations use `backwards` fill and end at `transform: none`. A transform left on a page section traps `position: fixed`, which used to cut dialogs off.
@@ -29,7 +33,7 @@ introduce raw colours, spacing or one-off controls.
 - Text tokens are chosen for at least 4.5:1 contrast on `--bg-surface` and `--bg-app` in both themes. Brand colours used as text (`--brand-600/700`, `--indigo-600`, `--accent`) switch to light indigo in dark mode.
 
 ## Components (`frontend/components/ui.tsx`)
-Button, Card/CardHeader, Field/Input/Select/Textarea, Table, Tabs, Dialog/ConfirmDialog, Toast (`useToast`), Badge/StatusBadge, Alert, EmptyState, ErrorState, LoadingState/Spinner, PageHeader, Stat, AsyncView/useAsync. Shells: `AppShell` (staff), `StudentShell` (students), `AuthLayout` (sign-in and account pages).
+Button, Card/CardHeader, Field/Input/Select/Textarea, Table, Tabs, Dialog/ConfirmDialog (drawn in `body`, so a table or bar never cuts one off), MoreMenu, Toast (`useToast`), Badge/StatusBadge, Alert, EmptyState, ErrorState, LoadingState/Spinner, PageHeader, Stat, AsyncView/useAsync. `QuestionCard` takes its buttons as `footer`. Shells: `AppShell` (staff), `StudentShell` (students), `AuthLayout` (sign-in and account pages).
 
 ## College branding
 The college logo and name appear in the header of both shells (`InstitutionChip`). On phones the type/code line, the product name, the user name and the Sign out label are hidden so the logo and name still fit. The sign-in page shows the college card (US-48).
@@ -42,6 +46,7 @@ The college logo and name appear in the header of both shells (`InstitutionChip`
 
 ## Mobile app
 - `mobile/lib/core/theme.dart` holds the same colours as a Material theme; screens take colours and text styles from it, never raw values.
-- Standard Material parts with solid white (dark: navy) cards, a hairline border and 16 px corners; no glass, no tinted dialogs. The system's own font.
-- Shared parts in `mobile/lib/core/widgets.dart`: `BrandMark`, `StatusPill` (the word carries the meaning, not the colour), `IconLine`, `Notice`. One filled button per card.
+- Standard Material parts with solid white (dark: near black) cards, a hairline border and 16 px corners; no glass, no tinted dialogs. The system's own font.
+- Shared parts in `mobile/lib/core/widgets.dart`: `BrandMark`, `StatusPill` (bubble and word, filled while it is live), `AnswerBubble`, `LinkCard` (pages to go to), `IconLine`, `Notice`. One filled button per card; `inkButton` for submitting an exam.
+- The same mark is drawn in `BrandMark`, the launcher icons, `ic_reminder.xml` and the start screens (`ic_brand.xml`, `LaunchImage`). Change them together.
 - Check new screens in light, dark, Urdu and with the largest text on a 360 dp phone.

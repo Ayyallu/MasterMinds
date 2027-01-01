@@ -169,18 +169,22 @@ export function ExamQuestionPicker({
           <div className="stack gap-4" aria-busy={loading} style={loading ? { opacity: 0.6 } : undefined}>
             <p className="muted text-sm" style={{ margin: 0 }}>{tr("examChoice.found", { n: found.total })}</p>
             {found.questions.map((q) => (
-              <div key={q.version_id} className="stack gap-2">
-                <QuestionCard q={q} selectable selected={ids.has(q.question_id)} onToggle={() => toggle(q)} />
-                {(q.shared || !q.course_id || (q.used_in?.length ?? 0) > 0) && (
-                  <div className="row gap-2 wrap">
+              <QuestionCard
+                key={q.version_id}
+                q={q}
+                selectable
+                selected={ids.has(q.question_id)}
+                onToggle={() => toggle(q)}
+                footer={(q.shared || !q.course_id || (q.used_in?.length ?? 0) > 0) && (
+                  <>
                     {q.shared && <Badge tone="neutral">{tr("examChoice.shared")}</Badge>}
                     {!q.shared && !q.course_id && <Badge tone="warning">{tr("setCourse.none")}</Badge>}
                     {q.used_in && q.used_in.length > 0 && (
                       <span className="muted text-sm">{tr("examChoice.usedIn", { titles: q.used_in.slice(0, 3).join(", ") })}{q.used_in.length > 3 ? ` +${q.used_in.length - 3}` : ""}</span>
                     )}
-                  </div>
+                  </>
                 )}
-              </div>
+              />
             ))}
             {pages > 1 && (
               <nav className="row gap-3 between" aria-label={tr("examChoice.pages")}>

@@ -89,7 +89,7 @@ void main() {
         'password': 'right-password',
       });
       expect(app.api.to('GET /auth/me').single.headers['Authorization'], 'Bearer access-1');
-      expect(find.text('Welcome, Test'), findsOneWidget);
+      expect(find.text('Your exams'), findsOneWidget);
       expect(find.text('ABC College'), findsOneWidget);
       expect(app.tokens.value?.access, 'access-1');
       expect(app.tokens.value?.refresh, 'refresh-1');
@@ -126,7 +126,7 @@ void main() {
       expect(_search, findsNothing);
       await _signIn(tester, 'student@example.edu', 'pw');
       expect(app.api.bodyOf('POST /auth/login'), {'email': 'student@example.edu', 'password': 'pw'});
-      expect(find.text('Welcome, Test'), findsOneWidget);
+      expect(find.text('Your exams'), findsOneWidget);
       expect(app.settings.lastCollege, isNull);
     });
 
@@ -248,7 +248,7 @@ void main() {
     testWidgets('goes straight to the home screen', (tester) async {
       final app = TestApp()..tokens.value = const Tokens(access: 'a', refresh: 'r');
       await app.start(tester);
-      expect(find.text('Welcome, Test'), findsOneWidget);
+      expect(find.text('Your exams'), findsOneWidget);
     });
 
     testWidgets('an ended session asks to sign in again', (tester) async {
@@ -269,7 +269,7 @@ void main() {
       app.api.offline = false;
       await tester.tap(find.text(tr('app.retry')));
       await tester.pumpAndSettle();
-      expect(find.text('Welcome, Test'), findsOneWidget);
+      expect(find.text('Your exams'), findsOneWidget);
     });
 
     testWidgets('a new installation does not reuse an old session', (tester) async {
@@ -333,7 +333,7 @@ void main() {
       await tester.tap(find.text('ABC College'));
       await tester.pumpAndSettle();
       await _signIn(tester, '23CS001', 'pw');
-      expect(find.text('Welcome, Test'), findsOneWidget);
+      expect(find.text('Your exams'), findsOneWidget);
     });
   });
 }

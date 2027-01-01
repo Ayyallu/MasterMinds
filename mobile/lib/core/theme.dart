@@ -1,35 +1,51 @@
 import 'package:material_ui/material_ui.dart';
 
+/// The one filled colour, the same in both themes.
+const brandFill = Color(0xFF4F46E5);
+
+/// A step that is final, such as submitting an exam: ink instead of indigo.
+ButtonStyle inkButton(BuildContext context) {
+  final scheme = Theme.of(context).colorScheme;
+  return FilledButton.styleFrom(backgroundColor: scheme.onSurface, foregroundColor: scheme.surface);
+}
+
 /// The website's design tokens (`frontend/app/globals.css`) as a Material
 /// theme. Text colours keep at least 4.5:1 contrast in both themes.
 ThemeData appTheme(Brightness brightness) {
   final dark = brightness == Brightness.dark;
-  final scheme = ColorScheme.fromSeed(seedColor: const Color(0xFF4F46E5), brightness: brightness).copyWith(
-    primary: dark ? const Color(0xFFA5B4FC) : const Color(0xFF4F46E5),
+  final soft = dark ? const Color(0xFF2A2C40) : const Color(0xFFEEEEFB);
+  final onSoft = dark ? const Color(0xFFC7D2FE) : const Color(0xFF3730A3);
+  final scheme = ColorScheme.fromSeed(seedColor: brandFill, brightness: brightness).copyWith(
+    primary: dark ? const Color(0xFFA5B4FC) : brandFill,
     onPrimary: dark ? const Color(0xFF0B1020) : Colors.white,
-    surface: dark ? const Color(0xFF12172A) : Colors.white,
-    onSurface: dark ? const Color(0xFFF2F4FB) : const Color(0xFF0F1728),
-    onSurfaceVariant: dark ? const Color(0xFFA3ACC4) : const Color(0xFF5B6478),
+    surface: dark ? const Color(0xFF18191D) : Colors.white,
+    onSurface: dark ? const Color(0xFFF3F3F6) : const Color(0xFF16171C),
+    onSurfaceVariant: dark ? const Color(0xFFA9ABB6) : const Color(0xFF5F616C),
+    // Messages at the bottom of the screen.
+    inverseSurface: dark ? const Color(0xFFE6E7EB) : const Color(0xFF24252C),
+    onInverseSurface: dark ? const Color(0xFF16171C) : Colors.white,
     // Dialogs, sheets and menus: plain surfaces without a tint.
-    surfaceContainerLowest: dark ? const Color(0xFF0A0D18) : Colors.white,
-    surfaceContainer: dark ? const Color(0xFF172038) : Colors.white,
-    surfaceContainerHigh: dark ? const Color(0xFF172038) : Colors.white,
-    surfaceContainerHighest: dark ? const Color(0xFF2A3553) : const Color(0xFFE9EDF5),
-    primaryContainer: dark ? const Color(0xFF232B52) : const Color(0xFFEEF0FF),
-    onPrimaryContainer: dark ? const Color(0xFFC7D2FE) : const Color(0xFF3730A3),
-    // The chosen half of the day in the time picker.
-    secondaryContainer: dark ? const Color(0xFF232B52) : const Color(0xFFEEF0FF),
-    onSecondaryContainer: dark ? const Color(0xFFC7D2FE) : const Color(0xFF3730A3),
-    tertiaryContainer: dark ? const Color(0xFF232B52) : const Color(0xFFEEF0FF),
-    onTertiaryContainer: dark ? const Color(0xFFC7D2FE) : const Color(0xFF3730A3),
-    surfaceContainerLow: dark ? const Color(0xFF172038) : const Color(0xFFF5F7FB),
-    outline: dark ? const Color(0xFF8992AD) : const Color(0xFF7A8499),
-    outlineVariant: dark ? const Color(0xFF2A3553) : const Color(0xFFE0E5EE),
+    surfaceContainerLowest: dark ? const Color(0xFF101114) : Colors.white,
+    surfaceContainer: dark ? const Color(0xFF1D1E23) : Colors.white,
+    surfaceContainerHigh: dark ? const Color(0xFF1D1E23) : Colors.white,
+    surfaceContainerHighest: dark ? const Color(0xFF2C2D34) : const Color(0xFFE8E8EC),
+    primaryContainer: soft,
+    onPrimaryContainer: onSoft,
+    // The chosen half of the day in the time picker, a tonal button, a chosen chip.
+    secondaryContainer: soft,
+    onSecondaryContainer: onSoft,
+    tertiaryContainer: soft,
+    onTertiaryContainer: onSoft,
+    // Something to notice that is not an error.
+    tertiary: dark ? const Color(0xFFFEC84B) : const Color(0xFFB54708),
+    surfaceContainerLow: dark ? const Color(0xFF25262C) : const Color(0xFFEFEFF2),
+    outline: dark ? const Color(0xFF9093A0) : const Color(0xFF858793),
+    outlineVariant: dark ? const Color(0xFF2C2D34) : const Color(0xFFE1E1E6),
     error: dark ? const Color(0xFFFDA29B) : const Color(0xFFB42318),
-    errorContainer: dark ? const Color(0xFF3A1D27) : const Color(0xFFFEF3F2),
+    errorContainer: dark ? const Color(0xFF38201F) : const Color(0xFFFEF3F2),
     onErrorContainer: dark ? const Color(0xFFFDA29B) : const Color(0xFFB42318),
   );
-  final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(12));
+  final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(10));
   const touch = Size(48, 48);
   final base = ThemeData(colorScheme: scheme);
   TextStyle? strong(TextStyle? style, [double? spacing]) =>
@@ -67,31 +83,38 @@ ThemeData appTheme(Brightness brightness) {
       ),
     ),
     dialogTheme: DialogThemeData(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       titleTextStyle: strong(text.titleLarge?.copyWith(fontSize: 20, color: scheme.onSurface), -0.2),
     ),
     snackBarTheme: SnackBarThemeData(behavior: SnackBarBehavior.floating, shape: shape),
-    scaffoldBackgroundColor: dark ? const Color(0xFF0A0D18) : const Color(0xFFF3F4F9),
+    scaffoldBackgroundColor: dark ? const Color(0xFF101114) : const Color(0xFFF5F5F7),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: scheme.surface,
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
       // Strong enough to be seen as a field (3:1).
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         borderSide: BorderSide(color: scheme.outline),
       ),
     ),
     filledButtonTheme: FilledButtonThemeData(
-      style: FilledButton.styleFrom(minimumSize: const Size(48, 52), shape: shape),
+      style: FilledButton.styleFrom(
+        minimumSize: const Size(48, 52),
+        shape: shape,
+        backgroundColor: brandFill,
+        foregroundColor: Colors.white,
+      ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         minimumSize: touch,
         shape: shape,
-        side: BorderSide(color: scheme.outline),
+        foregroundColor: scheme.onSurface,
+        side: BorderSide(color: scheme.outline.withValues(alpha: 0.55)),
       ),
     ),
+    segmentedButtonTheme: SegmentedButtonThemeData(style: SegmentedButton.styleFrom(shape: shape)),
     textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(minimumSize: touch)),
   );
 }

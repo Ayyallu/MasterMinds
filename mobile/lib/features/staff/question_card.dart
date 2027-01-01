@@ -18,7 +18,6 @@ class QuestionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final q = question;
-    final scheme = Theme.of(context).colorScheme;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -30,13 +29,13 @@ class QuestionCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
+                    spacing: 14,
+                    runSpacing: 6,
                     children: [
                       StatusPill(questionStatusText(context, q.status)),
-                      if (q.retired) StatusPill(context.tr('retireQuestion.retiredBadge')),
-                      if (q.practice) StatusPill(context.tr('practice.allowedInPractice')),
-                      if (q.byAi) StatusPill(context.tr('questionView.ai')),
+                      if (q.retired) StatusPill(context.tr('retireQuestion.retiredBadge'), bubble: false),
+                      if (q.practice) StatusPill(context.tr('practice.allowedInPractice'), bubble: false),
+                      if (q.byAi) StatusPill(context.tr('questionView.ai'), bubble: false),
                     ],
                   ),
                 ),
@@ -50,41 +49,29 @@ class QuestionCard extends StatelessWidget {
               ),
             MathText(q.text, style: Theme.of(context).textTheme.bodyLarge),
             if (q.image case final image?) QuestionImageView(image),
-            for (final option in q.options)
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: option.correct ? scheme.primaryContainer : null,
-                  border: Border.all(color: option.correct ? scheme.primary : scheme.outlineVariant),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 8,
-                    children: [
-                      if (option.correct)
-                        Icon(
-                          Icons.check_circle,
-                          size: 20,
-                          color: scheme.primary,
-                          semanticLabel: context.tr('app.correctAnswer'),
-                        )
-                      else
-                        const SizedBox(width: 20),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          spacing: 8,
-                          children: [
-                            MathText(option.text),
-                            if (option.image case final image?) QuestionImageView(image, maxHeight: 200),
-                          ],
-                        ),
-                      ),
-                    ],
+            for (final (i, option) in q.options.indexed)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 12,
+                children: [
+                  Semantics(
+                    label: option.correct ? context.tr('app.correctAnswer') : null,
+                    child: AnswerBubble(i, filled: option.correct),
                   ),
-                ),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 8,
+                        children: [
+                          MathText(option.text),
+                          if (option.image case final image?) QuestionImageView(image, maxHeight: 200),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
             if (q.answer case final answer?)
               Text(

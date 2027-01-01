@@ -85,7 +85,7 @@ function SuperAdminsCard({ meId }: { meId: number }) {
                   <div className="muted text-xs">{r.email}</div>
                 </td>
                 <td>{r.mfa_enabled ? <Badge tone="success">{tr("adminSettings.on")}</Badge> : <Badge tone="warning">{tr("adminSettings.notSetUp")}</Badge>}</td>
-                <td>{r.mfa_enabled ? r.recovery_codes_left : "—"}</td>
+                <td>{r.mfa_enabled ? r.recovery_codes_left : "-"}</td>
                 <td>
                   {r.id !== meId && r.mfa_enabled && (
                     <Button size="sm" variant="secondary" onClick={() => { setReason(""); setError(null); setTarget(r); }}>

@@ -1,11 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The small sign of a notification: Android uses only its shape. -->
+<!-- The small sign of a notification: Android uses only its shape.
+     Four answer bubbles, one filled, as in the app's icon. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
     <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2"
+        android:pathData="M3.5,7a3.5,3.5 0,1 0,7 0a3.5,3.5 0,1 0,-7 0z M3.5,17a3.5,3.5 0,1 0,7 0a3.5,3.5 0,1 0,-7 0z M13.5,17a3.5,3.5 0,1 0,7 0a3.5,3.5 0,1 0,-7 0z" />
+    <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M12,3 L1,9 L12,15 L21,10.1 L21,17 L23,17 L23,9 Z M5,13.2 L5,17.2 L12,21 L19,17.2 L19,13.2 L12,17 Z" />
+        android:pathData="M12.5,7a4.5,4.5 0,1 0,9 0a4.5,4.5 0,1 0,-9 0z" />
 </vector>

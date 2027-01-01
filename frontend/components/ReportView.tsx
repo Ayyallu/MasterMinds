@@ -82,13 +82,12 @@ export function ReportView({
     <div className="stack gap-6">
       {report.exam_title && <h2 style={{ margin: 0 }}>{report.exam_title}</h2>}
       <div className="grid grid-stats">
-        <Stat label={tr("reportView.participants")} value={report.participants} icon={<Icon.Users size={18} />} />
-        <Stat label={tr("reportView.completed")} value={report.completed} icon={<Icon.ClipboardCheck size={18} />} foot={tr("reportView.completion", { completionRate })} />
+        <Stat label={tr("reportView.participants")} value={report.participants} />
+        <Stat label={tr("reportView.completed")} value={report.completed} foot={tr("reportView.completion", { completionRate })} />
         {report.absentees && (
           <Stat
             label={report.held ? tr("reportView.absent") : tr("reportView.notStarted")}
             value={report.absentees.length}
-            icon={<Icon.Users size={18} />}
             foot={tr("reportView.ofExpected", { n: report.expected ?? report.participants })}
           />
         )}
@@ -96,17 +95,16 @@ export function ReportView({
           <Stat
             label={tr("descriptive.needsMarking")}
             value={report.needs_marking ?? 0}
-            icon={<Icon.ClipboardCheck size={18} />}
             foot={tr("descriptive.answersToMark")}
           />
         )}
-        <Stat label={tr("reportView.averageScore")} value={average != null ? `${average}%` : "—"} icon={<Icon.Chart size={18} />} foot={tr("reportView.scored", { length: scored.length })} />
+        <Stat label={tr("reportView.averageScore")} value={average != null ? `${average}%` : "-"} foot={tr("reportView.scored", { length: scored.length })} />
       </div>
 
       <Card>
         <div className="row between" style={{ marginBottom: "var(--s-4)" }}>
           <span className="card-title">{tr("reportView.scoreDistribution")}</span>
-          <Badge tone="accent">{tr("reportView.studentsPerBand")}</Badge>
+          <span className="muted text-sm">{tr("reportView.studentsPerBand")}</span>
         </div>
         {scored.length === 0 ? (
           <p className="muted text-sm">{tr("reportView.noScoredAttemptsToChart")}</p>
@@ -166,13 +164,13 @@ export function ReportView({
               return (
                 <tr key={`${r.student_user_id}-${r.attempt_no ?? i}`}>
                   <td className="strong">{r.student_name ?? tr("reportView.student2", { student_user_id: r.student_user_id })}</td>
-                  <td className="mono">{r.register_number ?? "—"}</td>
-                  <td className="tabular">{r.attempt_no ?? "—"}</td>
+                  <td className="mono">{r.register_number ?? "-"}</td>
+                  <td className="tabular">{r.attempt_no ?? "-"}</td>
                   <td>
                     <StatusBadge status={r.status} />
                   </td>
                   <td className="tabular" style={{ whiteSpace: "nowrap" }}>
-                    {r.awarded_marks ?? "—"}
+                    {r.awarded_marks ?? "-"}
                     {r.corrected && (
                       <span style={{ marginLeft: "var(--s-2)" }}>
                         <Badge tone="warning">{tr("reportView.corrected")}</Badge>
@@ -184,8 +182,8 @@ export function ReportView({
                       </span>
                     )}
                   </td>
-                  <td className="tabular">{r.total_marks ?? "—"}</td>
-                  <td className="tabular">{pct != null ? `${pct}%` : "—"}</td>
+                  <td className="tabular">{r.total_marks ?? "-"}</td>
+                  <td className="tabular">{pct != null ? `${pct}%` : "-"}</td>
                   {showIntegrity && (
                     <td>
                       {r.attempt_id != null && (
@@ -249,7 +247,7 @@ export function ReportView({
             {report.absentees.map((a) => (
               <tr key={a.student_user_id}>
                 <td className="strong">{a.student_name ?? tr("reportView.student2", { student_user_id: a.student_user_id })}</td>
-                <td className="mono">{a.register_number ?? "—"}</td>
+                <td className="mono">{a.register_number ?? "-"}</td>
               </tr>
             ))}
           </Table>

@@ -63,6 +63,7 @@ def _open(page: Page, api: FakeApi) -> None:
     page.add_init_script("localStorage.setItem('mm_access_token', 'automation-token');")
     page.route(f"{API_ORIGIN}/**", api.handle)
     page.goto(f"{BASE_URL}/admin/institutions")
+    page.get_by_role("button", name="More actions for ABC Engineering").click()
     page.get_by_role("link", name="Reset passwords of ABC Engineering").click()
     expect(page.get_by_role("heading", name="Reset the passwords of ABC Engineering")).to_be_visible()
 
@@ -107,3 +108,31 @@ def test_an_exam_blocks_students(page: Page) -> None:
     page.get_by_role("button", name="Check first").click()
     expect(page.get_by_text("Mid-semester maths, starts")).to_be_visible()
     expect(page.get_by_label("Authenticator code")).to_have_count(0)
+
+
+def test_more_menu_with_the_keyboard_and_dialog_above_the_page(page: Page) -> None:
+    api = FakeApi()
+    page.add_init_script("localStorage.setItem('mm_access_token', 'automation-token');")
+    page.route(f"{API_ORIGIN}/**", api.handle)
+    page.goto(f"{BASE_URL}/admin/institutions")
+    more = page.get_by_role("button", name="More actions for ABC Engineering")
+    item = page.get_by_role("button", name="Disable ABC Engineering")
+    expect(item).to_be_hidden()
+    more.focus()
+    page.keyboard.press("Enter")
+    expect(item).to_be_visible()
+    assert_accessible(page, "more menu")
+    page.keyboard.press("Escape")
+    expect(item).to_be_hidden()
+    expect(more).to_be_focused()
+
+    # Opened from inside a table, the dialog still covers the bar at the top.
+    more.click()
+    item.click()
+    expect(page.get_by_role("dialog")).to_be_visible()
+    on_top = page.evaluate("""() => {
+      const bar = document.querySelector('.topbar').getBoundingClientRect();
+      const hit = document.elementFromPoint(bar.left + bar.width / 2, bar.top + bar.height / 2);
+      return !hit.closest('.topbar');
+    }""")
+    assert on_top

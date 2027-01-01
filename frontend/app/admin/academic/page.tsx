@@ -79,12 +79,12 @@ function useOptions(institutionId: number, path: string, label: (r: CrudRow) => 
   };
 }
 
-const none = <span className="faint">—</span>;
+const none = <span className="faint">-</span>;
 
 function YearsTab({ institutionId }: { institutionId: number }) {
   const base = `/institutions/${institutionId}`;
   const years = useOptions(institutionId, "/academic-years");
-  const yearName = (id: unknown) => years.options.find((o) => o.value === id)?.label ?? "—";
+  const yearName = (id: unknown) => years.options.find((o) => o.value === id)?.label ?? "-";
 
   return (
     <div className="stack gap-4">
@@ -132,7 +132,7 @@ function YearsTab({ institutionId }: { institutionId: number }) {
 function StructureTab({ institutionId }: { institutionId: number }) {
   const base = `/institutions/${institutionId}`;
   const depts = useOptions(institutionId, "/departments");
-  const deptName = (id: unknown) => depts.options.find((o) => o.value === id)?.label ?? "—";
+  const deptName = (id: unknown) => depts.options.find((o) => o.value === id)?.label ?? "-";
 
   return (
     <div className="stack gap-4">
@@ -202,7 +202,7 @@ function GroupsTab({ institutionId }: { institutionId: number }) {
   const terms = useOptions(institutionId, "/terms");
   const courses = useOptions(institutionId, "/courses");
   const label = (opts: { value: number | string; label: string }[], id: unknown) =>
-    id ? opts.find((o) => o.value === id)?.label ?? "—" : none;
+    id ? opts.find((o) => o.value === id)?.label ?? "-" : none;
 
   return (
     <div className="grid crud-grid">

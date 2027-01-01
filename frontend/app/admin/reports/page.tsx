@@ -82,7 +82,7 @@ export default function PlatformReportsPage() {
                 <option value="">{institutionId ? (exams.data?.length ? tr("adminReports.selectAnExam") : tr("adminReports.noExams")) : tr("adminReports.chooseAnInstitutionFirst")}</option>
                 {(exams.data ?? []).map((ex) => (
                   <option key={ex.id} value={ex.id}>
-                    {ex.title}{ex.class_group_name ? ` — ${ex.class_group_name}` : ""}
+                    {ex.title}{ex.class_group_name ? ` · ${ex.class_group_name}` : ""}
                   </option>
                 ))}
               </Select>

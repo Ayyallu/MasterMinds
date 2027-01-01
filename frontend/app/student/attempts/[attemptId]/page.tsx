@@ -463,7 +463,7 @@ export default function StudentAttemptPage() {
     return (
       <main style={{ maxWidth: 560, margin: "8vh auto", padding: "0 var(--s-4)" }}>
         <Card className="stack gap-4" style={{ textAlign: "center" }}>
-          <span className="state-icon" style={{ margin: "0 auto", background: "var(--success-50)", color: "var(--success-500)", width: 56, height: 56 }}>
+          <span className="state-icon" style={{ margin: "0 auto", color: "var(--success-700)" }}>
             <Icon.CheckCircle size={28} />
           </span>
           <h1>{t("exam.submittedTitle")}</h1>

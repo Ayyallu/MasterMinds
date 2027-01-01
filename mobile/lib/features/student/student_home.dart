@@ -85,10 +85,7 @@ class _StudentHomeState extends ConsumerState<StudentHome> {
         child: PageList(
           onRefresh: _refresh,
           children: [
-            PageHeading(
-              context.tr('student.welcome', {'name': widget.session.me.fullName.split(' ').first}),
-              large: true,
-            ),
+            PageHeading(context.tr('student.homeTitle'), large: true),
             const UpdateNotice(),
             if (error != null && !state.isLoading) ...[
               Notice(error is ApiException ? error.message : context.tr('student.loadFailed')),
@@ -233,7 +230,7 @@ class _ChatCard extends StatelessWidget {
     title: context.tr('chat.title'),
     lines: [Text(context.tr('chat.card'), style: mutedText(context))],
     action: OutlinedButton.icon(
-      icon: const Icon(Icons.auto_awesome_outlined),
+      icon: const Icon(Icons.chat_bubble_outline),
       label: Text(context.tr('chat.openLink')),
       onPressed: () => context.go('/student/chat'),
     ),
@@ -261,35 +258,19 @@ class _StudyCard extends StatelessWidget {
   const _StudyCard();
 
   @override
-  Widget build(BuildContext context) => InfoCard(
+  Widget build(BuildContext context) => LinkCard(
     title: context.tr('study.title'),
-    lines: [Text(context.tr('study.card'), style: mutedText(context))],
-    action: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 8,
-      children: [
-        OutlinedButton.icon(
-          icon: const Icon(Icons.trending_up),
-          label: Text(context.tr('study.progress')),
-          onPressed: () => context.go('/student/progress'),
-        ),
-        OutlinedButton.icon(
-          icon: const Icon(Icons.edit_outlined),
-          label: Text(context.tr('study.practice')),
-          onPressed: () => context.go('/student/practice'),
-        ),
-        OutlinedButton.icon(
-          icon: const Icon(Icons.menu_book_outlined),
-          label: Text(context.tr('material.title')),
-          onPressed: () => context.go('/student/material'),
-        ),
-        OutlinedButton.icon(
-          icon: const Icon(Icons.workspace_premium_outlined),
-          label: Text(context.tr('certificate.title')),
-          onPressed: () => context.go('/student/certificates'),
-        ),
-      ],
-    ),
+    text: context.tr('study.card'),
+    links: [
+      (Icons.trending_up, context.tr('study.progress'), () => context.go('/student/progress')),
+      (Icons.edit_outlined, context.tr('study.practice'), () => context.go('/student/practice')),
+      (Icons.menu_book_outlined, context.tr('material.title'), () => context.go('/student/material')),
+      (
+        Icons.workspace_premium_outlined,
+        context.tr('certificate.title'),
+        () => context.go('/student/certificates'),
+      ),
+    ],
   );
 }
 

@@ -53,7 +53,7 @@ void main() {
       final app = await signIn(tester);
       await type(tester, 'Authenticator code', '123456');
       await tapOn(tester, find.byKey(const Key('sign-in')));
-      expect(find.text('Welcome, Root'), findsOneWidget);
+      expect(find.text('Platform overview'), findsOneWidget);
       expect(app.tokens.value, isNotNull);
     });
 
@@ -70,7 +70,7 @@ void main() {
         'password': 'synthetic-pass',
         'recovery_code': 'aaaa-bbbb',
       });
-      expect(find.text('Welcome, Root'), findsOneWidget);
+      expect(find.text('Platform overview'), findsOneWidget);
     });
 
     testWidgets('without a second factor only its set-up is open', (tester) async {
@@ -104,7 +104,7 @@ void main() {
       expect(tester.widget<FilledButton>(go).onPressed, isNull);
       await tapOn(tester, find.text('I have saved my recovery codes'));
       await tapOn(tester, go);
-      expect(find.text('Welcome, Root'), findsOneWidget);
+      expect(find.text('Platform overview'), findsOneWidget);
       expect(app.data.saved.values.join(), isNot(contains('code-1')));
     });
 

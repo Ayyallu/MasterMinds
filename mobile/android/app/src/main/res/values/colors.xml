@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="brand">#4F46E5</color>
+    <!-- The background of the app's pages, also while it starts. -->
+    <color name="page">#F5F5F7</color>
+</resources>

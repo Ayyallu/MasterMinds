@@ -83,7 +83,7 @@ export function CorrectScoreDialog({
     >
       <div className="stack gap-4">
         <p className="muted text-sm" style={{ margin: 0 }}>
-          {tr("scoreCorrection.currentScore")}{" "}<strong>{row.awarded_marks ?? "—"} / {total}</strong>{tr("scoreCorrection.theChangeIsRecordedIn")}
+          {tr("scoreCorrection.currentScore")}{" "}<strong>{row.awarded_marks ?? "-"} / {total}</strong>{tr("scoreCorrection.theChangeIsRecordedIn")}
         </p>
         <Field label={tr("scoreCorrection.newScore0", { total })}>
           <Input
@@ -139,7 +139,7 @@ export function ScoreHistoryDialog({
                 {h.previous_marks !== null ? `${h.previous_marks} → ` : ""}
                 <strong>{h.awarded_marks}</strong> / {h.total_marks}
               </td>
-              <td className="text-sm">{h.reason ?? <span className="muted">—</span>}</td>
+              <td className="text-sm">{h.reason ?? <span className="muted">-</span>}</td>
               <td className="text-sm">{h.by_name ?? <span className="muted">{tr("scoreCorrection.system")}</span>}</td>
             </tr>
           ))}

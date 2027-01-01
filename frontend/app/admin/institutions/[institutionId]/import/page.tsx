@@ -149,9 +149,9 @@ export default function CollegeImportPage() {
           <CardHeader title={report.committed ? tr("adminInstitutionsInstitutionIdImport.importSaved") : tr("adminInstitutionsInstitutionIdImport.previewNothingSavedYet")} />
           <div className="card-pad stack gap-4">
             <div className="grid grid-stats">
-              <Stat label={tr("adminInstitutionsInstitutionIdImport.new", { noun })} value={report.created} icon={<Icon.User size={18} />} />
-              <Stat label={tr("adminInstitutionsInstitutionIdImport.updated")} value={report.updated} icon={<Icon.CheckCircle size={18} />} />
-              <Stat label={tr("adminInstitutionsInstitutionIdImport.rejectedRows")} value={report.error_rows} icon={<Icon.AlertCircle size={18} />} />
+              <Stat label={tr("adminInstitutionsInstitutionIdImport.new", { noun })} value={report.created} />
+              <Stat label={tr("adminInstitutionsInstitutionIdImport.updated")} value={report.updated} />
+              <Stat label={tr("adminInstitutionsInstitutionIdImport.rejectedRows")} value={report.error_rows} />
             </div>
             {report.committed && report.kind === "staff" && report.emails_not_sent > 0 && (
               <Alert tone="warning">

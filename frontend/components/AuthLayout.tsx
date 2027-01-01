@@ -8,14 +8,11 @@ import { tr, useT } from "@/lib/i18n";
 
 /** Split layout for the public account pages: what the product does + form. */
 export function AuthLayout({
-  eyebrow,
   title,
   subtitle,
   children,
   footer,
 }: {
-  /** A short line above the title, where the title alone does not say enough. */
-  eyebrow?: string;
   title: ReactNode;
   subtitle?: ReactNode;
   children: ReactNode;
@@ -50,7 +47,6 @@ export function AuthLayout({
         >
           <div className="auth-panel">
             <div style={{ marginBottom: "var(--s-6)" }}>
-              {eyebrow && <span className="muted text-sm">{eyebrow}</span>}
               <h1>{title}</h1>
               {subtitle && (
                 <p className="muted" style={{ marginTop: "var(--s-2)" }}>

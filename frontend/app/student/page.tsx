@@ -152,7 +152,6 @@ export default function StudentHome() {
   if (!me && staffSession) {
     return (
       <AuthLayout
-        eyebrow={t("student.staffEyebrow")}
         title={t("student.staffTitle")}
         subtitle={t("student.staffSubtitle")}
       >

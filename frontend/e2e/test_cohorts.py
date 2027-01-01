@@ -98,7 +98,7 @@ def test_create_batch_with_sections_and_promote(page: Page) -> None:
     page.get_by_role("button", name="Promote 2023-27").click()
     expect(page.get_by_text("from semester 4 to semester 5")).to_be_visible()
     page.get_by_role("button", name="Promote", exact=True).click()
-    expect(page.get_by_text("2023-27 is now in semester 5. 2 student(s) moved.")).to_be_visible()
+    expect(page.get_by_text("2023-27 is now in semester 5. 2 students moved.")).to_be_visible()
     expect(row).to_contain_text("5 of 8")
 
 
@@ -111,7 +111,7 @@ def test_student_import_reports_errors_and_imports_valid_rows(page: Page) -> Non
         "roll_number,full_name,programme_code,batch,section\n23CS002,Bala,BTCSE,2023-27,A\n23CS003,Dev,BTCSE,2023-27,D\n")
     page.get_by_role("button", name="Check file").click()
     expect(page.get_by_text("Section D not found in batch 2023-27")).to_be_visible()
-    page.get_by_role("button", name="Import 1 valid row(s)").click()
+    page.get_by_role("button", name="Import 1 valid row").click()
     expect(page.get_by_text("Import #3 saved.")).to_be_visible()
     assert [b["commit"] for p, b in api.posts if p.endswith("/students/import")] == [False, True]
 
@@ -138,7 +138,7 @@ def test_add_and_edit_one_student(page: Page) -> None:
     page.get_by_label("Section", exact=True).select_option("21")
     page.get_by_label("Semester", exact=True).select_option("5")
     page.get_by_role("button", name="Save").click()
-    expect(page.get_by_text("Still registered in 1 course offering(s) of their old section.")).to_be_visible()
+    expect(page.get_by_text("Still registered in 1 course offering of their old section.")).to_be_visible()
     assert api.puts[-1]["section_id"] == 21 and api.puts[-1]["current_semester"] == 5
 
 

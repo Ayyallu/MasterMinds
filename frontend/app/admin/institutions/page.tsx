@@ -7,6 +7,7 @@ import { Icon } from "@/components/icons";
 import { InstitutionLogo, typeLabel, type InstitutionProfile } from "@/components/Institution";
 import { AddCollegeUserDialog } from "@/components/AddCollegeUser";
 import {
+  MoreMenu,
   AsyncView,
   Badge,
   Button,
@@ -115,11 +116,11 @@ export default function InstitutionsPage() {
                         </div>
                       </div>
                     </td>
-                    <td>{r.institution_type ? <Badge tone="accent">{typeLabel(r.institution_type)}</Badge> : <span className="faint">—</span>}</td>
+                    <td>{r.institution_type ? typeLabel(r.institution_type) : <span className="faint">-</span>}</td>
                     <td className="text-sm">
                       {r.city ? `${r.city}${r.state ? `, ${r.state}` : ""}` : <span className="faint">{tr("adminInstitutions.profileIncomplete")}</span>}
                     </td>
-                    <td className="text-sm muted break-any">{r.email ?? <span className="faint">—</span>}</td>
+                    <td className="text-sm muted break-any">{r.email ?? <span className="faint">-</span>}</td>
                     <td>
                       <StatusBadge status={r.status} />
                     </td>
@@ -131,20 +132,22 @@ export default function InstitutionsPage() {
                         <Button size="sm" variant="secondary" onClick={() => setAddingTo(r)} aria-label={tr("adminInstitutions.addUserTo", { name: r.name })}>
                           <Icon.Plus size={14} />{" "}{tr("adminInstitutions.addUser")}
                         </Button>
+                        <MoreMenu label={tr("adminInstitutions.moreActions", { name: r.name })}>
                         <Link href={`/admin/institutions/${r.id}/import`} className="btn btn-ghost btn-sm" aria-label={tr("adminInstitutions.importUsersInto", { name: r.name })}>
-                          <Icon.Upload size={14} />{" "}{tr("adminInstitutions.importUsers")}
+                          {tr("adminInstitutions.importUsers")}
                         </Link>
                         <Link href={`/admin/institutions/${r.id}/password-resets`} className="btn btn-ghost btn-sm" aria-label={tr("adminInstitutions.resetPasswordsOf", { name: r.name })}>
                           {tr("adminInstitutions.resetPasswords")}
                         </Link>
                         <Button
                           size="sm"
-                          variant={r.status === "active" ? "ghost" : "success"}
+                          variant="ghost"
                           onClick={() => setToggling(r)}
                           aria-label={r.status === "active" ? tr("adminInstitutions.disableName", { name: r.name }) : tr("adminInstitutions.enableName", { name: r.name })}
                         >
                           {r.status === "active" ? tr("adminInstitutions.disable") : tr("adminInstitutions.enable")}
                         </Button>
+                        </MoreMenu>
                       </div>
                     </td>
                   </tr>

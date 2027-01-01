@@ -18,6 +18,7 @@ import {
   type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
 } from "react";
+import { createPortal } from "react-dom";
 import { Icon } from "./icons";
 import { tr } from "@/lib/i18n";
 
@@ -102,20 +103,15 @@ export function CardHeader({ title, action }: { title: ReactNode; action?: React
 export function Stat({
   label,
   value,
-  icon,
   foot,
 }: {
   label: ReactNode;
   value: ReactNode;
-  icon?: ReactNode;
   foot?: ReactNode;
 }) {
   return (
     <div className="stat">
-      <div className="row between">
-        <span className="stat-label">{label}</span>
-        {icon && <span className="stat-icon">{icon}</span>}
-      </div>
+      <span className="stat-label">{label}</span>
       <span className="stat-value">{value}</span>
       {foot && <span className="stat-foot">{foot}</span>}
     </div>
@@ -239,7 +235,7 @@ export function ScrollBox({ className, children }: { className?: string; childre
     return () => watch.disconnect();
   }, []);
   return (
-    <div className={className} ref={ref} {...(scrolls ? { tabIndex: 0, role: "group", "aria-label": tr("ui.scrollTable") } : {})}>
+    <div className={className} ref={ref} {...(scrolls ? { "data-scrolls": "", tabIndex: 0, role: "group", "aria-label": tr("ui.scrollTable") } : {})}>
       {children}
     </div>
   );
@@ -259,6 +255,62 @@ export function Table({ columns, children }: { columns: ReactNode[]; children: R
         <tbody>{children}</tbody>
       </table>
     </ScrollBox>
+  );
+}
+
+/** The rarer actions of a row. The browser keeps an open popover above
+    everything, so the scrolling table does not cut it off. */
+export function MoreMenu({ label, children }: { label: string; children: ReactNode }) {
+  const id = useId();
+  const button = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const el = menu.current;
+    if (!el) return;
+    const onToggle = (e: Event) => setOpen((e as ToggleEvent).newState === "open");
+    el.addEventListener("toggle", onToggle);
+    return () => el.removeEventListener("toggle", onToggle);
+  }, []);
+  useEffect(() => {
+    if (!open) return;
+    // It would stay behind when the page moves.
+    const close = () => menu.current?.hidePopover();
+    window.addEventListener("scroll", close, { capture: true, once: true });
+    window.addEventListener("resize", close, { once: true });
+    return () => {
+      window.removeEventListener("scroll", close, { capture: true });
+      window.removeEventListener("resize", close);
+    };
+  }, [open]);
+  function place() {
+    const b = button.current?.getBoundingClientRect();
+    const el = menu.current;
+    if (!b || !el) return;
+    const rtl = document.documentElement.dir === "rtl";
+    el.style.left = `${Math.max(8, Math.min(rtl ? b.left : b.right - el.offsetWidth, window.innerWidth - el.offsetWidth - 8))}px`;
+    const below = b.bottom + 4;
+    el.style.top = `${below + el.offsetHeight > window.innerHeight - 8 ? Math.max(8, b.top - 4 - el.offsetHeight) : below}px`;
+  }
+  return (
+    <>
+      <button
+        ref={button}
+        type="button"
+        className="btn btn-ghost btn-icon btn-sm"
+        aria-label={label}
+        aria-expanded={open}
+        aria-controls={id}
+        popoverTarget={id}
+        // The browser opens it right after the click; place it before it is painted.
+        onClick={() => requestAnimationFrame(place)}
+      >
+        <Icon.More size={18} />
+      </button>
+      <div ref={menu} id={id} popover="auto" className="more-menu" onClick={() => menu.current?.hidePopover()}>
+        {children}
+      </div>
+    </>
   );
 }
 
@@ -353,7 +405,7 @@ export function ErrorState({ title = tr("ui.somethingWentWrong"), children, acti
 }) {
   return (
     <div className="state">
-      <span className="state-icon" style={{ background: "var(--danger-50)", color: "var(--danger-500)" }}>
+      <span className="state-icon" style={{ color: "var(--danger-700)" }}>
         <Icon.AlertTriangle size={24} />
       </span>
       <span className="state-title">{title}</span>
@@ -390,7 +442,9 @@ export function Dialog({
   }, [open, onClose]);
 
   if (!open) return null;
-  return (
+  // At the end of the page: inside a table or a sticky bar it would take over
+  // their text rules and lie below the header.
+  return createPortal(
     <div className="dialog-overlay" onMouseDown={onClose}>
       <div
         className={wide ? "dialog dialog-wide" : "dialog"}
@@ -412,7 +466,8 @@ export function Dialog({
           {actions && <div className="dialog-actions">{actions}</div>}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

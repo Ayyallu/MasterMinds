@@ -41,7 +41,6 @@ export default function RegisterInstitutionPage() {
 
   return (
     <AuthLayout
-      eyebrow={tr("registerInstitution.institutionRegistration")}
       title={tr("registerInstitution.registerYourCollegeOrUniversity")}
       subtitle={tr("registerInstitution.yourRequestIsReviewedBy")}
       footer={

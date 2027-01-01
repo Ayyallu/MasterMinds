@@ -44,7 +44,6 @@ export default function StudentRegistrationPage() {
 
   return (
     <AuthLayout
-      eyebrow={tr("studentRegister.studentRegistration")}
       title={tr("studentRegister.createYourStudentAccount")}
       subtitle={tr("studentRegister.useTheInstitutionCodeAnd")}
       footer={
