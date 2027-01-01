@@ -36,7 +36,6 @@ export default function ForgotPasswordPage() {
 
   return (
     <AuthLayout
-      eyebrow={tr("forgotPassword.accountHelp")}
       title={tr("forgotPassword.forgotYourPassword")}
       subtitle={tr("forgotPassword.enterTheEmailAddressYou")}
       footer={

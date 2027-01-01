@@ -599,7 +599,7 @@ void main() {
     expect(app.api.bodyOf('POST $_offering/registrations'), {
       'student_user_ids': [3],
     });
-    expect(find.text('1 new student(s) registered.'), findsOneWidget);
+    expect(find.text('1 new student registered.'), findsOneWidget);
     await more(tester, 'Drop');
     expect(find.text('Drop Asha Test from this course? Earlier exam results are kept.'), findsOneWidget);
     await tapOn(tester, inDialog('Drop'));

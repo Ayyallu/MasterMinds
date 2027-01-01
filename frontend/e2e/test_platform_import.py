@@ -49,6 +49,7 @@ def test_super_admin_previews_then_imports_staff(page: Page, tmp_path) -> None:
     page.add_init_script("localStorage.setItem('mm_access_token', 'automation-token');")
     page.route(f"{API_ORIGIN}/**", api.handle)
     page.goto(f"{BASE_URL}/admin/institutions")
+    page.get_by_role("button", name="More actions for ABC Engineering").click()
     page.get_by_role("link", name="Import users into ABC Engineering").click()
     expect(page.get_by_role("heading", name="Import users into ABC Engineering")).to_be_visible()
 
@@ -65,8 +66,8 @@ def test_super_admin_previews_then_imports_staff(page: Page, tmp_path) -> None:
     assert api.calls[-1] == {"kind": "staff", "csv_text": STAFF_CSV, "commit": False}
     assert_accessible(page, "college import preview")
 
-    page.get_by_role("button", name="Import 1 valid row(s)").click()
+    page.get_by_role("button", name="Import 1 valid row").click()
     expect(page.get_by_text("Import saved", exact=True)).to_be_visible()
-    expect(page.get_by_text("1 new staff member(s) did not get a set-password email")).to_be_visible()
+    expect(page.get_by_text("1 new staff member did not get a set-password email")).to_be_visible()
     assert api.calls[-1]["commit"] is True
-    expect(page.get_by_role("button", name="Import 1 valid row(s)")).to_be_disabled()
+    expect(page.get_by_role("button", name="Import 1 valid row")).to_be_disabled()

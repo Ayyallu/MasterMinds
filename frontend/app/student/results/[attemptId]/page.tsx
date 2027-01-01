@@ -51,7 +51,7 @@ export default function StudentResultPage() {
   return (
     <StudentShell right={right} maxWidth={820}>
       <div style={{ marginBottom: "var(--s-6)" }}>
-        <span className="badge badge-accent">{result?.practice ? t("result.practiceBadge") : t("result.badge")}</span>
+        {result?.practice && <Badge>{t("result.practiceBadge")}</Badge>}
         <h1 className="page-title" style={{ marginTop: "var(--s-3)" }}>
           {t("result.title")}
         </h1>
@@ -68,7 +68,7 @@ export default function StudentResultPage() {
                 {result.exam_title ?? t("result.exam")}
                 {result.attempt_no ? t("result.attemptN", { n: result.attempt_no }) : ""}
               </p>
-              <div style={{ fontSize: "var(--text-3xl)", fontWeight: 750, marginTop: "var(--s-2)" }}>
+              <div style={{ fontSize: "var(--text-3xl)", fontWeight: 600, marginTop: "var(--s-2)" }}>
                 {result.awarded_marks}
                 <span className="muted" style={{ fontSize: "var(--text-lg)", fontWeight: 500 }}>
                   {" "}
@@ -87,7 +87,7 @@ export default function StudentResultPage() {
                   background: `conic-gradient(var(--indigo-500) ${pct * 3.6}deg, var(--grey-150) 0deg)`,
                 }}
               >
-                <div style={{ width: 70, height: 70, borderRadius: "50%", background: "var(--bg-surface)", display: "grid", placeItems: "center", fontWeight: 750 }}>
+                <div style={{ width: 70, height: 70, borderRadius: "50%", background: "var(--bg-surface)", display: "grid", placeItems: "center", fontWeight: 600 }}>
                   {pct}%
                 </div>
               </div>

@@ -118,7 +118,7 @@ export default function LiveExamPage() {
         title={tr("live.title")}
         subtitle={live.title}
         actions={
-          <Link href={`/admin/exams/${examId}`} className="btn btn-ghost">
+          <Link href={`/admin/exams/${examId}`} className="btn btn-secondary">
             {tr("live.back")}
           </Link>
         }

@@ -55,7 +55,7 @@ type Option = { id: number; name: string; code?: string };
 type Member = { user_id: number; full_name: string; roles: string[]; status: string };
 
 const msg = (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback);
-const none = <span className="faint">—</span>;
+const none = <span className="faint">-</span>;
 
 export default function CoursesPage() {
   const me = useMe();

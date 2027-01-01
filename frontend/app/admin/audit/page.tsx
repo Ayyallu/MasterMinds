@@ -246,11 +246,11 @@ export default function AuditLogPage() {
                       )}
                     </td>
                     {platform && <td className="text-sm">{ev.institution_name ?? <span className="muted">{tr("adminAudit.platform")}</span>}</td>}
-                    <td className="mono text-xs">{ev.target ?? "—"}</td>
+                    <td className="mono text-xs">{ev.target ?? "-"}</td>
                     <td className="text-sm">
                       {ev.reason && <div>{ev.reason}</div>}
                       {detailText(ev.detail) && <div className="muted text-xs">{detailText(ev.detail)}</div>}
-                      {!ev.reason && !detailText(ev.detail) && <span className="muted">—</span>}
+                      {!ev.reason && !detailText(ev.detail) && <span className="muted">-</span>}
                     </td>
                   </tr>
                 ))}

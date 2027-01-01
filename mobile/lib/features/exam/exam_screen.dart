@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/strings.dart';
+import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../messages/messages.dart';
 import '../student/exam.dart' show showMarks;
@@ -629,6 +630,7 @@ class _BottomBar extends StatelessWidget {
                 Flexible(
                   child: FilledButton(
                     key: const Key('submit'),
+                    style: inkButton(context),
                     onPressed: state.canEdit ? onSubmit : null,
                     child: state.submitting
                         ? SizedBox.square(
@@ -644,6 +646,7 @@ class _BottomBar extends StatelessWidget {
               else
                 IconButton.filled(
                   tooltip: context.tr('exam.nextAria'),
+                  style: IconButton.styleFrom(backgroundColor: brandFill, foregroundColor: Colors.white),
                   icon: const Icon(Icons.arrow_forward),
                   onPressed: () => onGo(index + 1),
                 ),
@@ -695,10 +698,12 @@ class _QuestionList extends ConsumerWidget {
                     child: OutlinedButton(
                       key: Key('question-${i + 1}'),
                       style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(56, 48),
+                        // The bubbles of an answer sheet; wider with a flag or large text.
+                        shape: const StadiumBorder(),
+                        minimumSize: const Size(48, 48),
                         padding: const EdgeInsets.symmetric(horizontal: 8),
-                        backgroundColor: answered ? scheme.primary : null,
-                        foregroundColor: answered ? scheme.onPrimary : scheme.onSurface,
+                        backgroundColor: answered ? brandFill : null,
+                        foregroundColor: answered ? Colors.white : scheme.onSurface,
                         side: BorderSide(
                           color: i == current ? scheme.onSurface : scheme.outline,
                           width: i == current ? 2.5 : 1,
@@ -723,6 +728,7 @@ class _QuestionList extends ConsumerWidget {
             style: TextStyle(color: scheme.onSurfaceVariant),
           ),
           FilledButton(
+            style: inkButton(context),
             onPressed: state.canEdit ? () => Navigator.pop(context, -1) : null,
             child: Text(context.tr('exam.submitExam')),
           ),

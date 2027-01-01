@@ -364,7 +364,7 @@ export function GenerateForm({
 
   return (
     <Card pad={false}>
-      <CardHeader title={global ? tr("aiGenerate.generateGlobalCandidates") : tr("aiGenerate.generateCandidates")} action={<Icon.Sparkles size={18} />} />
+      <CardHeader title={global ? tr("aiGenerate.generateGlobalCandidates") : tr("aiGenerate.generateCandidates")} />
       <form className="card-pad stack gap-4" onSubmit={submit}>
         <div className="row gap-4 wrap">
           <label className="row gap-2 text-sm">
@@ -672,10 +672,10 @@ export function JobDetails({ job }: { job: Job }) {
   return (
       <div className="stack gap-4" style={{ paddingTop: "var(--s-3)" }}>
         <div className="grid grid-stats">
-          <Stat label={tr("aiGenerate.stored")} value={job.stored_count} icon={<Icon.CheckCircle size={18} />} />
-          <Stat label={tr("aiGenerate.duplicates")} value={job.duplicate_count} icon={<Icon.Layers size={18} />} />
-          <Stat label={tr("aiGenerate.rejected")} value={job.rejected_count} icon={<Icon.AlertCircle size={18} />} />
-          <Stat label={tr("aiGenerate.requested")} value={job.requested_count} icon={<Icon.Sparkles size={18} />} />
+          <Stat label={tr("aiGenerate.stored")} value={job.stored_count} />
+          <Stat label={tr("aiGenerate.duplicates")} value={job.duplicate_count} />
+          <Stat label={tr("aiGenerate.rejected")} value={job.rejected_count} />
+          <Stat label={tr("aiGenerate.requested")} value={job.requested_count} />
         </div>
         {job.breakdown && (Object.keys(job.breakdown.by_type).length > 1 || Object.keys(job.breakdown.by_difficulty).length > 1) && (
           <p className="text-sm" data-testid="job-breakdown">

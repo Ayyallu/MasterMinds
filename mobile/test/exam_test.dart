@@ -391,7 +391,7 @@ void main() {
       await tester.enterText(find.byKey(const Key('identifier')), '23CS002');
       await tester.enterText(find.byKey(const Key('password')), 'pw');
       await _tap(tester, find.byKey(const Key('sign-in')));
-      expect(find.text('Welcome, Other'), findsOneWidget);
+      expect(find.text('Your exams'), findsOneWidget);
       expect(app.data.saved.values.join(), isNot(contains('1010')));
       expect(app.data.saved.values.join(), isNot(contains('Pick one')));
       expect(server.saves, isEmpty);

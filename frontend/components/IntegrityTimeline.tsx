@@ -52,7 +52,7 @@ export function IntegrityTimeline({ institutionId, attemptId, onClose }: { insti
                 <td className="text-sm" style={{ overflowWrap: "anywhere" }}>
                   {e.kind === "left_tab"
                     ? seconds(e.duration_seconds ?? 0)
-                    : [e.ip, e.user_agent].filter(Boolean).join(" · ") || "—"}
+                    : [e.ip, e.user_agent].filter(Boolean).join(" · ") || "-"}
                 </td>
               </tr>
             ))}

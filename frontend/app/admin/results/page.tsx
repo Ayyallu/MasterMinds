@@ -153,7 +153,7 @@ export default function ResultsPage() {
                   <option value="">{rows.length ? tr("adminResults.selectAnExam") : tr("adminResults.noExamsYet")}</option>
                   {rows.map((e) => (
                     <option key={e.id} value={e.id}>
-                      {e.title}{e.class_group_name ? ` — ${e.class_group_name}` : ""}
+                      {e.title}{e.class_group_name ? ` · ${e.class_group_name}` : ""}
                     </option>
                   ))}
                 </Select>
@@ -343,7 +343,7 @@ function CensusCard({ institutionId }: { institutionId: number }) {
         </div>
         {error && <Alert tone="error">{error}</Alert>}
         {result != null && (
-          <Stat label={tr("adminResults.activeEnrollmentsOn", { date })} value={result} icon={<Icon.Users size={18} />} />
+          <Stat label={tr("adminResults.activeEnrollmentsOn", { date })} value={result} />
         )}
       </form>
     </Card>

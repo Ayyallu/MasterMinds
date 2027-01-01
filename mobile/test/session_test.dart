@@ -186,7 +186,7 @@ void main() {
           r.headers['Authorization'] == 'Bearer new' ? me(r) : (401, {'detail': 'Token expired'});
       app.api.on['POST /auth/refresh'] = (_) => (200, {'access_token': 'new', 'refresh_token': 'r2'});
       await app.start(tester);
-      expect(find.text('Welcome, Test'), findsOneWidget);
+      expect(find.text('Your exams'), findsOneWidget);
       expect(app.tokens.value?.refresh, 'r2');
     });
 
@@ -227,7 +227,7 @@ void main() {
       final app = await expire(tester);
       app.api.student(me: {'id': 8, 'full_name': 'Other Student'});
       await signInAgain(tester);
-      expect(find.text('Welcome, Other'), findsOneWidget);
+      expect(find.text('Your exams'), findsOneWidget);
       expect(location(tester), '/student');
     });
 
@@ -278,7 +278,7 @@ void main() {
         tester.binding.handleAppLifecycleStateChanged(s);
       }
       await tester.pumpAndSettle();
-      expect(find.text('Welcome, Test'), findsOneWidget);
+      expect(find.text('Your exams'), findsOneWidget);
     });
   });
 }

@@ -44,7 +44,7 @@ export default function CheckCertificatePage() {
   }
 
   return (
-    <AuthLayout eyebrow={tr("certificateCheck.eyebrow")} title={tr("certificateCheck.title")} subtitle={tr("certificateCheck.subtitle")}>
+    <AuthLayout title={tr("certificateCheck.title")} subtitle={tr("certificateCheck.subtitle")}>
       <div className="stack gap-6">
         <form className="stack gap-4" onSubmit={submit}>
           <Field label={tr("certificate.number")} htmlFor="certificate-number">

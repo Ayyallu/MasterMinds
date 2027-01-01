@@ -210,10 +210,12 @@ export default function GlobalLibraryPage() {
           ) : (
             <div className="stack gap-4">
               {results.map((q) => (
-                <div key={q.version_id} className="stack gap-2">
-                  <QuestionCard q={q} />
+                <QuestionCard
+                  key={q.version_id}
+                  q={q}
+                  footer={(canReview && q.status === "in_review") || (institutionId && q.status === "approved") ? <>
                   {canReview && q.status === "in_review" && (
-                    <div className="row gap-2 wrap" style={{ justifyContent: "flex-end" }}>
+                    <>
                       {actionId === q.version_id && <Spinner />}
                       <Button size="sm" variant="success" icon={<Icon.Check size={16} />} disabled={actionId != null} onClick={() => review(q.version_id, true)}>
                         {tr("adminGlobal.approve")}
@@ -221,10 +223,10 @@ export default function GlobalLibraryPage() {
                       <Button size="sm" variant="secondary" disabled={actionId != null} onClick={() => setSendingBack(q.version_id)}>
                         {tr("adminGlobal.reject")}
                       </Button>
-                    </div>
+                    </>
                   )}
                   {institutionId && q.status === "approved" && (
-                    <div className="row gap-2 wrap" style={{ justifyContent: "flex-end" }}>
+                    <>
                       {actionId === q.version_id && <Spinner />}
                       {adopted.has(q.version_id) && <Badge tone="success">{tr("adminGlobal.inYourExamPool")}</Badge>}
                       {adopted.has(q.version_id) && (
@@ -249,9 +251,10 @@ export default function GlobalLibraryPage() {
                       >
                         {adopted.has(q.version_id) ? tr("adminGlobal.removeFromPool") : tr("adminGlobal.addToMyExamPool")}
                       </Button>
-                    </div>
+                    </>
                   )}
-                </div>
+                  </> : undefined}
+                />
               ))}
             </div>
           )}

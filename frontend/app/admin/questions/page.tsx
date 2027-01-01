@@ -470,14 +470,13 @@ export default function QuestionBankPage() {
             </div>
           )}
           {results.map((q) => (
-            <div key={q.version_id} className="stack gap-2">
               <QuestionCard
+                key={q.version_id}
                 q={q}
                 selectable={canTick(q)}
                 selected={ticked.has(q.version_id)}
                 onToggle={() => toggle(q.version_id)}
-              />
-              <div className="row gap-2 wrap" style={{ justifyContent: "flex-end" }}>
+                footer={<>
                 {actionId === q.version_id && <Spinner />}
                 {!q.course_id && !q.retired && <Badge tone="warning">{tr("setCourse.badge")}</Badge>}
                 {q.retired ? (
@@ -535,8 +534,8 @@ export default function QuestionBankPage() {
                   </Button>
                 )}
                 </>)}
-              </div>
-            </div>
+                </>}
+              />
           ))}
         </div>
       )}

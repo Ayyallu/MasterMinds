@@ -480,7 +480,7 @@ void main() {
     final app = _app();
     app.settings.language = 'ur';
     await app.start(tester);
-    final button = find.byIcon(Icons.auto_awesome_outlined);
+    final button = find.byIcon(Icons.chat_bubble_outline);
     await tester.scrollUntilVisible(button, 200, scrollable: find.byType(Scrollable).first);
     await tester.ensureVisible(button);
     await tester.pumpAndSettle();

@@ -107,7 +107,7 @@ export function JobList({
 
   return (
     <Card pad={false}>
-      <CardHeader title={tr("aiJobs.title")} action={<Icon.Clock size={18} />} />
+      <CardHeader title={tr("aiJobs.title")} />
       {failed && (
         <div className="card-pad" style={{ paddingBottom: 0 }}>
           <Alert tone="warning">{tr("aiJobs.couldNotLoad")}</Alert>

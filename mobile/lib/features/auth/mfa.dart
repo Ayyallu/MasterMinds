@@ -199,7 +199,7 @@ class _MfaNeededScreenState extends ConsumerState<MfaNeededScreen> with Sending 
             onDone: ref.read(sessionProvider.notifier).mfaDone,
           )
         else if (_setup case final setup?) ...[
-          FilledButton.tonalIcon(
+          OutlinedButton.icon(
             icon: const Icon(Icons.open_in_new),
             label: Text(context.tr('app.openAuthenticator')),
             onPressed: () => _openApp(setup.uri),

@@ -136,7 +136,6 @@ export function LoginForm({
 
   return (
     <AuthLayout
-      eyebrow="MasterMinds"
       title={t("login.title")}
       subtitle={college ? t("login.subtitleCollege") : t("login.subtitle")}
       footer={

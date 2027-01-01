@@ -208,11 +208,10 @@ export function InstitutionProfileCard({
   return (
     <Card pad={false} className="inst-card">
       <div className="inst-hero">
-        <InstitutionLogo profile={profile} size={72} />
+        <InstitutionLogo profile={profile} size={56} />
         <div className="stack gap-1" style={{ minWidth: 0 }}>
           <div className="row gap-2 wrap">
-            <Badge tone="accent">{typeLabel(profile.institution_type)}</Badge>
-            <Badge tone="neutral">{profile.code}</Badge>
+            <span className="muted text-sm">{typeLabel(profile.institution_type)} · {profile.code}</span>
             {profile.status !== "active" && <StatusBadge status={profile.status} />}
           </div>
           <h2 className="inst-name">{profile.name}</h2>
@@ -223,7 +222,7 @@ export function InstitutionProfileCard({
           )}
         </div>
         {canEditLogo && (
-          <div style={{ marginLeft: "auto" }}>
+          <div style={{ marginInlineStart: "auto" }}>
             <input
               ref={fileRef}
               type="file"
@@ -405,7 +404,7 @@ export function InstitutionForm({
         </div>
         <div className="form-grid">
           <div className="span-2 logo-picker">
-            <InstitutionLogo profile={previewProfile} size={72} src={logoPreview} />
+            <InstitutionLogo profile={previewProfile} size={56} src={logoPreview} />
             <div className="stack gap-2">
               <span className="label">{tr("institution.logo2")}</span>
               <span className="hint">{tr("institution.pngJpegOrWebpUp")}</span>

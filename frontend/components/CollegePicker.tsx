@@ -55,7 +55,7 @@ function Logo({ college, size }: { college: College; size: number }) {
       style={{ objectFit: "contain", borderRadius: 8, flexShrink: 0 }}
     />
   ) : (
-    <span className="sidebar-logo" style={{ width: size, height: size, flexShrink: 0 }} aria-hidden="true">
+    <span className="inst-logo inst-logo-fallback" style={{ width: size, height: size, borderRadius: Math.round(size * 0.28) }} aria-hidden="true">
       <Icon.GraduationCap size={Math.round(size * 0.55)} />
     </span>
   );

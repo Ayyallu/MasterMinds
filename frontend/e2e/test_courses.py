@@ -89,7 +89,7 @@ def test_admin_offers_core_course_to_two_sections(page: Page) -> None:
     page.get_by_label("Dr. Rao").check()
     expect(page.get_by_label("Student", exact=True)).to_have_count(0)  # students are not offered as faculty
     page.get_by_role("button", name="Create offering").click()
-    expect(page.get_by_text("CS301 offered; 6 student(s) registered.")).to_be_visible()
+    expect(page.get_by_text("CS301 offered; 6 students registered.")).to_be_visible()
     assert api.posts[-1][1] == {"course_id": 1, "term_id": 3, "name": None, "registration_mode": "section",
                                 "section_ids": [11, 12], "faculty_user_ids": [7]}
     row = page.get_by_role("row").filter(has_text="CS301 Operating Systems").first

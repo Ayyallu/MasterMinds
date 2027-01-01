@@ -230,6 +230,7 @@ function Papers({ base, onOpen }: { base: string; onOpen: (id: number) => void }
         title={tr("paper.deleteTitle")}
         message={tr("paper.deleteMessage", { name: deleting?.filename ?? "" })}
         confirmLabel={tr("paper.delete")}
+        tone="danger"
         loading={busy}
       />
     </>
@@ -369,7 +370,7 @@ function Check({ base, id, onBack }: { base: string; id: number; onBack: () => v
                   />
                 )}
                 <h2 className="strong" style={{ margin: 0, fontSize: "var(--text-base)" }}>{tr("paper.question", { no: q.no })}</h2>
-                <Badge tone="accent">{questionTypeLabel(q.type)}</Badge>
+                <Badge>{questionTypeLabel(q.type)}</Badge>
                 <Badge>{tr("marking.outOf", { marks: q.marks })}</Badge>
                 {q.saved && <Badge tone="success">{tr("paper.saved")}</Badge>}
                 {q.answer_from === "paper" && <Badge tone="success">{tr("paper.answerPaper")}</Badge>}

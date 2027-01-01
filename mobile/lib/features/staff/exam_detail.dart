@@ -310,7 +310,7 @@ class _ExamDetailScreenState extends ConsumerState<ExamDetailScreen> {
           when const {'draft', 'awaiting_approval'}.contains(exam.status))
         Notice('${context.tr('reviewReason.examSentBack')} $reason', isError: false),
       if (const {'live', 'closed', 'results_pending', 'published', 'archived'}.contains(exam.status))
-        FilledButton.tonalIcon(
+        OutlinedButton.icon(
           onPressed: () => context.push('/staff/exams/${exam.id}/results'),
           icon: const Icon(Icons.bar_chart),
           label: Text(context.tr('app.results')),

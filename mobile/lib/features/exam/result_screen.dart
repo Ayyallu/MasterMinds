@@ -323,43 +323,39 @@ class AnsweredQuestionCard extends StatelessWidget {
             ),
             MathText(question.text, style: theme.textTheme.bodyLarge),
             if (question.image case final image?) QuestionImageView(image),
-            for (final option in question.options)
+            for (final (i, option) in question.options.indexed)
               withZoomButton(
                 option.image,
                 MergeSemantics(
-                  child: Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: option.chosen ? scheme.primary : scheme.outlineVariant,
-                        width: option.chosen ? 2 : 1,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 12,
+                    children: [
+                      AnswerBubble(i, filled: option.chosen),
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              MathText(option.text, style: theme.textTheme.bodyLarge),
+                              if (option.image case final image?)
+                                QuestionImageView(image, maxHeight: 200, zoom: false),
+                              if (option.isCorrect)
+                                Text(
+                                  context.tr('result.correctAnswer'),
+                                  style: theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600),
+                                ),
+                              if (option.chosen)
+                                Text(
+                                  context.tr('result.yourAnswer'),
+                                  style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                                ),
+                            ],
+                          ),
+                        ),
                       ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        MathText(option.text, style: theme.textTheme.bodyLarge),
-                        if (option.image case final image?)
-                          QuestionImageView(image, maxHeight: 200, zoom: false),
-                        if (option.isCorrect)
-                          Text(
-                            context.tr('result.correctAnswer'),
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: scheme.tertiary,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        if (option.chosen)
-                          Text(
-                            context.tr('result.yourAnswer'),
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: scheme.primary,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                      ],
-                    ),
+                    ],
                   ),
                 ),
               ),

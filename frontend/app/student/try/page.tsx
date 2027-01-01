@@ -42,7 +42,7 @@ export default function TryExamPage() {
   return (
     <main style={{ maxWidth: 560, margin: "8vh auto", padding: "0 var(--s-4)" }}>
       <Card className="stack gap-4">
-        <span className="state-icon" style={{ margin: "0 auto", background: "var(--success-50)", color: "var(--success-500)", width: 56, height: 56 }}>
+        <span className="state-icon" style={{ margin: "0 auto", color: "var(--success-700)" }}>
           <Icon.CheckCircle size={28} />
         </span>
         <h1 style={{ textAlign: "center" }}>{t("demo.done")}</h1>
@@ -106,7 +106,7 @@ function Demo({ onEnd }: { onEnd: (how: "submitted" | "time") => void }) {
       heading={t("demo.heading")}
       subheading={t("demo.title")}
       status={
-        <span className="row gap-1" style={{ color: "var(--warning-700)", fontWeight: 650 }}>
+        <span className="row gap-1" style={{ color: "var(--warning-700)", fontWeight: 600 }}>
           <Icon.Info size={14} /> {t("demo.status")}
         </span>
       }

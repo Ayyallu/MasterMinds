@@ -52,7 +52,7 @@ export function AnsweredQuestion({
         <span className="muted text-sm">{t("result.questionN", { n: number })}</span>
         <div className="row gap-2" style={{ alignItems: "center" }}>
           {showMarks && (
-            <span className="tabular" style={{ fontWeight: 700 }}>
+            <span className="tabular" style={{ fontWeight: 600 }}>
               {question.awarded} / {question.marks}
             </span>
           )}
@@ -72,19 +72,13 @@ export function AnsweredQuestion({
       )}
       <QuestionImage image={question.image} />
       {question.options && question.options.length > 0 && (
-        <ul className="stack gap-2" style={{ listStyle: "none", padding: 0, margin: 0 }}>
-          {question.options.map((option) => (
+        <ul className="answer-list">
+          {question.options.map((option, i) => (
             <li
               key={option.id}
-              className="row gap-2"
-              style={{
-                alignItems: "flex-start",
-                padding: "var(--s-2) var(--s-3)",
-                borderRadius: "var(--r-md)",
-                border: `1px solid ${option.selected ? "var(--border-strong)" : "var(--border)"}`,
-                background: option.selected ? "var(--bg-subtle)" : "transparent",
-              }}
+              className={option.selected ? "chosen" : undefined}
             >
+              <span className="answer-bubble" aria-hidden="true">{String.fromCharCode(65 + i)}</span>
               <span className="stack gap-2" style={{ flex: 1, overflowWrap: "anywhere" }}>
                 <MathText text={option.text} />
                 <QuestionImage image={option.image} maxHeight={200} />

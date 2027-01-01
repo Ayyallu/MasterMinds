@@ -216,10 +216,10 @@ export default function ExamDetailPage() {
       )}
 
       <div className="grid grid-stats" style={{ marginBottom: "var(--s-6)" }}>
-        <Stat label={exam.num_questions ? tr("adminExamsExamId.questions") : tr("adminExamsExamId.questionsPlanned")} value={exam.num_questions || planned} icon={<Icon.FileText size={18} />} />
-        <Stat label={tr("adminExamsExamId.duration")} value={`${exam.duration_minutes}m`} icon={<Icon.Clock size={18} />} />
-        <Stat label={tr("adminExamsExamId.attempts")} value={practice ? tr("adminExamsExamId.unlimited") : exam.attempt_limit} icon={<Icon.ClipboardCheck size={18} />} />
-        <Stat label={tr("adminExamsExamId.release")} value={practice ? tr("adminExamsExamId.afterEachTry") : exam.result_release_rule === "manual" ? tr("adminExamsExamId.manual") : tr("adminExamsExamId.autoAfterClose")} icon={<Icon.Chart size={18} />} />
+        <Stat label={exam.num_questions ? tr("adminExamsExamId.questions") : tr("adminExamsExamId.questionsPlanned")} value={exam.num_questions || planned} />
+        <Stat label={tr("adminExamsExamId.duration")} value={`${exam.duration_minutes}m`} />
+        <Stat label={tr("adminExamsExamId.attempts")} value={practice ? tr("adminExamsExamId.unlimited") : exam.attempt_limit} />
+        <Stat label={tr("adminExamsExamId.release")} value={practice ? tr("adminExamsExamId.afterEachTry") : exam.result_release_rule === "manual" ? tr("adminExamsExamId.manual") : tr("adminExamsExamId.autoAfterClose")} />
       </div>
 
       <div className="grid grid-cards" style={{ alignItems: "start", marginBottom: "var(--s-6)" }}>

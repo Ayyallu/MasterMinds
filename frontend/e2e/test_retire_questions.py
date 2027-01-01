@@ -68,7 +68,7 @@ def _open(page: Page, api: FakeApi) -> None:
 
 def _actions(page: Page, text: str):
     # The action row sits right after the question card in the same wrapper.
-    return page.locator("div.stack.gap-2").filter(has_text=text).last
+    return page.locator("div.card").filter(has_text=text).last
 
 
 def test_admin_retires_and_restores_a_question(page: Page) -> None:

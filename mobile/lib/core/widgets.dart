@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../features/auth/session.dart';
 import 'strings.dart';
+import 'theme.dart';
 
 /// One readable column, centred on tablets, that scrolls when the keyboard
 /// is open or the text is large.
@@ -68,38 +69,115 @@ class Notice extends StatelessWidget {
 
 /// A short status such as "Live"; the words carry the meaning, not the colour.
 class StatusPill extends StatelessWidget {
-  const StatusPill(this.text, {super.key, this.live = false});
+  const StatusPill(this.text, {super.key, this.live = false, this.bubble = true});
   final String text;
+
+  /// False for a tag, which says what something is and not how it stands.
+  final bool bubble;
   final bool live;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final ink = live ? scheme.onPrimaryContainer : scheme.onSurfaceVariant;
-    return DecoratedBox(
-      decoration: ShapeDecoration(
-        color: live ? scheme.primaryContainer : scheme.surfaceContainerLow,
-        shape: const StadiumBorder(),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 6,
-          children: [
-            if (live) Icon(Icons.circle, size: 8, color: scheme.primary),
-            Flexible(
-              child: Text(
-                text,
-                style: Theme.of(context).textTheme.bodySmall
-                    ?.copyWith(color: ink, fontWeight: FontWeight.w600),
-              ),
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 6,
+      children: [
+        // An answer bubble: filled means now.
+        if (bubble)
+          Container(
+            width: 9,
+            height: 9,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: live ? scheme.primary : null,
+              border: live ? null : Border.all(color: scheme.onSurfaceVariant, width: 1.5),
             ),
-          ],
+          ),
+        Flexible(
+          child: Text(
+            text,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: live ? scheme.onSurface : scheme.onSurfaceVariant,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The letter of an option as on an answer sheet; filled when it is the
+/// answer. Screen readers get the words beside it.
+class AnswerBubble extends StatelessWidget {
+  const AnswerBubble(this.index, {super.key, required this.filled});
+  final int index;
+  final bool filled;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return ExcludeSemantics(
+      child: Container(
+        width: 28,
+        height: 28,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: filled ? brandFill : null,
+          border: Border.all(color: filled ? brandFill : scheme.outline, width: 1.5),
+        ),
+        child: Text(
+          String.fromCharCode(65 + index),
+          textScaler: TextScaler.noScaling,
+          style: TextStyle(
+            fontSize: 13,
+            height: 1,
+            fontWeight: FontWeight.w600,
+            color: filled ? Colors.white : scheme.onSurfaceVariant,
+          ),
         ),
       ),
     );
   }
+}
+
+/// Pages to go to, one under the other.
+class LinkCard extends StatelessWidget {
+  const LinkCard({super.key, required this.title, required this.text, required this.links});
+  final String title;
+  final String text;
+  final List<(IconData, String, VoidCallback)> links;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 4,
+            children: [
+              Text(title, style: Theme.of(context).textTheme.titleMedium),
+              Text(text, style: mutedText(context)),
+            ],
+          ),
+        ),
+        for (final (icon, label, open) in links) ...[
+          const Divider(height: 1),
+          ListTile(
+            leading: Icon(icon, size: 22),
+            title: Text(label),
+            trailing: const Icon(Icons.chevron_right, size: 20),
+            onTap: open,
+          ),
+        ],
+      ],
+    ),
+  );
 }
 
 /// A line of secondary text with a small icon.
@@ -127,30 +205,43 @@ class IconLine extends StatelessWidget {
   }
 }
 
-/// The app's sign.
+/// The app's sign: four answer bubbles, one filled, as on the website
+/// (`frontend/components/BrandMark.tsx`).
 class BrandMark extends StatelessWidget {
   const BrandMark({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Row(
-      spacing: 10,
-      children: [
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: theme.colorScheme.primary,
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(8),
-            child: Icon(Icons.school, size: 22, color: theme.colorScheme.onPrimary),
-          ),
-        ),
-        Flexible(child: Text('MasterMinds', style: theme.textTheme.titleMedium)),
-      ],
+  Widget build(BuildContext context) => Row(
+    spacing: 10,
+    children: [
+      const CustomPaint(size: Size.square(38), painter: _Mark()),
+      Flexible(child: Text('MasterMinds', style: Theme.of(context).textTheme.titleMedium)),
+    ],
+  );
+}
+
+class _Mark extends CustomPainter {
+  const _Mark();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 34);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(const Rect.fromLTWH(0, 0, 34, 34), const Radius.circular(9)),
+      Paint()..color = brandFill,
     );
+    final ring = Paint()
+      ..color = Colors.white
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2;
+    for (final place in const [Offset(12, 12), Offset(12, 22), Offset(22, 22)]) {
+      canvas.drawCircle(place, 3.5, ring);
+    }
+    canvas.drawCircle(const Offset(22, 12), 4.5, Paint()..color = Colors.white);
   }
+
+  @override
+  bool shouldRepaint(_Mark old) => false;
 }
 
 TextStyle mutedText(BuildContext context) => TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant);
@@ -264,7 +355,7 @@ class InfoCard extends StatelessWidget {
   final Widget? action;
   final VoidCallback? onTap;
 
-  /// Next to the title.
+  /// At the top of the card.
   final Widget? menu;
 
   @override
@@ -281,16 +372,27 @@ class InfoCard extends StatelessWidget {
               alignment: AlignmentDirectional.centerStart,
               child: Icon(icon, color: theme.colorScheme.onSurfaceVariant),
             ),
-          if (pill case final pill?) Align(alignment: AlignmentDirectional.centerStart, child: pill),
+          if (pill case final pill?)
+            Row(
+              children: [
+                Expanded(
+                  child: Align(alignment: AlignmentDirectional.centerStart, child: pill),
+                ),
+                ?menu,
+              ],
+            ),
           Row(
             children: [
               Expanded(child: Text(title, style: theme.textTheme.titleMedium)),
-              ?menu,
+              if (pill == null) ?menu,
             ],
           ),
           ...lines,
           if (strong case final strong?)
-            Text(strong, style: theme.textTheme.titleLarge?.copyWith(color: theme.colorScheme.primary)),
+            Text(
+              strong,
+              style: theme.textTheme.titleLarge?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+            ),
           if (action case final action?) Padding(padding: const EdgeInsets.only(top: 8), child: action),
         ],
       ),

@@ -5,8 +5,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_client.dart';
 import '../../core/strings.dart';
+import '../../core/theme.dart';
 import 'models.dart';
 import 'session.dart';
+
+String _initials(String name) => [
+  for (final word in name.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).take(2))
+    String.fromCharCode(word.runes.first).toUpperCase(),
+].join();
 
 class CollegeLogo extends ConsumerWidget {
   const CollegeLogo(this.college, {super.key, this.size = 44});
@@ -15,10 +21,15 @@ class CollegeLogo extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final scheme = Theme.of(context).colorScheme;
     final fallback = DecoratedBox(
-      decoration: BoxDecoration(color: scheme.primary, borderRadius: BorderRadius.circular(10)),
-      child: Icon(Icons.school_outlined, color: scheme.onPrimary, size: size * 0.55),
+      decoration: BoxDecoration(color: brandFill, borderRadius: BorderRadius.circular(size / 4)),
+      child: Center(
+        child: Text(
+          _initials(college.name),
+          textScaler: TextScaler.noScaling,
+          style: TextStyle(color: Colors.white, fontSize: size * 0.36, fontWeight: FontWeight.w600),
+        ),
+      ),
     );
     return ExcludeSemantics(
       child: SizedBox.square(

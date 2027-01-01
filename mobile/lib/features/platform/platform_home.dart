@@ -46,10 +46,7 @@ class PlatformHome extends ConsumerWidget {
         child: PageList(
           onRefresh: refresh,
           children: [
-            PageHeading(
-              context.tr('admin.welcome', {'v': session.me.fullName.split(' ').first}),
-              large: true,
-            ),
+            PageHeading(context.tr('admin.platformTitle'), large: true),
             Text(platformRole(context, session), style: mutedText(context)),
             const UpdateNotice(),
             if (!tooOld) ...[

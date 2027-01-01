@@ -119,7 +119,6 @@ export default function AcceptInvitationPage() {
 
   return (
     <AuthLayout
-      eyebrow={tr("invite.invitation")}
       title={tr("invite.joinYourInstitution")}
       subtitle={account ? undefined : tr("invite.setYourNameAndA")}
     >

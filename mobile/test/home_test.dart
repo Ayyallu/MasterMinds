@@ -286,7 +286,7 @@ void main() {
       await tester.ensureVisible(find.byKey(const Key('sign-in')));
       await tester.tap(find.byKey(const Key('sign-in')));
       await tester.pumpAndSettle();
-      expect(find.text('Welcome, Other'), findsOneWidget);
+      expect(find.text('Your exams'), findsOneWidget);
       expect(find.text('Private exam'), findsNothing);
       expect(app.data.text, isNot(contains('Private exam')));
     });

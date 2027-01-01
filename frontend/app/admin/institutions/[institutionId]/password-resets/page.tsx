@@ -161,12 +161,11 @@ export default function PasswordResetsPage() {
           <CardHeader title={tr("bulkReset.preview")} />
           <div className="card-pad stack gap-4">
             <div className="grid grid-stats">
-              <Stat label={tr("bulkReset.accounts")} value={preview.accounts} icon={<Icon.User size={18} />} />
-              <Stat label={tr("bulkReset.noEmail")} value={preview.without_email} icon={<Icon.AlertCircle size={18} />} />
+              <Stat label={tr("bulkReset.accounts")} value={preview.accounts} />
+              <Stat label={tr("bulkReset.noEmail")} value={preview.without_email} />
               <Stat
                 label={tr("bulkReset.skipped")}
                 value={Object.values(preview.skipped).reduce((a, b) => a + b, 0)}
-                icon={<Icon.CheckCircle size={18} />}
               />
             </div>
             {Object.keys(preview.skipped).length > 0 && (

@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { Alert, Badge, Button, Dialog, Field, StatusBadge, Textarea } from "./ui";
+import { useState, type ReactNode } from "react";
+import { Alert, Button, Dialog, Field, StatusBadge, Textarea } from "./ui";
 import { Icon } from "./icons";
 import { MathText } from "./MathText";
 import { QuestionImage, type QuestionImageRef } from "./QuestionImage";
@@ -83,12 +83,6 @@ const TYPE_LABEL: Record<string, string> = {
   },
 };
 
-const DIFF_TONE: Record<string, "success" | "warning" | "danger"> = {
-  easy: "success",
-  medium: "warning",
-  hard: "danger",
-};
-
 /** Renders a serialized question version. Answer keys show only when present
     (staff serializer); student/preview serializers return null keys. */
 export function QuestionCard({
@@ -97,12 +91,15 @@ export function QuestionCard({
   selectable,
   selected,
   onToggle,
+  footer,
 }: {
   q: QuestionVersion;
   index?: number;
   selectable?: boolean;
   selected?: boolean;
   onToggle?: () => void;
+  /** Actions and remarks of this question, inside its card. */
+  footer?: ReactNode;
 }) {
   const showsKeys = q.options.some((o) => o.is_correct !== null) || q.numerical_answer != null;
 
@@ -112,21 +109,21 @@ export function QuestionCard({
       style={selected ? { borderColor: "var(--indigo-500)", boxShadow: "var(--shadow-focus)" } : undefined}
     >
       <div className="row between gap-3 wrap">
-        <div className="row gap-2 wrap">
-          {index != null && <Badge tone="neutral">Q{index + 1}</Badge>}
-          <Badge tone="accent">{TYPE_LABEL[q.type] ?? q.type}</Badge>
-          <Badge tone={DIFF_TONE[q.difficulty] ?? "neutral"}>{q.difficulty}</Badge>
-          <Badge tone="neutral">{tr("questionView.mark", { marks: q.marks })}</Badge>
-          <Badge tone="neutral">v{q.version_no}</Badge>
+        <div className="meta">
+          {index != null && <span className="strong">Q{index + 1}</span>}
           <StatusBadge status={q.status} />
-          {q.subject && <Badge tone="neutral">{q.subject}</Badge>}
-          {q.grade && <Badge tone="neutral">{q.grade}</Badge>}
+          <span>{TYPE_LABEL[q.type] ?? q.type}</span>
+          <span>{q.difficulty}</span>
+          <span>{tr("questionView.mark", { marks: q.marks })}</span>
+          <span>v{q.version_no}</span>
+          {q.subject && <span>{q.subject}</span>}
+          {q.grade && <span>{q.grade}</span>}
           {(q.topics ?? []).map((t) => (
-            <Badge key={t} tone="neutral">#{t}</Badge>
+            <span key={t}>#{t}</span>
           ))}
-          {q.co_code && <Badge tone="accent">{q.co_code}</Badge>}
-          {q.bloom_level && <Badge tone="accent">{tr("questionView.bloom", { bloomLabel: bloomLabel(q.bloom_level) })}</Badge>}
-          {q.ai_generated && <Badge tone="accent">{tr("questionView.ai")}</Badge>}
+          {q.co_code && <span>{q.co_code}</span>}
+          {q.bloom_level && <span>{tr("questionView.bloom", { bloomLabel: bloomLabel(q.bloom_level) })}</span>}
+          {q.ai_generated && <span>{tr("questionView.ai")}</span>}
         </div>
         {selectable && (
           <label className="row gap-2 text-sm" style={{ cursor: "pointer" }}>
@@ -164,26 +161,16 @@ export function QuestionCard({
           )}
         </div>
       ) : (
-        <ul className="stack gap-2" style={{ listStyle: "none", padding: 0, margin: 0 }}>
-          {q.options.map((o) => {
+        <ul className="answer-list">
+          {q.options.map((o, i) => {
             const correct = o.is_correct === true;
             return (
               <li
                 key={o.id}
-                className="row gap-2"
-                style={{
-                  padding: "var(--s-2) var(--s-3)",
-                  borderRadius: "var(--r-sm)",
-                  background: correct ? "var(--success-50)" : "var(--grey-50)",
-                  border: correct ? "1px solid var(--success-200)" : "1px solid var(--border)",
-                }}
+                className={correct ? "correct" : undefined}
               >
-                {showsKeys &&
-                  (correct ? (
-                    <Icon.CheckCircle size={16} style={{ color: "var(--success-500)" }} />
-                  ) : (
-                    <span style={{ width: 16, flex: "none" }} />
-                  ))}
+                <span className="answer-bubble" aria-hidden="true">{String.fromCharCode(65 + i)}</span>
+                {correct && <span className="sr-only">{tr("result.correctAnswer")}</span>}
                 <span className="stack gap-2">
                   <MathText text={o.text} />
                   <QuestionImage image={o.image} maxHeight={200} />
@@ -202,6 +189,7 @@ export function QuestionCard({
           <strong className="strong">{tr("questionView.explanation")}</strong> <MathText text={q.explanation} />
         </p>
       )}
+      {footer && <div className="card-foot">{footer}</div>}
     </div>
   );
 }

@@ -144,6 +144,12 @@ def test_student_dashboard(page: Page) -> None:
     expect(page.get_by_text("23CS042")).to_be_visible()
     expect(page.get_by_text("BTCSE B.Tech CSE")).to_be_visible()
     assert_accessible(page, "student dashboard")
+    # A live exam says until when it is open, a coming one when it opens.
+    expect(os_card).to_contain_text("Open until")
+    expect(page.locator(".dash-course").filter(has_text="CS351 Machine Learning")).to_contain_text("Opens")
+    # The password form stays closed until it is wanted.
+    expect(page.get_by_label("Current password")).to_be_hidden()
+    page.get_by_text("Change password", exact=True).click()
     page.get_by_label("Current password").fill("Old-Password-1")
     page.get_by_label("New password", exact=True).fill("New-Password-22")
     page.get_by_label("Confirm new password").fill("New-Password-22")

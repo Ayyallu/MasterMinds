@@ -21,7 +21,7 @@ type Sheet = {
 type Report = { exam_title?: string; held?: boolean; results_published?: boolean; marksheet?: Sheet };
 
 function when(iso: string | null, zone: string | null): string {
-  if (!iso) return "—";
+  if (!iso) return "-";
   try {
     return new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: zone || "UTC" }).format(new Date(iso));
   } catch {
@@ -78,12 +78,12 @@ export default function MarksheetPage() {
         {ms.college_name && <h1 className="marksheet-college">{ms.college_name}</h1>}
         <h2 className="marksheet-title">{tr("marksheet.title")}</h2>
         <dl className="marksheet-meta">
-          <div><dt>{tr("marksheet.exam")}</dt><dd>{report.exam_title ?? "—"}</dd></div>
+          <div><dt>{tr("marksheet.exam")}</dt><dd>{report.exam_title ?? "-"}</dd></div>
           {course && <div><dt>{tr("marksheet.course")}</dt><dd>{course}</dd></div>}
           {ms.offering_name && <div><dt>{tr("marksheet.section")}</dt><dd>{ms.offering_name}</dd></div>}
           {ms.exam_type && <div><dt>{tr("marksheet.examType")}</dt><dd>{ms.exam_type}</dd></div>}
           <div><dt>{tr("marksheet.date")}</dt><dd>{when(ms.start_at, ms.time_zone)}</dd></div>
-          <div><dt>{tr("marksheet.maxMarks")}</dt><dd>{ms.total_marks ?? "—"}</dd></div>
+          <div><dt>{tr("marksheet.maxMarks")}</dt><dd>{ms.total_marks ?? "-"}</dd></div>
         </dl>
         {ms.rows.length === 0 ? (
           <p>{tr("marksheet.empty")}</p>
@@ -103,9 +103,9 @@ export default function MarksheetPage() {
               {ms.rows.map((r, i) => (
                 <tr key={r.student_user_id}>
                   <td className="tabular">{i + 1}</td>
-                  <td className="mono">{r.register_number ?? "—"}</td>
-                  <td>{r.student_name ?? "—"}</td>
-                  <td className="tabular">{r.status === "absent" ? tr("marksheet.absentShort") : r.awarded_marks ?? "—"}</td>
+                  <td className="mono">{r.register_number ?? "-"}</td>
+                  <td>{r.student_name ?? "-"}</td>
+                  <td className="tabular">{r.status === "absent" ? tr("marksheet.absentShort") : r.awarded_marks ?? "-"}</td>
                   <td>{remark(r)}</td>
                 </tr>
               ))}

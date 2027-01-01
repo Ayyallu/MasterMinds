@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
 import { Icon } from "./icons";
+import { BrandMark } from "./BrandMark";
 import { Button } from "./ui";
 import { initials } from "@/lib/session";
 import { InstitutionChip } from "./Institution";
@@ -37,9 +38,7 @@ export function StudentShell({
     <div style={{ minHeight: "100vh" }}>
       <header className="topbar">
         <Link href="/student" className="brand" aria-label="MasterMinds" style={{ fontSize: "var(--text-md)" }}>
-          <span className="sidebar-logo">
-            <Icon.GraduationCap size={18} />
-          </span>
+          <BrandMark size={32} />
           <span className="brand-text">MasterMinds</span>
         </Link>
         {institutionId !== undefined && (
@@ -54,7 +53,7 @@ export function StudentShell({
           {right}
           {userName && (
             <span className="row gap-2 student-user">
-              <span className="avatar" style={{ width: 32, height: 32, fontSize: "var(--text-xs)", background: "var(--grad-brand)", color: "#fff" }}>
+              <span className="avatar" style={{ width: 32, height: 32, fontSize: "var(--text-xs)" }}>
                 {initials(userName)}
               </span>
               <span className="text-sm strong" style={{ whiteSpace: "nowrap" }}>

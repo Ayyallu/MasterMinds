@@ -146,7 +146,7 @@ void main() {
     test('fall back to English and never show a key', () {
       expect(translate('xx', 'login.title'), 'Sign in');
       expect(translate('hi', 'login.title'), isNot('Sign in'));
-      expect(translate('en', 'student.welcome', {'name': '{n}'}), 'Welcome, {n}');
+      expect(translate('en', 'student.opens', {'when': '{n}'}), 'Opens {n}');
     });
   });
 }

@@ -173,7 +173,7 @@ function CollegeView({ institutionId }: { institutionId: number }) {
               </Alert>
             )}
             <Card pad={false}>
-              <CardHeader title={tr("adminAiUsage.thisMonth", { monthLabel: monthLabel(c.month) })} action={<Icon.Sparkles size={18} />} />
+              <CardHeader title={tr("adminAiUsage.thisMonth", { monthLabel: monthLabel(c.month) })} />
               <div className="card-pad grid grid-stats">
                 <Stat
                   label={tr("adminAiUsage.spent")}
@@ -233,7 +233,7 @@ function CollegeView({ institutionId }: { institutionId: number }) {
             </Card>
 
             <Card pad={false}>
-              <CardHeader title={tr("adminAiUsage.byFacultyMember")} action={<Icon.Users size={18} />} />
+              <CardHeader title={tr("adminAiUsage.byFacultyMember")} />
               {u.by_faculty.length === 0 ? (
                 <EmptyState icon={<Icon.Users size={24} />} title={tr("adminAiUsage.noAiGeneration")}>
                   {tr("adminAiUsage.noOneGeneratedQuestionsIn", { selected })}
@@ -253,7 +253,7 @@ function CollegeView({ institutionId }: { institutionId: number }) {
             </Card>
 
             <Card pad={false}>
-              <CardHeader title={tr("adminAiUsage.byCourse")} action={<Icon.Book size={18} />} />
+              <CardHeader title={tr("adminAiUsage.byCourse")} />
               {u.by_course.length === 0 ? (
                 <EmptyState icon={<Icon.Book size={24} />} title={tr("adminAiUsage.noAiGeneration")}>
                   {tr("adminAiUsage.noQuestionsWereGeneratedFor", { selected })}
@@ -278,7 +278,7 @@ function CollegeView({ institutionId }: { institutionId: number }) {
 
             {chat && (
               <Card pad={false}>
-                <CardHeader title={tr("adminAiUsage.chatbot")} action={<Icon.Sparkles size={18} />} />
+                <CardHeader title={tr("adminAiUsage.chatbot")} />
                 {chat.by_course.length === 0 ? (
                   <EmptyState icon={<Icon.Sparkles size={24} />} title={tr("adminAiUsage.noChatbot")}>
                     {tr("adminAiUsage.noChatbotIn", { selected })}
@@ -321,7 +321,7 @@ function PlatformView({ onOpen }: { onOpen: (id: number, name: string) => void }
         return (
           <div className="stack gap-6">
             <Card pad={false}>
-              <CardHeader title={tr("adminAiUsage.overview")} action={<Icon.Chart size={18} />} />
+              <CardHeader title={tr("adminAiUsage.overview")} />
               <div className="card-pad grid grid-stats">
                 <Stat label={tr("adminAiUsage.collegesSpendThisMonth")} value={rupees(u.colleges_spent_inr)} />
                 <Stat

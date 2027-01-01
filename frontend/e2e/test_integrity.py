@@ -93,7 +93,7 @@ def test_admin_opens_the_integrity_timeline(page: Page) -> None:
     page.goto(f"{BASE_URL}/admin/results?exam={EXAM}")
     page.get_by_role("button", name="Integrity timeline for Bala").click()
     dialog = page.get_by_role("dialog")
-    expect(dialog).to_contain_text("Left the exam tab 2 time(s), 1 min 15 s in total. Devices used: 1.")
+    expect(dialog).to_contain_text("Left the exam tab 2 times, 1 min 15 s in total. Devices used: 1.")
     expect(dialog.get_by_role("row").filter(has_text="203.0.113.7")).to_contain_text("Firefox")
     expect(dialog.get_by_role("row").filter(has_text="1 min 10 s")).to_contain_text("Left the exam tab")
 

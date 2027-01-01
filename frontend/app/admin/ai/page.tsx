@@ -85,11 +85,11 @@ export default function AiGenerationPage() {
       )}
       {stats && (
         <Card pad={false} style={{ marginBottom: "var(--s-6)" }}>
-          <CardHeader title={tr("adminAi.libraryReuse")} action={<Icon.Layers size={18} />} />
+          <CardHeader title={tr("adminAi.libraryReuse")} />
           <div className="card-pad grid grid-stats">
-            <Stat label={tr("adminAi.reusedFromLibraryNoAi")} value={stats.reused_from_library} icon={<Icon.Globe size={18} />} />
-            <Stat label={tr("adminAi.generatedWithAi")} value={stats.ai_generated} icon={<Icon.Sparkles size={18} />} />
-            <Stat label={tr("adminAi.sharedToLibrary")} value={stats.shared_to_library} icon={<Icon.CheckCircle size={18} />} />
+            <Stat label={tr("adminAi.reusedFromLibraryNoAi")} value={stats.reused_from_library} />
+            <Stat label={tr("adminAi.generatedWithAi")} value={stats.ai_generated} />
+            <Stat label={tr("adminAi.sharedToLibrary")} value={stats.shared_to_library} />
           </div>
         </Card>
       )}

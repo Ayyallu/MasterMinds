@@ -7,7 +7,7 @@ import { useMe } from "@/components/SessionProvider";
 import { Icon } from "@/components/icons";
 import { InstitutionProfileCard, useInstitutionProfile } from "@/components/Institution";
 import { AsyncView, Badge, Card, CardHeader, PageHeader, StatusBadge, useAsync } from "@/components/ui";
-import { hasRole, primaryRoleLabel, type Me } from "@/lib/session";
+import { hasRole, type Me } from "@/lib/session";
 import { tr } from "@/lib/i18n";
 
 /* US-52: each role's dashboard is one request to a summary endpoint. */
@@ -70,10 +70,12 @@ type PlatformDashboard = {
 
 export default function AdminOverview() {
   const me = useMe();
-  return me.is_super_admin ? <SuperAdminOverview me={me} /> : <CollegeOverview me={me} />;
+  return me.is_super_admin ? <SuperAdminOverview /> : <CollegeOverview me={me} />;
 }
 
 function Tile({ label, value, href }: { label: string; value: ReactNode; href?: string }) {
+  // Nothing waiting is said quietly, so the other figures stand out.
+  const zero = value === 0 || undefined;
   const body = (
     <>
       <span className="dash-tile-value">{value}</span>
@@ -81,11 +83,11 @@ function Tile({ label, value, href }: { label: string; value: ReactNode; href?: 
     </>
   );
   return href ? (
-    <Link className="dash-tile" href={href}>
+    <Link className="dash-tile" href={href} data-zero={zero}>
       {body}
     </Link>
   ) : (
-    <div className="dash-tile">{body}</div>
+    <div className="dash-tile" data-zero={zero}>{body}</div>
   );
 }
 
@@ -119,7 +121,7 @@ function ExamList({ title, exams, empty }: { title: string; exams: ExamBrief[]; 
               <div className="stack" style={{ minWidth: 0 }}>
                 <Link href={`/admin/exams/${e.id}`} className="strong">{e.title}</Link>
                 <span className="muted text-sm">
-                  {[e.offering_name, e.exam_type, e.status === "live" ? (e.end_at ? `ends ${when(e.end_at)}` : "") : when(e.start_at)]
+                  {[e.offering_name, e.exam_type, e.status === "live" ? (e.end_at ? tr("student.openUntil", { when: when(e.end_at) }) : "") : when(e.start_at)]
                     .filter(Boolean)
                     .join(" · ")}
                 </span>
@@ -133,12 +135,12 @@ function ExamList({ title, exams, empty }: { title: string; exams: ExamBrief[]; 
   );
 }
 
-function SuperAdminOverview({ me }: { me: Me }) {
+function SuperAdminOverview() {
   const state = useAsync(() => api<PlatformDashboard>("/admin/dashboard"), []);
   return (
     <>
       <PageHeader
-        title={tr("admin.welcome", { v: me.full_name.split(" ")[0] })}
+        title={tr("admin.platformTitle")}
         subtitle={tr("admin.platformOverviewCollegesRegistrationsAi")}
       />
       <AsyncView state={state}>
@@ -218,11 +220,11 @@ function SuperAdminOverview({ me }: { me: Me }) {
 }
 
 /** A Central Academic Reviewer works for the shared library, not for a college. */
-function ReviewerOverview({ me }: { me: Me }) {
+function ReviewerOverview() {
   const waiting = useAsync(() => api<unknown[]>("/global/library/search", { method: "POST", body: { status: "in_review" } }), []);
   return (
     <>
-      <PageHeader title={tr("admin.welcome", { v: me.full_name.split(" ")[0] })} subtitle={tr("admin.reviewerSubtitle")} />
+      <PageHeader title={tr("admin.reviewerTitle")} subtitle={tr("admin.reviewerSubtitle")} />
       <AsyncView state={waiting}>
         {(rows) => (
           <div className="dash-tiles">
@@ -249,11 +251,11 @@ function CollegeOverview({ me }: { me: Me }) {
     [institutionId],
   );
 
-  if (!institutionId && hasRole(me, "central_academic_reviewer")) return <ReviewerOverview me={me} />;
+  if (!institutionId && hasRole(me, "central_academic_reviewer")) return <ReviewerOverview />;
   if (!institutionId) {
     return (
       <>
-        <PageHeader title={tr("admin.welcome", { v: me.full_name.split(" ")[0] })} />
+        <PageHeader title={tr("admin.collegeTitle")} />
         <Card>
           <p className="muted">
             {tr("admin.noCollegeIsLinkedTo")}
@@ -266,11 +268,11 @@ function CollegeOverview({ me }: { me: Me }) {
   return (
     <>
       <PageHeader
-        title={tr("admin.welcome", { v: me.full_name.split(" ")[0] })}
+        title={isAdmin ? tr("admin.collegeTitle") : tr("admin.facultyTitle")}
         subtitle={
           isAdmin
             ? tr("admin.collegeOverviewApprovalsLiveExams")
-            : tr("admin.overviewYourCoursesExamsQuestions", { primaryRoleLabel: primaryRoleLabel(me) })
+            : tr("admin.overviewYourCoursesExamsQuestions")
         }
       />
       <AsyncView state={state}>

@@ -34,7 +34,7 @@ export function safeZone(timeZone: string | null | undefined): string {
 
 /** "12 Dec 2026, 09:30" shown in the given zone. */
 export function formatInZone(iso: string | null | undefined, timeZone: string): string {
-  if (!iso) return "—";
+  if (!iso) return "-";
   return new Intl.DateTimeFormat(undefined, {
     timeZone: safeZone(timeZone),
     dateStyle: "medium",

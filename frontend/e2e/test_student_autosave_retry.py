@@ -118,7 +118,7 @@ def test_submit_waits_for_unsaved_answers(page: Page) -> None:
 
     page.get_by_role("button", name="Review & submit").click()
     page.get_by_role("button", name="Submit exam", exact=True).last.click()
-    expect(page.get_by_text("1 answer not yet saved — retrying")).to_be_visible()
+    expect(page.get_by_text("1 answer not yet saved, retrying")).to_be_visible()
     assert api.submitted is False
 
     api.go_online()

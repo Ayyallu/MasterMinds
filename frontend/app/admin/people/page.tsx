@@ -297,7 +297,7 @@ function StudentsTab({
                     <div className="strong">{m.full_name}</div>
                     {m.email && <div className="muted text-xs">{m.email}</div>}
                   </td>
-                  <td className="mono">{m.register_number ?? "—"}</td>
+                  <td className="mono">{m.register_number ?? "-"}</td>
                   <td><StatusBadge status={m.status === "disabled" ? "rejected" : m.status} /></td>
                   <td>
                     {m.placement
@@ -331,7 +331,7 @@ function StudentsTab({
                           )}
                         </>
                       ) : (
-                        <span className="muted text-sm">—</span>
+                        <span className="muted text-sm">-</span>
                       )}
                     </div>
                   </td>
@@ -555,7 +555,7 @@ function StaffTab({ institutionId, myId }: { institutionId: number; myId: number
               {rows.map((t) => (
                 <tr key={t.user_id}>
                   <td className="strong">{t.full_name}</td>
-                  <td>{t.email ?? "—"}</td>
+                  <td>{t.email ?? "-"}</td>
                   <td><StatusBadge status={t.status} /></td>
                   <td style={{ textAlign: "right" }}>
                     {t.status === "active" && t.user_id !== myId && (
@@ -653,7 +653,7 @@ function InvitationList({ institutionId, reloadKey, onLink }: { institutionId: n
                 <td>{r.role === "teacher" ? tr("adminPeople.faculty") : tr("adminPeople.student")}</td>
                 <td><StatusBadge status={r.status} /></td>
                 <td className="tabular">{new Date(r.expires_at).toLocaleDateString()}</td>
-                <td>{r.created_by_name ?? "—"}</td>
+                <td>{r.created_by_name ?? "-"}</td>
                 <td style={{ whiteSpace: "nowrap" }}>
                   {(r.status === "pending" || r.status === "expired") && (
                     <div className="row gap-2">
@@ -843,9 +843,9 @@ function RosterTab({ institutionId }: { institutionId: number }) {
           />
           <div className="card-pad stack gap-4">
             <div className="grid grid-stats">
-              <Stat label={tr("adminPeople.totalRows")} value={preview.total_rows} icon={<Icon.FileText size={18} />} />
-              <Stat label={tr("adminPeople.valid")} value={preview.valid_rows} icon={<Icon.CheckCircle size={18} />} />
-              <Stat label={tr("adminPeople.errors")} value={preview.error_rows} icon={<Icon.AlertCircle size={18} />} />
+              <Stat label={tr("adminPeople.totalRows")} value={preview.total_rows} />
+              <Stat label={tr("adminPeople.valid")} value={preview.valid_rows} />
+              <Stat label={tr("adminPeople.errors")} value={preview.error_rows} />
             </div>
             {preview.errors.length > 0 && (
               <Table columns={[tr("adminPeople.row"), tr("adminPeople.error")]}>

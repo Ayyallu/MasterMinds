@@ -24,6 +24,13 @@ function Svg({ size = 18, children, ...props }: IconProps & { children: React.Re
 }
 
 export const Icon = {
+  More: (p: IconProps) => (
+    <Svg {...p}>
+      <circle cx="5" cy="12" r="1" />
+      <circle cx="12" cy="12" r="1" />
+      <circle cx="19" cy="12" r="1" />
+    </Svg>
+  ),
   Dashboard: (p: IconProps) => (
     <Svg {...p}>
       <rect x="3" y="3" width="7" height="9" rx="1.5" />

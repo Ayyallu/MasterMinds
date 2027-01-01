@@ -97,7 +97,7 @@ export function InternalMarks({ institutionId, offeringId }: { institutionId: nu
                   >
                     {s.rows.map((r) => (
                       <tr key={r.student_user_id}>
-                        <td className="mono">{r.roll_number ?? "—"}</td>
+                        <td className="mono">{r.roll_number ?? "-"}</td>
                         <td>{r.full_name}</td>
                         {r.exams.map((c) => (
                           <td key={c.exam_id}>

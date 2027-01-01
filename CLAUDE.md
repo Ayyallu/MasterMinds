@@ -127,6 +127,7 @@ Multi-tenant online examination platform for schools and colleges.
 - Tests: `tests/test_college_lookup.py`, `frontend/e2e/test_login.py`. No migration.
 
 ## Design system, themes and accessibility (US-50)
+- Look since 2027-01-01 (owner approved): flat indigo, neutral surfaces, the filled answer bubble as signature (`BrandMark`); no gradients, glows or welcome titles. All website pages and the app follow it; the rules for buttons, lists and texts are in `docs/DESIGN_SYSTEM.md`.
 - `docs/DESIGN_SYSTEM.md` lists the tokens (`app/globals.css`), components (`components/ui.tsx`) and rules. Use semantic tokens, not raw colours.
 - Dark theme: `:root[data-theme="dark"]` redefines tokens only. `lib/theme.ts` + the inline boot script in `app/layout.tsx` set `data-theme` before paint from `localStorage` `mm_theme` (light/dark, absent = follow the device); `components/ThemeToggle.tsx` is in both shell headers.
 - College branding: `InstitutionChip` (logo + name) is in the header of `AppShell` (moved from the sidebar) and `StudentShell`; on phones secondary text and the Sign out label are hidden (`.btn-label`).

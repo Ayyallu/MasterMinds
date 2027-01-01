@@ -8,7 +8,7 @@ import { tr, useT } from "@/lib/i18n";
 export default function DeleteAccountPage() {
   useT();
   return (
-    <AuthLayout eyebrow={tr("forgotPassword.accountHelp")} title={tr("deletion.title")} subtitle={tr("deletion.subtitle")}>
+    <AuthLayout title={tr("deletion.title")} subtitle={tr("deletion.subtitle")}>
       <DeletionPanel />
     </AuthLayout>
   );

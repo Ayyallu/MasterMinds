@@ -343,12 +343,12 @@ void main() {
     await tapOn(tester, find.text('Check file'));
     expect(app.api.bodyOf('POST $path'), {'csv_text': 'roll_number,full_name\n1,Ana', 'commit': false});
     expect(find.text('Checked. Nothing is saved yet.'), findsOneWidget);
-    await tapOn(tester, find.text('Import 2 valid row(s)'));
+    await tapOn(tester, find.text('Import 2 valid rows'));
     expect(app.api.bodyOf('POST $path')['commit'], true);
     expect(find.text('Imported: 1 new, 1 updated, 1 with errors.'), findsOneWidget);
     await scrollTo(tester, find.text('Row 3: Unknown batch 2020-23'));
     // The content is gone; the same file must be chosen again.
-    expect(find.text('Import 2 valid row(s)'), findsNothing);
+    expect(find.text('Import 2 valid rows'), findsNothing);
     expect(find.text('Check file'), findsNothing);
   });
 }

@@ -197,8 +197,8 @@ export default function ImportQuestionsPage() {
           <CardHeader title={report.committed ? tr("questionImport.doneTitle") : tr("questionImport.previewTitle")} />
           <div className="card-pad stack gap-4">
             <div className="grid grid-stats">
-              <Stat label={report.committed ? tr("questionImport.savedAsDrafts") : tr("questionImport.ready")} value={report.ready} icon={<Icon.CheckCircle size={18} />} />
-              <Stat label={tr("questionImport.refused")} value={report.rejected.length} icon={<Icon.AlertCircle size={18} />} />
+              <Stat label={report.committed ? tr("questionImport.savedAsDrafts") : tr("questionImport.ready")} value={report.ready} />
+              <Stat label={tr("questionImport.refused")} value={report.rejected.length} />
             </div>
             {report.committed && report.ready > 0 && (
               <Alert tone="info">

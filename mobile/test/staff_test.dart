@@ -24,7 +24,7 @@ void main() {
   testWidgets('faculty see their own work and nothing of the College Admin', (tester) async {
     final app = staffApp('teacher');
     await app.start(tester);
-    expect(find.text('Welcome, Rao'), findsOneWidget);
+    expect(find.text('Your courses and exams'), findsOneWidget);
     expect(find.text('Faculty'), findsOneWidget);
     expect(_tile('Drafts', 2), findsOneWidget);
     expect(_tile('My questions in review', 7), findsOneWidget);
@@ -129,7 +129,7 @@ void main() {
     await _menu(tester);
     await tapOn(tester, find.text('Sign out'));
     expect(app.tokens.value, isNull);
-    expect(find.text('Welcome, Rao'), findsNothing);
+    expect(find.text('Your courses and exams'), findsNothing);
   });
 
   testWidgets('without a connection it says so and tries again', (tester) async {
@@ -167,7 +167,7 @@ void main() {
       return app.api.on['GET /auth/me']!(request);
     };
     await app.start(tester);
-    expect(find.text('Welcome, Rao'), findsOneWidget);
+    expect(find.text('Your courses and exams'), findsOneWidget);
     expect(_tile('Drafts', 2), findsOneWidget);
 
     await tester.tap(find.byTooltip('Switch college'));
